@@ -1355,6 +1355,10 @@ static ADD_KNOBS_NEON: &[(Shape, &[Knob])] = &[
 /// than the first that `Target::pinned_knobs` names, so the pair is pinned here to the setting of the row.
 /// A shape with no row needs no entry, because its pair then runs the first setting of the shape.
 static SMALL_KNOBS_GFNI512: &[(Shape, Knob)] = &[
+    // The rows of 7x4 and 9x4 run two data vectors per iteration. The first setting the target allows
+    // for these shapes runs one.
+    (shape(7, 4), knob(2, true)),
+    (shape(9, 4), knob(2, true)),
     // The row of 10x4 runs the setting that reads its coefficients inside the block loop. The search
     // of the shape ranks the setting that reads them before the loop ahead of it.
     (shape(10, 4), knob(2, false)),

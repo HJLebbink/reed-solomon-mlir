@@ -61,9 +61,9 @@ var gf256Gfni512Small = []gf256Small{
 	{4, 4, 64, mulGFNI_4x4_64_mlir_u1h, mulGFNI_4x4_64_mlir_u1h_xor},
 	{5, 4, 128, mulGFNI_5x4_64_mlir_u2l, mulGFNI_5x4_64_mlir_u2l_xor},
 	{6, 4, 128, mulGFNI_6x4_64_mlir_u2l, mulGFNI_6x4_64_mlir_u2l_xor},
-	{7, 4, 64, mulGFNI_7x4_64_mlir_u1h, mulGFNI_7x4_64_mlir_u1h_xor},
+	{7, 4, 128, mulGFNI_7x4_64_mlir_u2h, mulGFNI_7x4_64_mlir_u2h_xor},
 	{8, 4, 128, mulGFNI_8x4_64_mlir_u2h, mulGFNI_8x4_64_mlir_u2h_xor},
-	{9, 4, 64, mulGFNI_9x4_64_mlir_u1h, mulGFNI_9x4_64_mlir_u1h_xor},
+	{9, 4, 128, mulGFNI_9x4_64_mlir_u2h, mulGFNI_9x4_64_mlir_u2h_xor},
 	{10, 4, 128, mulGFNI_10x4_64_mlir_u2l, mulGFNI_10x4_64_mlir_u2l_xor},
 	// The shapes of 5 outputs.
 	{1, 5, 64, mulGFNI_1x5_64_mlir_u1h, mulGFNI_1x5_64_mlir_u1h_xor},
