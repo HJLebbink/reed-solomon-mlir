@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.s text eol=lf
+*.go text eol=lf
+*.mlir text eol=lf

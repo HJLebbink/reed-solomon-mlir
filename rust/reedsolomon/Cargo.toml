@@ -1,0 +1,17 @@
+[package]
+name = "reedsolomon"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description.workspace = true
+
+[dependencies]
+
+[dev-dependencies]
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+sha2 = "0.11"
+
+[[bench]]
+name = "block"
+harness = false

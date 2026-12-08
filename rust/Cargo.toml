@@ -1,0 +1,15 @@
+[workspace]
+members = ["reedsolomon"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT"
+description = "Reed-Solomon erasure codec that matches the Go package github.com/klauspost/reedsolomon byte for byte."
+
+# The profile that the block benchmark of rust/reedsolomon/benches measures.
+[profile.bench]
+lto = true
+codegen-units = 1
