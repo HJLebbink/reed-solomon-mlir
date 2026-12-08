@@ -9,10 +9,11 @@ import (
 
 // The public calls that go/block_test.go leaves untimed are timed here: Verify, ReconstructSome,
 // Reconstruct of a rebuild that runs without the cache of inverted matrices, Update, EncodeIdx,
-// DecodeIdx, Join, and the three calls of the streaming encoder. Every row counts the bytes of all
-// the shards of the block, as the rows of go/block_test.go do. The shapes of the coding calls are
-// 4+2, 8+4 and 12+4 at the shard size that a 1 MiB block gives. A streaming row holds a whole 1 MiB
-// in every shard of its shard list, which is the length the streaming calls read their shards at.
+// DecodeIdx, Join, the three calls of the streaming encoder, and the two Leopard codecs. Every row
+// counts the bytes of all the shards of the block, as the rows of go/block_test.go do. The shapes of
+// the coding calls are 4+2, 8+4 and 12+4 at the shard size that a 1 MiB block gives. The streaming
+// rows and the Leopard rows of 8+4 hold a whole 1 MiB in every shard of their shard list, which is
+// the length the streaming calls read their shards at.
 //
 // Most coding rows run their call on one goroutine, which is what [WithMaxGoroutines] with a count of
 // one asks for. The rows that carry the _auto suffix run the same call on the goroutines that
@@ -28,6 +29,9 @@ import (
 // apiShapes are the shapes that every call of a coding row is timed on: a set of six drives and the
 // two sets that a storage server uses.
 var apiShapes = [][2]int{{4, 2}, {8, 4}, {12, 4}}
+
+// apiWideShapes is the shape of the rows that one wide set of drives answers: the two Leopard codecs.
+var apiWideShapes = [][2]int{{8, 4}}
 
 // apiStreamShapes are the shapes of the streaming rows: the two sets that a storage server uses. A
 // streaming call reads and writes whole shards through a reader and a writer, so the two wider sets
@@ -66,6 +70,10 @@ var apiRows = []apiRow{
 	{name: "stream_encode", shapes: apiStreamShapes, run: benchmarkAPIStreamEncode},
 	{name: "stream_verify", shapes: apiStreamShapes, run: benchmarkAPIStreamVerify},
 	{name: "stream_reconstruct", shapes: apiStreamShapes, run: benchmarkAPIStreamReconstruct},
+	{name: "leopard8_encode", shapes: apiWideShapes, run: benchmarkAPILeopard8Encode},
+	{name: "leopard8_reconstruct", shapes: apiWideShapes, run: benchmarkAPILeopard8Reconstruct},
+	{name: "leopard16_encode", shapes: apiWideShapes, run: benchmarkAPILeopard16Encode},
+	{name: "leopard16_reconstruct", shapes: apiWideShapes, run: benchmarkAPILeopard16Reconstruct},
 }
 
 // BenchmarkAPI times the public calls that go/block_test.go does not reach, one sub-benchmark per
@@ -384,6 +392,42 @@ func benchmarkAPIStreamReconstruct(b *testing.B, data, parity int) {
 			b.Fatalf("stream reconstruct: %v", err)
 		}
 	}
+}
+
+// benchmarkAPILeopard8Encode times the Encode of the Leopard codec of GF(2^8) over a whole block.
+func benchmarkAPILeopard8Encode(b *testing.B, data, parity int) {
+	rs := apiCodec(b, data, parity, WithLeopardGF(true))
+	full := apiBlockBytes(rs, b)
+	apiCountBytes(b, benchShardSize(data), data, parity)
+	for i := 0; i < b.N; i++ {
+		if err := rs.Encode(full); err != nil {
+			b.Fatalf("leopard encode: %v", err)
+		}
+	}
+}
+
+// benchmarkAPILeopard8Reconstruct times the Reconstruct of the Leopard codec of GF(2^8) over a block
+// that lost its first data shard.
+func benchmarkAPILeopard8Reconstruct(b *testing.B, data, parity int) {
+	benchmarkAPIRebuild(b, data, parity, WithLeopardGF(true), "leopard8 reconstruct")
+}
+
+// benchmarkAPILeopard16Encode times the Encode of the Leopard codec of GF(2^16) over a whole block.
+func benchmarkAPILeopard16Encode(b *testing.B, data, parity int) {
+	rs := apiCodec(b, data, parity, WithLeopardGF16(true))
+	full := apiBlockBytes(rs, b)
+	apiCountBytes(b, benchShardSize(data), data, parity)
+	for i := 0; i < b.N; i++ {
+		if err := rs.Encode(full); err != nil {
+			b.Fatalf("leopard encode: %v", err)
+		}
+	}
+}
+
+// benchmarkAPILeopard16Reconstruct times the Reconstruct of the Leopard codec of GF(2^16) over a block
+// that lost its first data shard.
+func benchmarkAPILeopard16Reconstruct(b *testing.B, data, parity int) {
+	benchmarkAPIRebuild(b, data, parity, WithLeopardGF16(true), "leopard16 reconstruct")
 }
 
 // benchmarkAPIRebuild times the Reconstruct of the codec of the row with opt added, over a block that

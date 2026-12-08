@@ -16,7 +16,9 @@ package reedsolomon
 // The four vectors measured fastest on core 8 (the Cortex-X925) and on core 2 (the Cortex-A725) of the
 // GB10 at 4096 bytes and at 87360 bytes, within 2.5 percent of the widest setting at every size on the
 // slower core and 17 to 20 percent ahead of the narrowest of them at 4096 bytes, where the unroll is what
-// carries the call; the numbers are beside the setting in XOR_FAMILIES.
+// carries the call; the numbers are beside the setting in XOR_FAMILIES. Four vectors also make the group
+// the unit of a shard of both Leopard codecs, so a call over a whole chunk of a shard leaves no byte to
+// that loop at all.
 var xorKernelSets = [1]xorKernelSet{
 	{
 		name:  "xorNeon",

@@ -4,7 +4,8 @@
 // One form adds a buffer into the buffer of the same length that it is added to, which is what a
 // codec does when it merges a difference into a shard: the two sources are the destination and the
 // buffer beside it, and the destination is read where it is written. The other form writes the
-// binary XOR of two sources into a third buffer: the destination is read nowhere.
+// binary XOR of two sources into a third buffer, which is what a butterfly needs when the two inputs
+// stand where neither output may be built: the destination is read nowhere.
 //
 // Both forms are two loads, one XOR and one store of a data vector, and the two sources of a form
 // are the two buffers its loads reach. The destination of both forms is the first buffer of the

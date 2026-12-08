@@ -2,11 +2,11 @@
 //!
 //! `lower` writes the machine code of the kernels of the mlir directory into the Go assembly of the
 //! reedsolomon package, the way the Go tool of this repository does: the GF(2^8) kernels of the table
-//! and coefficient-bit families. `test` names a package with `--out` and runs the checks of that
-//! package, or runs the checks of this workspace when it names none. `vectors` rewrites the vector
-//! file from the Go package at the commit the file records, and `bench` times the package of `--out`
-//! against the tree of `--base`, or against a copy of the Go package of Klaus Post when `--base` says
-//! `upstream`.
+//! and coefficient-bit families and the Leopard kernels of the butterflies and the multiplies of a
+//! codec. `test` names a package with `--out` and runs the checks of that package, or runs the checks
+//! of this workspace when it names none. `vectors` rewrites the vector file from the Go package at
+//! the commit the file records, and `bench` times the package of `--out` against the tree of
+//! `--base`, or against a copy of the Go package of Klaus Post when `--base` says `upstream`.
 //!
 //! The exit status is 0 when the command ran, 1 when a step of it failed and 2 when the command line
 //! itself was wrong.
@@ -27,6 +27,7 @@ mod extract;
 mod gf;
 mod graph;
 mod kernels;
+mod leo;
 mod lower;
 mod netfile;
 mod search;
@@ -159,6 +160,7 @@ fn main() {
             let cmd = LowerCmd {
                 paths: paths_of(m),
                 check: m.get_flag("check"),
+                leo: m.get_flag("leo"),
             };
             let extra = rest(m);
             if !extra.is_empty() {
@@ -396,9 +398,9 @@ fn command(color: clap::ColorChoice) -> ClapCommand {
         .arg(color_arg())
         .subcommand(
             ClapCommand::new("lower")
-                .about("lower the MLIR kernels of the table and coefficient-bit families of amd64 and arm64 into the Go assembly of the package")
+                .about("lower the MLIR kernels of the table, coefficient-bit and Leopard families of amd64 and arm64 into the Go assembly of the package")
                 .after_help(format!(
-                    "{LOWER_DETAIL}\n\nThe command lowers the families that write galois_gf256_amd64.s and\ngalois_gf256_amd64.go, which are gfni512, gfni256 and avx2, the families\nthat write galois_gf256_arm64.s and galois_gf256_arm64.go, which are neon and\nneonnosha3, and the coefficient-bit families that write the galois_gf256cbit\nfiles of both architectures. Each architecture also gets the file of\nthe kernel pair tables of the grid, written from the tables of its targets:\ngalois_gf256_dispatch_small_amd64.go and galois_gf256_dispatch_small_arm64.go."
+                    "{LOWER_DETAIL}\n\nThe command lowers the families that write galois_gf256_amd64.s and\ngalois_gf256_amd64.go, which are gfni512, gfni256 and avx2, the families\nthat write galois_gf256_arm64.s and galois_gf256_arm64.go, which are neon and\nneonnosha3, the coefficient-bit families that write the galois_gf256cbit\nfiles of both architectures, and the Leopard family that writes the\ngalois_leo files of both architectures. Each architecture also gets the file of\nthe kernel pair tables of the grid, written from the tables of its targets:\ngalois_gf256_dispatch_small_amd64.go and galois_gf256_dispatch_small_arm64.go."
                 ))
                 .args(path_args())
                 .arg(
@@ -406,6 +408,12 @@ fn command(color: clap::ColorChoice) -> ClapCommand {
                         .long("check")
                         .action(ArgAction::SetTrue)
                         .help("lower into the work directory and fail, naming each file that differs, when the committed files are not what this lowering writes"),
+                )
+                .arg(
+                    Arg::new("leo")
+                        .long("leo")
+                        .action(ArgAction::SetTrue)
+                        .help("lower the kernels of the Leopard family only, into the pair of generated files of each architecture"),
                 )
                 .arg(leftover_args()),
         )

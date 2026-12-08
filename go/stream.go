@@ -52,11 +52,11 @@ type StreamEncoder interface {
 
 var _ StreamEncoder = &streamEncoder{}
 
-// streamEncoder is the streaming encoder of one shape: the codec that codes the blocks, the
+// streamEncoder is the streaming encoder of one shape: the matrix codec that codes the blocks, the
 // length of a round, and the pair of functions that fill and empty the shard buffers of a round.
 // One value serves any number of goroutines, as the codecs of [New] do.
 type streamEncoder struct {
-	// r is the codec that codes every block, and that names the shape the encoders of both
+	// r is the matrix codec that codes every block, and that names the shape the encoders of both
 	// lists of a call have to match.
 	r *reedSolomon
 	// blockSize is the number of bytes one round fills in every shard buffer.
@@ -69,7 +69,7 @@ type streamEncoder struct {
 	rounds sync.Pool
 }
 
-// NewStream builds the streaming encoder of a shape, which codes its blocks through the codec
+// NewStream builds the streaming encoder of a shape, which codes its blocks through the matrix codec
 // that [New] builds from the same options. The shards of a block are read and written one shard after
 // the other; [NewStreamC] builds an encoder that does a shard each in a goroutine of its own.
 //
@@ -102,12 +102,17 @@ func NewStream(dataShards, parityShards int, opts ...Option) (StreamEncoder, err
 		opts = append(withAuto, WithAutoGoroutines(block))
 	}
 
-	// The streaming encoder codes through the codec that [New] builds.
+	// The streaming encoder codes through the matrix codec of the package, which is what [New] builds
+	// for a shape that no digest option chose. A codec of another implementation has no shard list for
+	// a round of a stream call to fill, so [ErrNotSupported] is the answer of such a shape.
 	enc, err := New(dataShards, parityShards, opts...)
-	if err != nil {
+	rs, matrix := enc.(*reedSolomon)
+	switch {
+	case err != nil:
 		return nil, err
+	case !matrix:
+		return nil, ErrNotSupported
 	}
-	rs := enc.(*reedSolomon)
 	s := &streamEncoder{r: rs, blockSize: block}
 	s.rounds.New = func() any { return AllocAligned(rs.totalShards, block) }
 	s.fillShards, s.drainShards = readShards, writeShards

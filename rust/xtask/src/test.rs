@@ -200,6 +200,7 @@ impl Step {
                 let cmd = LowerCmd {
                     paths: paths.clone(),
                     check: true,
+                    leo: false,
                 };
                 match cmd.run(x) {
                     Ok(()) => Ran::Announced,

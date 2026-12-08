@@ -1472,12 +1472,15 @@ pub(crate) const KERNEL_ARGS: &[(&str, i32)] = &[
     ("n", 80),
 ];
 
-/// The family of a kernel. The families share no body and no marker, and the binary XOR family takes
-/// its arguments in registers of its own.
+/// The family of a kernel. The families share no body and no marker, and the Leopard and the binary
+/// XOR family take their arguments in registers of their own.
 pub(crate) enum KernelFamily {
     /// The kernels of the table, of the coefficient-bit family, and the portable ones. They read the
     /// shared body, or a body of their own in `Kernel::body`, and the `gf256:` marker.
     Table,
+    /// The kernels of the Leopard family, with the family and the form of the kernel. They read the
+    /// Leopard body, the hook files of their family, and the `leo:` marker.
+    Leo(crate::leo::LeoKernel),
     /// The kernels of the binary XOR family, with the family and the form of the kernel. They read the
     /// XOR body and the `xor:` marker.
     Xor(crate::xor::XorKernel),
@@ -1516,9 +1519,23 @@ pub(crate) struct Kernel {
 }
 
 impl Kernel {
-    /// The bytes one iteration of the block loop of the kernel covers.
+    /// The bytes one iteration of the block loop of the kernel covers. A block of a shard of a
+    /// GF(2^16) Leopard codec holds the low bytes and the high bytes of its elements, so such a block
+    /// is a pair of data vectors and not one.
     pub fn bytes(&self) -> i32 {
-        self.vectors * self.target.width
+        let mut width = self.target.width;
+        if let KernelFamily::Leo(_) = self.family {
+            width *= 2;
+        }
+        self.vectors * width
+    }
+
+    /// The Leopard family and the form of the kernel, for a kernel of that family.
+    pub(crate) fn leo(&self) -> Option<&crate::leo::LeoKernel> {
+        match &self.family {
+            KernelFamily::Leo(leo) => Some(leo),
+            _ => None,
+        }
     }
 
     /// The binary XOR family and the form of the kernel, for a kernel of that family.
@@ -1681,6 +1698,19 @@ impl Kernel {
     /// The Go arguments of the kernel, in the order of the registers of the target.
     pub fn call_args(&self) -> &'static [(&'static str, i32)] {
         self.args.unwrap_or(KERNEL_ARGS)
+    }
+
+    /// Fills in the Go declaration of the glue of the Leopard kernel, whose name is set, and its
+    /// comment from the text doc. The declaration takes two shards and the table of one constant,
+    /// which is what the callers of the family hand it.
+    pub(crate) fn declare_leo(&mut self, doc: String) {
+        let table = self
+            .leo()
+            .expect("a Leopard kernel names its family")
+            .fam
+            .table();
+        self.sig = format!("{}(x []byte, y []byte, table {table})", self.name);
+        self.doc = wrap(&doc, DOC_WIDTH);
     }
 
     /// Fills in the Go declaration of the glue of the kernel of the binary XOR family, whose name is
@@ -2052,17 +2082,23 @@ const CALL_ARM64: i64 = 16;
 /// for dynamic linking.
 const SP_SAVE: &str = "BX";
 
-/// The size of the argument frame of the kernel, the top of its last argument. A kernel of the binary
-/// XOR family takes the frame of its form instead, which is what the declaration of every buffer as a
-/// slice costs: the glue reads the pointer and one length of the frame and leaves the word of a
-/// capacity alone, and the `TEXT` line still has to name the whole frame the Go declaration builds.
+/// The size of the argument frame of the kernel, the top of its last argument. A Leopard kernel holds
+/// the bytes its constant argument takes in the family, because the type of that argument is a slice of
+/// the block on the x86 targets and a pointer to it on the Arm ones. A kernel of the binary XOR family
+/// takes the frame of its form instead, which is what the declaration of every buffer as a slice costs:
+/// the glue reads the pointer and one length of the frame and leaves the word of a capacity alone, and
+/// the `TEXT` line still has to name the whole frame the Go declaration builds.
 pub(crate) fn arg_size(k: &Kernel) -> i32 {
     if let KernelFamily::Xor(xor) = &k.family {
         return xor.form.frame;
     }
     let mut size = 0;
-    for (_, off) in k.call_args() {
-        size = size.max(off + 8);
+    for (name, off) in k.call_args() {
+        let width = match &k.family {
+            KernelFamily::Leo(leo) if *name == "table" => leo.fam.table_frame(),
+            _ => 8,
+        };
+        size = size.max(off + width);
     }
     size
 }
@@ -2136,13 +2172,14 @@ fn arm64_call(k: &Kernel, spare: i64) -> String {
 }
 
 /// The count of inputs and the count of outputs of the shape whose kernel gets a slice entry beside it:
-/// the multiply of one buffer by one coefficient, which is the shape of a low level call of the package.
+/// the multiply of one buffer by one coefficient, which is the shape of a low level call of the package
+/// and of the buffer multiply of the GF(2^8) Leopard codec.
 pub(crate) const SLICE_SHAPE: i32 = 1;
 
 /// Reports whether the lowering writes a slice entry beside the kernel. The shape 1x1 does and no other
 /// shape does. A kernel of the coefficient-bit family holds the parity coefficients of one matrix inside
-/// itself and reads no argument, and a kernel of the binary XOR family takes its buffers outright, so
-/// none of them is reached with the arguments of a low level call and none gets an entry.
+/// itself and reads no argument, and a kernel of the Leopard or the binary XOR family takes its buffers
+/// outright, so none of them is reached with the arguments of a low level call and none gets an entry.
 pub(crate) fn has_slice_entry(k: &Kernel) -> bool {
     matches!(k.family, KernelFamily::Table)
         && k.body.is_none()

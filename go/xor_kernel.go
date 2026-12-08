@@ -5,12 +5,15 @@ import "encoding/binary"
 // The kernels of the binary XOR of two buffers, and the one entry every call of that XOR goes
 // through.
 //
-// A codec needs the XOR of two buffers where it adds one buffer into another. The places are
-// [reedSolomon.updateRange] of an update and [reedSolomon.mergeDecoded] of a rebuild that joins two
-// partial decodings. Beside them, one call of the low level view of the field reaches the same entry
-// without naming a codec at all: [LowLevel.GalMulSliceXor] with the coefficient 1, whose product is
-// the plain sum of the two slices. Such a call names no codec, so the set it hands the entry is the
-// one the CPU runs, which is what [xorKernelOf] answers for no options.
+// A codec needs the XOR of two buffers where it merges a difference into a shard, where a butterfly
+// layer of a transform leaves the sum of a pair in one of the two buffers, and where it writes the sum
+// of two buffers into a third one. The places are [reedSolomon.updateRange] of an update,
+// [reedSolomon.mergeDecoded] of a rebuild that joins two partial decodings, and the transforms of the
+// two Leopard codecs. Beside them, two calls of the low level view of the fields reach the same entry
+// without naming a codec at all: the two of [LowLevel.GF16MulSliceXor], whose constant may name the
+// multiplier that leaves a butterfly nothing to multiply, and [LowLevel.GalMulSliceXor] with the
+// coefficient 1, whose product is the plain sum of the two slices. Such a call names no codec, so the
+// set it hands the entry is the one the CPU runs, which is what [xorKernelOf] answers for no options.
 //
 // A set of kernels covers whole groups of bytes and leaves the bytes a call holds below its last group
 // behind, which the eight-byte loop of this file then finishes. A set is therefore free of any

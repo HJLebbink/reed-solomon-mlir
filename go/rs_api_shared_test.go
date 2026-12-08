@@ -108,7 +108,7 @@ var rsAPIErrCases = []rsAPICase{
 var rsAPIErrCaseNames = []string{
 	rsAPIErrNoDataShard - 1:     "a shape without a data shard",
 	rsAPIErrNegativeParity - 1:  "a shape with a negative count of parity shards",
-	rsAPIErrTooManyShards - 1:   "a shape with more shards than the field holds",
+	rsAPIErrTooManyShards - 1:   "a shape with more shards than the field of sixteen bits holds",
 	rsAPIErrCustomRows - 1:      "a hand-written matrix with too few rows",
 	rsAPIErrCustomCols - 1:      "a hand-written matrix with too few columns",
 	rsAPIErrSingularRebuild - 1: "a rebuild of a shape whose parity rows are the same",

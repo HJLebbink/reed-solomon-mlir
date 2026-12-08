@@ -95,6 +95,13 @@ func (c *recordCursor) i32() int {
 	return 0
 }
 
+func (c *recordCursor) u64() uint64 {
+	if p := c.take(8); p != nil {
+		return binary.LittleEndian.Uint64(p)
+	}
+	return 0
+}
+
 // literal reads the next len(want) bytes and fails the cursor unless they are want.
 func (c *recordCursor) literal(want string) {
 	if got := c.take(len(want)); got != nil && string(got) != want {

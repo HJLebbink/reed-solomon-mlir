@@ -635,8 +635,9 @@ func TestCallsReportAShardListThatDoesNotFit(t *testing.T) {
 	}
 }
 
-// TestNewRefusesTheShapesTheFieldCannotHold checks that the constructor refuses the shapes the field
-// does not hold, and that the codec it builds for a shape reads that shape back.
+// TestNewRefusesTheShapesTheFieldCannotHold checks that the constructor refuses the shapes no field of
+// the package holds, that the codec of GF(2^16) takes the shapes above the 256 where the field of eight
+// bits ends, and that the codec it builds for a shape reads that shape back.
 func TestNewRefusesTheShapesTheFieldCannotHold(t *testing.T) {
 	for _, shape := range [][2]int{{0, 1}, {0, 3}, {-1, 2}, {5, -1}, {0, 0}} {
 		if _, err := New(shape[0], shape[1]); !errors.Is(err, ErrInvShardNum) {
@@ -647,10 +648,28 @@ func TestNewRefusesTheShapesTheFieldCannotHold(t *testing.T) {
 		}
 	}
 	for _, shape := range [][2]int{{math.MaxInt, 1}, {math.MaxInt/2 + 1, math.MaxInt/2 + 1},
-		{65536, 1}, {32768, 32769}, {200, 57}, {257, 0}} {
+		{65536, 1}, {32768, 32769}} {
 		if _, err := New(shape[0], shape[1]); !errors.Is(err, ErrMaxShardNum) {
 			t.Fatalf("the shape %dx%d (err %v)", shape[0], shape[1], err)
 		}
+	}
+	// Past the 256 shards of the field of eight bits the matrix codec cannot reach, so the shape of 257
+	// shards is coded by the codec of GF(2^16), which reads its shape back and asks that a shard be a
+	// whole count of the 64 byte units its transform deals in.
+	wide, err := New(200, 57)
+	if err != nil {
+		t.Fatalf("the codec of GF(2^16) refuses the shape of 257 shards: %v", err)
+	}
+	if ext, ok := wide.(Extensions); !ok {
+		t.Fatal("the codec of 257 shards does not name its shape")
+	} else if ext.TotalShards() != 257 || ext.ShardSizeMultiple() != shardUnit16 {
+		t.Fatalf("the codec of 257 shards reads %d shards with a multiple of %d",
+			ext.TotalShards(), ext.ShardSizeMultiple())
+	}
+	// A shape without a parity shard has nothing to code, so the codec that the count alone chose has
+	// nothing to answer with.
+	if _, err := New(257, 0); !errors.Is(err, ErrInvShardNum) {
+		t.Fatalf("the shape of 257 shards without a parity shard (err %v)", err)
 	}
 	rs, err := New(200, 56)
 	if err != nil {

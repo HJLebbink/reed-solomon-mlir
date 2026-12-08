@@ -34,25 +34,28 @@ use crate::kernels::{
     slice_name, slice_row, slice_sig, slice_table, small_file, small_tables, table_kernels, Kernel,
     KernelFamily, Target, FRAME_MARGIN, KERNEL_TARGETS, SLICE_ARG_SIZE,
 };
+use crate::leo::{
+    leo_forms_of, leo_kernel, leo_marked, LEO_BODY_FILE, LEO_FAMILIES, LEO_MARKER, LEO_STEM,
+};
 use crate::netfile::cbit_nets;
 use crate::tools::{passes, split_lines, Llvm};
 use crate::work::WorkDir;
 use crate::xor::{xor_kernels_of, xor_marked, XOR_BODY_FILE, XOR_FAMILIES, XOR_MARKER, XOR_STEM};
 
 /// The build constraint of the generated files, the line of galois_gen_amd64.go. The files of the
-/// binary XOR family of amd64 carry it too, because the read of the instruction sets of the
-/// architecture carries it: a build without the byte shuffle leaves the kernels out together with the
-/// read that would hand them a shard.
+/// Leopard and the binary XOR families of amd64 carry it too, because the read of the instruction sets
+/// of the architecture carries it: a build without the byte shuffle leaves the kernels out together
+/// with the read that would hand them a shard.
 pub(crate) const BUILD_LINE: &str = "!appengine && !noasm && !nogen && !nopshufb && gc";
 
-/// The build constraint of the generated files of the binary XOR family of arm64, the line of
-/// `galois_arm64.go`, whose calls reach those kernels. A build without pshufb leaves every arm64 call
-/// of the package to the Go loops, so the kernels are built with that line and no other.
+/// The build constraint of the generated files of the Leopard and the binary XOR families of arm64, the
+/// line of `galois_arm64.go`, whose calls reach those kernels. A build without pshufb leaves every arm64
+/// call of the package to the Go loops, so the kernels are built with that line and no other.
 const FAMILY_BUILD_ARM64: &str = "!appengine && !noasm && !gccgo && !nopshufb";
 
-/// The build constraint of the pair of generated files of the binary XOR family of `goarch`. The line
-/// depends on the architecture alone, so every target of one architecture writes the pair of its
-/// family with the same line.
+/// The build constraint of the pair of generated files of the Leopard or the binary XOR family of
+/// `goarch`. The line depends on the architecture alone, so every target of one architecture writes the
+/// pair of its family with the same line.
 fn family_build(goarch: &str) -> &'static str {
     if goarch == "arm64" {
         FAMILY_BUILD_ARM64
@@ -309,15 +312,21 @@ fn tool_flags(k: &Kernel) -> Vec<String> {
     flags
 }
 
-/// The lower command: it writes the machine code of the kernels of the table and coefficient-bit
-/// families into the package.
+/// The lower command: it writes the machine code of the kernels of the table, coefficient-bit and
+/// Leopard families into the package.
 pub(crate) struct LowerCmd {
     pub paths: Paths,
     pub check: bool,
+    pub leo: bool,
 }
 
 impl LowerCmd {
     pub(crate) fn run(&self, x: &Out) -> Result<(), String> {
+        if self.leo && self.check {
+            return Err(
+                "lower -leo writes the Leopard files only, which -check cannot compare".to_string(),
+            );
+        }
         let mut paths = self.paths.clone();
         paths.resolve()?;
         let work = WorkDir::of(&paths.work)?;
@@ -326,13 +335,22 @@ impl LowerCmd {
         }
         let (names, count) = self.lower(x, &paths, &work, Path::new(&paths.out))?;
         x.step(&format!("wrote {}: {count} kernels", names.join(", ")));
+        if self.leo {
+            // The command wrote the pair of files of the Leopard family alone, which leaves the files
+            // of the other families as the run of the command without the flag wrote them.
+            x.note(
+                "left alone: the galois_gf256, galois_gf256_dispatch_small, galois_gf256cbit and \
+                    galois_xor files of both architectures",
+            );
+        }
         Ok(())
     }
 
     /// Writes the generated files of every family the command carries into `dir` and returns their
-    /// names and the count of kernels: first the table, then the coefficient-bit family, each in the
-    /// order its targets, shapes and forms are listed. The steps of every kernel write to a directory
-    /// of the run that this call removes again.
+    /// names and the count of kernels: first the table, then the coefficient-bit family, then the
+    /// Leopard family, each in the order its targets, shapes and forms are listed. With `leo` set the
+    /// command writes the Leopard family alone. The steps of every kernel write to a directory of the
+    /// run that this call removes again.
     fn lower(
         &self,
         x: &Out,
@@ -347,12 +365,19 @@ impl LowerCmd {
             PathBuf::from(&paths.mlir),
             steps.to_path_buf(),
         );
-        let (mut names, count) = self.lower_table(x, dir, &d)?;
-        let (cnames, ccount) = self.lower_cbit(x, dir, &d, &paths.nets)?;
-        names.extend(cnames);
-        let (xnames, xcount) = self.lower_xor(x, dir, &d)?;
-        names.extend(xnames);
-        Ok((names, count + ccount + xcount))
+        let (names, count) = if self.leo {
+            self.lower_leo(x, dir, &d)?
+        } else {
+            let (mut names, count) = self.lower_table(x, dir, &d)?;
+            let (cnames, ccount) = self.lower_cbit(x, dir, &d, &paths.nets)?;
+            names.extend(cnames);
+            let (lnames, lcount) = self.lower_leo(x, dir, &d)?;
+            names.extend(lnames);
+            let (xnames, xcount) = self.lower_xor(x, dir, &d)?;
+            names.extend(xnames);
+            (names, count + ccount + lcount + xcount)
+        };
+        Ok((names, count))
     }
 
     /// Writes the kernels of the table into `dir`, one pair of files per architecture, holding the kernels
@@ -473,6 +498,46 @@ impl LowerCmd {
                     }
                     built.push((at, k));
                 }
+            }
+        }
+        write_built(&mut pairs, &built, dir, d)
+    }
+
+    /// Writes the kernels of the Leopard family into `dir`, into one pair of files per architecture
+    /// beside the pairs of the other families. The forms of a family are those of its field, and the
+    /// two NEON targets of a field write the pair of files of arm64 one after the other.
+    fn lower_leo(&self, x: &Out, dir: &Path, d: &Lowering) -> Result<(Vec<String>, usize), String> {
+        let mut pairs: Vec<GenPair> = Vec::new();
+        let mut built: Vec<(usize, Kernel)> = Vec::new();
+        for f in LEO_FAMILIES {
+            let forms = leo_forms_of(f.bits);
+            let (at, fresh) = pair_of_build(
+                &mut pairs,
+                gen_files(LEO_STEM, f.t.goarch),
+                family_build(f.t.goarch),
+            );
+            if fresh && !self.check {
+                x.step(&format!(
+                    "Leopard kernels of {}: {} forms, {} bytes at a time, {} and {}",
+                    f.t.name,
+                    forms.len(),
+                    f.blocks * 2 * f.t.width,
+                    f.t.file,
+                    f.hooks.join(" and ")
+                ));
+            }
+            for form in forms {
+                let k = leo_kernel(f, form);
+                if !self.check {
+                    x.step(&format!(
+                        "{} from {} and {}: {} bytes at a time",
+                        k.name,
+                        f.t.file,
+                        f.hooks.join(" and "),
+                        k.bytes()
+                    ));
+                }
+                built.push((at, k));
             }
         }
         write_built(&mut pairs, &built, dir, d)
@@ -765,10 +830,17 @@ impl Lowering {
 
     /// The MLIR of one kernel: the names the kernels share, the hooks of its target, and the body with
     /// the name, the shape and the knobs of the kernel written into its marked lines. A kernel of a
-    /// family that generates its body of its own brings that text instead of the shared body.
+    /// family that generates its body of its own brings that text instead of the shared body. A kernel
+    /// of the Leopard family reads a body and hook files of its own beside the names the kernels share
+    /// and the file of its target, and every one of those files carries the markers of its family.
     fn kernel_text(&self, k: &Kernel) -> Result<Vec<u8>, String> {
         let names: Vec<&str> = match &k.family {
             KernelFamily::Table => vec![COMMON_FILE, k.target.file, BODY_FILE],
+            KernelFamily::Leo(leo) => {
+                let mut names = vec![COMMON_FILE, k.target.file, LEO_BODY_FILE];
+                names.extend_from_slice(leo.fam.hooks);
+                names
+            }
             KernelFamily::Xor(_) => vec![COMMON_FILE, k.target.file, XOR_BODY_FILE],
         };
         let mut text = Vec::new();
@@ -855,10 +927,11 @@ pub(crate) fn strip_cr(bs: &[u8]) -> Vec<u8> {
 /// Returns the text of the body with the name, the shape and the knobs of the kernel written into the
 /// lines whose last comment names a marker. The body is whole MLIR as it stands, and a marker the
 /// command does not know fails the run, so the body cannot ask for a knob the table of kernels does
-/// not carry.
+/// not carry. A kernel of the Leopard family reads the marker and the knob table of its own family.
 pub(crate) fn substitute(name: &str, k: &Kernel, text: &str) -> Result<String, String> {
     let prefix = match k.family {
         KernelFamily::Table => MARKER,
+        KernelFamily::Leo(_) => LEO_MARKER,
         KernelFamily::Xor(_) => XOR_MARKER,
     };
     // The carriage returns go away first, because a Windows checkout holds the lines of the body
@@ -888,6 +961,7 @@ pub(crate) fn substitute(name: &str, k: &Kernel, text: &str) -> Result<String, S
         let body = code[indent.len()..].trim_end_matches([' ', '\t']);
         let one = match k.family {
             KernelFamily::Table => marked(name, k, body, mark)?,
+            KernelFamily::Leo(_) => leo_marked(k, body, mark)?,
             KernelFamily::Xor(_) => xor_marked(k, body, mark)?,
         };
         *line = format!("{indent}{one} {prefix}{mark}");
@@ -1264,6 +1338,7 @@ func.func @mulGFNI_12x4_64_mlir_u2l() { // gf256:name
                     work: named.clone(),
                 },
                 check: false,
+                leo: false,
             };
             cmd.run(&x)
                 .expect("the lowering of the work directory runs");
@@ -1284,7 +1359,7 @@ func.func @mulGFNI_12x4_64_mlir_u2l() { // gf256:name
                 .collect();
             runs.push(files);
         }
-        assert_eq!(runs[0].len(), 14, "the files the command writes");
+        assert_eq!(runs[0].len(), 18, "the files the command writes");
         assert_ne!(dirs[0], dirs[1], "both runs were given one work directory");
         assert_eq!(
             runs[0].len(),

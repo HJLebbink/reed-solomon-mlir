@@ -223,6 +223,11 @@ type config struct {
 	// stream holds what the options of [WithStreamBlockSize] and [WithConcurrentStreams] choose for a
 	// streaming encoder, which every other call of a codec ignores.
 	stream streamSettings
+	// leopard is the codec the last Leopard option asked for, or leopardAsNeeded where none did.
+	leopard byte
+	// workAlloc is the allocator WithWorkAllocator named for the scratch buffers of a Leopard
+	// codec, or nil where no option named one and New gives the codec the default allocator.
+	workAlloc WorkAllocator
 }
 
 // shardSpacing is the distance Split puts between the shards of one block inside the buffer it is
@@ -269,23 +274,45 @@ func WithSpacedShards(enabled bool) Option {
 // [WithInversionCache] turns that off. The instruction set options, [WithAVX2] among them, decide the
 // dispatch table the codec codes with, so two codecs of one shape can code with different kernels.
 //
-// It returns [ErrInvShardNum] when dataShards is below one or parityShards is negative, and
-// [ErrMaxShardNum] when dataShards plus parityShards overflows or passes what the field holds. A shape
-// whose matrix cannot be inverted reports [errSingular], and a hand-written parity matrix that does not
-// fit the shape reports the error of [WithCustomMatrix].
+// Which codec codes the block follows the two shard counts and the two Leopard options. A shape of 256
+// shards or fewer that no Leopard option asked for is coded by the matrix codec, and so is a shape
+// without a parity shard, which has nothing to code. [WithLeopardGF16] asks for the codec of GF(2^16)
+// at any shard count, and [WithLeopardGF] for a Leopard codec at any count: the one of GF(2^8) where
+// the two counts stay within 256 and the one of GF(2^16) above them. A shape above 256 shards is coded
+// by the codec of GF(2^16) whatever the options say, because no other codec reaches that far.
+//
+// It returns [ErrInvShardNum] when dataShards is below one or parityShards is negative, or when a
+// Leopard codec is asked for a shape that has no parity shard, and [ErrMaxShardNum] when dataShards
+// plus parityShards overflows or passes what the field of the codec it chose holds. A shape whose
+// matrix cannot be inverted reports [errSingular], a shape whose counts do not fit the group rule of a
+// Leopard transform reports [ErrInvShardCombo], and a hand-written parity matrix that does not fit the
+// shape reports the error of [WithCustomMatrix].
 func New(dataShards, parityShards int, opts ...Option) (Encoder, error) {
 	cfg := defaultConfig()
 	for _, opt := range opts {
 		opt(&cfg)
 	}
+	if cfg.workAlloc == nil {
+		cfg.workAlloc = new(defaultWorkAllocator)
+	}
 	if dataShards <= 0 || parityShards < 0 {
 		return nil, ErrInvShardNum
 	}
-	// The check against maxShards compares the two counts together, so total has to be a sum that did
-	// not overflow first.
+	// Every check below, here and in the two Leopard constructors, compares a shard count against the
+	// two counts together, so that total has to be a sum that did not overflow first.
 	total := dataShards + parityShards
-	if total < dataShards || total > maxShards {
+	if total < dataShards {
 		return nil, ErrMaxShardNum
+	}
+	// The first case takes every shape whose two counts pass maxShards, whatever the options say, which
+	// is what leaves the matrix codec below only shapes its field of eight bits holds. A Leopard
+	// constructor repeats the check for its own field, which is wider, and answers the errors of a shape
+	// it cannot code.
+	switch {
+	case cfg.leopard == leopardGF16 && parityShards > 0 || total > maxShards:
+		return newFF16(dataShards, parityShards, cfg.workAlloc, cfg.isaOff)
+	case cfg.leopard == leopardGF8 && parityShards > 0:
+		return newLeopardFF8(dataShards, parityShards, cfg.workAlloc, cfg.isaOff)
 	}
 	rs := &reedSolomon{
 		dataShards:   dataShards,

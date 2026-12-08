@@ -23,7 +23,8 @@ package reedsolomon
 // XOR_FAMILIES. Of the four settings of the 256-bit family, four vectors lost the least, 0.76 percent of
 // the widest setting at 4096 bytes, where one vector lost 7.11 percent of the form that adds. Of the
 // four settings of the widest family none lost more than 2 percent of any other at either size, and one
-// vector lost the least of them, 1.31 percent at 87360 bytes.
+// vector lost the least of them, 1.31 percent at 87360 bytes. One vector of 64 bytes is also the unit of
+// a shard of both Leopard codecs, so a call over a whole chunk of a shard leaves no byte to the loop.
 var xorKernelSets = [2]xorKernelSet{
 	{
 		name:  "xorAvx2",

@@ -1,0 +1,584 @@
+package reedsolomon
+
+import (
+	"bytes"
+	"fmt"
+	"strings"
+	"testing"
+)
+
+// The checks every kernel set of the GF(2^8) Leopard codec runs through: each set this CPU can run, and
+// the portable path beside it, must leave the same bytes in the buffers of the calls that multiply a
+// buffer by one field constant. Three of those calls hold one kernel each, and the fourth, the fused
+// load of the first layer of a group, holds the multiply kernel and the binary XOR of two buffers one
+// after the other, so it is compared by its own check.
+//
+// The expected bytes are what the same call leaves where no kernel is installed, so the comparison needs
+// no second copy of the arithmetic. What the portable path is worth on its own is covered by
+// TestLeopard8EncodeMatchesTheGoCodec and TestLeopard8RebuildMatchesTheGoCodec, which every set below is
+// run through again, and which answer against the tables of the reference codec of the Go package.
+//
+// A call takes the set it multiplies with as its argument, so the sets of this CPU that the codec of a
+// call never picks are reached here by naming them to the call. The two butterflies of a set that reads
+// the pair of nibble tables differ from those of a set that reads the bit matrix by the shape of that
+// read alone, and a check of one of them never reaches the other unless the check names it.
+
+// leo8KernelLengths are the buffer lengths of a comparison, counted in bytes, which cover how the two
+// paths of a call hand a buffer over to each other: 40 is below one unit of [leo8Unit] bytes, so only
+// the portable path runs a call on it; 64 is one unit and the block of the narrow kernels; 128 is the
+// block of the widest ones; 192 and 320 are counts of an odd number of units; and 216 is not a multiple
+// of a unit at all, so a call runs its kernel over the whole blocks of it and its own loop over the
+// bytes the last block leaves.
+var leo8KernelLengths = []int{40, 64, 128, 192, 320, 216}
+
+// leo8KernelOffsets shift the bytes of a test pair. The bytes of one buffer of one length reach as far
+// as its length, so the offsets of a length together carry every byte value through both buffers.
+var leo8KernelOffsets = []int{0, 64, 128, 192}
+
+// leo8Way is one way the package has of multiplying a buffer by a constant: the name a check reports and
+// the set to hand the call. No set names the portable path.
+type leo8Way struct {
+	name string
+	set  *leoKernelSet8
+}
+
+// leo8WaysOfMultiplying lists the portable path and every set this CPU can run. A build that installs no
+// set has the portable path alone.
+func leo8WaysOfMultiplying() []leo8Way {
+	ways := []leo8Way{{name: "portable"}}
+	for i := range leoKernelSetsOf8 {
+		ways = append(ways, leo8Way{name: leoKernelSetsOf8[i].name, set: &leoKernelSetsOf8[i]})
+	}
+	return ways
+}
+
+// leo8WayNames names the ways of multiplying in a line a check logs, which is where a run on a machine
+// says which of the sets it reached.
+func leo8WayNames(ways []leo8Way) string {
+	names := make([]string, 0, len(ways))
+	for _, way := range ways {
+		names = append(names, way.name)
+	}
+	return strings.Join(names, ", ")
+}
+
+// leo8ForceCodecs makes every codec of GF(2^8) that newLeopardFF8 answers from here on multiply with the
+// kernels of set, or with the portable path where set names nothing, and returns the function that hands
+// the choice back to what the build installs. A check of one set through a codec needs this instead of
+// naming the set to a call, because a codec keeps its set from the moment it is built.
+func leo8ForceCodecs(set *leoKernelSet8) func() {
+	leopard8InitConstants()
+	kernels, forced := leo8CodecKernels, leo8CodecForced
+	leo8CodecKernels, leo8CodecForced = set, true
+	return func() {
+		leo8CodecKernels, leo8CodecForced = kernels, forced
+	}
+}
+
+// leo8CodecKernels is the set of kernels a check forced upon the codecs newLeopardFF8 answers, and
+// leo8CodecForced says whether a check forced one at all. leo8ApplyForcedSet gives the set to a codec
+// the replay of the record file just built.
+var (
+	leo8CodecKernels *leoKernelSet8
+	leo8CodecForced  bool
+)
+
+// leo8ApplyForcedSet gives built the set of kernels a check forced upon newLeopardFF8, where a check
+// forced one. The record file replay builds its codecs itself, and this is how the check of one set
+// reaches them.
+func leo8ApplyForcedSet(built *leopardFF8) {
+	if leo8CodecForced {
+		built.kernels = leo8CodecKernels
+	}
+}
+
+// leo8Call is one of the three calls that multiply a buffer of the GF(2^8) codec by one field constant.
+type leo8Call int
+
+const (
+	// leo8InverseCall is the butterfly of the inverse transform, leo8ForwardCall that of the forward
+	// one, and leo8MultiplyCall the multiply of a whole buffer by one constant.
+	leo8InverseCall leo8Call = iota
+	leo8ForwardCall
+	leo8MultiplyCall
+)
+
+// leo8Calls names the three calls in the order a comparison runs them.
+var leo8Calls = []leo8Call{leo8InverseCall, leo8ForwardCall, leo8MultiplyCall}
+
+// apply runs the call over the two buffers with the multiplier of the exponent the test names and the
+// kernels of the set the way names, where a nil set leaves every byte of the call to the portable loops.
+// A multiply of a whole buffer has no case of the multiplier zero, so it takes no exponent below zero.
+// The binary XOR of a butterfly runs the Go loop of xor_kernel.go, which is what a codec without a set
+// of that family runs; TestXorKernelsMatchTheGoLoop compares the kernels of that family with it.
+func (c leo8Call) apply(kernels *leoKernelSet8, lower, higher []byte, exponent int) {
+	switch c {
+	case leo8InverseCall:
+		leo8InvButterfly(kernels, nil, lower, higher, leo8TestCoef(kernels, exponent))
+	case leo8ForwardCall:
+		leo8FwdButterfly(kernels, nil, lower, higher, leo8TestCoef(kernels, exponent))
+	case leo8MultiplyCall:
+		leo8MulSet(kernels, lower, higher, leo8TestCoef(kernels, exponent))
+	}
+}
+
+// leo8HasZeroCase reports whether the call has a case of the multiplier zero, which is the one case a
+// butterfly has that a multiply of a whole buffer does not.
+func (c leo8Call) hasZeroCase() bool { return c != leo8MultiplyCall }
+
+// leo8TestCoef is the multiplier of one case of a comparison: the row of the exponent and, where the set
+// names one, the two reads of the constant its kernels were built to look at. The negative exponent is
+// the case that names the multiplier zero, which has no row and no read of a constant at all.
+func leo8TestCoef(kernels *leoKernelSet8, exponent int) leo8Coef {
+	if exponent < 0 {
+		return leo8Row(kernels, leo8Cycle)
+	}
+	return leo8CoefOf(kernels, byte(exponent))
+}
+
+// leo8KernelPair returns the two buffers of one run. The lower holds a run of field elements that starts
+// at the offset and the higher the same run half a field further on, so that the two buffers of a run
+// hold different bytes and the offsets of one length hold every byte value in both of them. Every byte
+// the call handed back is marked in seen.
+func leo8KernelPair(length, offset int, seen *[leo8Elements]bool) ([]byte, []byte) {
+	lower, higher := make([]byte, length), make([]byte, length)
+	for i := range lower {
+		lower[i] = byte(i + offset)
+		higher[i] = byte(i + offset + leo8Elements/2)
+		seen[lower[i]] = true
+		seen[higher[i]] = true
+	}
+	return lower, higher
+}
+
+// leo8RunPair runs one call over copies of the pair and returns what the two copies hold afterwards, so
+// that the next run starts from the same bytes.
+func leo8RunPair(call leo8Call, kernels *leoKernelSet8, lower, higher []byte, exponent int) ([]byte, []byte) {
+	gotLower, gotHigher := bytes.Clone(lower), bytes.Clone(higher)
+	call.apply(kernels, gotLower, gotHigher, exponent)
+	return gotLower, gotHigher
+}
+
+// TestLeopard8KernelSetsMatchThePortableCalls compares each kernel set this CPU can run with the
+// portable path, one call at a time. The invariant it guards is that a kernel of the GF(2^8) codec
+// multiplies by the products of the multiply row of the same constant, byte for byte, over every length a
+// call is asked for and whatever bytes it is asked for: the buffers of a run therefore hold every byte
+// value across the offsets, and the cases cover the multiplier zero, the multiplier one of exponent 0,
+// the multiplier one of exponent [leo8Cycle], and every other exponent of the field.
+func TestLeopard8KernelSetsMatchThePortableCalls(t *testing.T) {
+	leopard8InitConstants()
+	leo8EnsureTabs()
+	if len(leoKernelSetsOf8) == 0 {
+		t.Skip("this build installs no set of kernels of GF(2^8), so no multiply kernel is kept out and nothing is compared")
+	}
+	for i := range leoKernelSetsOf8 {
+		set := &leoKernelSetsOf8[i]
+		t.Logf("set %s: block %d, needs %#04x, tabs %#02x, pass %d, multiply step %d",
+			set.name, set.block, set.needs, set.tabs, set.block, set.mulStep)
+	}
+	ways := leo8WaysOfMultiplying()
+	t.Logf("this CPU runs %d ways of multiplying GF(2^8): %s", len(ways), leo8WayNames(ways))
+	var seen [leo8Elements]bool
+	calls := 0
+	for _, way := range ways[1:] {
+		t.Run(way.name, func(t *testing.T) {
+			for _, length := range leo8KernelLengths {
+				for _, offset := range leo8KernelOffsets {
+					lower, higher := leo8KernelPair(length, offset, &seen)
+					for _, call := range leo8Calls {
+						first := -1
+						if !call.hasZeroCase() {
+							first = 0
+						}
+						for exponent := first; exponent < leo8Elements; exponent++ {
+							wantLower, wantHigher := leo8RunPair(call, nil, lower, higher, exponent)
+							gotLower, gotHigher := leo8RunPair(call, way.set, lower, higher, exponent)
+							calls++
+							if !bytes.Equal(gotLower, wantLower) || !bytes.Equal(gotHigher, wantHigher) {
+								// A pair that holds the same bytes names its last byte, which is the same in both.
+								atLower := min(firstDiff(gotLower, wantLower), len(gotLower)-1)
+								atHigher := min(firstDiff(gotHigher, wantHigher), len(gotHigher)-1)
+								t.Fatalf("%s, %d bytes at offset %d, %s by exponent %d: byte %d of the lower buffer is %02x, where the portable path leaves %02x; byte %d of the higher buffer is %02x, where the portable path leaves %02x",
+									way.name, length, offset, leo8CallName(call), exponent,
+									atLower, gotLower[atLower], wantLower[atLower],
+									atHigher, gotHigher[atHigher], wantHigher[atHigher])
+							}
+						}
+					}
+				}
+			}
+		})
+	}
+	t.Logf("%d pairs of calls over %d lengths, %d offsets and %d calls", calls,
+		len(leo8KernelLengths), len(leo8KernelOffsets), len(leo8Calls))
+	for value, hit := range seen {
+		if !hit {
+			t.Fatalf("no run ever handed byte value %#x to a call, so the comparison of the buffers says nothing about it", value)
+		}
+	}
+}
+
+// leo8CallName names one call in the message of a failure.
+func leo8CallName(call leo8Call) string {
+	switch call {
+	case leo8InverseCall:
+		return "the inverse butterfly"
+	case leo8ForwardCall:
+		return "the forward butterfly"
+	case leo8MultiplyCall:
+		return "the multiply of a buffer"
+	}
+	return "an unknown call"
+}
+
+// leo8LoadQuartet returns the four buffers of one run of the fused load: the two inputs hold a run of
+// field elements that starts at the offset and the same run half a field further on, and the two
+// outputs hold two other runs, which the load overwrites. Every byte the load was handed is marked in
+// seen. The two lists are given to the load as separate buffers rather than as one run cut in two,
+// because the load writes one output while reading the other, which is what the two kernels of the
+// multiply rely on.
+func leo8LoadQuartet(length, offset int, seen *[leo8Elements]bool) (lowerOut, higherOut, lowerIn, higherIn []byte) {
+	lowerOut, higherOut = make([]byte, length), make([]byte, length)
+	lowerIn, higherIn = make([]byte, length), make([]byte, length)
+	for i := range lowerIn {
+		lowerIn[i] = byte(i + offset)
+		higherIn[i] = byte(i + offset + leo8Elements/2)
+		lowerOut[i] = byte(i + offset + leo8Elements/4)
+		higherOut[i] = byte(i + offset + 3*leo8Elements/4)
+		seen[lowerIn[i]] = true
+		seen[higherIn[i]] = true
+		seen[lowerOut[i]] = true
+		seen[higherOut[i]] = true
+	}
+	return lowerOut, higherOut, lowerIn, higherIn
+}
+
+// leo8RunLoad runs the fused load of the first layer over copies of the two outputs and returns what
+// they hold afterwards, so that the next run starts from the same bytes. The two inputs are read only
+// and need no copy. The binary XOR of the load runs the Go loop of xor_kernel.go, as in [leo8Call.apply].
+func leo8RunLoad(kernels *leoKernelSet8, lowerOut, higherOut, lowerIn, higherIn []byte, exponent int) ([]byte, []byte) {
+	gotLower, gotHigher := bytes.Clone(lowerOut), bytes.Clone(higherOut)
+	leo8InvLoad(kernels, nil, gotLower, gotHigher, lowerIn, higherIn, leo8TestCoef(kernels, exponent))
+	return gotLower, gotHigher
+}
+
+// TestLeopard8KernelSetsMatchThePortableLoad compares each kernel set this CPU can run with the portable
+// path over the fourth call that multiplies a buffer of the codec by one field constant: the fused load
+// of the first layer of a group, which writes the sum of the two inputs into the higher output and the
+// lower input plus the product of that sum with the constant into the lower one. Where the codec runs a
+// set, that multiply runs as the multiply kernel of the set followed by the binary XOR of two buffers,
+// which is two passes instead of the one loop of the portable path, so the composition of the two needs
+// a check of its own beside the check of the calls that hold one kernel each.
+func TestLeopard8KernelSetsMatchThePortableLoad(t *testing.T) {
+	leopard8InitConstants()
+	leo8EnsureTabs()
+	if len(leoKernelSetsOf8) == 0 {
+		t.Skip("this build installs no set of kernels of GF(2^8), so no multiply kernel is kept out and nothing is compared")
+	}
+	var seen [leo8Elements]bool
+	calls := 0
+	for i := range leoKernelSetsOf8 {
+		set := &leoKernelSetsOf8[i]
+		t.Run(set.name, func(t *testing.T) {
+			for _, length := range leo8KernelLengths {
+				for _, offset := range leo8KernelOffsets {
+					lowerOut, higherOut, lowerIn, higherIn := leo8LoadQuartet(length, offset, &seen)
+					for exponent := -1; exponent < leo8Elements; exponent++ {
+						wantLower, wantHigher := leo8RunLoad(nil, lowerOut, higherOut, lowerIn, higherIn, exponent)
+						gotLower, gotHigher := leo8RunLoad(set, lowerOut, higherOut, lowerIn, higherIn, exponent)
+						calls++
+						if !bytes.Equal(gotLower, wantLower) || !bytes.Equal(gotHigher, wantHigher) {
+							// A pair that holds the same bytes names its last byte, which is the same in both.
+							atLower := min(firstDiff(gotLower, wantLower), len(gotLower)-1)
+							atHigher := min(firstDiff(gotHigher, wantHigher), len(gotHigher)-1)
+							t.Fatalf("%s, %d bytes at offset %d, the load of the first layer by exponent %d: byte %d of the lower output is %02x, where the portable path leaves %02x; byte %d of the higher output is %02x, where the portable path leaves %02x",
+								set.name, length, offset, exponent,
+								atLower, gotLower[atLower], wantLower[atLower],
+								atHigher, gotHigher[atHigher], wantHigher[atHigher])
+						}
+					}
+				}
+			}
+		})
+	}
+	t.Logf("%d pairs of loads over %d lengths and %d offsets", calls,
+		len(leo8KernelLengths), len(leo8KernelOffsets))
+	for value, hit := range seen {
+		if !hit {
+			t.Fatalf("no run ever handed byte value %#x to the load, so the comparison of the buffers says nothing about it", value)
+		}
+	}
+}
+
+// TestLeopard8KernelSetsReplayTheVectors runs the replay of the records of the reference codec through
+// every kernel set this CPU can run, so that a set is checked over a whole transform of a whole block
+// and not over one call at a time. Each codec the replay builds is given the set the check forced, which
+// is how a set the codec of this CPU would never pick is reached.
+func TestLeopard8KernelSetsReplayTheVectors(t *testing.T) {
+	ways := leo8WaysOfMultiplying()
+	t.Logf("this CPU runs %d ways of multiplying GF(2^8): %s", len(ways), leo8WayNames(ways))
+	for _, way := range ways {
+		t.Run(way.name, func(t *testing.T) {
+			restore := leo8ForceCodecs(way.set)
+			defer restore()
+			TestLeopard8EncodeMatchesTheGoCodec(t)
+			TestLeopard8RebuildMatchesTheGoCodec(t)
+		})
+	}
+}
+
+// leo8BenchWays returns the ways of multiplying that the benchmark of the kernels compares: every entry
+// of [leo8WaysOfMultiplying], and each kernel set again with the multiply of a buffer taken away from it.
+// The row of a set without the multiply shows what the two butterflies alone earn, and the row of the
+// same set whole shows what the multiply kernel adds on top of that.
+func leo8BenchWays() []leo8Way {
+	ways := leo8WaysOfMultiplying()
+	bench := make([]leo8Way, 0, 2*len(ways))
+	for _, way := range ways {
+		bench = append(bench, way)
+		if way.set == nil {
+			continue
+		}
+		trimmed := *way.set
+		trimmed.mul, trimmed.mulStep = nil, 0
+		bench = append(bench, leo8Way{name: way.name + "-no-multiply", set: &trimmed})
+	}
+	return bench
+}
+
+// BenchmarkLeopard8KernelCodes times the encode and the rebuild of the shapes of the family through every
+// way this build can multiply a buffer, in one run of one test binary. The rows of
+// [BenchmarkLeopard16Encode] and [BenchmarkLeopard16Reconstruct] are the control: no call of the GF(2^16)
+// codec reads a table or a kernel of the family of the GF(2^8) codec, so those rows must not move.
+func BenchmarkLeopard8KernelCodes(b *testing.B) {
+	for _, way := range leo8BenchWays() {
+		b.Run(way.name, func(b *testing.B) {
+			restore := leo8ForceCodecs(way.set)
+			defer restore()
+			for _, shape := range leopard8BenchShapes {
+				name := fmt.Sprintf("%dx%d", shape[0], shape[1])
+				b.Run("encode/"+name, func(b *testing.B) {
+					enc := leo8Codec(b, shape[0], shape[1])
+					shards := leo8Block(b, enc, shape[0], shape[1], leopard8BenchSize, 0)
+					leo8BenchEncode(b, enc, shards, shape)
+				})
+				b.Run("rebuild/"+name, func(b *testing.B) {
+					enc := leo8Codec(b, shape[0], shape[1])
+					whole := leo8Block(b, enc, shape[0], shape[1], leopard8BenchSize, 0)
+					leo8BenchRebuild(b, enc, whole, shape)
+				})
+			}
+		})
+	}
+}
+
+// leo8GroupTriples are the three skew entries of a group that a comparison of the butterfly of four
+// buffers hands the kernel. The first five hold no entry of the multiplier zero, which is the case the
+// kernel of all three multiplies takes, and the last three hold it in the first two entries, which is
+// the case of the kernel that leaves those two multiplies out. The entries that name a multiplier of the
+// field are drawn, and the multiplier one of exponent 0 and that of exponent 254 stand among them.
+var leo8GroupTriples = [][3]byte{
+	{0, 0, 0},
+	{1, 2, 3},
+	{40, 90, 137},
+	{254, 1, 7},
+	{17, 200, 63},
+	{leo8Cycle, leo8Cycle, 0},
+	{leo8Cycle, leo8Cycle, 137},
+	{leo8Cycle, leo8Cycle, 254},
+}
+
+// leo8GroupMixes hold the entries of a group in the combinations no transform of the package reaches,
+// which are the mixes of an entry of the multiplier zero and one that does not name it. No kernel exists
+// for one of them, and leo8GroupKernel8 answers nil, which is the sign to the caller to run the four
+// butterflies of two buffers over the group.
+var leo8GroupMixes = [][3]byte{
+	{leo8Cycle, 1, 2},
+	{1, leo8Cycle, 2},
+	{1, 2, leo8Cycle},
+	{leo8Cycle, 1, leo8Cycle},
+	{leo8Cycle, leo8Cycle, leo8Cycle},
+}
+
+// leo8GroupQuartet returns the four buffers of one run of the butterfly of four buffers: each holds a
+// run of field elements a quarter of the field further on than the buffer before it, so that the four
+// buffers of a run hold different bytes and the offsets of one length hand every byte value to all four
+// of them. The buffers stand beside each other and none of them is the other's half, because the kernel
+// reads the four and writes the four. Every byte a run was handed is marked in seen.
+func leo8GroupQuartet(length, offset int, seen *[leo8Elements]bool) [][]byte {
+	buf := make([][]byte, 4)
+	for i := range buf {
+		buf[i] = make([]byte, length)
+		for j := range buf[i] {
+			buf[i][j] = byte(j + offset + i*leo8Elements/4)
+			seen[buf[i][j]] = true
+		}
+	}
+	return buf
+}
+
+// leo8RunGroup runs the kernel of four buffers over a copy of the four buffers and returns what the copy
+// holds afterwards, so that the next run starts from the same bytes. The binary XOR of the butterflies
+// that finish the bytes the kernel leaves behind runs the Go loop of xor_kernel.go, as in [leo8Call.apply].
+func leo8RunGroup(kernels *leoKernelSet8, buf [][]byte, e1, e2, e3 byte, group func(shards [][]byte, n int, consts *leoTab48), inverse bool) [][]byte {
+	got := make([][]byte, 4)
+	for i := range got {
+		got[i] = bytes.Clone(buf[i])
+	}
+	leo8Group8(kernels, nil, got, 0, 1, e1, e2, e3, group, inverse)
+	return got
+}
+
+// TestLeopard8GroupKernelsMatchThePortableGroups compares the butterfly of four buffers of every set
+// this CPU can run with the four butterflies of two buffers of the same order over the same bytes. The
+// invariant it guards is that one pass over the four buffers of a group leaves the bytes the four
+// butterflies leave, whatever the three skew entries of the group are and whatever the length of a
+// buffer: the lengths of [leo8KernelLengths] cover the whole passes of the kernel, the bytes below its
+// last pass, which the butterflies of two buffers finish, and a length below one pass, where the
+// butterflies run the whole width. The two kinds of the three entries that the transforms reach are run
+// for both directions, and every byte value of the field reaches every one of the four buffers.
+func TestLeopard8GroupKernelsMatchThePortableGroups(t *testing.T) {
+	leopard8InitConstants()
+	leo8EnsureTabs()
+	if len(leoKernelSetsOf8) == 0 {
+		t.Skip("this build installs no set of kernels of GF(2^8), so no butterfly of four buffers is built and nothing is compared")
+	}
+	var seen [leo8Elements]bool
+	runs := 0
+	for i := range leoKernelSetsOf8 {
+		set := &leoKernelSetsOf8[i]
+		installed := set.ifft4 != nil || set.fft4 != nil || set.ifft4No12 != nil || set.fft4No12 != nil
+		if !installed {
+			t.Logf("set %s installs no butterfly of four buffers", set.name)
+			continue
+		}
+		if set.ifft4 == nil || set.fft4 == nil || set.ifft4No12 == nil || set.fft4No12 == nil || set.consts4 == nil {
+			t.Fatalf("set %s installs the butterfly of four buffers with a kernel or the read of the three constants missing", set.name)
+		}
+		for _, inverse := range []bool{true, false} {
+			direction := "forward"
+			if inverse {
+				direction = "inverse"
+			}
+			t.Run(set.name+"-"+direction, func(t *testing.T) {
+				for _, triple := range leo8GroupTriples {
+					group := leoGroupKernel8(set, triple[0], triple[1], triple[2], inverse)
+					if group == nil {
+						t.Fatalf("%s, %s transform: the set answers no kernel of the entries %v, which hold no mix of the two kinds",
+							set.name, direction, triple)
+					}
+					for _, length := range leo8KernelLengths {
+						for _, offset := range leo8KernelOffsets {
+							buf := leo8GroupQuartet(length, offset, &seen)
+							want := make([][]byte, 4)
+							for i := range want {
+								want[i] = bytes.Clone(buf[i])
+							}
+							leo8GroupButterflies(nil, nil, want[0], want[1], want[2], want[3],
+								leo8Row(nil, triple[0]), leo8Row(nil, triple[1]), leo8Row(nil, triple[2]), inverse)
+							got := leo8RunGroup(set, buf, triple[0], triple[1], triple[2], group, inverse)
+							runs++
+							for i := range got {
+								if !bytes.Equal(got[i], want[i]) {
+									t.Fatalf("%s, %s transform, entries %v, %d bytes at offset %d: buffer %d holds % x at the first difference, where the four butterflies leave % x",
+										set.name, direction, triple, length, offset, i,
+										got[i][firstDiff(got[i], want[i]):min(firstDiff(got[i], want[i])+8, length)],
+										want[i][firstDiff(got[i], want[i]):min(firstDiff(got[i], want[i])+8, length)])
+								}
+							}
+						}
+					}
+				}
+				for _, triple := range leo8GroupMixes {
+					if group := leoGroupKernel8(set, triple[0], triple[1], triple[2], inverse); group != nil {
+						t.Fatalf("%s, %s transform: the set answers a kernel of the entries %v, which mix the two kinds",
+							set.name, direction, triple)
+					}
+				}
+			})
+		}
+	}
+	if runs == 0 {
+		t.Skip("no set this build installs installs the butterfly of four buffers, so there is nothing to compare")
+	}
+	t.Logf("%d runs of the butterfly of four buffers over %d lengths and %d offsets", runs,
+		len(leo8KernelLengths), len(leo8KernelOffsets))
+	for value, hit := range seen {
+		if !hit {
+			t.Fatalf("no run ever handed byte value %#x to the butterfly of four buffers, so the comparison of the buffers says nothing about it", value)
+		}
+	}
+}
+
+// TestLeopard8GroupEntriesHaveTheTwoKindsTheTransformsReach walks the three skew entries of every block
+// of every transform of the package and checks that they are one of the two kinds the family writes a
+// kernel for. The invariant it guards is that no transform ever asks for a kernel of a mix of the two
+// kinds: the skew table holds the multiplier zero at the positions of a power of two minus one, and the
+// three entries of a block are spaced by the stride of the layer below it, so either the front pair of
+// them sits on such a position together or none of them does. leo8GroupKernel8 answers nil for every
+// other combination, which would send the group to the butterflies of two buffers, and a kind outside
+// the two below would leave whole groups of a transform to those butterflies.
+func TestLeopard8GroupEntriesHaveTheTwoKindsTheTransformsReach(t *testing.T) {
+	leopard8InitConstants()
+	whole, front := 0, 0
+	for _, size := range leo8TestSizes() {
+		for _, base := range leo8TestWindows(size) {
+			for limit := 1; limit <= size; limit++ {
+				// The transform reads the entries at base+r+d, base+r+2d and base+r+3d of a block
+				// whose start stays below limit, and the highest of those is below base+limit.
+				if base+limit-1 >= len(leopard8Skew) {
+					continue
+				}
+				for d := 1; 4*d <= size; d *= 4 {
+					for r := 0; r < limit; r += 4 * d {
+						mask := 0
+						if leopard8Skew[base+r+d] == leo8Cycle {
+							mask |= 1
+						}
+						if leopard8Skew[base+r+2*d] == leo8Cycle {
+							mask |= 2
+						}
+						if leopard8Skew[base+r+3*d] == leo8Cycle {
+							mask |= 4
+						}
+						switch mask {
+						case 0:
+							whole++
+						case 3:
+							front++
+						default:
+							t.Fatalf("size %d, window %d, limit %d: the block at r = %d and stride %d holds the skew entries %d, %d and %d, whose mask %d is neither of the two kinds",
+								size, base, limit, r, d,
+								leopard8Skew[base+r+d], leopard8Skew[base+r+2*d], leopard8Skew[base+r+3*d], mask)
+						}
+					}
+				}
+			}
+		}
+	}
+	if whole == 0 || front == 0 {
+		t.Fatalf("the walk of %d blocks of the whole multiplies and %d of the front pair found one kind only", whole, front)
+	}
+	t.Logf("%d blocks multiply with all three constants, %d leave the front pair out", whole, front)
+}
+
+// leo8TestSizes answers the transform sizes of the package: every power of two a transform of either
+// field of eight bits runs, from the smallest that runs a pair of layers to the widest the field holds.
+func leo8TestSizes() []int {
+	sizes := make([]int, 0, 8)
+	for size := 4; size <= leo8Elements; size *= 2 {
+		sizes = append(sizes, size)
+	}
+	return sizes
+}
+
+// leo8TestWindows answers the windows a transform of the given size reads: the front of the skew table,
+// which is the window of a rebuild and of the forward transform of an encode, and the window of every
+// data group of an encode, which starts one below the end of the group before it.
+func leo8TestWindows(size int) []int {
+	windows := []int{-1}
+	for group := size; group*2 <= leo8Elements; group += size {
+		windows = append(windows, group-1)
+	}
+	return windows
+}

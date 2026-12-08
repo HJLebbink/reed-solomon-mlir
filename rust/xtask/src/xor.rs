@@ -2,10 +2,12 @@
 //! binary XOR of two buffers into a third, written from the MLIR body `xor-body.mlir` with the steps
 //! every other kernel of this tool shares.
 //!
-//! A codec needs the binary XOR of two buffers in two places: the update of a shard turns the old
-//! version of a block into the difference of the two versions, and a rebuild joins two partial
-//! decodings. Each of them runs the loop over a whole shard today, at the width of a machine word or
-//! of one byte, and the widest buffers of a block are those of a shard.
+//! A codec needs the binary XOR of two buffers in four places: the transforms of GF(2^16) merge a
+//! difference into a shard, the transforms of GF(2^8) run the XOR of a butterfly layer and the layer
+//! that writes the XOR of two buffers into a third one, and the update of a shard turns the old
+//! version of a block into the difference of the two versions. Each of them runs the loop over a whole
+//! shard today, at the width of a machine word or of one byte, and the widest buffers of a block are
+//! those of a shard.
 //!
 //! Two forms share the body, and the two lines that name the source of each load pick which one a
 //! kernel is. The form that adds a buffer into what it writes reads the destination as one of its two
@@ -124,12 +126,13 @@ pub(crate) static XOR_FAMILIES: &[&XorFamily] = &[
         phrase: "on the 512-bit registers of AVX-512",
         // The setting of the U knob that ran fastest on core 2 of the ice machine, an 11th Gen Intel
         // i9-11900K, at 4096 and at 87360 bytes: one data vector, so one iteration of the block loop
-        // covers 64 bytes. The medians of five runs of the form that adds a buffer into what it writes
-        // were 163841 MB/s at 4096 bytes and 78546 at 87360, and of the form that writes into a third
-        // buffer 158749 and 55113; the eight-byte loop of this package gave 16580 and 17266. No setting
-        // of the knob lost more than 1.9 percent of any other at either size, because the loop already
-        // reads and writes a register of the width per instruction, so the family keeps the narrowest
-        // iteration, the one that hands no tail to the loop.
+        // covers 64 bytes. That is the unit of a shard of both Leopard codecs, which leaves no byte of a
+        // chunk of a shard to the loop of xor_kernel.go. The medians of five runs of the form that adds a
+        // buffer into what it writes were 163841 MB/s at 4096 bytes and 78546 at 87360, and of the form
+        // that writes into a third buffer 158749 and 55113; the eight-byte loop of this package gave
+        // 16580 and 17266. No setting of the knob lost more than 1.9 percent of any other at either size,
+        // because the loop already reads and writes a register of the width per instruction, so the
+        // family keeps the narrowest iteration, the one that hands no tail to the loop.
         vectors: &[1],
     },
     &XorFamily {
@@ -151,14 +154,15 @@ pub(crate) static XOR_FAMILIES: &[&XorFamily] = &[
         prefix: "xorNeon",
         phrase: "on the 128-bit registers of Advanced SIMD",
         // The setting of the U knob that ran fastest on both cores of the GB10 at 4096 and at 87360
-        // bytes: four data vectors, so one iteration of the block loop covers 64 bytes. The choice
-        // belongs to core 2 (the Cortex-A725), where the unroll is what carries the call: the medians
-        // of five runs of the form that adds a buffer into what it writes were 34379, 37354, 40254 and
-        // 40200 MB/s at 4096 bytes for one, two, four and eight vectors, and of the form that writes
-        // into a third buffer 31320, 34313, 37737 and 38630, so four vectors gave 17 and 20 percent
-        // more than one of them. On core 8 (the Cortex-X925) the four settings of either form came
-        // within 1.3 percent of the widest of them at either size. Four vectors lost the least of the
-        // four settings wherever a call landed, 2.3 percent at 4096 bytes on core 2, where eight
+        // bytes: four data vectors, so one iteration of the block loop covers 64 bytes, which is the unit
+        // of a shard of both Leopard codecs and leaves no byte of a chunk of a shard to the loop of
+        // xor_kernel.go. The choice belongs to core 2 (the Cortex-A725), where the unroll is what carries
+        // the call: the medians of five runs of the form that adds a buffer into what it writes were
+        // 34379, 37354, 40254 and 40200 MB/s at 4096 bytes for one, two, four and eight vectors, and of
+        // the form that writes into a third buffer 31320, 34313, 37737 and 38630, so four vectors gave 17
+        // and 20 percent more than one of them. On core 8 (the Cortex-X925) the four settings of either
+        // form came within 1.3 percent of the widest of them at either size. Four vectors lost the least
+        // of the four settings wherever a call landed, 2.3 percent at 4096 bytes on core 2, where eight
         // vectors lost 2.4 percent at 87360 bytes of the same core. The eight-byte loop of this package
         // gave 10207 and 10604 MB/s on core 2 and 18829 and 19015 on core 8.
         vectors: &[4],

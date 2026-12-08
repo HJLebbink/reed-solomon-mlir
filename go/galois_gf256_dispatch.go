@@ -307,7 +307,7 @@ func gf256NibbleBlock(coef byte, vectorLen int, block *[gf256Block]byte) {
 // gf256NibbleBlockOfRow fills block the way [gf256NibbleBlock] does, for the constant whose multiply
 // row is row. The entry of a nibble is the product of the element that holds only that nibble. A
 // multiply by one constant splits over the two nibbles of an element. So any field whose multiply is
-// linear over the bits can fill a block this way.
+// linear over the bits can fill a block this way. The GF(2^8) field of Leopard is one of them.
 func gf256NibbleBlockOfRow(row *[256]byte, vectorLen int, block *[gf256Block]byte) {
 	for k := 0; k < 16; k++ {
 		low := row[byte(k)]

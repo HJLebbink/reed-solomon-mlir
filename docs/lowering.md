@@ -8,16 +8,25 @@ checks that stop a bad kernel.
 
 The kernels come from the files of `mlir/`:
 
-| File            | Holds                                                               |
-| --------------- | ------------------------------------------------------------------- |
-| `body.mlir`     | the loop that every shape and target of the GF(2^8) families shares |
-| `common.mlir`   | address helpers that the loop and the targets use                   |
-| `gfni512.mlir`  | the loads, stores and multiplies of the AVX-512 GFNI target         |
-| `gfni256.mlir`  | the loads, stores and multiplies of the 256-bit GFNI target         |
-| `avx512bw.mlir` | the loads, stores and multiplies of the AVX-512 target with no GFNI |
-| `avx2.mlir`     | the loads, stores and multiplies of the AVX2 target                 |
-| `neon.mlir`     | the loads, stores and multiplies of the NEON target                 |
-| `xor-body.mlir` | the loop of the kernels that XOR one buffer into another            |
+| File                | Holds                                                               |
+| ------------------- | ------------------------------------------------------------------- |
+| `body.mlir`         | the loop that every shape and target of the GF(2^8) families shares |
+| `common.mlir`       | address helpers that the loop and the targets use                   |
+| `gfni512.mlir`      | the loads, stores and multiplies of the AVX-512 GFNI target         |
+| `gfni256.mlir`      | the loads, stores and multiplies of the 256-bit GFNI target         |
+| `avx512bw.mlir`     | the loads, stores and multiplies of the AVX-512 target with no GFNI |
+| `avx2.mlir`         | the loads, stores and multiplies of the AVX2 target                 |
+| `neon.mlir`         | the loads, stores and multiplies of the NEON target                 |
+| `xor-body.mlir`     | the loop of the kernels that XOR one buffer into another            |
+| `leo-body.mlir`     | the loop of the Leopard kernels                                     |
+| `leo-shard.mlir`    | the shard reads and writes that every Leopard target shares         |
+| `leo-gfni.mlir`     | the Leopard hooks of the two GFNI targets                           |
+| `leo-avx2.mlir`     | the Leopard hooks of the AVX2 target                                |
+| `leo-neon.mlir`     | the Leopard hooks of the two NEON targets                           |
+| `leo-gfni16.mlir`   | the multiply of a GF(2^16) element on GFNI                          |
+| `leo-gfni8.mlir`    | the multiply of a GF(2^8) element on GFNI                           |
+| `leo-nibble16.mlir` | the multiply of a GF(2^16) element on AVX2 and NEON                 |
+| `leo-nibble8.mlir`  | the multiply of a GF(2^8) element on AVX2 and NEON                  |
 
 ## The steps
 
@@ -91,15 +100,17 @@ or failed.
 
 ## The generated files
 
-| File                                            | Holds                                 |
-| ----------------------------------------------- | ------------------------------------- |
-| `galois_gf256_amd64.s`, `galois_gf256_amd64.go` | the table kernels of the x86 targets  |
-| `galois_gf256_arm64.s`, `galois_gf256_arm64.go` | the table kernels of the NEON targets |
-| `galois_gf256cbit_amd64.s`, `.go`               | the coefficient-bit kernels of x86    |
-| `galois_gf256cbit_arm64.s`, `.go`               | the coefficient-bit kernels of NEON   |
-| `galois_xor_amd64.s`, `galois_xor_amd64.go`     | the XOR kernels of the x86 targets    |
-| `galois_xor_arm64.s`, `galois_xor_arm64.go`     | the XOR kernels of the NEON targets   |
-| `galois_gf256_dispatch_small_amd64.go`          | the kernel pairs of the grid of x86   |
-| `galois_gf256_dispatch_small_arm64.go`          | the kernel pairs of the grid of NEON  |
+| File                                            | Holds                                   |
+| ----------------------------------------------- | --------------------------------------- |
+| `galois_gf256_amd64.s`, `galois_gf256_amd64.go` | the table kernels of the x86 targets    |
+| `galois_gf256_arm64.s`, `galois_gf256_arm64.go` | the table kernels of the NEON targets   |
+| `galois_gf256cbit_amd64.s`, `.go`               | the coefficient-bit kernels of x86      |
+| `galois_gf256cbit_arm64.s`, `.go`               | the coefficient-bit kernels of NEON     |
+| `galois_leo_amd64.s`, `galois_leo_amd64.go`     | the Leopard kernels of the x86 targets  |
+| `galois_leo_arm64.s`, `galois_leo_arm64.go`     | the Leopard kernels of the NEON targets |
+| `galois_xor_amd64.s`, `galois_xor_amd64.go`     | the XOR kernels of the x86 targets      |
+| `galois_xor_arm64.s`, `galois_xor_arm64.go`     | the XOR kernels of the NEON targets     |
+| `galois_gf256_dispatch_small_amd64.go`          | the kernel pairs of the grid of x86     |
+| `galois_gf256_dispatch_small_arm64.go`          | the kernel pairs of the grid of NEON    |
 
 The first line of each file names this repository as the generator.

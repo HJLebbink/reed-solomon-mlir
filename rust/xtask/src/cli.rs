@@ -124,6 +124,11 @@ impl Out {
         to_out(&format!("ok   {}", self.green(text)));
     }
 
+    /// Reports a line that names what the command left for another command, in cyan.
+    pub(crate) fn note(&self, text: &str) {
+        to_out(&self.cyan(text));
+    }
+
     /// Reports a step of a command that failed, in red.
     pub(crate) fn fail(&self, text: &str) {
         to_err(&format!("FAIL {}", self.paint(RED_BOLD, text)));

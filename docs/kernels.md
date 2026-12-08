@@ -1,7 +1,7 @@
 # What a kernel computes
 
 This document explains the multiply that every GF(2^8) kernel does, the two families of kernels, and
-the names of the kernels.
+the names of the kernels. [leopard.md](leopard.md) covers the Leopard kernels.
 
 ## The multiply
 

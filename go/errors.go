@@ -30,8 +30,8 @@ var (
 	ErrMaxShardNum = errors.New("cannot create Encoder with more than 256 data+parity shards")
 
 	// ErrInvShardCombo says that the parity shard count and the data shard count of a shape are a
-	// combination the codec cannot code. The upstream API names this error. No codec of this package
-	// reports it.
+	// combination that a Leopard codec cannot code. The two Leopard codecs report it, and the matrix
+	// codec never does.
 	ErrInvShardCombo = errors.New("data and parity shard combination not supported by leopard encoder")
 
 	// ErrNotSupported says that the codec cannot do what the caller asked for.

@@ -312,10 +312,27 @@ func nameOf(set *xorKernelSet) string {
 	return fmt.Sprintf("the set %s", set.name)
 }
 
-// TestXorCodecCarriesTheChosenSet guards that a codec holds the set the options left standing: New
-// stores the set xorKernelOf answers for the options of the codec, so that a call of a codec adds two
-// buffers with the kernel the caller asked for and not with the one of the CPU.
+// TestXorCodecCarriesTheChosenSet guards that a codec holds the set the options left standing: the two
+// Leopard constructors store the set xorKernelOf answers for their options, and the codec of GF(2^8)
+// stores the one New answers for them, so that a call of a codec adds two buffers with the kernel the
+// caller asked for and not with the one of the CPU.
 func TestXorCodecCarriesTheChosenSet(t *testing.T) {
+	enc16, err := newFF16(10, 10, nil, isaAVX2)
+	if err != nil {
+		t.Fatalf("newFF16: %v", err)
+	}
+	if want := xorKernelOf(isaAVX2); enc16.xors != want {
+		t.Errorf("a codec of GF(2^16) of the options that took AVX2 away carries %v, expected %v",
+			nameOf(enc16.xors), nameOf(want))
+	}
+	enc8, err := newLeopardFF8(10, 10, nil, isaAVX2)
+	if err != nil {
+		t.Fatalf("newLeopardFF8: %v", err)
+	}
+	if want := xorKernelOf(isaAVX2); enc8.xors != want {
+		t.Errorf("a codec of GF(2^8) of the options that took AVX2 away carries %v, expected %v",
+			nameOf(enc8.xors), nameOf(want))
+	}
 	rs, err := New(7, 3, WithAVX512(false))
 	if err != nil {
 		t.Fatalf("New: %v", err)

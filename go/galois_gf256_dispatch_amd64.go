@@ -507,7 +507,7 @@ func gf256Affine(c byte) gf256Matrix {
 // gf256AffineOfRow is the matrix of [gf256Affine] for the constant whose multiply row is row. The entry
 // of a power of two holds the product of the element that holds only that bit, and the exclusive-or of
 // those products over the bits of an element is the product of the element. That is what lets the
-// matrix come out of any field whose multiply is linear over the bits.
+// matrix come out of any field whose multiply is linear over the bits, GF(2^8) of Leopard included.
 func gf256AffineOfRow(row *[256]byte) gf256Matrix {
 	var basis [8]byte
 	for b := range basis {
