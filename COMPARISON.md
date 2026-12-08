@@ -26,11 +26,13 @@ MLIR set adds a second method: the coefficient-bit kernel.
   tests of `go/` compare its output with records that upstream wrote.
 - **Table method.** Both sets compute a table kernel with the same GFNI matrices and lookup tables.
   Both sets XOR each product into a register per output and store each output once per loop pass.
-- **Go signature.** Both sets use `func(matrix, in, out [][]byte, start, n int)`, as in
-  `mulGFNI_10x4_64`.
+- **Go signature.** Both sets take the coefficients, the input shards, the output shards, a start
+  and a length, as `mulGFNI_10x4_64(matrix []uint64, in, out [][]byte, start, n int)` does.
 - **Output forms.** One form overwrites the outputs. The other form XORs into the outputs. The name of
-  the second form ends in `Xor` in the avo set and in `_xor` in the MLIR set.
-  `go/` runs its `_xor` kernels only in the groups of a shape without a row.
+  the second form ends in `Xor` in the avo set and in `_xor` in the MLIR set. `go/` runs an `_xor`
+  kernel in two cases:
+  - a call that adds into its outputs, such as `EncodeIdx` and `Update`;
+  - every group of inputs after the first, when a shape without a row runs as groups.
 - **Build.** Each package holds its set as generated files. Building either package needs Go only.
 
 ## What differs
@@ -49,28 +51,31 @@ MLIR set adds a second method: the coefficient-bit kernel.
   of the MLIR instructions for a named CPU model, such as `sapphirerapids` or `cortex-x925`.
 - **Size.** The avo assembly of the upstream package has 136,023 lines in `galois_gen_amd64.s` and
   72,599 lines in `galois_gen_nopshufb_amd64.s`, the file a build with the `nopshufb` tag uses. On
-  arm64 it has 28,874 lines in `galois_gen_arm64.s`. The MLIR assembly of `go/` holds 288,910 lines
-  in `galois_gf256_amd64.s` and 13,803 lines in `galois_gf256cbit_amd64.s`. On arm64 it holds
-  228,266 lines in `galois_gf256_arm64.s` and 4,162 lines in `galois_gf256cbit_arm64.s`. The two
-  Leopard files of `go/`, `galois_leo_amd64.s` and `galois_leo_arm64.s`, add 1,216 lines and 904
-  lines.
+  arm64 it has 28,874 lines in `galois_gen_arm64.s`. The MLIR assembly of `go/` holds about
+  315,000 lines in `galois_gf256_amd64.s` and about 13,800 lines in `galois_gf256cbit_amd64.s`. On
+  arm64 it holds about 228,000 lines in `galois_gf256_arm64.s` and about 4,200 lines in
+  `galois_gf256cbit_arm64.s`. The two Leopard files of `go/`, `galois_leo_amd64.s` and
+  `galois_leo_arm64.s`, add about 6,800 lines and about 3,600 lines.
 
 ### How the two sets run
 
 - **Call from Go.** Go calls an avo kernel directly. Go calls an MLIR kernel through a glue function.
   The glue function loads the Go arguments into the registers of the C calling convention. The LLVM
   code reads the arguments from those registers.
-- **Data per loop pass.** An avo kernel moves a fixed 32 or 64 bytes per input on each loop pass. An
-  MLIR kernel moves one, two or four vectors per input, chosen per shape.
+- **Data per loop pass.** An avo kernel on amd64 and a NEON kernel of upstream move a fixed 32 or 64
+  bytes per input on each loop pass. An SVE kernel of upstream moves one or two vectors of the
+  hardware: 16 or 32 bytes on a core with 128-bit SVE. An MLIR kernel moves one, two or four vectors
+  per input, chosen per shape.
 - **Coefficient loads.** An avo kernel loads as many coefficients into registers as fit before the
   loop, and loads the rest inside the loop. An MLIR kernel loads all coefficients either before the
   loop or inside the loop, chosen per shape.
 - **Ternary XOR.** Some avo kernels on amd64 use `vpternlogd`. The avo kernels on arm64 use none. In
   the MLIR kernels, LLVM forms `vpternlogq` on AVX-512 and `eor3` on Arm cores with SHA3. AVX2 and
   Arm cores without SHA3 have no such instruction. The MLIR kernels of those CPUs keep binary XORs.
-- **Last bytes of a call.** The avo kernels leave the bytes after the last whole loop pass to the Go
-  byte loop. On AVX-512 GFNI, the MLIR shapes 4x4, 11x4 and 12x4 have a masked kernel that writes
-  those bytes. The other MLIR kernels leave those bytes to the Go byte loop.
+- **Last bytes of a call.** Upstream gives the bytes after the last whole loop pass to its multiply
+  of one shard at a time. That multiply runs vector code over the longer pieces and a Go loop over
+  the rest. On AVX-512 GFNI, the MLIR shapes 4x4, 11x4 and 12x4 have a masked kernel that writes
+  those bytes. The other MLIR kernels leave those bytes to the portable kernel of `go/`.
 
 ### What the two sets cover
 
@@ -83,8 +88,10 @@ MLIR set adds a second method: the coefficient-bit kernel.
 - **Shapes.** The avo set has every shape up to 10x10 on amd64. On arm64 the avo set has only 10x1 to
   10x10. There, a call with fewer than 10 inputs gets zero coefficients for the missing inputs and
   does the work of 10 inputs. [docs/dispatch.md](docs/dispatch.md) lists the shapes of the MLIR set.
-- **Fallback.** Upstream has an avo kernel, or a group of them, for every shape and every call. In
-  `go/`, every shape has MLIR kernels, a row or a group of them, for every coding call.
+- **Fallback.** Upstream runs an avo kernel, or a group of them, when every shard of a call holds at
+  least 64 bytes and the call has at least three shards. Other calls run its multiply of one shard
+  at a time. In `go/`, every shape has MLIR kernels, a row or a group of them, for every coding
+  call.
   [docs/dispatch.md](docs/dispatch.md) lists the few cases that run the portable kernel of `go/`, a
   plain Go multiply that is many times slower.
 - **Calls.** Upstream runs vector code for every coding call: its avo kernels for encodes, rebuilds
@@ -96,25 +103,27 @@ MLIR set adds a second method: the coefficient-bit kernel.
   matrix.
   Each MLIR shape has the variant that measured fastest.
 - **CPUs without AVX-512 GFNI.** Each of these CPUs gets MLIR kernels of a separate target:
-  - AVX-512 without GFNI: the avo set runs the AVX2 table kernels. The MLIR set has a
-    coefficient-bit kernel for 12x4.
+  - AVX-512 without GFNI: the avo set runs the AVX2 table kernels. The MLIR set has table kernels
+    for 8x1 to 8x4 and 12x1 to 12x4, and a coefficient-bit kernel for 12x4.
   - AVX2 only: the avo set runs the AVX2 table kernels. The MLIR set has table kernels and a
     coefficient-bit kernel for 12x4 with beta 2.
   - GFNI on 256-bit registers only: the avo set runs the 256-bit GFNI table kernels. The MLIR set
     has table kernels and a coefficient-bit kernel for 12x4.
-  - Arm cores without SHA3: the avo set runs the same NEON kernels as on other cores. The MLIR set has
-    a second NEON set, built without `eor3`.
+  - Arm cores: upstream runs its SVE kernels on a core whose SVE vectors hold at most 256 bits, and
+    its NEON kernels on every other Arm core. The MLIR set runs NEON kernels on every Arm core. It
+    has a second NEON set, built without `eor3`, for the cores without SHA3.
 
 ## Measured speed
 
 `cargo xtask bench --base upstream` times `go/` against the upstream package at the commit the tool
-pins. The command copies that package to a work directory and adds `go/block_test.go` and
-`go/api_bench_test.go` to the copy.
+pins. The command copies that package to a work directory and adds `go/block_test.go`,
+`go/api_bench_test.go` and `go/isa_bench_test.go` to the copy.
 It builds one test binary per tree and runs the two binaries alternately on one pinned core, so
 both trees time the same benchmarks under the same names. The command prints the median MB/s of the
 runs of each tree. Every row below is the median of 10 pinned runs of one tree on one core of an
 NVIDIA GB10. The GB10 has two kinds of Arm cores: the Cortex-X925 rows ran on core 8, and the
-Cortex-A725 rows ran on core 2.
+Cortex-A725 rows ran on core 2. Both cores have SVE with 128-bit vectors, so the upstream rows ran
+the SVE kernels of upstream. The `go/` rows ran the `neon` table.
 
 | Benchmark                         | CPU core        | upstream MB/s | `go/` MB/s | Ratio |
 | --------------------------------- | --------------- | ------------- | ---------- | ----- |
@@ -163,9 +172,10 @@ filter to the end of a benchmark name, which leaves the upstream benchmarks that
 
 `BenchmarkGF256Block` of `go/benchmark_gf256_test.go` times the block encode above once per
 dispatch table of the running architecture, so the kernels of one shape are timed against each
-other in one test binary. The `neon` table and the `nosha3` table differ only in the ternary XOR
-of the SHA3 extension. With one goroutine, one second of work per run and 10 runs per core, the
-median of the 12x4 block was:
+other in one test binary. The `neon` table and the `nosha3` table hold the same shapes and settings.
+They differ in two ways. The `neon` kernels use `eor3`, the ternary XOR of SHA3, and LLVM schedules
+them for the Cortex-X925. LLVM schedules the `nosha3` kernels for the Neoverse N1. With one
+goroutine, one second of work per run and 10 runs per core, the median of the 12x4 block was:
 
 | Table    | CPU core        | Median MB/s |
 | -------- | --------------- | ----------- |
@@ -174,8 +184,8 @@ median of the 12x4 block was:
 | `neon`   | Arm Cortex-A725 | 10,188.03   |
 | `nosha3` | Arm Cortex-A725 | 8,590.42    |
 
-The rows are the `g1` cases, the ones of a single goroutine. The kernels that hold no `eor3` are
-12.7% slower than the `neon` kernels on the Cortex-X925 and 15.7% slower on the Cortex-A725. The
+The rows are the `g1` cases, the ones of a single goroutine. The `nosha3` kernels are 12.7% slower
+than the `neon` kernels on the Cortex-X925 and 15.7% slower on the Cortex-A725. The
 command below printed the runs of the Cortex-X925, and each line of a printed row is one
 measurement. `taskset -c 2` prints the runs of the Cortex-A725.
 
