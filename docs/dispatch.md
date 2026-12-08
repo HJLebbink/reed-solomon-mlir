@@ -224,7 +224,7 @@ These cases run the portable kernel:
 A MinIO erasure set has at most 16 drives, so MinIO uses shapes of at most 15 inputs and 8 outputs.
 Every such shape runs generated kernels for `Encode`, `Verify` and every rebuild, through a row or
 through groups. On the Arm Cortex-X925 core of an NVIDIA GB10, a rebuild of one lost data shard of
-12+4 runs at 73,261.01 MB/s, against 30,987.62 MB/s for the upstream package. Both are medians of
+12+4 runs at 76,652.24 MB/s, against 31,940.33 MB/s for the upstream package. Both are medians of
 10 pinned runs of `BenchmarkReconstruct/12x4/data1`, which `cargo xtask bench --base upstream`
 prints.
 

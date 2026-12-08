@@ -128,21 +128,23 @@ the SVE kernels of upstream. The `go/` rows ran the `neon` table.
 
 | Benchmark                         | CPU core        | upstream MB/s | `go/` MB/s | Ratio |
 | --------------------------------- | --------------- | ------------- | ---------- | ----- |
-| `BenchmarkBlock/8x4`              | Arm Cortex-X925 | 14,446.36     | 25,209.18  | 1.745 |
-| `BenchmarkBlock/12x4`             | Arm Cortex-X925 | 10,730.90     | 24,416.60  | 2.275 |
-| `BenchmarkBlock/8x4`              | Arm Cortex-A725 | 5,197.87      | 8,378.81   | 1.612 |
-| `BenchmarkBlock/12x4`             | Arm Cortex-A725 | 3,563.11      | 10,194.67  | 2.861 |
-| `BenchmarkReconstruct/12x4/data1` | Arm Cortex-X925 | 30,987.62     | 73,261.01  | 2.364 |
-| `BenchmarkReconstruct/12x4/dataP` | Arm Cortex-X925 | 10,957.26     | 21,327.61  | 1.946 |
-| `BenchmarkReconstruct/12x4/heal1` | Arm Cortex-X925 | 30,683.31     | 72,954.22  | 2.378 |
-| `BenchmarkReconstruct/12x4/heal2` | Arm Cortex-X925 | 21,195.53     | 38,747.60  | 1.828 |
-| `BenchmarkReconstruct/12x4/data1` | Arm Cortex-A725 | 9,818.37      | 22,610.47  | 2.303 |
-| `BenchmarkReconstruct/12x4/dataP` | Arm Cortex-A725 | 3,534.66      | 8,024.54   | 2.270 |
-| `BenchmarkReconstruct/12x4/heal1` | Arm Cortex-A725 | 9,775.26      | 22,583.14  | 2.310 |
-| `BenchmarkReconstruct/12x4/heal2` | Arm Cortex-A725 | 6,290.36      | 13,918.57  | 2.213 |
+| `BenchmarkBlock/8x4`              | Arm Cortex-X925 | 14,848.42     | 26,096.14  | 1.758 |
+| `BenchmarkBlock/12x4`             | Arm Cortex-X925 | 11,077.08     | 25,186.10  | 2.274 |
+| `BenchmarkBlock/8x4`              | Arm Cortex-A725 | 5,195.32      | 8,367.68   | 1.611 |
+| `BenchmarkBlock/12x4`             | Arm Cortex-A725 | 3,561.49      | 10,203.22  | 2.865 |
+| `BenchmarkReconstruct/12x4/data1` | Arm Cortex-X925 | 31,940.33     | 76,652.24  | 2.400 |
+| `BenchmarkReconstruct/12x4/dataP` | Arm Cortex-X925 | 11,299.03     | 22,279.33  | 1.972 |
+| `BenchmarkReconstruct/12x4/heal1` | Arm Cortex-X925 | 31,828.27     | 76,509.62  | 2.404 |
+| `BenchmarkReconstruct/12x4/heal2` | Arm Cortex-X925 | 21,692.07     | 41,850.84  | 1.929 |
+| `BenchmarkReconstruct/12x4/data1` | Arm Cortex-A725 | 9,805.74      | 22,771.67  | 2.322 |
+| `BenchmarkReconstruct/12x4/dataP` | Arm Cortex-A725 | 3,530.42      | 8,048.59   | 2.280 |
+| `BenchmarkReconstruct/12x4/heal1` | Arm Cortex-A725 | 9,760.23      | 22,749.14  | 2.331 |
+| `BenchmarkReconstruct/12x4/heal2` | Arm Cortex-A725 | 6,288.29      | 13,993.03  | 2.225 |
 
 The Ratio column is the MB/s of `go/` divided by the MB/s of upstream in the same row. The command
-prints the smallest and the largest run of every row beside its median.
+prints the smallest and the largest run of every row beside its median. On the Cortex-X925 the runs
+of one row spread by up to 5.5%, and on the Cortex-A725 by up to 2.6%. The ratio holds better than
+the MB/s, because the command runs the two trees in turn.
 
 `BenchmarkBlock` times `Split` and `Encode` of one 1 MiB block on one goroutine, the path a storage
 server takes per block. A 12x4 shard of that block holds 87,382 bytes and an 8x4 shard holds
@@ -180,18 +182,22 @@ goroutine, one second of work per run and 10 runs per core, the median of the 12
 
 | Table    | CPU core        | Median MB/s |
 | -------- | --------------- | ----------- |
-| `neon`   | Arm Cortex-X925 | 23,840.56   |
-| `nosha3` | Arm Cortex-X925 | 20,817.08   |
-| `neon`   | Arm Cortex-A725 | 10,188.03   |
-| `nosha3` | Arm Cortex-A725 | 8,590.42    |
+| `neon`   | Arm Cortex-X925 | 25,658.03   |
+| `nosha3` | Arm Cortex-X925 | 21,208.93   |
+| `neon`   | Arm Cortex-A725 | 10,187.85   |
+| `nosha3` | Arm Cortex-A725 | 8,586.84    |
 
-The rows are the `g1` cases, the ones of a single goroutine. The `nosha3` kernels are 12.7% slower
-than the `neon` kernels on the Cortex-X925 and 15.7% slower on the Cortex-A725. The
-command below printed the runs of the Cortex-X925, and each line of a printed row is one
-measurement. `taskset -c 2` prints the runs of the Cortex-A725.
+The rows are the `g1` cases, the ones of a single goroutine. The `nosha3` kernels are 17.3% slower
+than the `neon` kernels on the Cortex-X925 and 15.7% slower on the Cortex-A725. The commands below
+printed the runs of the Cortex-X925. Each pass of the loop times both tables once, so a slow period
+of the core slows both tables alike. `taskset -c 2` prints the runs of the Cortex-A725.
 
     cd go
-    taskset -c 8 go test -run '^$' -bench 'BenchmarkGF256Block/12x4' -benchtime=1s -count=10 .
+    go test -c -o gf256.test .
+    for i in $(seq 10); do
+      taskset -c 8 ./gf256.test -test.run '^$' -test.benchtime=1s \
+        -test.bench 'BenchmarkGF256Block/12x4/(neon|nosha3)/g1'
+    done
 
 Each sub-benchmark pins one table before it builds its encoder. On a core without the SHA3
 extension the `neon` rows are left out and the `nosha3` rows are timed, because the `neon` table

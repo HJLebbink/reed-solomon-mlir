@@ -18,9 +18,9 @@ On one Arm Cortex-X925 core of an NVIDIA GB10, one goroutine:
 
 | Call on one 1 MiB block             | Upstream MB/s | `go/` MB/s | Ratio |
 | ----------------------------------- | ------------: | ---------: | ----: |
-| Encode, 8 data and 4 parity shards  |        14,446 |     25,209 |  1.75 |
-| Encode, 12 data and 4 parity shards |        10,731 |     24,417 |  2.28 |
-| Rebuild one lost data shard, 12+4   |        30,988 |     73,261 |  2.36 |
+| Encode, 8 data and 4 parity shards  |        14,848 |     26,096 |  1.76 |
+| Encode, 12 data and 4 parity shards |        11,077 |     25,186 |  2.27 |
+| Rebuild one lost data shard, 12+4   |        31,940 |     76,652 |  2.40 |
 
 [COMPARISON.md](COMPARISON.md) holds every measured row and the commands that measure them.
 
