@@ -4,7 +4,7 @@
 //! the same coding matrices and writes the same parity bytes as that package, so a reader written in
 //! Rust can decode an object that MinIO encoded with the Go codec. Every matrix, every parity shard
 //! and every reconstruction the tests check here comes from vectors that the Go package wrote into
-//! `testdata/vectors.bin`. The Go test `testdata/rs_vectors_test.go` writes that file again.
+//! `testdata/vectors.bin`; `cargo xtask vectors` writes that file again.
 //!
 //! A block is cut into shards by [`ReedSolomon::split`], which lays them out inside one buffer the
 //! way the Go `Split` does, and [`ReedSolomon::encode`] fills the parity shards of that layout.

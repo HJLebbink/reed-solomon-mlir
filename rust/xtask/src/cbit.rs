@@ -1,0 +1,1573 @@
+//! The coefficient-bit kernels: the encode kernels of the default matrix of a shape, written from
+//! the bits of the coefficients of that matrix instead of of one affine transform per coefficient.
+//!
+//! Every coefficient of the matrix is the sum of the powers of two that its bits name, with 2 the
+//! field element x of GF(2^8). Multiplying an input by a coefficient therefore gathers into one XOR
+//! sum per bit of the coefficient: y[i][k] is the XOR of the inputs whose coefficient in output i
+//! has bit k set, and
+//!
+//!     out[i] = 2^0 * y[i][0] XOR 2^1 * y[i][1] XOR ... XOR 2^7 * y[i][7].
+//!
+//! Horner's rule folds that sum into eight steps that only ever multiply by 2:
+//!
+//!     h[i][7] = y[i][7]
+//!     h[i][k] = y[i][k] XOR 2*h[i][k+1]   for k = 6 down to 0
+//!     out[i]  = h[i][0]
+//!
+//! A multiply by 2 is the only multiplication the rule needs, and the target of a family says how it
+//! is written: on GFNI one affine transform with the bit matrix of 2, on NEON an arithmetic shift for
+//! the top bit, a mask of the reduction polynomial and an add of the byte to itself. Every other step
+//! of the rule is an XOR, which LLVM folds into vpternlogq and eor3 where it can. The work the outputs
+//! share is done once: an XOR sum several (i, k) ask for is built once, the sums of the distinct rows
+//! come from Paar's greedy common-pair elimination, and h[i][k] equals h[i'][k] whenever y[i][m]
+//! equals y[i'][m] for every m at or above k, so the multiply by 2 under a shared prefix is one
+//! instruction for all of the outputs that share it.
+//!
+//! The lower command writes these kernels with the steps of the other kernels, one pair of files per
+//! target of the family: galois_gf256cbit_amd64.s and galois_gf256cbit_amd64.go beside the files of
+//! the kernel table, and the arm64 pair for the NEON target. It builds the matrix of the shape itself
+//! over GF(2^8), so that it still runs when the generated files of the package are broken.
+
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use crate::gf::{cbit_coords, gf_affine, gf_encode_matrix};
+use crate::kernels::{Kernel, Target};
+
+/// The value of a row that holds no input at all, the constant zero. The signals at or above it number
+/// the inputs of the shape and then the operations of the network.
+pub(crate) const ZERO_SIGNAL: i32 = -1;
+
+/// The kind of XOR a network may hold, which is the kind the targets of its kernels have.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum CbitXor {
+    /// Binary networks hold only binary XORs, for the targets without a ternary XOR: AVX2, GFNI on
+    /// 256-bit registers, and NEON without SHA3.
+    Binary,
+    /// Ternary networks also hold ternary XORs, for the targets that do one in one instruction:
+    /// vpternlogq on AVX-512, and eor3 on NEON with SHA3.
+    Ternary,
+}
+
+impl CbitXor {
+    /// The kind as the name of a file and the -xor flags write it.
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            CbitXor::Ternary => "ternary",
+            CbitXor::Binary => "binary",
+        }
+    }
+}
+
+/// The count of data shards, the count of parity shards, the beta of every output that the Horner
+/// rule of its kernels folds the levels with, the part of a kernel name that tells two
+/// representations of one shape apart, and the settings of the U knob to generate for each target.
+///
+/// The coefficients of a shape are those of the default encode matrix, which no kernel reads, and the
+/// beta per output only says how the kernel reaches them: every output writes the same bytes whoever
+/// its beta is.
+pub(crate) struct CbitShape {
+    pub inputs: i32,
+    pub outputs: i32,
+    pub betas: &'static [u8],
+    /// `tag` stands behind cbit in the name of a kernel of the shape. The empty tag is the plain
+    /// name, which a shape uses while it holds no second representation.
+    pub tag: &'static str,
+    /// The settings of the U knob to generate for the target, per selector, and `None` leaves the
+    /// shape to the other targets.
+    pub u_gfni: Option<&'static [i32]>,
+    pub u_gfni256: Option<&'static [i32]>,
+    pub u_neon: Option<&'static [i32]>,
+    pub u_avx2: Option<&'static [i32]>,
+    pub u_avx512bw: Option<&'static [i32]>,
+    /// `tail_gfni` asks for the masked kernel of the bytes a call of the shape leaves below its last
+    /// whole iteration, which only the target with the masked hooks of them can write.
+    pub tail_gfni: bool,
+}
+
+/// A shape with no second representation and no kernel but the one of the plain name.
+pub(crate) const fn cbit_shape(inputs: i32, outputs: i32, betas: &'static [u8]) -> CbitShape {
+    CbitShape {
+        inputs,
+        outputs,
+        betas,
+        tag: "",
+        u_gfni: None,
+        u_gfni256: None,
+        u_neon: None,
+        u_avx2: None,
+        u_avx512bw: None,
+        tail_gfni: false,
+    }
+}
+
+/// The shapes the generator writes kernels for. The beta of an output is the one the basis study of
+/// the default matrix gives the fewest operations, and the powers of two stand beside it at 12x4,
+/// where both are generated so that the timing decides between them. The counts of the network of
+/// every shape are what the study counted for the same representation, which
+/// `cbit_counts_are_the_study` checks.
+pub(crate) static CBIT_SHAPES: &[CbitShape] = &[
+    CbitShape {
+        u_gfni: Some(&[2]),
+        ..cbit_shape(5, 4, &[7, 8, 14, 216])
+    },
+    CbitShape {
+        u_gfni: Some(&[2]),
+        ..cbit_shape(6, 4, &[2, 2, 156, 156])
+    },
+    CbitShape {
+        u_gfni: Some(&[2]),
+        ..cbit_shape(7, 4, &[216, 216, 216, 216])
+    },
+    CbitShape {
+        u_gfni: Some(&[2]),
+        ..cbit_shape(8, 4, &[38, 38, 38, 38])
+    },
+    CbitShape {
+        u_gfni: Some(&[2]),
+        ..cbit_shape(9, 4, &[154, 33, 242, 172])
+    },
+    CbitShape {
+        u_gfni: Some(&[2]),
+        u_gfni256: Some(&[2, 4]),
+        ..cbit_shape(10, 4, &[130, 130, 130, 130])
+    },
+    CbitShape {
+        u_gfni: Some(&[2]),
+        tail_gfni: true,
+        ..cbit_shape(11, 4, &[242, 242, 242, 242])
+    },
+    CbitShape {
+        u_gfni: Some(&[1, 2]),
+        u_gfni256: Some(&[1, 2, 4]),
+        u_neon: Some(&[1, 2, 4]),
+        u_avx2: Some(&[1, 2, 4]),
+        u_avx512bw: Some(&[1, 2, 4]),
+        ..cbit_shape(12, 4, &[2, 2, 2, 2])
+    },
+    CbitShape {
+        tag: "145",
+        u_gfni: Some(&[2]),
+        tail_gfni: true,
+        ..cbit_shape(12, 4, &[145, 145, 145, 145])
+    },
+    // The rows of two and three parity shards. The AVX-512 GFNI target runs the beta that the greedy
+    // builder charges the fewest operations for, which `cbit_beta_is_the_cheap_one` checks. A target
+    // whose multiply is arithmetic knows no beta but 2, so the NEON targets run the shape again with
+    // the powers of two, as 12x4 does. 13x3 needs no second entry: beta 2 is the cheapest beta there,
+    // and its kernels only ever run on the NEON targets.
+    CbitShape {
+        u_gfni: Some(&[2]),
+        ..cbit_shape(14, 2, &[3, 3])
+    },
+    CbitShape {
+        u_neon: Some(&[1, 2]),
+        ..cbit_shape(14, 2, &[2, 2])
+    },
+    CbitShape {
+        u_neon: Some(&[1, 2]),
+        ..cbit_shape(13, 3, &[2, 2, 2])
+    },
+];
+
+impl CbitShape {
+    /// Reports whether every output folds its levels with 2, which is the only multiply the
+    /// arithmetic form of the hook knows.
+    pub(crate) fn powers_of2(&self) -> bool {
+        !self.betas.is_empty() && self.betas.iter().all(|&b| b == 2)
+    }
+
+    /// The beta every output shares, when one beta serves the whole shape.
+    pub(crate) fn single_beta(&self) -> Option<u8> {
+        if self.betas.is_empty() {
+            return None;
+        }
+        if self.betas[1..].iter().all(|&b| b == self.betas[0]) {
+            Some(self.betas[0])
+        } else {
+            None
+        }
+    }
+
+    /// The coefficients of the shape: the parity rows of its default encode matrix.
+    pub(crate) fn coef(&self) -> Result<Vec<Vec<u8>>, String> {
+        gf_encode_matrix(self.inputs, self.outputs)
+    }
+
+    /// The beta of every output as a vector, which the builders of a network take and may keep.
+    pub(crate) fn beta_vec(&self) -> Vec<u8> {
+        self.betas.to_vec()
+    }
+
+    /// The beta of every output as one line of the comment of a kernel.
+    pub(crate) fn betas_line(&self) -> String {
+        self.betas
+            .iter()
+            .map(|b| b.to_string())
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
+    /// Names the eight XOR sums an output folds together, in the comment of a kernel.
+    fn levels(&self) -> String {
+        if self.powers_of2() {
+            return "bits of the eight Horner levels".to_string();
+        }
+        match self.single_beta() {
+            Some(b) => format!("coordinates in the basis of beta {b} of the eight Horner levels"),
+            None => format!(
+                "coordinates in the bases of betas {} of the eight Horner levels",
+                self.betas_line()
+            ),
+        }
+    }
+
+    /// Names one of the eight XOR sums of an output.
+    fn unit(&self) -> &'static str {
+        if self.powers_of2() {
+            "bit"
+        } else {
+            "coordinate"
+        }
+    }
+
+    /// The settings of the U knob of the shape for the target, which is the empty list when the
+    /// target generates no kernel of the shape. Both NEON targets read the same list, because they
+    /// lower the same kernels.
+    fn knob_list(&self, sel: KnobSel) -> &'static [i32] {
+        let list = match sel {
+            KnobSel::Gfni => self.u_gfni,
+            KnobSel::Gfni256 => self.u_gfni256,
+            KnobSel::Neon => self.u_neon,
+            KnobSel::Avx2 => self.u_avx2,
+            KnobSel::Avx512Bw => self.u_avx512bw,
+        };
+        list.unwrap_or(&[])
+    }
+
+    /// The kernels of the shape for the target: one per setting of the U knob of the shape, and the
+    /// masked kernel of the bytes a call leaves where the shape asks for one and the target holds the
+    /// masked hooks they need.
+    pub(crate) fn variants(&self, f: &CbitFamily) -> Vec<CbitVariant> {
+        let mut vs: Vec<CbitVariant> = self
+            .knob_list(f.knobs)
+            .iter()
+            .map(|&u| CbitVariant {
+                vectors: u,
+                tail: false,
+            })
+            .collect();
+        if self.tail_gfni && f.t.can_tail {
+            // A masked kernel writes the vectors of the target, whatever the kernel whose tail it
+            // writes writes.
+            vs.push(CbitVariant {
+                vectors: 1,
+                tail: true,
+            });
+        }
+        vs
+    }
+
+    /// The kinds of XOR of the targets that generate kernels of the shape, binary first, which are
+    /// the kinds of network the shape needs.
+    pub(crate) fn xor_kinds(&self) -> Vec<CbitXor> {
+        let mut has = [false; 2];
+        for f in CBIT_FAMILIES {
+            if !self.knob_list(f.knobs).is_empty() {
+                has[f.xor as usize] = true;
+            }
+        }
+        let mut kinds = Vec::new();
+        for k in [CbitXor::Binary, CbitXor::Ternary] {
+            if has[k as usize] {
+                kinds.push(k);
+            }
+        }
+        kinds
+    }
+
+    /// The name of the kernel of the shape on the target with `vectors` data vectors per iteration,
+    /// or, with `tail` set, of the masked kernel of the bytes a call leaves, which stands beside it
+    /// and writes one data vector at a time.
+    fn name(&self, f: &CbitFamily, vectors: i32, tail: bool) -> String {
+        let mut tag = "cbit".to_string();
+        if !self.tag.is_empty() {
+            tag.push_str(self.tag);
+        }
+        let mut knobs = format!("_u{vectors}");
+        if tail {
+            // A masked kernel writes the vectors of the target, so no setting of the U knob is left
+            // to tell its name apart from the name of the kernel whose tail it writes.
+            tag.push_str("_tail");
+            knobs = String::new();
+        }
+        Kernel::kernel_name(f.t, self.inputs, self.outputs, &format!("{tag}{knobs}"))
+    }
+}
+
+/// One kernel of a shape of the coefficient-bit family: the setting of the U knob of the kernel, or
+/// the masked kernel of the bytes a call leaves below its last whole iteration.
+pub(crate) struct CbitVariant {
+    pub vectors: i32,
+    pub tail: bool,
+}
+
+/// Which count of U-knob settings of a shape a family reads. The two NEON targets read one list.
+#[derive(Clone, Copy)]
+pub(crate) enum KnobSel {
+    Gfni,
+    Gfni256,
+    Neon,
+    Avx2,
+    Avx512Bw,
+}
+
+/// One target of the coefficient-bit family: the target, and how the multiply by the beta of an
+/// output is written for it.
+pub(crate) struct CbitFamily {
+    pub t: &'static Target,
+    /// The kind of XOR the target has, which picks the network its kernels are built from.
+    pub xor: CbitXor,
+    /// The hook that multiplies every byte of a data vector by the beta of an output, and the name of
+    /// the operand it reads beside the vector, empty for the hook that reads none. A hook that reads
+    /// none is arithmetic and multiplies by 2 alone, so the shape of such a family is the shape of the
+    /// powers of two.
+    pub mul2: &'static str,
+    pub mul_arg: &'static str,
+    /// The instructions the multiply is made of, in the comment of a kernel. `step` names one such
+    /// multiply in the sentence of Horner's rule, and `mul_noun` and `table_noun` name the multiplies
+    /// of the network and of the kernel table.
+    pub phrase: &'static str,
+    pub step: &'static str,
+    pub mul_noun: &'static str,
+    pub table_noun: &'static str,
+    /// The count of U-knob settings of a shape the family reads.
+    pub knobs: KnobSel,
+}
+
+/// The targets the coefficient-bit kernels are written for. The GFNI targets do a multiply by a beta
+/// as the affine transform by the bit matrix of that beta, the same instruction the table kernels use
+/// with the matrix of a coefficient, each on the registers of its target. The NEON and AVX2 targets do
+/// a multiply by 2 as a shift, a mask and an XOR, which needs no table at all and therefore knows no
+/// other beta. The two GFNI targets, the AVX2 one and the AVX-512 one without GFNI share one pair of
+/// files of the amd64 architecture. The two NEON targets share the pair of files of arm64.
+pub(crate) static CBIT_FAMILIES: &[&CbitFamily] = &[
+    &CbitFamily {
+        t: &crate::kernels::GFNI512,
+        xor: CbitXor::Ternary,
+        mul2: "@mul",
+        mul_arg: "%mb",
+        phrase: "with the AVX-512 GFNI affine transform",
+        step: "an affine transform by 2",
+        mul_noun: "affine transforms",
+        table_noun: "affine transforms",
+        knobs: KnobSel::Gfni,
+    },
+    // The 256-bit GFNI family is for the x86 CPUs that have GFNI with 256-bit AVX and no AVX-512,
+    // where the package otherwise runs the AVX2 kernels below, whose multiply by 2 costs four
+    // instructions.
+    &CbitFamily {
+        t: &crate::kernels::GFNI256,
+        xor: CbitXor::Binary,
+        mul2: "@mul",
+        mul_arg: "%mb",
+        phrase: "with the GFNI affine transform of a 256-bit register",
+        step: "an affine transform by 2",
+        mul_noun: "affine transforms",
+        table_noun: "affine transforms",
+        knobs: KnobSel::Gfni256,
+    },
+    &CbitFamily {
+        t: &crate::kernels::NEON,
+        xor: CbitXor::Ternary,
+        mul2: "@mul2",
+        mul_arg: "",
+        phrase: "with a shift, a mask and an XOR",
+        step: "a shift for the top bit, a mask of the reduction and an XOR",
+        mul_noun: "multiplies by 2",
+        table_noun: "multiplies by a coefficient",
+        knobs: KnobSel::Neon,
+    },
+    // The NEON family of the cores without SHA3 does the same multiplies. It joins its sums with
+    // binary XORs, because those cores have no ternary XOR.
+    &CbitFamily {
+        t: &crate::kernels::NEON_NOSHA3,
+        xor: CbitXor::Binary,
+        mul2: "@mul2",
+        mul_arg: "",
+        phrase: "with a shift, a mask and an XOR",
+        step: "a shift for the top bit, a mask of the reduction and an XOR",
+        mul_noun: "multiplies by 2",
+        table_noun: "multiplies by a coefficient",
+        knobs: KnobSel::Neon,
+    },
+    // The AVX2 family is for the x86 servers that have AVX2 and neither AVX-512 nor GFNI, where the
+    // package otherwise runs the table kernels of two vpshufb lookups per input and output.
+    &CbitFamily {
+        t: &crate::kernels::AVX2,
+        xor: CbitXor::Binary,
+        mul2: "@mul2",
+        mul_arg: "",
+        phrase: "with a shift, a mask and an XOR",
+        step: "a shift for the top bit, a mask of the reduction and an XOR",
+        mul_noun: "multiplies by 2",
+        table_noun: "pairs of vpshufb lookups",
+        knobs: KnobSel::Avx2,
+    },
+    // The AVX-512BW family is for the x86 servers that have AVX-512 and neither form of GFNI, where
+    // the doubling of a byte reaches the mask register of a masked XOR instead of an affine
+    // transform, and one data vector holds twice the bytes of one of the AVX2 family.
+    &CbitFamily {
+        t: &crate::kernels::AVX512BW,
+        xor: CbitXor::Ternary,
+        mul2: "@mul2",
+        mul_arg: "",
+        phrase: "with an add, a mask of the sign bits and a masked XOR",
+        step:
+            "a vpaddb of the vector with itself, a vpmovb2m of its sign bits into a mask register \
+               and a masked XOR with the reduction",
+        mul_noun: "multiplies by 2",
+        table_noun: "pairs of vpshufb lookups",
+        knobs: KnobSel::Avx512Bw,
+    },
+];
+
+impl CbitFamily {
+    /// The line of MLIR that multiplies every byte of `d` by a beta into `name`: the hook of the
+    /// family, with the operand it reads beside the vector, and the vector type of the target.
+    fn mul_call(&self, name: &str, d: &str, vec: &str, arg: &str) -> String {
+        if self.mul_arg.is_empty() {
+            return format!(
+                "    {name} = func.call {}({d}) : ({vec}) -> {vec}\n",
+                self.mul2
+            );
+        }
+        format!(
+            "    {name} = func.call {}({d}, {arg}) : ({vec}, {vec}) -> {vec}\n",
+            self.mul2
+        )
+    }
+
+    /// Names one multiply of Horner's rule in the comment of a kernel of the shape.
+    fn step_text(&self, s: &CbitShape) -> String {
+        if self.mul_arg.is_empty() || s.powers_of2() {
+            return self.step.to_string();
+        }
+        match s.single_beta() {
+            Some(b) => format!("an affine transform by beta {b}"),
+            None => "an affine transform by the beta of the output".to_string(),
+        }
+    }
+}
+
+/// The start of the names of the generated files of the coefficient-bit kernels, one pair per
+/// architecture. The name of a Go file ends in its architecture, so each file of a pair holds the
+/// cbitMatrix12x4 of its own architecture and the two definitions are never both in one build.
+pub(crate) const CBIT_STEM: &str = "galois_gf256cbit";
+
+/// One operation of the network: the XOR of two or three signals, or the affine transform of one
+/// signal by the bit matrix of the beta of an output. Three operands is the widest an instruction of
+/// the target is, so a network of a committed file never holds a wider gate.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct CbitOp {
+    pub src: [i32; 3],
+    pub mul: bool,
+    /// Tells a gate of three operands from a gate of two. The third operand of a gate of two is
+    /// meaningless.
+    pub three: bool,
+    /// The field element a multiply by multiplies with, meaningless for an XOR.
+    pub cst: u8,
+}
+
+/// Names an operation, so that the work two outputs ask for is built once. The operands of an XOR are
+/// in increasing order, and a multiply keeps its operand in both slots and its constant.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct CbitKey {
+    a: i32,
+    b: i32,
+    c: i32,
+    mul: bool,
+    three: bool,
+    cst: u8,
+}
+
+/// The Horner step of one level that several outputs share: the multiply by their beta of the step one
+/// level above, and the signal of the step.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct CbitGroup {
+    pub dbl: i32,
+    pub h: i32,
+}
+
+/// How much work the builder shares between rows and outputs. The lowering builds the full network,
+/// and the tests of the family compare it with the other two, which is what shows that the three
+/// compute the same matrix and differ only in the number of operations.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CbitLevel {
+    /// Shares nothing. Every row and every Horner step is built again for the output that asks for
+    /// it, even when another output asks for the same work.
+    None,
+    /// Builds identical rows once, as plain chains of XORs, and shares the Horner steps of a common
+    /// prefix. It leaves out Paar's pair elimination.
+    Naive,
+    /// The greedy network of the generator: the shared rows and Horner steps, and Paar's pair
+    /// elimination on top. Most of the saved XORs come from the pair elimination.
+    Full,
+}
+
+/// The network of a shape: the operations in the order that produces their signals, the XOR sum of
+/// every coefficient row, and the Horner steps of every level.
+pub(crate) struct CbitNet {
+    pub inputs: i32,
+    pub outputs: i32,
+    pub coef: Vec<Vec<u8>>,
+    /// `beta[i]` is the field element every level of output i is folded with. The coordinates of a
+    /// coefficient in the basis 1, beta, beta^2, ..., beta^7 are the bits of the rows of its output.
+    pub beta: Vec<u8>,
+    pub ops: Vec<CbitOp>,
+    seen: HashMap<CbitKey, i32>,
+    /// `fresh` makes every use of an operation build a new one. Only the none level sets it, and the
+    /// zero value shares, which is what every other builder of the package needs.
+    fresh: bool,
+    /// `y[i][k]` is the signal of the XOR sum of the inputs whose coefficient in output i has
+    /// coordinate bit k set, and `id[i][k]` numbers the distinct set of input registers of that sum,
+    /// at -1 for the set that holds none.
+    pub y: Vec<Vec<i32>>,
+    pub id: Vec<Vec<i32>>,
+    /// `groups[k]` holds the distinct Horner steps of level k, and `group[i][k]` the one output i
+    /// takes at that level.
+    pub groups: Vec<Vec<Rc<CbitGroup>>>,
+    pub group: Vec<Vec<Rc<CbitGroup>>>,
+    /// `out[i]` is the signal of the output of the shape, the Horner step of level 0.
+    pub out: Vec<i32>,
+    /// The ones of the eight rows of every output, the rows that differ, the XORs that build the sums,
+    /// the multiplies by 2 and the XORs of the Horner steps.
+    pub ones: usize,
+    pub distinct: usize,
+    pub xors: usize,
+    pub muls: usize,
+    pub horners: usize,
+    /// What an output of the shape reaches: the XOR gates of two and of three operands and the
+    /// multiplies. `count_live` writes them, and a network read from a committed file sets xors and
+    /// muls from them.
+    pub xor2: usize,
+    pub xor3: usize,
+    pub mul_live: usize,
+    /// Marks the operations an output reaches, which are the only ones a file of the nets directory
+    /// writes down.
+    pub live: Vec<bool>,
+    /// The file the network was read from, empty for the network of the greedy pass.
+    pub path: String,
+}
+
+impl CbitNet {
+    /// A network with no operations, for the coefficients and the betas of a shape.
+    pub(crate) fn new(coef: Vec<Vec<u8>>, beta: Vec<u8>) -> Self {
+        let outputs = coef.len();
+        let inputs = coef.first().map_or(0, |row| row.len());
+        CbitNet {
+            inputs: inputs as i32,
+            outputs: outputs as i32,
+            coef,
+            beta,
+            ops: Vec::new(),
+            seen: HashMap::new(),
+            fresh: false,
+            y: vec![vec![ZERO_SIGNAL; 8]; outputs],
+            id: vec![vec![0; 8]; outputs],
+            groups: (0..8).map(|_| Vec::new()).collect(),
+            group: (0..outputs)
+                .map(|_| (0..8).map(|_| Rc::new(CbitGroup::default())).collect())
+                .collect(),
+            out: vec![ZERO_SIGNAL; outputs],
+            ones: 0,
+            distinct: 0,
+            xors: 0,
+            muls: 0,
+            horners: 0,
+            xor2: 0,
+            xor3: 0,
+            mul_live: 0,
+            live: Vec::new(),
+            path: String::new(),
+        }
+    }
+
+    /// The signal of the operation of `a` and `b`, adding the operation to the network when it holds
+    /// no such one yet.
+    fn cbit_of(&mut self, a: i32, b: i32, mul: bool, cst: u8) -> i32 {
+        self.cbit_share(a, b, mul, cst, true)
+    }
+
+    /// `cbit_of` with the sharing made explicit. The network reuses an operation it already holds only
+    /// when `share` is true and the network itself shares. The naive level builds the chains of its
+    /// rows with share false, so that every row keeps a chain of its own.
+    fn cbit_share(&mut self, a: i32, b: i32, mul: bool, cst: u8, share: bool) -> i32 {
+        let (mut a, mut b) = (a, b);
+        if mul {
+            if a == ZERO_SIGNAL {
+                return ZERO_SIGNAL;
+            }
+            b = a;
+        } else {
+            if a == ZERO_SIGNAL {
+                return b;
+            }
+            if b == ZERO_SIGNAL {
+                return a;
+            }
+            if a == b {
+                return ZERO_SIGNAL;
+            }
+            if a > b {
+                std::mem::swap(&mut a, &mut b);
+            }
+        }
+        let share = share && !self.fresh;
+        let key = CbitKey {
+            a,
+            b,
+            c: 0,
+            mul,
+            three: false,
+            cst,
+        };
+        if share {
+            if let Some(&s) = self.seen.get(&key) {
+                return s;
+            }
+        }
+        self.ops.push(CbitOp {
+            src: [a, b, 0],
+            mul,
+            three: false,
+            cst,
+        });
+        let s = self.inputs + self.ops.len() as i32 - 1;
+        if share {
+            self.seen.insert(key, s);
+        }
+        s
+    }
+
+    /// The signal of the XOR of a list of signals. The zeros go away and equal operands cancel each
+    /// other, so that a sum which cancels to nothing or to one signal asks for no instruction. A sum
+    /// of three signals is one gate of three operands, which is one instruction of the target, and a
+    /// wider sum is a chain of gates of two.
+    pub(crate) fn xor_of_signals(&mut self, sigs: &[i32]) -> i32 {
+        let mut list: Vec<i32> = sigs.iter().copied().filter(|&s| s != ZERO_SIGNAL).collect();
+        list.sort_unstable();
+        let mut cleared: Vec<i32> = Vec::with_capacity(list.len());
+        let mut i = 0;
+        while i < list.len() {
+            if i + 1 < list.len() && list[i] == list[i + 1] {
+                i += 2;
+                continue;
+            }
+            cleared.push(list[i]);
+            i += 1;
+        }
+        match cleared.len() {
+            0 => ZERO_SIGNAL,
+            1 => cleared[0],
+            2 => self.xor_of(cleared[0], cleared[1]),
+            3 => {
+                let key = CbitKey {
+                    a: cleared[0],
+                    b: cleared[1],
+                    c: cleared[2],
+                    mul: false,
+                    three: true,
+                    cst: 0,
+                };
+                if let Some(&s) = self.seen.get(&key) {
+                    return s;
+                }
+                self.ops.push(CbitOp {
+                    src: [cleared[0], cleared[1], cleared[2]],
+                    mul: false,
+                    three: true,
+                    cst: 0,
+                });
+                let s = self.inputs + self.ops.len() as i32 - 1;
+                self.seen.insert(key, s);
+                s
+            }
+            _ => {
+                // A sum wider than one instruction is folded from the left, the way the tree of a row
+                // is.
+                let mut cur = cleared[0];
+                for &s in &cleared[1..] {
+                    cur = self.xor_of(cur, s);
+                }
+                cur
+            }
+        }
+    }
+
+    /// The signal of the XOR of two signals.
+    fn xor_of(&mut self, a: i32, b: i32) -> i32 {
+        self.cbit_of(a, b, false, 0)
+    }
+
+    /// The signal of `a` multiplied by the field element `c`.
+    pub(crate) fn mul_of(&mut self, a: i32, c: u8) -> i32 {
+        self.cbit_of(a, 0, true, c)
+    }
+
+    /// Counts the ones of the eight rows of every output and the distinct sets of input registers
+    /// those rows ask for, which is what a network of the family has to build.
+    pub(crate) fn cbit_rows(&mut self) {
+        let mut ids: HashMap<Vec<i32>, usize> = HashMap::new();
+        for i in 0..self.outputs as usize {
+            let coord = cbit_coords(self.beta[i]).expect("the beta of a shape is a basis");
+            for k in 0..8 {
+                let set: Vec<i32> = (0..self.inputs)
+                    .filter(|&j| coord[self.coef[i][j as usize] as usize] & (1 << k) != 0)
+                    .collect();
+                self.ones += set.len();
+                if set.is_empty() {
+                    self.id[i][k] = -1;
+                    continue;
+                }
+                let n = ids.len();
+                let id = *ids.entry(set).or_insert(n);
+                self.id[i][k] = id as i32;
+            }
+        }
+        self.distinct = ids.len();
+    }
+
+    /// Counts what an output of the shape reaches: the XOR gates by width and the multiplies. A gate
+    /// no output reaches was written down without a use and costs nothing, because the emitter writes
+    /// the operations the outputs of the shape ask for and nothing else.
+    pub(crate) fn count_live(&mut self) {
+        let mut live = vec![false; self.ops.len()];
+        let mut mark: Vec<i32> = self.out.clone();
+        while let Some(signal) = mark.pop() {
+            if signal == ZERO_SIGNAL || signal < self.inputs {
+                continue;
+            }
+            let i = (signal - self.inputs) as usize;
+            if live[i] {
+                continue;
+            }
+            live[i] = true;
+            mark.push(self.ops[i].src[0]);
+            if !self.ops[i].mul {
+                mark.push(self.ops[i].src[1]);
+                if self.ops[i].three {
+                    mark.push(self.ops[i].src[2]);
+                }
+            }
+        }
+        self.xor2 = 0;
+        self.xor3 = 0;
+        self.mul_live = 0;
+        for (i, op) in self.ops.iter().enumerate() {
+            if !live[i] {
+                continue;
+            }
+            if op.mul {
+                self.mul_live += 1;
+            } else if op.three {
+                self.xor3 += 1;
+            } else {
+                self.xor2 += 1;
+            }
+        }
+        self.live = live;
+    }
+
+    /// The value of every signal of the network on one word of every input, which is one eight byte
+    /// block of a shard.
+    pub(crate) fn eval_word(&self, input: &[u64]) -> Vec<u64> {
+        let mut val: Vec<u64> = Vec::with_capacity(self.inputs as usize + self.ops.len());
+        val.extend_from_slice(input);
+        for op in &self.ops {
+            let v = if op.mul {
+                crate::gf::gf_mul_word(op.cst, val[op.src[0] as usize])
+            } else if op.three {
+                val[op.src[0] as usize] ^ val[op.src[1] as usize] ^ val[op.src[2] as usize]
+            } else {
+                val[op.src[0] as usize] ^ val[op.src[1] as usize]
+            };
+            val.push(v);
+        }
+        val
+    }
+
+    /// The word a signal holds in the table of `eval_word`.
+    pub(crate) fn value_at(&self, val: &[u64], s: i32) -> u64 {
+        if s == ZERO_SIGNAL {
+            0
+        } else {
+            val[s as usize]
+        }
+    }
+}
+
+/// The network of the shape with the parity rows `coef`, whose row i, column j is the coefficient of
+/// input j of output i, folded with the beta of every output. It shares all the work the builder knows
+/// how to share.
+pub(crate) fn build_cbit_net(coef: Vec<Vec<u8>>, beta: Vec<u8>) -> Result<CbitNet, String> {
+    build_cbit_net_level(coef, beta, CbitLevel::Full)
+}
+
+/// The network of the shape at one sharing level. The three levels compute the same matrix and differ
+/// only in the number of operations.
+pub(crate) fn build_cbit_net_level(
+    coef: Vec<Vec<u8>>,
+    beta: Vec<u8>,
+    level: CbitLevel,
+) -> Result<CbitNet, String> {
+    let mut n = CbitNet::new(coef, beta);
+    n.fresh = level == CbitLevel::None;
+    // The coordinates of the betas, which every row of the shape is read through. A beta that is no
+    // basis is an error of the caller: no coordinate of an element is then settled.
+    let coords: Vec<[u8; 256]> = n
+        .beta
+        .iter()
+        .map(|&b| cbit_coords(b))
+        .collect::<Result<Vec<_>, _>>()?;
+
+    // The rows of every output: the inputs whose coefficient holds the coordinate bit of the level, in
+    // the basis of the beta of the output. Above the none level, the sets that several rows have in
+    // common are kept once.
+    let mut ids: HashMap<Vec<i32>, usize> = HashMap::new();
+    let mut sets: Vec<Vec<i32>> = Vec::new();
+    for i in 0..n.outputs as usize {
+        for k in 0..8 {
+            let set: Vec<i32> = (0..n.inputs)
+                .filter(|&j| coords[i][n.coef[i][j as usize] as usize] & (1 << k) != 0)
+                .collect();
+            n.ones += set.len();
+            if set.is_empty() {
+                n.id[i][k] = -1;
+                continue;
+            }
+            let fresh_id = !ids.contains_key(&set) || level == CbitLevel::None;
+            if fresh_id {
+                let id = sets.len();
+                if level != CbitLevel::None {
+                    ids.insert(set.clone(), id);
+                }
+                sets.push(set);
+                n.id[i][k] = id as i32;
+                continue;
+            }
+            n.id[i][k] = ids[&set] as i32;
+        }
+    }
+    n.distinct = sets.len();
+
+    // The sums of the distinct rows. At the full level, the pairs that several of them hold first turn
+    // into signals of their own. Then the chains finish what each row still holds.
+    let mut held: Vec<Vec<i32>> = sets;
+    if level == CbitLevel::Full {
+        paar(&mut n, &mut held);
+    }
+    let tops: Vec<i32> = held
+        .iter()
+        .map(|r| n.tree(r, level == CbitLevel::Full))
+        .collect();
+    for i in 0..n.outputs as usize {
+        for k in 0..8 {
+            n.y[i][k] = if n.id[i][k] < 0 {
+                ZERO_SIGNAL
+            } else {
+                tops[n.id[i][k] as usize]
+            };
+        }
+    }
+    n.xors = n.ops.len();
+
+    // The Horner steps, from the top level down. Two outputs take the same step of a level when their
+    // beta, their rows from that level upward and their parent of the rule are all the same, which is
+    // what their shared prefix is; the multiply under such a prefix is then one operation for all of
+    // them.
+    for k in (0..8).rev() {
+        let mut here: HashMap<Vec<i32>, Rc<CbitGroup>> = HashMap::new();
+        for i in 0..n.outputs as usize {
+            // The key of a group is its beta followed by its rows from the level upward, which is what
+            // two outputs have to agree on to be the same work.
+            let mut key = vec![n.beta[i] as i32];
+            key.extend_from_slice(&n.id[i][k..]);
+            let g = match here.get(&key) {
+                Some(g) => g.clone(),
+                None => {
+                    // The multiply of a group of the top level is never named, so the
+                    // field keeps the zero of an unset number: the signal of input 0,
+                    // whose load the emitter writes and LLVM drops again.
+                    let mut g = CbitGroup {
+                        dbl: 0,
+                        h: n.y[i][k],
+                    };
+                    if k < 7 {
+                        let above = n.group[i][k + 1].h;
+                        g.dbl = n.mul_of(above, n.beta[i]);
+                        g.h = n.xor_of(g.dbl, n.y[i][k]);
+                    }
+                    let g = Rc::new(g);
+                    here.insert(key, g.clone());
+                    n.groups[k].push(g.clone());
+                    g
+                }
+            };
+            n.group[i][k] = g;
+            if k == 0 {
+                n.out[i] = n.group[i][k].h;
+            }
+        }
+    }
+    for op in &n.ops[n.xors..] {
+        if op.mul {
+            n.muls += 1;
+        } else {
+            n.horners += 1;
+        }
+    }
+    n.count_live();
+    Ok(n)
+}
+
+/// Runs the greedy common-pair elimination over the rows: while one pair of signals occurs in at least
+/// two of them, one XOR turns that pair into a signal of their own that every row of the pair holds in
+/// place of the two. It returns what the rows hold when no pair is left to take.
+fn paar(n: &mut CbitNet, rows: &mut [Vec<i32>]) {
+    loop {
+        // The pairs every row holds, with how many rows hold each of them. The pair to take is the one
+        // the most rows hold, and the least of a tie, which is what the loop below picks.
+        let mut count: HashMap<(i32, i32), usize> = HashMap::new();
+        for r in rows.iter() {
+            for i in 0..r.len() {
+                for j in i + 1..r.len() {
+                    *count.entry((r[i], r[j])).or_insert(0) += 1;
+                }
+            }
+        }
+        let best = count
+            .iter()
+            .filter(|(_, &c)| c >= 2)
+            .map(|(&p, &c)| (c, p))
+            .max_by(|(c1, p1), (c2, p2)| c1.cmp(c2).then_with(|| p2.cmp(p1)));
+        let Some((_, best)) = best else {
+            return;
+        };
+        let (a, b) = best;
+        let s = n.xor_of(a, b);
+        for r in rows.iter_mut() {
+            if !cbit_has(r, a) || !cbit_has(r, b) {
+                continue;
+            }
+            let mut left: Vec<i32> = r.iter().copied().filter(|&v| v != a && v != b).collect();
+            // A row that already held the new signal held it together with the pair that makes it,
+            // which is the same value twice over: the row loses all three.
+            if cbit_has(&left, s) {
+                left.retain(|&v| v != s);
+            } else {
+                left.push(s);
+            }
+            left.sort_unstable();
+            *r = left;
+        }
+    }
+}
+
+/// Reports whether the sorted set holds `v`.
+fn cbit_has(set: &[i32], v: i32) -> bool {
+    set.binary_search(&v).is_ok()
+}
+
+impl CbitNet {
+    /// Sums the signals one row holds left to right with two-input XORs and returns the signal of the
+    /// row: zero for the row that holds nothing, and the signal itself for the row of one. With
+    /// `share` false the chain is built again, and no chain of another row supplies a part of it.
+    fn tree(&mut self, r: &[i32], share: bool) -> i32 {
+        match r.len() {
+            0 => ZERO_SIGNAL,
+            1 => r[0],
+            _ => {
+                let mut cur = self.cbit_share(r[0], r[1], false, 0, share);
+                for &s in &r[2..] {
+                    cur = self.cbit_share(cur, s, false, 0, share);
+                }
+                cur
+            }
+        }
+    }
+}
+
+/// The kernel of the coefficient-bit family of the target `f`, the shape `s` and the settings of the U
+/// knob, with the network `n` the shape is generated for. With `tail` set it returns the masked kernel
+/// of the bytes a call of the shape leaves below its last whole iteration, which writes one data
+/// vector at a time and masks the bytes the call does not reach.
+pub(crate) fn cbit_kernel(
+    f: &CbitFamily,
+    s: &CbitShape,
+    vectors: i32,
+    tail: bool,
+    n: &CbitNet,
+) -> Kernel {
+    let vectors = if tail { 1 } else { vectors };
+    let name = s.name(f, vectors, tail);
+    let mut k = Kernel::blank(f.t, s.inputs, s.outputs, vectors, tail, name.clone());
+    let doc = cbit_doc_text(&k, n, f, s);
+    k.declare(doc);
+    k.body = Some(cbit_body(n, f, &name, vectors, tail));
+    k
+}
+
+/// The comment of the Go declaration of the glue of `k`. The coefficients are the ones the network was
+/// built for, so the text names the counts of the network in place of the matrix the kernel does not
+/// read.
+pub(crate) fn cbit_doc_text(k: &Kernel, n: &CbitNet, f: &CbitFamily, s: &CbitShape) -> String {
+    let (of, left): (&str, String) = if k.masked {
+        (
+            crate::kernels::TAIL_BYTES_TEXT,
+            crate::kernels::MASKED_LEFT_TEXT.to_string(),
+        )
+    } else {
+        ("the shape", crate::kernels::left_text(k))
+    };
+    format!(
+        "{} takes {} inputs and produces {} outputs of the default encode matrix of {}, {} bytes at \
+         a time, {}. The coefficients are those of cbitMatrix{}x{}, written as the {} of each output: \
+         the XOR sum of the inputs of one {} goes through {}, and the levels fold into one another by \
+         XOR, which is {} {} and {} XORs per data vector instead of {} {}. No kernel of the family \
+         reads matrix, which is there because every kernel of the package takes it. {}",
+        k.name,
+        k.inputs,
+        k.outputs,
+        of,
+        k.bytes(),
+        f.phrase,
+        k.inputs,
+        k.outputs,
+        s.levels(),
+        s.unit(),
+        f.step_text(s),
+        n.muls,
+        f.mul_noun,
+        n.xors + n.horners,
+        k.inputs * k.outputs,
+        f.table_noun,
+        left,
+    )
+}
+
+/// The Go declaration of the coefficient table the network of the shape was built for, so that a
+/// dispatch can compare it with the matrix of an encoder.
+fn cbit_table(coef: &[Vec<u8>]) -> String {
+    let outputs = coef.len();
+    let inputs = coef[0].len();
+    let name = format!("cbitMatrix{inputs}x{outputs}");
+    let mut b = format!(
+        "// {name} holds the parity rows of the default encode matrix of {inputs} inputs and \
+         {outputs}\n\
+         // outputs: {name}[i][j] is the coefficient of input j of output i. The kernels of the\n\
+         // coefficient-bit family were built for these coefficients and no others.\n\
+         var {name} = [{outputs}][{inputs}]byte{{\n"
+    );
+    for row in coef {
+        b.push('\t');
+        b.push('{');
+        for (j, c) in row.iter().enumerate() {
+            if j > 0 {
+                b.push_str(", ");
+            }
+            b.push_str(&format!("0x{c:02x}"));
+        }
+        b.push_str("},\n");
+    }
+    b.push_str("}\n");
+    b
+}
+
+/// Names a shape of the family by its counts of inputs and outputs, which is what one coefficient
+/// table of the generated file covers.
+#[derive(PartialEq, Eq)]
+struct CbitTableKey {
+    inputs: usize,
+    outputs: usize,
+}
+
+/// The coefficient tables of the architecture: one for every shape that a target of that architecture
+/// writes a kernel for, once, ahead of the declarations of the kernels that were built for it. The
+/// function `gf256CbitTable` follows the tables, so that the package finds the table of a shape
+/// without a list of its own.
+pub(crate) fn cbit_tables(goarch: &str) -> String {
+    let mut tables: Vec<String> = Vec::new();
+    let mut done: Vec<CbitTableKey> = Vec::new();
+    for sh in CBIT_SHAPES {
+        let key = CbitTableKey {
+            inputs: sh.inputs as usize,
+            outputs: sh.outputs as usize,
+        };
+        if done.contains(&key) {
+            continue;
+        }
+        if CBIT_FAMILIES
+            .iter()
+            .any(|f| f.t.goarch == goarch && !sh.knob_list(f.knobs).is_empty())
+        {
+            done.push(key);
+            tables.push(cbit_table(&sh.coef().expect("the matrix of a shape")));
+        }
+    }
+    tables.push(cbit_lookup(&done));
+    tables.join("\n")
+}
+
+/// The Go function that gives the parity rows of the shapes with a table. Where one parity count serves
+/// every shape of the family, the guard on that count stands ahead of the switch over the count of
+/// data shards; where the family holds more than one count, each case narrows the count of data shards
+/// first and the count of parity shards after it.
+fn cbit_lookup(keys: &[CbitTableKey]) -> String {
+    let mut b = String::new();
+    b.push_str(
+        "// gf256CbitTable returns the parity rows of the default encode matrix of inputs data shards \
+         and\n\
+         // outputs parity shards, which the coefficient-bit kernels of that shape hold, or nil for a \
+         shape\n\
+         // without such kernels.\n\
+         func gf256CbitTable(inputs, outputs int) [][]byte {\n",
+    );
+    let shared = !keys.is_empty() && keys.iter().all(|k| k.outputs == keys[0].outputs);
+    if shared {
+        b.push_str(&format!(
+            "\tif outputs != {} {{\n\t\treturn nil\n\t}}\n",
+            keys[0].outputs
+        ));
+    }
+    // The switch holds one case per count of data shards, which the shapes of the family can share.
+    // The rows of a shape follow the name of its table.
+    let rows_of = |k: &CbitTableKey| {
+        let rows: Vec<String> = (0..k.outputs)
+            .map(|i| format!("cbitMatrix{}x{}[{i}][:]", k.inputs, k.outputs))
+            .collect();
+        format!("[][]byte{{{}}}", rows.join(", "))
+    };
+    let mut by_inputs: Vec<usize> = Vec::new();
+    for k in keys {
+        if !by_inputs.contains(&k.inputs) {
+            by_inputs.push(k.inputs);
+        }
+    }
+    b.push_str("\tswitch inputs {\n");
+    for &in_count in &by_inputs {
+        let group: Vec<&CbitTableKey> = keys.iter().filter(|k| k.inputs == in_count).collect();
+        b.push_str(&format!("\tcase {in_count}:\n"));
+        if shared {
+            b.push_str(&format!("\t\treturn {}\n", rows_of(group[0])));
+            continue;
+        }
+        if group.len() == 1 {
+            b.push_str(&format!(
+                "\t\tif outputs != {} {{\n\t\t\treturn nil\n\t\t}}\n",
+                group[0].outputs
+            ));
+            b.push_str(&format!("\t\treturn {}\n", rows_of(group[0])));
+            continue;
+        }
+        for k in &group {
+            b.push_str(&format!(
+                "\t\tif outputs == {} {{\n\t\t\treturn {}\n\t\t}}\n",
+                k.outputs,
+                rows_of(k)
+            ));
+        }
+        b.push_str("\t\treturn nil\n");
+    }
+    b.push_str("\t}\n\treturn nil\n}\n");
+    b
+}
+
+/// The MLIR of the coefficient-bit kernel of the network on the target `f`: the block loop of the
+/// shared body, the loads and stores of that target, and the network of the shape run once per data
+/// vector, one level of the rule at a time, from the top down. A masked body reads and writes its data
+/// vectors through the masked hooks of the target, which reach no byte at or above the end of the call.
+fn cbit_body(n: &CbitNet, f: &CbitFamily, name: &str, vectors: i32, masked: bool) -> String {
+    let width = f.t.width;
+    let vec = format!("vector<{width} x i8>");
+    let mut e = CbitEmit {
+        f,
+        vec,
+        pre: String::new(),
+        val: vec![String::new(); n.inputs as usize + n.ops.len()],
+        load: vec![String::new(); n.inputs as usize],
+        input: vec![String::new(); n.inputs as usize],
+        out_ptr: vec![String::new(); n.outputs as usize],
+        consts: HashMap::new(),
+        zero_v: String::new(),
+        mats: HashMap::new(),
+        masked,
+        next: 0,
+    };
+    let c0 = e.konst(0);
+    let c1 = e.konst(1);
+    let c_b = e.konst(width * vectors);
+
+    // The matrix operand of the affine transform: the 8x8 bit matrix of the beta of an output in each
+    // of the 64-bit words the instruction reads, the way the target spreads one coefficient of the
+    // matrix. A target whose hook needs no operand, because its multiply is arithmetic, has none, and
+    // the betas of such a shape are the powers of two.
+    if !f.mul_arg.is_empty() {
+        let lane_type = format!("vector<{} x i64>", f.t.lanes);
+        for &b in &n.beta {
+            if e.mats.contains_key(&b) {
+                continue;
+            }
+            let w = e.new_name();
+            e.pre.push_str(&format!(
+                "  {w} = arith.constant 0x{:016x} : i64\n",
+                gf_affine(b)
+            ));
+            let v = e.new_name();
+            e.pre.push_str(&format!(
+                "  {v} = vector.broadcast {w} : i64 to {lane_type}\n"
+            ));
+            let name = format!("{}{}", f.mul_arg, b);
+            e.pre.push_str(&format!(
+                "  {name} = vector.bitcast {v} : {lane_type} to {}\n",
+                e.vec
+            ));
+            e.mats.insert(b, name);
+        }
+    }
+
+    // The data pointers of the inputs and the outputs, moved to start, outside the block loop.
+    for j in 0..n.inputs as usize {
+        let p = data_pointer(&mut e, "%in", j);
+        e.input[j] = p;
+    }
+    for i in 0..n.outputs as usize {
+        let p = data_pointer(&mut e, "%out", i);
+        e.out_ptr[i] = p;
+    }
+
+    let mut b = String::new();
+    let blocks = e.new_name();
+    if masked {
+        // The last data vector of a masked kernel holds only the bytes the call leaves, so its loop
+        // runs over every data vector those bytes reach into.
+        e.pre.push_str(&format!(
+            "{}\n",
+            masked_hook_call(
+                MaskedHook::Tailblocks,
+                &format!("  {blocks} = "),
+                &[c_b.as_str()],
+                &["index"],
+                "index",
+            )
+        ));
+    } else {
+        e.pre
+            .push_str(&format!("  {blocks} = arith.divui %n, {c_b} : index\n"));
+    }
+    // One iteration covers the bytes of every input the kernel writes, and the tail those bytes do not
+    // fill stays as it was, as in the avo kernels.
+    b.push_str(&format!("  scf.for %b = {c0} to {blocks} step {c1} {{\n"));
+    b.push_str(&format!("    %o = arith.muli %b, {c_b} : index\n"));
+    for u in 0..vectors {
+        e.reset();
+        // The bytes of the data vector of the block: the first at the offset of the block itself.
+        let mut off = "%o".to_string();
+        if u > 0 {
+            let o = e.new_name();
+            let k = e.konst(u * width);
+            b.push_str(&format!("    {o} = arith.addi %o, {k} : index\n"));
+            off = o;
+        }
+        for k in (0..8).rev() {
+            for i in 0..n.outputs as usize {
+                e.signal(n.y[i][k], &mut b, &off, n);
+            }
+            for g in &n.groups[k] {
+                if g.dbl != ZERO_SIGNAL {
+                    e.signal(g.dbl, &mut b, &off, n);
+                }
+                if g.h != ZERO_SIGNAL {
+                    e.signal(g.h, &mut b, &off, n);
+                }
+            }
+        }
+        for i in 0..n.outputs as usize {
+            let mut v = e.signal(n.out[i], &mut b, &off, n);
+            if v.is_empty() {
+                v = e.zero();
+            }
+            b.push_str(&e.store_call(&e.out_ptr[i].clone(), &off, &v));
+        }
+    }
+    b.push_str("  }\n");
+
+    let mut text =
+        format!("func.func @{name}(%matrix: !p, %in: !p, %out: !p, %start: index, %n: index) {{\n");
+    text.push_str(&e.pre);
+    text.push_str(&b);
+    text.push_str("  func.return\n}\n");
+    text
+}
+
+/// The lines that name the data pointer of shard `i` of the slice `slice`, moved to the start of the
+/// call, and the name of the result. The headers of the slices stay as they are while the kernel runs,
+/// which is what puts the two lines of a pointer outside the block loop.
+fn data_pointer(e: &mut CbitEmit<'_>, slice: &str, i: usize) -> String {
+    let a = e.new_name();
+    let k = e.konst(i as i32);
+    e.pre.push_str(&format!(
+        "  {a} = func.call @slice({slice}, {k}) : (!p, index) -> !p\n"
+    ));
+    let s = e.new_name();
+    e.pre.push_str(&format!(
+        "  {s} = func.call @at({a}, %start) : (!p, index) -> !p\n"
+    ));
+    s
+}
+
+/// One of the masked hooks of the target file, as `mlir/gfni512.mlir` defines them. A masked hook reads
+/// or writes the bytes a call leaves below its last whole iteration, and takes those bytes as one
+/// operand beside the operands of the access it stands for.
+pub(crate) enum MaskedHook {
+    /// Reads the data vector at an offset of a pointer, in place of the `@loadv` of the target.
+    Load,
+    /// Writes a data vector at an offset of a pointer, in place of the `@storev` of the target.
+    Store,
+    /// Counts the data vectors that hold the bytes a call leaves, which no plain hook answers.
+    Tailblocks,
+}
+
+impl MaskedHook {
+    /// The name the file of the target gives the hook.
+    fn name(&self) -> &'static str {
+        match self {
+            MaskedHook::Load => "loadvm",
+            MaskedHook::Store => "storevm",
+            MaskedHook::Tailblocks => "tailblocks",
+        }
+    }
+
+    /// The name the body of the table kernels gives the access that the hook masks, which the line the
+    /// string rewriter of the lowering reads has to call. The hook that counts the data vectors of the
+    /// tail masks no access of the body.
+    pub(crate) fn plain_name(&self) -> Option<&'static str> {
+        match self {
+            MaskedHook::Load => Some("loadv"),
+            MaskedHook::Store => Some("storev"),
+            MaskedHook::Tailblocks => None,
+        }
+    }
+
+    /// Whether the definition of the hook in the file of the target takes the operand of the bytes of
+    /// the call before the operands of the access rather than after them.
+    fn bytes_first(&self) -> bool {
+        matches!(self, MaskedHook::Tailblocks)
+    }
+}
+
+/// The text of one call of a masked hook of the target file. The builder is the one place in the tool
+/// that writes the operand of the bytes of the call, `%n`, and its type `index`: `tailblocks` takes it
+/// before the width of one data vector, and the two access hooks take it after the pointer, the offset
+/// and the value of their access. `head` is the text that stands before `func.call`, which names the
+/// answer of the call and is empty for the hook that answers nothing, `operands` and `types` are the
+/// operands beside those bytes with their types, in the order the hook defines them, and `answer` is
+/// the text after the arrow, the types the hook answers with. The emitter of the coefficient-bit family
+/// and the string rewriter of the lowering both build their masked kernels with this call, beside the
+/// definitions of the hooks in the file of the target.
+pub(crate) fn masked_hook_call(
+    hook: MaskedHook,
+    head: &str,
+    operands: &[&str],
+    types: &[&str],
+    answer: &str,
+) -> String {
+    let (bytes, bytes_type) = ("%n", "index");
+    let (operands, types) = if hook.bytes_first() {
+        (
+            [&[bytes], operands].concat(),
+            &[&[bytes_type], types].concat(),
+        )
+    } else {
+        (
+            [operands, &[bytes]].concat(),
+            &[types, &[bytes_type]].concat(),
+        )
+    };
+    format!(
+        "{head}func.call @{}({}) : ({}) -> {answer}",
+        hook.name(),
+        operands.join(", "),
+        types.join(", ")
+    )
+}
+
+/// Writes the MLIR of one network of the coefficient-bit family.
+struct CbitEmit<'a> {
+    f: &'a CbitFamily,
+    vec: String,
+    pre: String,
+    val: Vec<String>,
+    load: Vec<String>,
+    input: Vec<String>,
+    out_ptr: Vec<String>,
+    consts: HashMap<i32, String>,
+    /// The name of the vector of the target that holds the constant zero, which the emitter defines
+    /// once before the block loop when a line of the network has no value to name.
+    zero_v: String,
+    /// The name of the vector of a target that holds the 8x8 bit matrix of a beta, which the affine
+    /// transform of that beta reads. One per beta of the shape.
+    mats: HashMap<u8, String>,
+    /// Marks the kernel of the bytes a call leaves, whose data vectors the emitter reads and writes
+    /// through the masked hooks of the target.
+    masked: bool,
+    next: i32,
+}
+
+impl CbitEmit<'_> {
+    /// The line that reads the data vector at the offset `off` of the pointer `p` into the value named
+    /// `name`. A masked kernel reads it through the masked hook of the target, which leaves every byte
+    /// at or above the end of the call unread.
+    fn load_call(&self, name: &str, p: &str, off: &str) -> String {
+        let off = off.trim();
+        if self.masked {
+            return format!(
+                "{}\n",
+                masked_hook_call(
+                    MaskedHook::Load,
+                    &format!("    {name} = "),
+                    &[p, off],
+                    &["!p", "index"],
+                    &self.vec,
+                )
+            );
+        }
+        format!(
+            "    {name} = func.call @loadv({p}, {off}) : (!p, index) -> {}\n",
+            self.vec
+        )
+    }
+
+    /// The line that writes the data vector `v` at the offset `off` of the pointer `p`. A masked
+    /// kernel writes it through the masked hook of the target, which leaves every byte at or above the
+    /// end of the call as it was.
+    fn store_call(&self, p: &str, off: &str, v: &str) -> String {
+        let off = off.trim();
+        if self.masked {
+            return format!(
+                "{}\n",
+                masked_hook_call(
+                    MaskedHook::Store,
+                    "    ",
+                    &[p, off, v],
+                    &["!p", "index", self.vec.as_str()],
+                    "()",
+                )
+            );
+        }
+        format!(
+            "    func.call @storev({p}, {off}, {v}) : (!p, index, {}) -> ()\n",
+            self.vec
+        )
+    }
+
+    /// Forgets the values of the data vector before the one the emitter writes next.
+    fn reset(&mut self) {
+        for s in self.val.iter_mut() {
+            s.clear();
+        }
+        for s in self.load.iter_mut() {
+            s.clear();
+        }
+    }
+
+    /// The next name of an SSA value of the emitted body.
+    fn new_name(&mut self) -> String {
+        self.next += 1;
+        format!("%v{}", self.next)
+    }
+
+    /// The name of the index constant `v`, defining it once before the block loop.
+    fn konst(&mut self, v: i32) -> String {
+        if let Some(s) = self.consts.get(&v) {
+            return s.clone();
+        }
+        let s = self.new_name();
+        self.pre
+            .push_str(&format!("  {s} = arith.constant {v} : index\n"));
+        self.consts.insert(v, s.clone());
+        s
+    }
+
+    /// The name of the vector of the target that holds the constant zero, defining it once before the
+    /// block loop.
+    fn zero(&mut self) -> String {
+        if !self.zero_v.is_empty() {
+            return self.zero_v.clone();
+        }
+        self.zero_v = self.new_name();
+        self.pre.push_str(&format!(
+            "  {} = arith.constant dense<0> : {}\n",
+            self.zero_v, self.vec
+        ));
+        self.zero_v.clone()
+    }
+
+    /// The name that holds the signal of the network, writing what produces it before the line that
+    /// uses it. The offsets of the emitted lines are those of the data vector the emitter is at, which
+    /// the loads and the stores of that vector share. The empty string is the signal of the constant
+    /// zero, which no line of the network produces.
+    fn signal(&mut self, s: i32, b: &mut String, off: &str, n: &CbitNet) -> String {
+        if s == ZERO_SIGNAL {
+            return String::new();
+        }
+        if s < n.inputs {
+            let j = s as usize;
+            if self.load[j].is_empty() {
+                let name = self.new_name();
+                let line = self.load_call(&name, &self.input[j].clone(), off);
+                b.push_str(&line);
+                self.load[j] = name;
+            }
+            return self.load[j].clone();
+        }
+        if !self.val[s as usize].is_empty() {
+            return self.val[s as usize].clone();
+        }
+        let op = n.ops[(s - n.inputs) as usize];
+        let a = self.signal(op.src[0], b, off, n);
+        let name = self.new_name();
+        if op.mul {
+            // A target whose hook reads no operand names no matrix vector, so the map holds none.
+            let mats = self.mats.get(&op.cst).cloned().unwrap_or_default();
+            let vec = self.vec.clone();
+            let line = self.f.mul_call(&name, &a, &vec, &mats);
+            b.push_str(&line);
+            self.val[s as usize] = name.clone();
+            return name;
+        }
+        let c = self.signal(op.src[1], b, off, n);
+        if !op.three {
+            b.push_str(&format!(
+                "    {name} = arith.xori {a}, {c} : {}\n",
+                self.vec
+            ));
+            self.val[s as usize] = name;
+            return self.val[s as usize].clone();
+        }
+        // A gate of three operands is two lines of the body, which the target writes as one affine
+        // three-way XOR when the value of the first line has no other use.
+        let d = self.signal(op.src[2], b, off, n);
+        let inner = self.new_name();
+        b.push_str(&format!(
+            "    {inner} = arith.xori {a}, {c} : {}\n",
+            self.vec
+        ));
+        b.push_str(&format!(
+            "    {name} = arith.xori {inner}, {d} : {}\n",
+            self.vec
+        ));
+        self.val[s as usize] = name;
+        self.val[s as usize].clone()
+    }
+}

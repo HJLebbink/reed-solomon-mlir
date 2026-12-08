@@ -12,8 +12,8 @@ import (
 
 // rsVectorsOut is the path of the vector file to write. A plain go test leaves it empty and skips
 // the test, so a normal run never rewrites a file. The Rust codec of the kernels repository reads
-// the file. To write it, copy this file into a writable copy of the package, run the test there,
-// and name the file with -args -rs-vectors=<path>.
+// the file. cargo xtask vectors copies this file into a writable copy of the package, runs the
+// test there, and names that file with -args -rs-vectors=<path>.
 var rsVectorsOut = flag.String("rs-vectors", "", "the path of the vector file for the Rust codec to write")
 
 // rsVectorMagic starts the file, so a reader can tell a vector file from any other file.

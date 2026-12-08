@@ -1,0 +1,19 @@
+[package]
+name = "xtask"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Developer commands of the reedsolomon workspace, run as cargo xtask <command>."
+publish = false
+
+[[bin]]
+name = "xtask"
+path = "src/main.rs"
+
+[dependencies]
+# The command line, with the same command names and flags as the Go tool of this repository.
+clap = { version = "4.6", default-features = false, features = ["std", "color", "help", "usage", "error-context", "suggestions"] }
+# The patterns of the stack follow of an x86-64 kernel, read the way the Go tool reads them.
+regex = "1.13"
+

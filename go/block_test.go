@@ -42,8 +42,8 @@ import (
 //
 // The file calls nothing but the exported API that the package of this repository and the upstream
 // package of Klaus Post share, and every helper of it carries a name that upstream does not use, so
-// that this same file also runs inside a copy of upstream and times the two packages on the same
-// benchmark.
+// that `cargo xtask bench --base upstream` adds this same file to a copy of upstream and times the
+// two packages on the same benchmark.
 
 // benchBlock is the size of one block of an object, in bytes.
 const benchBlock = 1 << 20

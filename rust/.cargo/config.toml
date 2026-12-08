@@ -1,0 +1,3 @@
+# The developer commands of this workspace, so that `cargo xtask <command>` works from rust/.
+[alias]
+xtask = "run --package xtask --"

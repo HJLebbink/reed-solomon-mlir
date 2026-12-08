@@ -9,7 +9,7 @@
 //! The file also times the build of a codec, which is the coding matrix and its inverse, and one
 //! rebuild of a block that lost one data shard and one parity shard.
 //!
-//! Run it with `cargo bench --package reedsolomon`.
+//! Run it with `cargo xtask bench`.
 
 #[path = "../tests/common/mod.rs"]
 mod common;

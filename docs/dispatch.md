@@ -1,0 +1,224 @@
+# Which kernel a call runs
+
+The Go package in `go/` chooses a kernel for each call from a dispatch table. This document lists:
+
+- the tables;
+- the conditions under which a call runs a generated kernel;
+- the shapes that each table covers;
+- the calls and shapes that still run the portable kernel.
+
+This document writes a shape as inputs x outputs. A range such as 10x4 to 12x4 means 10x4, 11x4 and
+12x4. The portable kernel is `tableKernel` in `go/kernel.go`: a plain Go multiply that runs every
+call without a generated kernel.
+
+## The tables
+
+`go/galois_gf256_dispatch_amd64.go` and `go/galois_gf256_dispatch_arm64.go` hold the tables. `New`
+tries the tables in the order of this list. It starts at the first table whose features the CPU has.
+It moves on to a later table only when the earlier table holds neither a row nor the kernel pairs
+that the shape needs. The instruction set options, such as `WithAVX2(false)`, take every table built
+with that instruction set out of the list for one codec. `go/options_isa.go` names the tables each
+option takes away.
+
+| Table      | Rows                  | Architecture | Features                           |
+| ---------- | --------------------- | ------------ | ---------------------------------- |
+| `gfni512`  | `gf256Gfni512Rows`    | amd64        | AVX-512 F, BW, DQ and VL with GFNI |
+| `gfni256`  | `gf256Gfni256Rows`    | amd64        | AVX2 with GFNI                     |
+| `avx512bw` | `gf256Avx512BWRows`   | amd64        | AVX-512 F, BW and VL               |
+| `avx2`     | `gf256Avx2Rows`       | amd64        | AVX2                               |
+| `neon`     | `gf256NeonRows`       | arm64        | Advanced SIMD with SHA3            |
+| `nosha3`   | `gf256NeonNoSHA3Rows` | arm64        | Advanced SIMD without SHA3         |
+
+A developer writes the rows by hand. `lower` does not read `tuned.json`.
+`go/galois_gf256_dispatch.go` holds what the architectures share: the row type, the kernel that runs
+a row or a set of groups, and the choice between them.
+
+## When a call runs a generated kernel
+
+`New` chooses the kernel of an encoder once: the row of the shape data shards x parity shards, with
+the coefficient argument of that row built from the parity rows of the encoder. A shape without a
+row runs as groups of kernel pairs, which [Kernel pairs and groups](#kernel-pairs-and-groups)
+describes. `Encode` and `Verify` run that kernel.
+
+The other coding calls multiply another matrix: the rebuilds (`Reconstruct`, `ReconstructData` and
+`ReconstructSome`), `DecodeIdx`, `EncodeIdx` and `Update`. Such a call looks up the row or the
+kernel pairs of its own shape in the tables of the encoder. It builds their coefficient argument
+from its own matrix. `go/galois_gf256_call.go` keeps that argument in a table of plans, keyed on the
+matrix and the options of the codec. A reader that loses the same shards in every block of an
+object therefore builds the argument once. A call that keeps what its outputs hold runs the `_xor`
+form of the kernels.
+
+A call runs the generated kernels when all of these conditions hold:
+
+- The CPU has the features of one of the tables, and the options of the codec left that table in.
+- That table holds a row of the shape of the call, or the kernel pairs that cover the shape.
+- Every input and every output holds the bytes the call codes.
+
+Every other call runs the portable kernel.
+
+A coefficient-bit row has the default parity matrix of its shape built into its code, so it reads no
+coefficients. It applies only to an encoder whose parity rows are that matrix. Every other encoder
+of the shape takes the table row of the shape.
+
+A row covers the bytes of a call in whole loop iterations. A row with a masked kernel also writes
+the bytes after the last whole iteration. A row without one leaves those bytes to the portable
+kernel. Only the `gfni512` table has masked kernels, five in all: the row of 4x4, and both rows of
+11x4 and of 12x4.
+
+## Kernel pairs and groups
+
+Each table of the table family also holds 100 kernel pairs, one pair for every shape of 1 to 10
+inputs and 1 to 10 outputs. A pair has an overwrite kernel and a kernel that XORs into its outputs.
+The pairs are in `go/galois_gf256_dispatch_small_amd64.go` and
+`go/galois_gf256_dispatch_small_arm64.go`. A pair reuses the kernel of the row of its shape where
+the table has one.
+
+A shape without a row runs as groups:
+
+- The inputs are cut into groups of at most 10, and the outputs into groups of at most 10.
+- Each combination of an input group and an output group is one call of the pair of that shape.
+- The first input group of an output group overwrites the outputs. Each later input group XORs into
+  them.
+
+A row always wins over groups, so 12x4 runs its row on a table that has one. A shape of at most
+10x10 without a row runs as one group. Groups have no masked kernel, so the portable kernel writes
+the bytes after the last whole iteration of the widest group.
+
+The `avx512bw` target holds no kernel pairs, so its table names no pairs of its own. A coding that the
+rows of that table do not answer runs the pairs of the `avx2` table, because a CPU with AVX-512 BW also
+has AVX2.
+
+## Rows per table
+
+The Rows column counts the entries of the Go literal that holds the table.
+
+| Table      | Rows | Table kernels                     | Coefficient-bit kernels |
+| ---------- | ---- | --------------------------------- | ----------------------- |
+| `gfni512`  | 87   | see [AVX-512 GFNI](#avx-512-gfni) | 7x4, 9x4 to 12x4, 14x2  |
+| `gfni256`  | 38   | see [256-bit GFNI](#256-bit-gfni) | 12x4                    |
+| `avx512bw` | 9    | 8x1 to 8x4, 12x1 to 12x4          | 12x4                    |
+| `avx2`     | 31   | see [AVX2](#avx2)                 | 12x4                    |
+| `neon`     | 114  | see [NEON](#neon)                 | 12x4, 13x3, 14x2        |
+| `nosha3`   | 114  | the same shapes as `neon`         | 12x4, 13x3, 14x2        |
+
+The counts of the coefficient-bit column are part of the Rows count of the same row: the `gfni512`
+table holds 6 coefficient-bit rows and 81 table rows.
+
+Twenty-two rows also name the `_xor` form of their kernel, the form that XORs into the outputs:
+
+- `gfni512`, `neon` and `nosha3`: the rows of 12x1, 12x2 and 12x3.
+- `gfni256`: the rows of 12x1 and 12x3.
+- `avx2`: the rows of 12x1, 12x2 and 12x4.
+- `avx512bw`: the eight table rows, 8x1 to 8x4 and 12x1 to 12x4.
+
+A coding call that keeps what its outputs hold runs that form. The groups run the `_xor` kernels of
+the pairs.
+
+### AVX-512 GFNI
+
+The table kernels of `gfni512` cover these shapes:
+
+- 1 output: 2 to 4, 6 to 12 inputs.
+- 2 outputs: 1 to 12 inputs.
+- 3 outputs: 1, 3, 4, 6 to 13 inputs.
+- 4 outputs: 1 to 12 inputs.
+- 5 outputs: 3 to 9 inputs.
+- 6 outputs: 2 to 10 inputs.
+- 7 outputs: 4 to 8, 10 inputs.
+- 8 outputs: 2, 4 to 6, 8, 10 inputs.
+- 9 or 10 outputs: 1, 2, 8, 10 inputs.
+
+14x2 has only a coefficient-bit kernel in this table. An encoder of 14x2 with another matrix runs as
+groups.
+
+### 256-bit GFNI
+
+The table kernels of `gfni256` cover 4x4, 12x1, 12x3, 12x4 and these shapes:
+
+- 1 output: 2 to 4, 6, 8 to 10 inputs.
+- 2 outputs: 1 to 5, 9 inputs.
+- 3 outputs: 1 to 5, 7 inputs.
+- 4 outputs: 1 to 3, 6 inputs.
+- 5 outputs: 1 to 3, 5 inputs.
+- 6 outputs: 1, 2 inputs.
+- 7 to 10 outputs: 1 input.
+
+The other rows cover shapes of 1 to 10 inputs and 1 to 10 outputs. Such a shape has a row when the
+generated kernel reached 0.98 of the avo kernel of the upstream package. The timing ran at 4096 and
+at 87360 bytes on an Intel Core i9-11900K.
+
+Each of those rows loads two data vectors of one input per pass. Each row reads the coefficients
+before the loop. 9x1 is the exception: 9x1 needs four data vectors to reach the bar.
+
+6x8, 8x8, 10x6 and 10x10 have no row. Their coefficients do not fit in twice the 16 vector registers
+of the target. The one remaining variant reads the coefficients inside the loop. That variant
+measures 0.84, 0.76, 0.75 and 0.52 of the avo kernel at 4096 bytes.
+
+The generator fixes one variant per shape of this target, so the generated files hold exactly one
+variant per shape.
+
+### AVX-512 BW
+
+The table kernels of `avx512bw` cover 8x1 to 8x4 and 12x1 to 12x4, the shapes that the 8+4 and 12+4
+layouts code. Each kernel looks up both nibbles with `vpshufb` over a data vector of 64 bytes. Every
+other shape on such a CPU runs the pairs of the `avx2` table.
+
+The coefficient-bit row of 12x4 stands before the table row of 12x4. The parity of the default matrix
+therefore still runs the coefficient-bit kernel, and the table row codes the matrices of a rebuild.
+
+A shape got a row when its kernel passed two bars against the code the table ran before:
+
+- At the shard of a 1 MiB block, it ran at least 2 percent faster. That shard is 131072 bytes for 8
+  inputs and 87382 bytes for 12.
+- At 4096 bytes, it ran at most 1 percent slower.
+
+The code before was the pairs of the `avx2` table, or the coefficient-bit row for 12x4. The timings
+ran on an Intel Core i9-11900K, a Rocket Lake processor. A Skylake-SP or Cascade Lake core lowers
+its clock more on 512-bit instructions, so such a server gains less.
+
+The search picked the setting of each row: the count of data vectors per pass, and whether the kernel
+reads the coefficients before the loop or inside it. `knobs_avx512bw` in the lowering holds these
+settings. `models_avx512bw` holds the scheduling model of a row whose fastest build named one. One pass
+of the loop covers 64 bytes for one data vector, 128 for two and 256 for four.
+
+### AVX2
+
+The table kernels of `avx2` cover these shapes:
+
+- 1 output: 2 to 10, 12 inputs.
+- 2 outputs: 1, 2, 4 to 8, 12 inputs.
+- 4 outputs: 1 to 5, 12 inputs.
+- 5 outputs: 1, 2, 5 inputs.
+- 6 outputs: 1, 3 inputs.
+- 10 outputs: 1 input.
+
+### NEON
+
+The table kernels of both arm64 tables cover these shapes:
+
+- 1 output: 2 to 12 inputs.
+- 2 or 3 outputs: 1 to 14 inputs.
+- 4 outputs: 1 to 12 inputs.
+- 5 to 10 outputs: 1 to 10 inputs.
+
+## What still runs the portable kernel
+
+These cases run the portable kernel:
+
+- A CPU that has the features of none of the tables.
+- A codec whose instruction set options took away every table of its CPU, such as
+  `WithAVX2(false)` on amd64 or `WithNEON(false)` on arm64.
+- A coding call whose shards are shorter than the bytes it is told to code.
+- The bytes after the last whole loop iteration of a row that has no masked kernel.
+
+A MinIO erasure set has at most 16 drives, so MinIO uses shapes of at most 15 inputs and 8 outputs.
+Every such shape runs generated kernels for `Encode`, `Verify` and every rebuild, through a row or
+through groups. On the Arm Cortex-X925 core of an NVIDIA GB10, a rebuild of one lost data shard of
+12+4 runs at 73,261.01 MB/s, against 30,987.62 MB/s for the upstream package. Both are medians of
+10 pinned runs of `BenchmarkReconstruct/12x4/data1`, which `cargo xtask bench --base upstream`
+prints.
+
+## Other limits
+
+- A coefficient-bit kernel computes only the default parity matrix of its shape.
+- There is no SVE target.

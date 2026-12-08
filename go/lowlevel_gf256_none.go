@@ -1,3 +1,5 @@
+//go:build !(amd64 || arm64) || appengine || noasm || nogen || nopshufb || !gc
+
 package reedsolomon
 
 import "sync/atomic"

@@ -9,8 +9,11 @@ import (
 )
 
 // The coding of a matrix whose every coefficient is 1 is a copy instead of a multiply; see
-// coding_ones.go. The tests here hold the bytes of that copy to the bytes that the portable kernel of
-// the same matrix writes.
+// coding_ones.go. These tests hold that to two things: the bytes are those the portable kernel of the
+// same matrix writes, which is what the tests here check, and the calls reach that copy rather than a
+// kernel, which is what TestOnesCodingRunsNoMultiplyKernel of coding_ones_kernel_test.go checks. The
+// same file holds the other side, that a coding the copy does not answer runs its kernel, so that the
+// boundary of the fast path is fixed by tests and not by the shape of the code.
 //
 // The bytes are compared with the portable kernel rather than with another codec of the package,
 // because the copy sits above the kernel, in the coding call, so a second codec would take the same

@@ -1,0 +1,535 @@
+//go:build !appengine && !noasm && !nogen && !nopshufb && gc
+
+package reedsolomon
+
+import "encoding/binary"
+
+// The dispatch tables of the GF(2^8) matrix kernels that the MLIR lowering writes for amd64: one for
+// AVX-512 with GFNI, one for GFNI on the 256-bit registers, one for AVX-512 without any GFNI and one
+// for AVX2. A developer writes the rows by hand; the lowering does not read them. The types they fill,
+// the kernel that runs a row and the choice of the row are in galois_gf256_dispatch.go.
+//
+// Each row names the setting of its shape that measured fastest on an i9-11900K at the shard sizes a
+// storage server uses, which is 4096 bytes and 87360 bytes. A shape whose generated kernels stayed
+// below that bar has no row, and a call of that shape runs the portable kernel.
+//
+// The rows of a table stand in the order of preference, so the coefficient-bit row of a shape comes
+// before the table row of the same shape. The kernels of a row write the outputs and never read them,
+// because every coding call of this package clears them.
+
+// gf256Matrix is one element of the coefficient argument a kernel of these tables reads: the GFNI word
+// of a coefficient, or, for a kernel of the AVX2 target, one word of the 64-byte block of nibble tables
+// that genCodeGenMatrix writes.
+type gf256Matrix = uint64
+
+// gf256MatrixBytes is the size of one element of the coefficient argument, in bytes.
+const gf256MatrixBytes = 8
+
+// gf256Gfni512Rows are the rows of the AVX-512 GFNI table, whose kernels are built for Sapphire
+// Rapids, so they may use any of AVX-512 F, BW, DQ and VL with GFNI. The widest iteration of a row
+// covers the bytes of a call in one pass over the shape, where the code of the package needs two
+// kernels of ten inputs each for a shape wider than ten inputs.
+var gf256Gfni512Rows = []gf256Row{
+	{name: "mulGFNI_4x4_64_mlir_u1h", inputs: 4, outputs: 4, bytes: 64, kernel: mulGFNI_4x4_64_mlir_u1h,
+		tail: mulGFNI_4x4_64_tail_h},
+	{name: "mulGFNI_7x4_64_cbit_u2", inputs: 7, outputs: 4, bytes: 128, cbit: true, kernel: mulGFNI_7x4_64_cbit_u2},
+	{name: "mulGFNI_7x4_64_mlir_u2h", inputs: 7, outputs: 4, bytes: 128, kernel: mulGFNI_7x4_64_mlir_u2h},
+	{name: "mulGFNI_9x4_64_cbit_u2", inputs: 9, outputs: 4, bytes: 128, cbit: true, kernel: mulGFNI_9x4_64_cbit_u2},
+	{name: "mulGFNI_9x4_64_mlir_u2h", inputs: 9, outputs: 4, bytes: 128, kernel: mulGFNI_9x4_64_mlir_u2h},
+	{name: "mulGFNI_10x4_64_cbit_u2", inputs: 10, outputs: 4, bytes: 128, cbit: true, kernel: mulGFNI_10x4_64_cbit_u2},
+	{name: "mulGFNI_10x4_64_mlir_u2l", inputs: 10, outputs: 4, bytes: 128, kernel: mulGFNI_10x4_64_mlir_u2l},
+	{name: "mulGFNI_11x4_64_cbit_u2", inputs: 11, outputs: 4, bytes: 128, cbit: true, kernel: mulGFNI_11x4_64_cbit_u2,
+		tail: mulGFNI_11x4_64_cbit_tail},
+	{name: "mulGFNI_11x4_64_mlir_u2l", inputs: 11, outputs: 4, bytes: 128, kernel: mulGFNI_11x4_64_mlir_u2l,
+		tail: mulGFNI_11x4_64_tail_l},
+	{name: "mulGFNI_12x4_64_cbit145_u2", inputs: 12, outputs: 4, bytes: 128, cbit: true, kernel: mulGFNI_12x4_64_cbit145_u2,
+		tail: mulGFNI_12x4_64_cbit145_tail},
+	{name: "mulGFNI_12x4_64_mlir_u2l", inputs: 12, outputs: 4, bytes: 128, kernel: mulGFNI_12x4_64_mlir_u2l,
+		tail: mulGFNI_12x4_64_tail_l},
+	{name: "mulGFNI_12x3_64_mlir_u2l", inputs: 12, outputs: 3, bytes: 128, kernel: mulGFNI_12x3_64_mlir_u2l,
+		addKernel: mulGFNI_12x3_64_mlir_u2l_xor},
+	{name: "mulGFNI_12x2_64_mlir_u2h", inputs: 12, outputs: 2, bytes: 128, kernel: mulGFNI_12x2_64_mlir_u2h,
+		addKernel: mulGFNI_12x2_64_mlir_u2h_xor},
+	{name: "mulGFNI_12x1_64_mlir_u2h", inputs: 12, outputs: 1, bytes: 128, kernel: mulGFNI_12x1_64_mlir_u2h,
+		addKernel: mulGFNI_12x1_64_mlir_u2h_xor},
+	// The wide sets of one, two and three parity shards, which a rebuild of a server of more than ten
+	// data shards codes in one call, where the code of the package spends two kernels of ten inputs on
+	// them.
+	{name: "mulGFNI_14x2_64_cbit_u2", inputs: 14, outputs: 2, bytes: 128, cbit: true, kernel: mulGFNI_14x2_64_cbit_u2},
+	{name: "mulGFNI_11x2_64_mlir_u2h", inputs: 11, outputs: 2, bytes: 128, kernel: mulGFNI_11x2_64_mlir_u2h},
+	{name: "mulGFNI_11x3_64_mlir_u2l", inputs: 11, outputs: 3, bytes: 128, kernel: mulGFNI_11x3_64_mlir_u2l},
+	{name: "mulGFNI_13x3_64_mlir_u2h", inputs: 13, outputs: 3, bytes: 128, kernel: mulGFNI_13x3_64_mlir_u2h},
+	{name: "mulGFNI_11x1_64_mlir_u2h", inputs: 11, outputs: 1, bytes: 128, kernel: mulGFNI_11x1_64_mlir_u2h},
+	// The square and the wide sets of up to ten inputs.
+	{name: "mulGFNI_2x2_64_mlir_u1h", inputs: 2, outputs: 2, bytes: 64, kernel: mulGFNI_2x2_64_mlir_u1h},
+	{name: "mulGFNI_3x3_64_mlir_u1h", inputs: 3, outputs: 3, bytes: 64, kernel: mulGFNI_3x3_64_mlir_u1h},
+	{name: "mulGFNI_4x2_64_mlir_u2l", inputs: 4, outputs: 2, bytes: 128, kernel: mulGFNI_4x2_64_mlir_u2l},
+	{name: "mulGFNI_5x5_64_mlir_u2h", inputs: 5, outputs: 5, bytes: 128, kernel: mulGFNI_5x5_64_mlir_u2h},
+	{name: "mulGFNI_7x3_64_mlir_u2l", inputs: 7, outputs: 3, bytes: 128, kernel: mulGFNI_7x3_64_mlir_u2l},
+	{name: "mulGFNI_8x8_64_mlir_u2l", inputs: 8, outputs: 8, bytes: 128, kernel: mulGFNI_8x8_64_mlir_u2l},
+	{name: "mulGFNI_9x1_64_mlir_u1h", inputs: 9, outputs: 1, bytes: 64, kernel: mulGFNI_9x1_64_mlir_u1h},
+	{name: "mulGFNI_10x6_64_mlir_u2l", inputs: 10, outputs: 6, bytes: 128, kernel: mulGFNI_10x6_64_mlir_u2l},
+	{name: "mulGFNI_10x10_64_mlir_u2l", inputs: 10, outputs: 10, bytes: 128, kernel: mulGFNI_10x10_64_mlir_u2l},
+	// The narrow sets: the encode of one to ten data shards with one to ten parity shards, and the
+	// rebuild of three or four shards.
+	{name: "mulGFNI_2x1_64_mlir_u2l", inputs: 2, outputs: 1, bytes: 128, kernel: mulGFNI_2x1_64_mlir_u2l},
+	{name: "mulGFNI_3x1_64_mlir_u2l", inputs: 3, outputs: 1, bytes: 128, kernel: mulGFNI_3x1_64_mlir_u2l},
+	{name: "mulGFNI_4x1_64_mlir_u1h", inputs: 4, outputs: 1, bytes: 64, kernel: mulGFNI_4x1_64_mlir_u1h},
+	{name: "mulGFNI_6x1_64_mlir_u1h", inputs: 6, outputs: 1, bytes: 64, kernel: mulGFNI_6x1_64_mlir_u1h},
+	{name: "mulGFNI_7x1_64_mlir_u1h", inputs: 7, outputs: 1, bytes: 64, kernel: mulGFNI_7x1_64_mlir_u1h},
+	{name: "mulGFNI_8x1_64_mlir_u1h", inputs: 8, outputs: 1, bytes: 64, kernel: mulGFNI_8x1_64_mlir_u1h},
+	{name: "mulGFNI_10x1_64_mlir_u1h", inputs: 10, outputs: 1, bytes: 64, kernel: mulGFNI_10x1_64_mlir_u1h},
+	{name: "mulGFNI_1x2_64_mlir_u2l", inputs: 1, outputs: 2, bytes: 128, kernel: mulGFNI_1x2_64_mlir_u2l},
+	{name: "mulGFNI_3x2_64_mlir_u2l", inputs: 3, outputs: 2, bytes: 128, kernel: mulGFNI_3x2_64_mlir_u2l},
+	{name: "mulGFNI_5x2_64_mlir_u2l", inputs: 5, outputs: 2, bytes: 128, kernel: mulGFNI_5x2_64_mlir_u2l},
+	{name: "mulGFNI_6x2_64_mlir_u2l", inputs: 6, outputs: 2, bytes: 128, kernel: mulGFNI_6x2_64_mlir_u2l},
+	{name: "mulGFNI_7x2_64_mlir_u1h", inputs: 7, outputs: 2, bytes: 64, kernel: mulGFNI_7x2_64_mlir_u1h},
+	{name: "mulGFNI_8x2_64_mlir_u1h", inputs: 8, outputs: 2, bytes: 64, kernel: mulGFNI_8x2_64_mlir_u1h},
+	{name: "mulGFNI_9x2_64_mlir_u2l", inputs: 9, outputs: 2, bytes: 128, kernel: mulGFNI_9x2_64_mlir_u2l},
+	{name: "mulGFNI_10x2_64_mlir_u2l", inputs: 10, outputs: 2, bytes: 128, kernel: mulGFNI_10x2_64_mlir_u2l},
+	{name: "mulGFNI_1x3_64_mlir_u1h", inputs: 1, outputs: 3, bytes: 64, kernel: mulGFNI_1x3_64_mlir_u1h},
+	{name: "mulGFNI_4x3_64_mlir_u2l", inputs: 4, outputs: 3, bytes: 128, kernel: mulGFNI_4x3_64_mlir_u2l},
+	{name: "mulGFNI_6x3_64_mlir_u2l", inputs: 6, outputs: 3, bytes: 128, kernel: mulGFNI_6x3_64_mlir_u2l},
+	{name: "mulGFNI_8x3_64_mlir_u2l", inputs: 8, outputs: 3, bytes: 128, kernel: mulGFNI_8x3_64_mlir_u2l},
+	{name: "mulGFNI_9x3_64_mlir_u1h", inputs: 9, outputs: 3, bytes: 64, kernel: mulGFNI_9x3_64_mlir_u1h},
+	{name: "mulGFNI_10x3_64_mlir_u2l", inputs: 10, outputs: 3, bytes: 128, kernel: mulGFNI_10x3_64_mlir_u2l},
+	{name: "mulGFNI_1x4_64_mlir_u1h", inputs: 1, outputs: 4, bytes: 64, kernel: mulGFNI_1x4_64_mlir_u1h},
+	{name: "mulGFNI_2x4_64_mlir_u1h", inputs: 2, outputs: 4, bytes: 64, kernel: mulGFNI_2x4_64_mlir_u1h},
+	{name: "mulGFNI_3x4_64_mlir_u2l", inputs: 3, outputs: 4, bytes: 128, kernel: mulGFNI_3x4_64_mlir_u2l},
+	{name: "mulGFNI_5x4_64_mlir_u2l", inputs: 5, outputs: 4, bytes: 128, kernel: mulGFNI_5x4_64_mlir_u2l},
+	{name: "mulGFNI_6x4_64_mlir_u2l", inputs: 6, outputs: 4, bytes: 128, kernel: mulGFNI_6x4_64_mlir_u2l},
+	{name: "mulGFNI_8x4_64_mlir_u2h", inputs: 8, outputs: 4, bytes: 128, kernel: mulGFNI_8x4_64_mlir_u2h},
+	{name: "mulGFNI_3x5_64_mlir_u1h", inputs: 3, outputs: 5, bytes: 64, kernel: mulGFNI_3x5_64_mlir_u1h},
+	{name: "mulGFNI_4x5_64_mlir_u2l", inputs: 4, outputs: 5, bytes: 128, kernel: mulGFNI_4x5_64_mlir_u2l},
+	{name: "mulGFNI_6x5_64_mlir_u2l", inputs: 6, outputs: 5, bytes: 128, kernel: mulGFNI_6x5_64_mlir_u2l},
+	{name: "mulGFNI_7x5_64_mlir_u2l", inputs: 7, outputs: 5, bytes: 128, kernel: mulGFNI_7x5_64_mlir_u2l},
+	{name: "mulGFNI_8x5_64_mlir_u2l", inputs: 8, outputs: 5, bytes: 128, kernel: mulGFNI_8x5_64_mlir_u2l},
+	{name: "mulGFNI_9x5_64_mlir_u2l", inputs: 9, outputs: 5, bytes: 128, kernel: mulGFNI_9x5_64_mlir_u2l},
+	{name: "mulGFNI_1x9_64_mlir_u1h", inputs: 1, outputs: 9, bytes: 64, kernel: mulGFNI_1x9_64_mlir_u1h},
+	{name: "mulGFNI_1x10_64_mlir_u1h", inputs: 1, outputs: 10, bytes: 64, kernel: mulGFNI_1x10_64_mlir_u1h},
+	{name: "mulGFNI_2x6_64_mlir_u1h", inputs: 2, outputs: 6, bytes: 64, kernel: mulGFNI_2x6_64_mlir_u1h},
+	{name: "mulGFNI_2x8_64_mlir_u2l", inputs: 2, outputs: 8, bytes: 128, kernel: mulGFNI_2x8_64_mlir_u2l},
+	{name: "mulGFNI_2x9_64_mlir_u2l", inputs: 2, outputs: 9, bytes: 128, kernel: mulGFNI_2x9_64_mlir_u2l},
+	{name: "mulGFNI_2x10_64_mlir_u1h", inputs: 2, outputs: 10, bytes: 64, kernel: mulGFNI_2x10_64_mlir_u1h},
+	{name: "mulGFNI_3x6_64_mlir_u1h", inputs: 3, outputs: 6, bytes: 64, kernel: mulGFNI_3x6_64_mlir_u1h},
+	{name: "mulGFNI_4x6_64_mlir_u2l", inputs: 4, outputs: 6, bytes: 128, kernel: mulGFNI_4x6_64_mlir_u2l},
+	{name: "mulGFNI_4x7_64_mlir_u2l", inputs: 4, outputs: 7, bytes: 128, kernel: mulGFNI_4x7_64_mlir_u2l},
+	{name: "mulGFNI_4x8_64_mlir_u2l", inputs: 4, outputs: 8, bytes: 128, kernel: mulGFNI_4x8_64_mlir_u2l},
+	{name: "mulGFNI_5x6_64_mlir_u2l", inputs: 5, outputs: 6, bytes: 128, kernel: mulGFNI_5x6_64_mlir_u2l},
+	{name: "mulGFNI_5x7_64_mlir_u2l", inputs: 5, outputs: 7, bytes: 128, kernel: mulGFNI_5x7_64_mlir_u2l},
+	{name: "mulGFNI_5x8_64_mlir_u2l", inputs: 5, outputs: 8, bytes: 128, kernel: mulGFNI_5x8_64_mlir_u2l},
+	{name: "mulGFNI_6x6_64_mlir_u2l", inputs: 6, outputs: 6, bytes: 128, kernel: mulGFNI_6x6_64_mlir_u2l},
+	{name: "mulGFNI_6x7_64_mlir_u2l", inputs: 6, outputs: 7, bytes: 128, kernel: mulGFNI_6x7_64_mlir_u2l},
+	{name: "mulGFNI_6x8_64_mlir_u2l", inputs: 6, outputs: 8, bytes: 128, kernel: mulGFNI_6x8_64_mlir_u2l},
+	{name: "mulGFNI_7x6_64_mlir_u2l", inputs: 7, outputs: 6, bytes: 128, kernel: mulGFNI_7x6_64_mlir_u2l},
+	{name: "mulGFNI_7x7_64_mlir_u2l", inputs: 7, outputs: 7, bytes: 128, kernel: mulGFNI_7x7_64_mlir_u2l},
+	{name: "mulGFNI_8x6_64_mlir_u2l", inputs: 8, outputs: 6, bytes: 128, kernel: mulGFNI_8x6_64_mlir_u2l},
+	{name: "mulGFNI_8x7_64_mlir_u2l", inputs: 8, outputs: 7, bytes: 128, kernel: mulGFNI_8x7_64_mlir_u2l},
+	{name: "mulGFNI_8x9_64_mlir_u2l", inputs: 8, outputs: 9, bytes: 128, kernel: mulGFNI_8x9_64_mlir_u2l},
+	{name: "mulGFNI_8x10_64_mlir_u2l", inputs: 8, outputs: 10, bytes: 128, kernel: mulGFNI_8x10_64_mlir_u2l},
+	{name: "mulGFNI_9x6_64_mlir_u2l", inputs: 9, outputs: 6, bytes: 128, kernel: mulGFNI_9x6_64_mlir_u2l},
+	{name: "mulGFNI_10x7_64_mlir_u2l", inputs: 10, outputs: 7, bytes: 128, kernel: mulGFNI_10x7_64_mlir_u2l},
+	{name: "mulGFNI_10x8_64_mlir_u2l", inputs: 10, outputs: 8, bytes: 128, kernel: mulGFNI_10x8_64_mlir_u2l},
+	{name: "mulGFNI_10x9_64_mlir_u2l", inputs: 10, outputs: 9, bytes: 128, kernel: mulGFNI_10x9_64_mlir_u2l},
+}
+
+// gf256Gfni256Rows are the rows of the table of the encoders whose widest instruction set is GFNI on
+// the 256-bit registers, which is what the CPUs of that family with no AVX-512 have. The affine
+// transform of a GFNI kernel is one instruction where the target without GFNI spends an add, a mask
+// and a masked XOR on the same multiply.
+//
+// The rows of 10 and 12 inputs hold two data vectors per input, where the widest kernel the lowering
+// has holds four: with four, the kernel of 10 inputs wants 40 coefficient operands and 40 data vectors
+// in the 16 vector registers of the target, and measures below the one of two.
+//
+// A shape wider than the grid has no pair of the grid to fall back on, so the row of one carries the
+// build that binary XORs into its outputs itself. A coding that accumulates into its outputs needs that
+// build, and a row without it leaves the dispatch no answer for such a coding of that shape.
+var gf256Gfni256Rows = []gf256Row{
+	{name: "mulGFNI256_4x4_32_mlir_u1l", inputs: 4, outputs: 4, bytes: 32, kernel: mulGFNI256_4x4_32_mlir_u1l},
+	{name: "mulGFNI256_12x4_32_cbit_u2", inputs: 12, outputs: 4, bytes: 64, cbit: true, kernel: mulGFNI256_12x4_32_cbit_u2},
+	{name: "mulGFNI256_12x4_32_mlir_u2l", inputs: 12, outputs: 4, bytes: 64, kernel: mulGFNI256_12x4_32_mlir_u2l},
+	{name: "mulGFNI256_2x1_32_mlir_u2h", inputs: 2, outputs: 1, bytes: 64, kernel: mulGFNI256_2x1_32_mlir_u2h},
+	{name: "mulGFNI256_3x1_32_mlir_u2h", inputs: 3, outputs: 1, bytes: 64, kernel: mulGFNI256_3x1_32_mlir_u2h},
+	{name: "mulGFNI256_4x1_32_mlir_u2h", inputs: 4, outputs: 1, bytes: 64, kernel: mulGFNI256_4x1_32_mlir_u2h},
+	{name: "mulGFNI256_6x1_32_mlir_u2h", inputs: 6, outputs: 1, bytes: 64, kernel: mulGFNI256_6x1_32_mlir_u2h},
+	{name: "mulGFNI256_8x1_32_mlir_u2h", inputs: 8, outputs: 1, bytes: 64, kernel: mulGFNI256_8x1_32_mlir_u2h},
+	{name: "mulGFNI256_9x1_32_mlir_u4h", inputs: 9, outputs: 1, bytes: 128, kernel: mulGFNI256_9x1_32_mlir_u4h},
+	{name: "mulGFNI256_10x1_32_mlir_u2h", inputs: 10, outputs: 1, bytes: 64, kernel: mulGFNI256_10x1_32_mlir_u2h},
+	{name: "mulGFNI256_12x1_32_mlir_u2h", inputs: 12, outputs: 1, bytes: 64, kernel: mulGFNI256_12x1_32_mlir_u2h,
+		addKernel: mulGFNI256_12x1_32_mlir_u2h_xor},
+	{name: "mulGFNI256_1x2_32_mlir_u2h", inputs: 1, outputs: 2, bytes: 64, kernel: mulGFNI256_1x2_32_mlir_u2h},
+	{name: "mulGFNI256_2x2_32_mlir_u2h", inputs: 2, outputs: 2, bytes: 64, kernel: mulGFNI256_2x2_32_mlir_u2h},
+	{name: "mulGFNI256_3x2_32_mlir_u2h", inputs: 3, outputs: 2, bytes: 64, kernel: mulGFNI256_3x2_32_mlir_u2h},
+	{name: "mulGFNI256_4x2_32_mlir_u2h", inputs: 4, outputs: 2, bytes: 64, kernel: mulGFNI256_4x2_32_mlir_u2h},
+	{name: "mulGFNI256_5x2_32_mlir_u2h", inputs: 5, outputs: 2, bytes: 64, kernel: mulGFNI256_5x2_32_mlir_u2h},
+	{name: "mulGFNI256_9x2_32_mlir_u2h", inputs: 9, outputs: 2, bytes: 64, kernel: mulGFNI256_9x2_32_mlir_u2h},
+	{name: "mulGFNI256_1x3_32_mlir_u2h", inputs: 1, outputs: 3, bytes: 64, kernel: mulGFNI256_1x3_32_mlir_u2h},
+	{name: "mulGFNI256_2x3_32_mlir_u2h", inputs: 2, outputs: 3, bytes: 64, kernel: mulGFNI256_2x3_32_mlir_u2h},
+	{name: "mulGFNI256_3x3_32_mlir_u2h", inputs: 3, outputs: 3, bytes: 64, kernel: mulGFNI256_3x3_32_mlir_u2h},
+	{name: "mulGFNI256_4x3_32_mlir_u2h", inputs: 4, outputs: 3, bytes: 64, kernel: mulGFNI256_4x3_32_mlir_u2h},
+	{name: "mulGFNI256_5x3_32_mlir_u2h", inputs: 5, outputs: 3, bytes: 64, kernel: mulGFNI256_5x3_32_mlir_u2h},
+	{name: "mulGFNI256_7x3_32_mlir_u2h", inputs: 7, outputs: 3, bytes: 64, kernel: mulGFNI256_7x3_32_mlir_u2h},
+	{name: "mulGFNI256_12x3_32_mlir_u2l", inputs: 12, outputs: 3, bytes: 64, kernel: mulGFNI256_12x3_32_mlir_u2l,
+		addKernel: mulGFNI256_12x3_32_mlir_u2l_xor},
+	{name: "mulGFNI256_1x4_32_mlir_u2h", inputs: 1, outputs: 4, bytes: 64, kernel: mulGFNI256_1x4_32_mlir_u2h},
+	{name: "mulGFNI256_2x4_32_mlir_u2h", inputs: 2, outputs: 4, bytes: 64, kernel: mulGFNI256_2x4_32_mlir_u2h},
+	{name: "mulGFNI256_3x4_32_mlir_u2h", inputs: 3, outputs: 4, bytes: 64, kernel: mulGFNI256_3x4_32_mlir_u2h},
+	{name: "mulGFNI256_6x4_32_mlir_u2h", inputs: 6, outputs: 4, bytes: 64, kernel: mulGFNI256_6x4_32_mlir_u2h},
+	{name: "mulGFNI256_1x5_32_mlir_u2h", inputs: 1, outputs: 5, bytes: 64, kernel: mulGFNI256_1x5_32_mlir_u2h},
+	{name: "mulGFNI256_2x5_32_mlir_u2h", inputs: 2, outputs: 5, bytes: 64, kernel: mulGFNI256_2x5_32_mlir_u2h},
+	{name: "mulGFNI256_3x5_32_mlir_u2h", inputs: 3, outputs: 5, bytes: 64, kernel: mulGFNI256_3x5_32_mlir_u2h},
+	{name: "mulGFNI256_5x5_32_mlir_u2h", inputs: 5, outputs: 5, bytes: 64, kernel: mulGFNI256_5x5_32_mlir_u2h},
+	{name: "mulGFNI256_1x6_32_mlir_u2h", inputs: 1, outputs: 6, bytes: 64, kernel: mulGFNI256_1x6_32_mlir_u2h},
+	{name: "mulGFNI256_2x6_32_mlir_u2h", inputs: 2, outputs: 6, bytes: 64, kernel: mulGFNI256_2x6_32_mlir_u2h},
+	{name: "mulGFNI256_1x7_32_mlir_u2h", inputs: 1, outputs: 7, bytes: 64, kernel: mulGFNI256_1x7_32_mlir_u2h},
+	{name: "mulGFNI256_1x8_32_mlir_u2h", inputs: 1, outputs: 8, bytes: 64, kernel: mulGFNI256_1x8_32_mlir_u2h},
+	{name: "mulGFNI256_1x9_32_mlir_u2h", inputs: 1, outputs: 9, bytes: 64, kernel: mulGFNI256_1x9_32_mlir_u2h},
+	{name: "mulGFNI256_1x10_32_mlir_u2h", inputs: 1, outputs: 10, bytes: 64, kernel: mulGFNI256_1x10_32_mlir_u2h},
+}
+
+// gf256Avx512BWRows are the rows of the table of the encoders whose widest instruction set is AVX-512
+// without any GFNI, which are the servers of Skylake-SP and Cascade Lake. Their kernels of the
+// coefficient-bit family hold the coefficients of the default matrix of 12x4 inside themselves and read
+// no coefficient argument; their kernels of the table family read the pair of nibble tables of every
+// coefficient of the shape from the block of 128 bytes that gf256Avx512BWVector describes, which is
+// twice the block of the AVX2 target because a data vector of this target is twice as wide.
+//
+// A row of this table was pinned for a shape when the kernel of the shape measured at least 2 percent
+// over the code the table ran for it before at the shard that a block of 1 MiB gives the shape, 131072
+// bytes for 8 inputs and 87382 for 12, and was not more than 1 percent under that code at 4096 bytes.
+// The code the table ran before is the pairs of the avx2 table, which an encoder of this CPU reaches
+// through the tail of gf256Tables, and the coefficient-bit row for the parity of the default matrix of
+// 12x4. The timings ran on core 2 of an i9-11900K, whose clock-down on a 512-bit instruction is smaller
+// than that of a Skylake-SP, and the setting of a shape is the one the search of the lowering measured
+// fastest there; see knobs_avx512bw and models_avx512bw in the lowering.
+//
+// The eight rows are the shapes of the two storage layouts. Every other shape of this CPU has no row and
+// runs the pairs of the avx2 table. Each row names the build that binary XORs into the outputs beside the
+// one that writes them, so a coding call that keeps what its outputs hold runs a kernel of the target
+// too. The coefficient-bit row of 12x4 stands before the row of the same shape, because a row is taken in
+// the order of the table and the parity of the default matrix therefore keeps running the kernel that
+// holds its coefficients inside itself.
+var gf256Avx512BWRows = []gf256Row{
+	{name: "mulAvx512BW_12x4_cbit_u2", inputs: 12, outputs: 4, bytes: 128, cbit: true, kernel: mulAvx512BW_12x4_cbit_u2},
+	{name: "mulAvx512BW_8x1_mlir_u2l_spr", inputs: 8, outputs: 1, bytes: 128,
+		kernel: mulAvx512BW_8x1_mlir_u2l_spr, addKernel: mulAvx512BW_8x1_mlir_u2l_spr_xor},
+	{name: "mulAvx512BW_8x2_mlir_u4h_znver4", inputs: 8, outputs: 2, bytes: 256,
+		kernel: mulAvx512BW_8x2_mlir_u4h_znver4, addKernel: mulAvx512BW_8x2_mlir_u4h_znver4_xor},
+	{name: "mulAvx512BW_8x3_mlir_u4l_znver4", inputs: 8, outputs: 3, bytes: 256,
+		kernel: mulAvx512BW_8x3_mlir_u4l_znver4, addKernel: mulAvx512BW_8x3_mlir_u4l_znver4_xor},
+	{name: "mulAvx512BW_8x4_mlir_u4l_spr", inputs: 8, outputs: 4, bytes: 256,
+		kernel: mulAvx512BW_8x4_mlir_u4l_spr, addKernel: mulAvx512BW_8x4_mlir_u4l_spr_xor},
+	{name: "mulAvx512BW_12x1_mlir_u2l_spr", inputs: 12, outputs: 1, bytes: 128,
+		kernel: mulAvx512BW_12x1_mlir_u2l_spr, addKernel: mulAvx512BW_12x1_mlir_u2l_spr_xor},
+	{name: "mulAvx512BW_12x2_mlir_u2h_znver4", inputs: 12, outputs: 2, bytes: 128,
+		kernel: mulAvx512BW_12x2_mlir_u2h_znver4, addKernel: mulAvx512BW_12x2_mlir_u2h_znver4_xor},
+	{name: "mulAvx512BW_12x3_mlir_u2l_znver4", inputs: 12, outputs: 3, bytes: 128,
+		kernel: mulAvx512BW_12x3_mlir_u2l_znver4, addKernel: mulAvx512BW_12x3_mlir_u2l_znver4_xor},
+	// The shape of the server of 12 data shards and 4 parity shards, which the coefficient-bit row above
+	// answers for the parity of the default matrix. This row answers the matrices a rebuild carries, on
+	// the coding call that no coefficient-bit kernel holds.
+	{name: "mulAvx512BW_12x4_mlir_u2l_znver4", inputs: 12, outputs: 4, bytes: 128,
+		kernel: mulAvx512BW_12x4_mlir_u2l_znver4, addKernel: mulAvx512BW_12x4_mlir_u2l_znver4_xor},
+}
+
+// gf256Avx2Rows are the rows of the table of the encoders whose widest instruction set is AVX2. A
+// table row of this target runs the same two vpshufb lookups per input and output that the portable
+// kernel runs, over a wider block and with one store of each output per block. The coefficient-bit row
+// holds the coefficients of the default matrix of 12x4 inside itself.
+var gf256Avx2Rows = []gf256Row{
+	{name: "mulAvx2_12x4_cbit_u4", inputs: 12, outputs: 4, bytes: 128, cbit: true, kernel: mulAvx2_12x4_cbit_u4},
+	{name: "mulAvx2_2x1_mlir_u4h", inputs: 2, outputs: 1, bytes: 128, kernel: mulAvx2_2x1_mlir_u4h},
+	{name: "mulAvx2_3x1_mlir_u4h", inputs: 3, outputs: 1, bytes: 128, kernel: mulAvx2_3x1_mlir_u4h},
+	{name: "mulAvx2_4x1_mlir_u4h", inputs: 4, outputs: 1, bytes: 128, kernel: mulAvx2_4x1_mlir_u4h},
+	{name: "mulAvx2_5x1_mlir_u4h", inputs: 5, outputs: 1, bytes: 128, kernel: mulAvx2_5x1_mlir_u4h},
+	{name: "mulAvx2_6x1_mlir_u4h", inputs: 6, outputs: 1, bytes: 128, kernel: mulAvx2_6x1_mlir_u4h},
+	{name: "mulAvx2_7x1_mlir_u4h", inputs: 7, outputs: 1, bytes: 128, kernel: mulAvx2_7x1_mlir_u4h},
+	{name: "mulAvx2_8x1_mlir_u4h", inputs: 8, outputs: 1, bytes: 128, kernel: mulAvx2_8x1_mlir_u4h},
+	{name: "mulAvx2_9x1_mlir_u4h", inputs: 9, outputs: 1, bytes: 128, kernel: mulAvx2_9x1_mlir_u4h},
+	{name: "mulAvx2_10x1_mlir_u4l", inputs: 10, outputs: 1, bytes: 128, kernel: mulAvx2_10x1_mlir_u4l},
+	// The shape is wider than the grid, so its coding runs in two grouped calls of the pairs unless a row
+	// answers it. The row kernel is the setting that the search of the lowering ranked first for 12x1: at
+	// the 87382-byte shard of 12 inputs it measures 10.48 percent over those two grouped calls, on core 2
+	// of an i9-11900K, and is not slower than they are at 4096 bytes or at 1048576. It is the build of the
+	// Zen 4 schedule, the only build of the two settings of the shape that reaches the bar of a pin; see
+	// MODEL_AVX2 in the lowering.
+	{name: "mulAvx2_12x1_mlir_u4l_znver4", inputs: 12, outputs: 1, bytes: 128,
+		kernel: mulAvx2_12x1_mlir_u4l_znver4, addKernel: mulAvx2_12x1_mlir_u4l_znver4_xor},
+	{name: "mulAvx2_1x2_mlir_u2h", inputs: 1, outputs: 2, bytes: 64, kernel: mulAvx2_1x2_mlir_u2h},
+	{name: "mulAvx2_2x2_mlir_u2h", inputs: 2, outputs: 2, bytes: 64, kernel: mulAvx2_2x2_mlir_u2h},
+	{name: "mulAvx2_4x2_mlir_u1h", inputs: 4, outputs: 2, bytes: 32, kernel: mulAvx2_4x2_mlir_u1h},
+	{name: "mulAvx2_5x2_mlir_u1l", inputs: 5, outputs: 2, bytes: 32, kernel: mulAvx2_5x2_mlir_u1l},
+	{name: "mulAvx2_6x2_mlir_u2l", inputs: 6, outputs: 2, bytes: 64, kernel: mulAvx2_6x2_mlir_u2l},
+	{name: "mulAvx2_7x2_mlir_u2l", inputs: 7, outputs: 2, bytes: 64, kernel: mulAvx2_7x2_mlir_u2l},
+	{name: "mulAvx2_8x2_mlir_u2l", inputs: 8, outputs: 2, bytes: 64, kernel: mulAvx2_8x2_mlir_u2l},
+	// The shape is wider than the grid, so its coding runs in two grouped calls of the pairs unless a row
+	// answers it. The row kernel is the setting that the search of the lowering ranked first for 12x2: at
+	// the 87382-byte shard of 12 inputs it measures 14.7 percent over those two grouped calls, on core 2
+	// of an i9-11900K, and is not slower than they are at 4096 bytes or at 1048576. It is the build of the
+	// Zen 4 schedule, which beat the build of the target's own schedule by about 10 percent; see
+	// MODEL_AVX2 in the lowering.
+	{name: "mulAvx2_12x2_mlir_u2l_znver4", inputs: 12, outputs: 2, bytes: 64,
+		kernel: mulAvx2_12x2_mlir_u2l_znver4, addKernel: mulAvx2_12x2_mlir_u2l_znver4_xor},
+	{name: "mulAvx2_1x4_mlir_u2h", inputs: 1, outputs: 4, bytes: 64, kernel: mulAvx2_1x4_mlir_u2h},
+	{name: "mulAvx2_2x4_mlir_u1h", inputs: 2, outputs: 4, bytes: 32, kernel: mulAvx2_2x4_mlir_u1h},
+	{name: "mulAvx2_3x4_mlir_u1l", inputs: 3, outputs: 4, bytes: 32, kernel: mulAvx2_3x4_mlir_u1l},
+	{name: "mulAvx2_4x4_mlir_u1l", inputs: 4, outputs: 4, bytes: 32, kernel: mulAvx2_4x4_mlir_u1l},
+	{name: "mulAvx2_5x4_mlir_u1l", inputs: 5, outputs: 4, bytes: 32, kernel: mulAvx2_5x4_mlir_u1l},
+	// The shape is wider than the grid, so its coding runs in two grouped calls of the pairs unless a row
+	// answers it. The row kernel is the setting that the search of the lowering kept for 12x4: at the
+	// 87382-byte shard of a block of 12 inputs, on core 2 of an i9-11900K, it gave 4 to 5 percent more
+	// MB/s than those two grouped calls at the reconstruct of four lost shards of the shape, and the
+	// table of `avx512bw`, which holds no pairs of its own, reaches this row and gained the same. The
+	// encode of the shape stayed within the noise of the two grouped calls. It is the build of the Zen 4
+	// schedule; see MODEL_AVX2 in the lowering.
+	{name: "mulAvx2_12x4_mlir_u1l_znver4", inputs: 12, outputs: 4, bytes: 32,
+		kernel: mulAvx2_12x4_mlir_u1l_znver4, addKernel: mulAvx2_12x4_mlir_u1l_znver4_xor},
+	{name: "mulAvx2_1x5_mlir_u1h", inputs: 1, outputs: 5, bytes: 32, kernel: mulAvx2_1x5_mlir_u1h},
+	{name: "mulAvx2_2x5_mlir_u1l", inputs: 2, outputs: 5, bytes: 32, kernel: mulAvx2_2x5_mlir_u1l},
+	{name: "mulAvx2_5x5_mlir_u1l", inputs: 5, outputs: 5, bytes: 32, kernel: mulAvx2_5x5_mlir_u1l},
+	{name: "mulAvx2_1x6_mlir_u1h", inputs: 1, outputs: 6, bytes: 32, kernel: mulAvx2_1x6_mlir_u1h},
+	{name: "mulAvx2_3x6_mlir_u1l", inputs: 3, outputs: 6, bytes: 32, kernel: mulAvx2_3x6_mlir_u1l},
+	{name: "mulAvx2_1x10_mlir_u1l", inputs: 1, outputs: 10, bytes: 32, kernel: mulAvx2_1x10_mlir_u1l},
+}
+
+// gf256Avx2Vector is the vector length the nibble tables of a table kernel of the AVX2 target are
+// built at, in bytes. The block of one input and one output holds the 16-byte table of the low nibble
+// twice and that of the high nibble twice after it, so that the 32-byte operand of one vpshufb holds
+// its table in each of the two halves the instruction shuffles on its own.
+const gf256Avx2Vector = 32
+
+// gf256Avx512BWVector is the vector length the nibble tables of a table kernel of the AVX-512BW target
+// are built at, in bytes. A data vector of that target is twice an AVX2 one, so the block of one input
+// and one output is twice as wide too: 128 bytes, the 16-byte table of the low nibble repeated four
+// times across the first 64 bytes and the table of the high nibble repeated four times across the last
+// 64. The two vpshufb of a kernel shuffle on the 64 bytes they are given, so each half of the block
+// holds the table of the nibble it is read for in every one of its four 16-byte copies, and a
+// coefficient takes 16 words of the coefficient argument where a coefficient of the AVX2 target
+// takes 8.
+const gf256Avx512BWVector = 64
+
+// gf256Dispatches lists the four dispatch tables of amd64 in the order of preference: an encoder runs
+// the first of them whose features the CPU has, so the tables never compete. The two tables with GFNI
+// come before the two without it, because the affine transform of a GFNI kernel is one instruction
+// where the others need an add, a mask and a masked XOR for the same multiply, and the wider of the
+// two GFNI forms comes first for the same reason.
+//
+// The three tables of the targets that hold the kernel pairs of the grid name them with their small
+// field. The avx512bw table names no pairs, because the lowering writes no grid of pairs for its target:
+// the rows of that table are the only codings that run a kernel of it, and a grouped coding on such a
+// CPU reaches the pairs of the avx2 table through the tail of gf256Tables.
+//
+// The isa field of a table names the instruction sets its kernels are built with, as the instruction
+// set options of the package name them. The readiness of a table asks the CPU for those same sets, so
+// an option only ever takes a table away from an encoder and never hands one out.
+var gf256Dispatches = [4]gf256Dispatch{
+	{name: "gfni512", ready: func() bool { return cpuGfni512 },
+		isa:  isaTargetGfni512,
+		rows: gf256Gfni512Rows, small: gf256Gfni512Small, goroutineLimit: gf256GfniGoroutines},
+	{name: "gfni256", ready: func() bool { return cpuGfni256 },
+		isa:  isaTargetGfni256,
+		rows: gf256Gfni256Rows, small: gf256Gfni256Small, goroutineLimit: gf256GfniGoroutines},
+	{name: "avx512bw", ready: func() bool { return cpuAvx512BW },
+		isa:  isaTargetAvx512,
+		rows: gf256Avx512BWRows, nibble: gf256Avx512BWVector,
+		goroutineLimit: gf256TableGoroutines},
+	{name: "avx2", ready: func() bool { return cpuAvx2 },
+		isa:  isaTargetAvx2,
+		rows: gf256Avx2Rows, nibble: gf256Avx2Vector, small: gf256Avx2Small,
+		goroutineLimit: gf256TableGoroutines},
+}
+
+// The largest count of goroutines one coding call of the kernels of a table starts, which [New] caps
+// the goroutine count of a codec with; see kernelSpread. The two families of kernels of the target are
+// capped at different counts, the GFNI family at the lower of the two.
+const (
+	// gf256TableGoroutines is the count the kernels of the table family of the target are capped at.
+	gf256TableGoroutines = 8
+
+	// gf256GfniGoroutines is the count the kernels of the GFNI family are capped at.
+	gf256GfniGoroutines = 4
+)
+
+// The dispatch table a test pins the choice of New to, so that one machine reaches every table. The
+// test is responsible for pinning a table the CPU of the machine can run, which the ready function of
+// the table reports. gf256PinAuto leaves the choice to the order of preference above.
+const (
+	gf256PinGfni512 = iota + 1
+	gf256PinGfni256
+	gf256PinAvx512BW
+	gf256PinAvx2
+)
+
+// gf256Pinned is the pinned dispatch table of this run of the package. It is written by a test before
+// it builds an encoder and read by every New, so it holds no state a coding call depends on.
+var gf256Pinned = gf256PinAuto
+
+// gf256DispatchOfPin answers the dispatch table that pin names. The pins follow the order of
+// gf256Dispatches. A caller names a table by its pin and needs no index into that array.
+func gf256DispatchOfPin(pin int) *gf256Dispatch {
+	return &gf256Dispatches[pin-gf256PinGfni512]
+}
+
+// gf256TablesTo appends to out the dispatch tables an encoder may run with the instruction sets of off
+// taken away, and returns the longer list. A caller that hands it a list on its own stack walks the
+// tables without an allocation. The order is the order of preference: the first table whose features
+// the CPU has stands at the head, followed by every later table whose features the CPU also has,
+// because a CPU with the instructions of one of these tables has those of every table behind it. A
+// shape the table at the head serves with a row of its own never reaches a later table, and a shape it
+// cannot serve runs the kernels of a later table rather than the portable kernel. A test that pins one
+// table puts that table at the head and keeps the same tail, so that the pinned table is the one an
+// encoder of the test runs wherever it can. A table built with an instruction set that off took away is
+// left out, a pinned one included.
+func gf256TablesTo(out []*gf256Dispatch, off isaMask) []*gf256Dispatch {
+	from := 0
+	if gf256Pinned != gf256PinAuto {
+		if d := gf256DispatchOfPin(gf256Pinned); gf256Standing(d, off) {
+			out = append(out, d)
+		}
+		from = gf256Pinned - gf256PinGfni512 + 1
+	}
+	for i := from; i < len(gf256Dispatches); i++ {
+		if d := &gf256Dispatches[i]; d.ready() && gf256Standing(d, off) {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// gf256Argument builds the coefficient argument that the kernel of a table row reads, in the form the
+// table names: the GFNI word of every coefficient, or the nibble blocks of the vector length the table
+// names. A coefficient-bit row holds its coefficients inside itself and has no argument.
+func gf256Argument(d *gf256Dispatch, r *gf256Row, rows matrix) []gf256Matrix {
+	if r.cbit {
+		return nil
+	}
+	if d.nibble == 0 {
+		return genGFNIMatrix(rows, r.inputs, 0, r.outputs, make([]gf256Matrix, r.inputs*r.outputs))
+	}
+	return genCodeGenMatrix(rows, r.inputs, 0, r.outputs, d.nibble,
+		make([]gf256Matrix, r.inputs*r.outputs*gf256MatrixWords(d.nibble)))
+}
+
+// genGFNIMatrix fills matrix with the coefficient argument of the table kernels of the GFNI targets:
+// the 8x8 bit matrix of the multiply by the coefficient of inputs[j] in outputs[i] sits at
+// matrix[j*outputs+i], which is the word the affine transform of a kernel reads.
+//
+// rows holds one coefficient row per output, as the coding matrix holds them, and add is the input
+// where the coefficients of the call start, which lets one call code a group of inputs that is not
+// the first group of the shape. The caller gives room for inputs times outputs words.
+func genGFNIMatrix(rows [][]byte, inputs, add, outputs int, matrix []gf256Matrix) []gf256Matrix {
+	matrix = matrix[:inputs*outputs]
+	for i := 0; i < outputs; i++ {
+		row := rows[i]
+		for j := 0; j < inputs; j++ {
+			matrix[j*outputs+i] = gf256Affine(row[j+add])
+		}
+	}
+	return matrix
+}
+
+// genCodeGenMatrix fills blocks with the coefficient argument of the table kernels of a target of the
+// nibble family: the pair of nibble tables of the coefficient of inputs[j] in outputs[i] sits in the
+// block of twice vectorLen bytes that begins at word gf256MatrixWords(vectorLen)*(j*outputs+i), the
+// table of the low nibble across the vectorLen bytes at the head of the block and that of the high
+// nibble across the vectorLen bytes after it.
+//
+// rows holds one coefficient row per output, add is the input where the coefficients of the call
+// start, and vectorLen is the vector length of the target: gf256Avx2Vector for the AVX2 target, where
+// the block is the one [gf256NibbleBlock] describes, and gf256Avx512BWVector for the AVX-512BW target,
+// where it is twice as wide because a data vector of that target is twice as wide. The caller gives
+// room for inputs times outputs times gf256MatrixWords(vectorLen) words.
+func genCodeGenMatrix(rows [][]byte, inputs, add, outputs, vectorLen int, blocks []gf256Matrix) []gf256Matrix {
+	words := gf256MatrixWords(vectorLen)
+	blocks = blocks[:inputs*outputs*words]
+	for i := 0; i < outputs; i++ {
+		row := rows[i]
+		for j := 0; j < inputs; j++ {
+			var block [2 * gf256Block]byte
+			gf256TableBlock(row[j+add], vectorLen, &block)
+			base := (j*outputs + i) * words
+			for w := 0; w < words; w++ {
+				blocks[base+w] = binary.LittleEndian.Uint64(block[w*gf256MatrixBytes:])
+			}
+		}
+	}
+	return blocks
+}
+
+// gf256MatrixWords is the count of words of the coefficient argument one coefficient of a table kernel
+// of the given vector length takes. The block of a coefficient holds the two nibble tables one after
+// the other, each as wide as a data vector of the target, so the block is twice the vector length.
+func gf256MatrixWords(vectorLen int) int {
+	return 2 * vectorLen / gf256MatrixBytes
+}
+
+// gf256TableBlock fills the first twice vectorLen bytes of block with the two nibble tables of the
+// multiply by coef: the 16-byte table of the low nibble repeated across the vectorLen bytes at the head
+// of the block and the table of the high nibble repeated across the vectorLen bytes after it, the way
+// the @coef of the target's MLIR source reads them. For the vector length of the AVX2 target it is
+// [gf256NibbleBlock]; for the wider vector length of the AVX-512BW target a data vector spans more than
+// the half of the block that [gf256Block] names, so the table of a nibble has to sit in every 16-byte
+// copy of the half it is looked up in rather than in the first copy only. The bytes the replications do
+// not reach are left as they were.
+func gf256TableBlock(coef byte, vectorLen int, block *[2 * gf256Block]byte) {
+	for k := 0; k < 16; k++ {
+		low := mulTable[coef][byte(k)]
+		high := mulTable[coef][byte(k<<4)]
+		for p := k; p < vectorLen; p += 16 {
+			block[p] = low
+			block[vectorLen+p] = high
+		}
+	}
+}
+
+// gf256GroupArgument builds the coefficient argument one group of a grouped coding reads: the
+// coefficients of the inputs from inFrom on and of the outputs from outFrom on, in the form the table
+// names. rows holds one coefficient row per output of the shape, as the coding matrix holds them, so
+// the argument of a group of outputs starts at the row of its first output.
+func gf256GroupArgument(d *gf256Dispatch, rows matrix, inputs, inFrom, outputs, outFrom int) []gf256Matrix {
+	tail := rows[outFrom:]
+	if d.nibble == 0 {
+		return genGFNIMatrix(tail, inputs, inFrom, outputs, make([]gf256Matrix, inputs*outputs))
+	}
+	return genCodeGenMatrix(tail, inputs, inFrom, outputs, d.nibble,
+		make([]gf256Matrix, inputs*outputs*gf256MatrixWords(d.nibble)))
+}
+
+// gf256Affine is the 8x8 bit matrix of the multiply by c in the form the affine transform reads it as
+// its matrix operand. Counted from the high byte, byte k holds the input bits whose product reaches
+// output bit k, so the word of 1 is the identity 0x0102040810204080 and that of 2 is
+// 0x8001828488102040.
+func gf256Affine(c byte) gf256Matrix {
+	return gf256AffineOfRow(&mulTable[c])
+}
+
+// gf256AffineOfRow is the matrix of [gf256Affine] for the constant whose multiply row is row. The entry
+// of a power of two holds the product of the element that holds only that bit, and the exclusive-or of
+// those products over the bits of an element is the product of the element. That is what lets the
+// matrix come out of any field whose multiply is linear over the bits.
+func gf256AffineOfRow(row *[256]byte) gf256Matrix {
+	var basis [8]byte
+	for b := range basis {
+		basis[b] = row[byte(1<<b)]
+	}
+	return gf256AffineOfBits(&basis)
+}
+
+// gf256AffineOfBits answers the matrix of a multiply that is linear over the bits of a byte. basis[b]
+// holds the product of the byte that holds only bit b. Byte k of the word, counted from the high byte,
+// holds the input bits whose product reaches output bit k. The affine transform reads its matrix in
+// this form.
+func gf256AffineOfBits(basis *[8]byte) gf256Matrix {
+	var w gf256Matrix
+	for k := 0; k < 8; k++ {
+		var bits byte
+		for b, product := range basis {
+			if product&(1<<(7-k)) != 0 {
+				bits |= 1 << b
+			}
+		}
+		w |= gf256Matrix(bits) << (8 * k)
+	}
+	return w
+}

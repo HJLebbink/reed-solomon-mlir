@@ -1,8 +1,12 @@
+//go:build !(amd64 || arm64) || appengine || noasm || nogen || nopshufb || !gc
+
 package reedsolomon
 
 // The kernel families of an architecture whose generated kernels have no dispatch table wired into this
 // package yet, and of a build that leaves those kernels out: there are none, so every benchmark that
 // names a table skips with the message of its own and the portable kernel stays the only kernel timed.
+// The architectures that have their tables wired up name them in benchmark_gf256_families_amd64_test.go
+// and benchmark_gf256_families_arm64_test.go.
 
 // gf256Families returns the dispatch tables of this build, which are none.
 func gf256Families() []gf256Family {

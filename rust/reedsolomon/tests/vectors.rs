@@ -5,7 +5,7 @@
 //! set. This test rebuilds each case in Rust and compares the bytes: a shard of a record holds its
 //! bytes, or its SHA-256 digest when the shard is too big to commit.
 //!
-//! The Go test `testdata/rs_vectors_test.go` writes the file.
+//! `cargo xtask vectors` runs the Go test that writes the file.
 
 mod common;
 
@@ -82,13 +82,11 @@ struct Vectors {
 fn read_vectors() -> Vectors {
     let path = format!("{}/{}", env!("CARGO_MANIFEST_DIR"), VECTOR_FILE);
     let data = std::fs::read(&path).unwrap_or_else(|err| {
-        panic!("cannot read {path}: {err}\nrun testdata/rs_vectors_test.go to write it")
+        panic!("cannot read {path}: {err}\nrun `cargo xtask vectors` to write it")
     });
     match parse(&data) {
         Ok(vectors) => vectors,
-        Err(err) => {
-            panic!("{path} is not a vector file ({err})\nrerun testdata/rs_vectors_test.go")
-        }
+        Err(err) => panic!("{path} is not a vector file ({err})\nrerun `cargo xtask vectors`"),
     }
 }
 

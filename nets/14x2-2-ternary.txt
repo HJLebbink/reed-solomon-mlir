@@ -1,0 +1,48 @@
+# ternary coefficient-bit XOR network of 14 inputs and 2 outputs of the default
+# encode matrix, folded with beta 2, 2: 15 XORs, 13 of them ternary, and
+# 3 multiplies per data vector. Written by xtask search net and
+# read by xtask lower, which checks it against the matrix.
+shape 14x2
+beta 2 2
+g0 = xor in0 in4
+g1 = xor in1 in2 in3
+g2 = xor in5 in7 g1
+h0_3 = xor in6 g0 g2
+m0_3 = mul h0_3
+g3 = xor in0 in9 m0_3
+g4 = xor in8 g1 g3
+h0_2 = xor in10 in11 g4
+m0_2 = mul h0_2
+g5 = xor in1 in5 in9
+g6 = xor in13 g5
+g7 = xor in8 in12 g0
+h0_1 = xor m0_2 g6 g7
+m0_1 = mul h0_1
+g8 = xor in2 in10 m0_1
+h0_0 = xor in6 g7 g8
+g9 = xor in3 in7 in11
+h1_0 = xor g6 m0_1 g9
+h0_7 = zero
+h1_7 = zero
+h0_6 = zero
+h1_6 = zero
+h0_5 = zero
+h1_5 = zero
+h0_4 = zero
+h1_4 = zero
+h1_3 = h0_3
+h1_2 = h0_2
+h1_1 = h0_1
+m0_4 = zero
+m0_5 = zero
+m0_6 = zero
+m0_7 = zero
+m1_1 = m0_1
+m1_2 = m0_2
+m1_3 = m0_3
+m1_4 = zero
+m1_5 = zero
+m1_6 = zero
+m1_7 = zero
+out0 = h0_0
+out1 = h1_0

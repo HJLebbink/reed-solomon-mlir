@@ -1,3 +1,5 @@
+//go:build !(amd64 || arm64) || appengine || noasm || nogen || nopshufb || !gc
+
 package reedsolomon
 
 // The stand-in for the dispatch of the generated GF(2^8) matrix kernels where those kernels are not
