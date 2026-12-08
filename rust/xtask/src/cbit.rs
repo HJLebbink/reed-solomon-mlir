@@ -80,9 +80,13 @@ pub(crate) struct CbitShape {
     pub u_neon: Option<&'static [i32]>,
     pub u_avx2: Option<&'static [i32]>,
     pub u_avx512bw: Option<&'static [i32]>,
-    /// `tail_gfni` asks for the masked kernel of the bytes a call of the shape leaves below its last
-    /// whole iteration, which only the target with the masked hooks of them can write.
+    /// `tail_gfni` and `tail_avx512bw` each ask the target they name for the masked kernel of the bytes
+    /// a call of the shape leaves below its last whole iteration. A target answers only where it holds
+    /// the masked hooks of those bytes and generates a kernel of the shape for the masked kernel to
+    /// stand beside. A shape asks for a masked kernel of a target only where a row of the dispatch
+    /// table of that target names one, because a masked kernel no row runs is lowered for nothing.
     pub tail_gfni: bool,
+    pub tail_avx512bw: bool,
 }
 
 /// A shape with no second representation and no kernel but the one of the plain name.
@@ -98,6 +102,7 @@ pub(crate) const fn cbit_shape(inputs: i32, outputs: i32, betas: &'static [u8]) 
         u_avx2: None,
         u_avx512bw: None,
         tail_gfni: false,
+        tail_avx512bw: false,
     }
 }
 
@@ -143,6 +148,11 @@ pub(crate) static CBIT_SHAPES: &[CbitShape] = &[
         u_neon: Some(&[1, 2, 4]),
         u_avx2: Some(&[1, 2, 4]),
         u_avx512bw: Some(&[1, 2, 4]),
+        // The masked kernel of the bytes a call leaves is the tail of the coefficient-bit row of the
+        // AVX-512 table with no GFNI, which is the row an encode of 12 data shards and 4 parity shards
+        // runs on such a server. The GFNI table runs the beta 145 build of the shape, so no row of that
+        // table reaches a masked kernel of this one.
+        tail_avx512bw: true,
         ..cbit_shape(12, 4, &[2, 2, 2, 2])
     },
     CbitShape {
@@ -246,9 +256,9 @@ impl CbitShape {
     }
 
     /// The kernels of the shape for the target: one per setting of the U knob of the shape, and the
-    /// masked kernel of the bytes a call leaves where the shape asks for one, the target holds the
-    /// masked hooks they need, and the target generates a kernel of the shape for that masked kernel
-    /// to stand beside.
+    /// masked kernel of the bytes a call leaves where the shape asks that target for one, the target
+    /// holds the masked hooks they need, and the target generates a kernel of the shape for that masked
+    /// kernel to stand beside.
     pub(crate) fn variants(&self, f: &CbitFamily) -> Vec<CbitVariant> {
         let knobs = self.knob_list(f.knobs);
         let mut vs: Vec<CbitVariant> = knobs
@@ -258,7 +268,7 @@ impl CbitShape {
                 tail: false,
             })
             .collect();
-        if self.tail_gfni && f.t.can_tail && !knobs.is_empty() {
+        if self.asks_tail(f) && f.t.can_tail && !knobs.is_empty() {
             // A masked kernel writes the vectors of the target, whatever the kernel whose tail it
             // writes writes.
             vs.push(CbitVariant {
@@ -267,6 +277,16 @@ impl CbitShape {
             });
         }
         vs
+    }
+
+    /// Reports whether the shape asks the target of `f` for a masked kernel. Only the two AVX-512
+    /// targets hold the masked hooks, so the other selectors answer no.
+    fn asks_tail(&self, f: &CbitFamily) -> bool {
+        match f.knobs {
+            KnobSel::Gfni => self.tail_gfni,
+            KnobSel::Avx512Bw => self.tail_avx512bw,
+            KnobSel::Gfni256 | KnobSel::Neon | KnobSel::Avx2 => false,
+        }
     }
 
     /// The kinds of XOR of the targets that generate kernels of the shape, binary first, which are

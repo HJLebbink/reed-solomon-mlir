@@ -211,13 +211,16 @@ var gf256Gfni256Rows = []gf256Row{
 // the order of the table and the parity of the default matrix therefore keeps running the kernel that
 // holds its coefficients inside itself.
 //
-// Each of the eight rows names a masked kernel as its tail. That kernel codes the bytes after the last
-// whole loop iteration, one data vector at a time, with the setting and the scheduling model of its row.
-// The shard of a 1 MiB block of 12 inputs is 87382 bytes: 682 iterations of 128 bytes and 86 bytes more.
-// A row of 8 inputs covers the shard of a 1 MiB block in whole iterations, so its masked kernel runs only
-// on a shorter block, such as the last block of an object. The coefficient-bit row has no masked kernel.
+// Each of the nine rows names a masked kernel as its tail. That kernel codes the bytes after the last
+// whole loop iteration, one data vector at a time. The masked kernel of a table row has the setting and
+// the scheduling model of its row. The masked kernel of the coefficient-bit row is the plain build of
+// the shape, like every coefficient-bit kernel of this target. The shard of a 1 MiB block of 12 inputs
+// is 87382 bytes: 682 iterations of 128 bytes and 86 bytes more. A row of 8 inputs covers the shard of a
+// 1 MiB block in whole iterations, so its masked kernel runs only on a shorter block, such as the last
+// block of an object.
 var gf256Avx512BWRows = []gf256Row{
-	{name: "mulAvx512BW_12x4_cbit_u2", inputs: 12, outputs: 4, bytes: 128, cbit: true, kernel: mulAvx512BW_12x4_cbit_u2},
+	{name: "mulAvx512BW_12x4_cbit_u2", inputs: 12, outputs: 4, bytes: 128, cbit: true,
+		kernel: mulAvx512BW_12x4_cbit_u2, tail: mulAvx512BW_12x4_cbit_tail},
 	{name: "mulAvx512BW_8x1_mlir_u2l_spr", inputs: 8, outputs: 1, bytes: 128,
 		kernel: mulAvx512BW_8x1_mlir_u2l_spr, addKernel: mulAvx512BW_8x1_mlir_u2l_spr_xor,
 		tail: mulAvx512BW_8x1_tail_l_spr},

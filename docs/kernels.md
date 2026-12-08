@@ -44,7 +44,11 @@ the core can run.
 
 The two AVX-512 targets also write masked kernels. A masked kernel takes the bytes after the last
 whole loop iteration and touches no byte past the end of the range. The names are
-`mulGFNI_<I>x<O>_64_tail_<P>`, `mulGFNI_<I>x4_64_cbit<B>_tail` and `mulAvx512BW_<I>x<O>_tail_<P>_<M>`.
+`mulGFNI_<I>x<O>_64_tail_<P>`, `mulGFNI_<I>x4_64_cbit<B>_tail`, `mulAvx512BW_<I>x<O>_tail_<P>_<M>`
+and `mulAvx512BW_12x4_cbit_tail`. A masked kernel has no `<U>`, because it always writes one data
+vector per pass. A masked coefficient-bit kernel also has no `<P>` and no `<M>`: it reads no
+coefficients, and LLVM orders it for the model of its target. A target writes a masked kernel only
+where a row of its dispatch table names one.
 
 The parts of a name:
 

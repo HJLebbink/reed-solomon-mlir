@@ -480,3 +480,19 @@ func mulAvx512BW_12x4_cbit_u2(matrix []uint64, in [][]byte, out [][]byte, start 
 //
 //go:noescape
 func mulAvx512BW_12x4_cbit_u4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
+
+// mulAvx512BW_12x4_cbit_tail takes 12 inputs and produces 4 outputs of the
+// default encode matrix of the bytes a call leaves below one whole iteration of
+// the kernel of the shape, 64 bytes at a time, with an add, a mask of the sign
+// bits and a masked XOR. The coefficients are those of cbitMatrix12x4, written
+// as the bits of the eight Horner levels of each output: the XOR sum of the
+// inputs of one bit goes through a vpaddb of the vector with itself, a vpmovb2m
+// of its sign bits into a mask register and a masked XOR with the reduction, and
+// the levels fold into one another by XOR, which is 20 multiplies by 2 and 66
+// XORs per data vector instead of 48 pairs of vpshufb lookups. No kernel of the
+// family reads matrix, which is there because every kernel of the package takes
+// it. Every data vector is loaded and stored through a mask built from n, so the
+// kernel reads and writes no byte at or above start+n.
+//
+//go:noescape
+func mulAvx512BW_12x4_cbit_tail(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
