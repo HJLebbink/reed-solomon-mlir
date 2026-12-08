@@ -328,13 +328,13 @@ pub(crate) static AVX512BW: Target = Target {
     lanes: 0,
     vectors: &[1, 2, 4],
     coef_bytes: 128,
-    can_tail: false,
+    can_tail: true,
     vector_regs: 32,
     shapes: shapes_avx512bw(),
     add_shapes: add_shapes_avx512bw(),
     knobs: knobs_avx512bw(),
     add_knobs: &[],
-    tail_rows: &[],
+    tail_rows: tail_rows_avx512bw(),
     models: models_avx512bw(),
     small_knobs: &[],
     small: "",
@@ -959,6 +959,28 @@ const fn models_avx512bw() -> &'static [(Shape, &'static Model)] {
         ),
     ];
     MODEL_AVX512BW
+}
+
+/// The rows of the AVX-512 target without GFNI that get a masked kernel: every row of its table, each
+/// with the setting that [`knobs_avx512bw`] pins for its shape. The masked kernel of a row is lowered for
+/// the scheduling model of the row in [`models_avx512bw`], so both builds of a row are ordered for the
+/// same core.
+///
+/// Every shard of a 1 MiB block of 12+4 leaves 86 bytes after the last whole iteration of 128 bytes. A row
+/// of 8 inputs covers the shard of a 1 MiB block in whole iterations, so it gets a tail only from a
+/// shorter block, such as the last block of an object.
+const fn tail_rows_avx512bw() -> &'static [(Shape, Knob)] {
+    static TAIL_ROWS_AVX512BW: &[(Shape, Knob)] = &[
+        (shape(8, 1), knob(2, false)),
+        (shape(8, 2), knob(4, true)),
+        (shape(8, 3), knob(4, false)),
+        (shape(8, 4), knob(4, false)),
+        (shape(12, 1), knob(2, false)),
+        (shape(12, 2), knob(2, true)),
+        (shape(12, 3), knob(2, false)),
+        (shape(12, 4), knob(2, false)),
+    ];
+    TAIL_ROWS_AVX512BW
 }
 
 /// The widest shape of the small encoders: a set of drives has at most 10 of them, so one call of a
@@ -1683,17 +1705,26 @@ impl Kernel {
 
     /// The masked kernel of the bytes a call leaves below one whole iteration of the kernel: the same
     /// body of the same shape, reading the coefficients where the kernel reads them and writing one
-    /// data vector per input, which the body accesses through the masked hooks of the target.
-    fn tail_kernel(k: &Kernel) -> Kernel {
+    /// data vector per input, which the body accesses through the masked hooks of the target. The
+    /// kernel is lowered for the scheduling model `model` names, which is the one of the kernel whose
+    /// tail it writes, so that the two builds of a row are ordered for the same core. A row that names
+    /// no model gives `None`, and the target orders both builds.
+    fn tail_kernel(k: &Kernel, model: Option<&'static Model>) -> Kernel {
         let mut t = Kernel {
             inputs: k.inputs,
             outputs: k.outputs,
             vectors: 1,
             hoist: k.hoist,
             masked: true,
+            mcpu: model.map(|m| m.mcpu),
             ..Kernel::empty(k.target)
         };
-        t.name = Kernel::kernel_name(k.target, t.inputs, t.outputs, t.tail_impl());
+        let mut tail = t.tail_impl().to_string();
+        if let Some(m) = model {
+            tail.push('_');
+            tail.push_str(m.short);
+        }
+        t.name = Kernel::kernel_name(k.target, t.inputs, t.outputs, &tail);
         let doc = tail_doc_text(&t);
         t.declare(doc);
         t
@@ -1864,7 +1895,7 @@ fn form_kernels(t: &'static Target, shapes: &[Shape], add: bool, ks: &mut Vec<Ke
             ks.push(k);
             if !add && t.has_tail_row(*sh, kn) {
                 let last = ks.last().expect("the kernel just pushed");
-                ks.push(Kernel::tail_kernel(last));
+                ks.push(Kernel::tail_kernel(last, model));
             }
         }
     }
@@ -2889,10 +2920,9 @@ mod tests {
 
     /// Checks the pinned scheduling model of a shape: the kernels of that shape are lowered under the
     /// model that `Target::pinned_model` names and name it beside the knobs of their setting, in front of
-    /// the `_xor` of their form. Every other kernel of the table names no model and is lowered for the
-    /// model of its target. The short name of a pinned model is the one that the search of the kernels
-    /// gives the same CPU, and no target with masked kernels pins a model, because the masked kernel of a
-    /// shape names the model of none.
+    /// the `_xor` of their form and behind the setting of a masked kernel. Every other kernel of the table
+    /// names no model and is lowered for the model of its target. The short name of a pinned model is the
+    /// one that the search of the kernels gives the same CPU.
     #[test]
     fn a_pinned_shape_is_lowered_under_its_model() {
         let ks = table_kernels();
@@ -2905,13 +2935,6 @@ mod tests {
                     model.mcpu, t.mcpu,
                     "the row of {}x{} pins the model of its own target",
                     sh.inputs, sh.outputs
-                );
-                assert!(
-                    !t.can_tail,
-                    "the row of {}x{} pins a model of a target whose kernels have a masked partner, \
-                     which names no model",
-                    sh.inputs,
-                    sh.outputs
                 );
                 assert!(
                     crate::search::search_models(t.goarch)
@@ -2927,21 +2950,17 @@ mod tests {
         }
         for k in &ks {
             let model = k.target.pinned_model(shape(k.inputs, k.outputs));
-            let (knobs, add) = (
-                knob(k.vectors, k.hoist).impl_(),
-                if k.add { "_xor" } else { "" },
-            );
-            let tail = match model {
-                Some(m) if !k.masked => format!("mlir_{}_{}{add}", knobs, m.short),
-                None if !k.masked => format!("mlir_{knobs}{add}"),
-                _ => {
-                    assert!(
-                        model.is_none(),
-                        "{} is the masked kernel of a shape that pins a scheduling model",
-                        k.name
-                    );
-                    continue;
-                }
+            // The short name of the model stands beside the knobs of the setting, which are the H knob
+            // alone for a masked kernel and the two knobs of the kernel beside the form of its name.
+            let named = model.map_or(String::new(), |m| format!("_{}", m.short));
+            let tail = if k.masked {
+                format!("{}{named}", k.tail_impl())
+            } else {
+                let (knobs, add) = (
+                    knob(k.vectors, k.hoist).impl_(),
+                    if k.add { "_xor" } else { "" },
+                );
+                format!("mlir_{knobs}{named}{add}")
             };
             let want = Kernel::kernel_name(k.target, k.inputs, k.outputs, &tail);
             assert_eq!(
@@ -3161,7 +3180,7 @@ mod tests {
     fn only_the_kernels_of_the_shape_1x1_get_a_slice_entry() {
         let one = Kernel::new_form(&NEON, SLICE_SHAPE, SLICE_SHAPE, 2, true, "", false);
         assert!(has_slice_entry(&one));
-        assert!(has_slice_entry(&Kernel::tail_kernel(&one)));
+        assert!(has_slice_entry(&Kernel::tail_kernel(&one, None)));
         assert!(has_slice_entry(&Kernel::new_form(
             &GFNI512,
             SLICE_SHAPE,

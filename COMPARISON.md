@@ -52,7 +52,7 @@ MLIR set adds a second method: the coefficient-bit kernel.
 - **Size.** The avo assembly of the upstream package has 136,023 lines in `galois_gen_amd64.s` and
   72,599 lines in `galois_gen_nopshufb_amd64.s`, the file a build with the `nopshufb` tag uses. On
   arm64 it has 28,874 lines in `galois_gen_arm64.s`. The MLIR assembly of `go/` holds about
-  315,000 lines in `galois_gf256_amd64.s` and about 13,800 lines in `galois_gf256cbit_amd64.s`. On
+  320,000 lines in `galois_gf256_amd64.s` and about 13,800 lines in `galois_gf256cbit_amd64.s`. On
   arm64 it holds about 228,000 lines in `galois_gf256_arm64.s` and about 4,200 lines in
   `galois_gf256cbit_arm64.s`. The two Leopard files of `go/`, `galois_leo_amd64.s` and
   `galois_leo_arm64.s`, add about 6,800 lines and about 3,600 lines.
@@ -74,8 +74,9 @@ MLIR set adds a second method: the coefficient-bit kernel.
   Arm cores without SHA3 have no such instruction. The MLIR kernels of those CPUs keep binary XORs.
 - **Last bytes of a call.** Upstream gives the bytes after the last whole loop pass to its multiply
   of one shard at a time. That multiply runs vector code over the longer pieces and a Go loop over
-  the rest. On AVX-512 GFNI, the MLIR shapes 4x4, 11x4 and 12x4 have a masked kernel that writes
-  those bytes. The other MLIR kernels leave those bytes to the portable kernel of `go/`.
+  the rest. Some MLIR rows have a masked kernel that writes those bytes: on AVX-512 GFNI the shapes
+  4x4, 11x4 and 12x4, and on AVX-512 without GFNI the eight rows of 8 and 12 inputs. The other MLIR
+  kernels leave those bytes to the portable kernel of `go/`.
 
 ### What the two sets cover
 

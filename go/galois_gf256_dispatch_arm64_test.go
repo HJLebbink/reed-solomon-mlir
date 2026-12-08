@@ -19,6 +19,15 @@ func gf256TestTables() []gf256TestTable {
 	return tables
 }
 
+// gf256NibbleTargets names the two tables of the nibble family of arm64, which differ by the ternary XOR
+// of the SHA3 extension and are built at one vector length.
+func gf256NibbleTargets() []gf256NibbleTarget {
+	return []gf256NibbleTarget{
+		{prefix: "mulNeon", width: gf256NeonVector},
+		{prefix: "mulNeonNoSHA3", width: gf256NeonVector},
+	}
+}
+
 // TestGf256ReportsTheDetectedFeatures logs the feature the arm64 detection reads and the table that
 // choice gives the encoders of this program. The invariant it guards is that a table always serves: the
 // one without SHA3 needs no feature beyond the Advanced SIMD that every arm64 CPU that Go runs on has,

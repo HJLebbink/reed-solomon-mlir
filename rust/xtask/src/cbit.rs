@@ -246,18 +246,19 @@ impl CbitShape {
     }
 
     /// The kernels of the shape for the target: one per setting of the U knob of the shape, and the
-    /// masked kernel of the bytes a call leaves where the shape asks for one and the target holds the
-    /// masked hooks they need.
+    /// masked kernel of the bytes a call leaves where the shape asks for one, the target holds the
+    /// masked hooks they need, and the target generates a kernel of the shape for that masked kernel
+    /// to stand beside.
     pub(crate) fn variants(&self, f: &CbitFamily) -> Vec<CbitVariant> {
-        let mut vs: Vec<CbitVariant> = self
-            .knob_list(f.knobs)
+        let knobs = self.knob_list(f.knobs);
+        let mut vs: Vec<CbitVariant> = knobs
             .iter()
             .map(|&u| CbitVariant {
                 vectors: u,
                 tail: false,
             })
             .collect();
-        if self.tail_gfni && f.t.can_tail {
+        if self.tail_gfni && f.t.can_tail && !knobs.is_empty() {
             // A masked kernel writes the vectors of the target, whatever the kernel whose tail it
             // writes writes.
             vs.push(CbitVariant {

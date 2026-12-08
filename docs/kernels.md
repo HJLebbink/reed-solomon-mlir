@@ -34,7 +34,7 @@ Each target writes these kernels:
 | -------------------- | ------------------------------------ | --------------------------------- | ---------------------- |
 | AVX-512 with GFNI    | `mulGFNI_<I>x<O>_64_mlir_u<U><P>`    | `mulGFNI_<I>x<O>_64_cbit<B>_u<U>` | 5x4 to 12x4 and 14x2   |
 | 256-bit GFNI         | `mulGFNI256_<I>x<O>_32_mlir_u<U><P>` | `mulGFNI256_<I>x4_32_cbit_u<U>`   | 10x4 and 12x4          |
-| AVX-512 without GFNI | none                                 | `mulAvx512BW_12x4_cbit_u<U>`      | 12x4                   |
+| AVX-512 without GFNI | `mulAvx512BW_<I>x<O>_mlir_u<U><P>`   | `mulAvx512BW_12x4_cbit_u<U>`      | 12x4                   |
 | AVX2                 | `mulAvx2_<I>x<O>_mlir_u<U><P>`       | `mulAvx2_12x4_cbit_u<U>`          | 12x4                   |
 | NEON with SHA3       | `mulNeon_<I>x<O>_mlir_u<U><P>`       | `mulNeon_<I>x<O>_cbit_u<U>`       | 12x4, 13x3 and 14x2    |
 | NEON without SHA3    | `mulNeonNoSHA3_<I>x<O>_mlir_u<U><P>` | `mulNeonNoSHA3_<I>x<O>_cbit_u<U>` | 12x4, 13x3 and 14x2    |
@@ -42,9 +42,9 @@ Each target writes these kernels:
 One arm64 binary holds the kernels of both NEON targets. The dispatch gives each core the table that
 the core can run.
 
-The AVX-512 GFNI target also writes masked kernels. A masked kernel takes the bytes after the last
+The two AVX-512 targets also write masked kernels. A masked kernel takes the bytes after the last
 whole loop iteration and touches no byte past the end of the range. The names are
-`mulGFNI_<I>x<O>_64_tail_<P>` and `mulGFNI_<I>x4_64_cbit<B>_tail`.
+`mulGFNI_<I>x<O>_64_tail_<P>`, `mulGFNI_<I>x4_64_cbit<B>_tail` and `mulAvx512BW_<I>x<O>_tail_<P>_<M>`.
 
 The parts of a name:
 
@@ -56,6 +56,9 @@ The parts of a name:
   kernel loads the coefficients inside the loop.
 - `<B>` is empty, except for `145` in the second 12x4 kernel. That kernel folds the outputs with beta
   145 instead of 2. [Beta](#beta) explains the choice.
+- `<M>` is the scheduling model that LLVM ordered the instructions for, when a row pins one: `spr`
+  (Sapphire Rapids), `znver4` (Zen 4) or `a725` (Cortex-A725). It follows `<P>`, as in
+  `mulAvx512BW_8x4_mlir_u4l_spr`. A kernel without `<M>` is ordered for the model of its target.
 - A name that ends in `_xor` belongs to a kernel that XORs the result into the outputs. A name
   without `_xor` belongs to a kernel that overwrites the outputs.
 

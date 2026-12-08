@@ -1,0 +1,87 @@
+//go:build !appengine && !noasm && !nogen && !nopshufb && gc && (amd64 || arm64)
+
+package reedsolomon
+
+import (
+	"fmt"
+	"testing"
+)
+
+// gf256RowTailShapes are the shapes BenchmarkGF256RowTail times: 8 and 12 inputs, each with one to four
+// outputs. These are the shapes of the rows of the avx512bw table.
+var gf256RowTailShapes = [][2]int{{8, 1}, {8, 2}, {8, 3}, {8, 4}, {12, 1}, {12, 2}, {12, 3}, {12, 4}}
+
+// gf256RowWholeSize is a shard size that every row covers in whole loop iterations. At this size a masked
+// kernel writes no byte.
+const gf256RowWholeSize = 4096
+
+// gf256RowTailSize returns a shard size that leaves bytes after the last whole loop iteration of a row
+// with the given number of inputs. It is the shard of a 1 MiB block. A row covers the 131072-byte shard of
+// 8 inputs in whole iterations, so the function takes 64 bytes off a shard that divides the block evenly.
+func gf256RowTailSize(inputs int) int {
+	size := (gf256BlockSize + inputs - 1) / inputs
+	if size*inputs == gf256BlockSize {
+		size -= 64
+	}
+	return size
+}
+
+// BenchmarkGF256RowTail times one coding call of the row of each shape in gf256RowTailShapes, for every
+// dispatch table of the architecture. It times each row at gf256RowTailSize and at gf256RowWholeSize. A
+// masked kernel is worth keeping only when its row is at least as fast as with the portable kernel at
+// both sizes. The benchmark names a row by its table and its shape, so a tree without the masked kernel
+// times the same row under the same name.
+func BenchmarkGF256RowTail(b *testing.B) {
+	for _, family := range gf256Families() {
+		b.Run(family.name, func(b *testing.B) {
+			if !family.runnable() {
+				b.Skip(family.absent)
+			}
+			defer family.pin()()
+			d := gf256DispatchOfPin(family.table)
+			for _, sh := range gf256RowTailShapes {
+				inputs, outputs := sh[0], sh[1]
+				for _, size := range []int{gf256RowTailSize(inputs), gf256RowWholeSize} {
+					b.Run(fmt.Sprintf("%dx%d/%d", inputs, outputs, size), func(b *testing.B) {
+						r := gf256PlanRow(d, inputs, outputs)
+						if r == nil {
+							b.Skipf("the %s table holds no table row of %dx%d", d.name, inputs, outputs)
+						}
+						benchmarkGF256RowTail(b, d, r, inputs, outputs, size)
+					})
+				}
+			}
+		})
+	}
+}
+
+// benchmarkGF256RowTail times one coding call of the row r over the bytes [0, size) of every shard. The
+// coefficients are random, and gf256Argument builds the argument from them as an encoder would. The
+// shards come from AllocAligned, the allocator of the package.
+func benchmarkGF256RowTail(b *testing.B, d *gf256Dispatch, r *gf256Row, inputs, outputs, size int) {
+	rnd := &xorshift{state: 0x2545F4914F6CDD1D + uint64(inputs<<8+outputs)}
+	rows := make([][]byte, outputs)
+	coefs := make([]byte, 0, inputs*outputs)
+	for i := range rows {
+		rows[i] = rnd.bytes(inputs)
+		coefs = append(coefs, rows[i]...)
+	}
+	rs, err := New(inputs, outputs, WithMaxGoroutines(1))
+	if err != nil {
+		b.Fatal(err)
+	}
+	shards := rs.(Extensions).AllocAligned(size)
+	k := &gf256Kernel{
+		row: r, coefs: coefs, matrix: gf256Argument(d, r, rows),
+		inputs: inputs, outputs: outputs, bytes: r.bytes,
+	}
+	if name := gf256KernelName(r.kernel); name != r.name {
+		b.Fatalf("the row %s of the %s table runs %s", r.name, d.name, name)
+	}
+	b.SetBytes(int64(size * (inputs + outputs)))
+	b.ReportAllocs()
+	b.ResetTimer()
+	for range b.N {
+		k.code(coefs, shards[:inputs], shards[inputs:], 0, size, true)
+	}
+}

@@ -21,6 +21,16 @@ func gf256TestTables() []gf256TestTable {
 	return tables
 }
 
+// gf256NibbleTargets names the two targets of the nibble family of amd64: the AVX2 target, whose kernels
+// look up a nibble across the 32 bytes of a YMM register, and the AVX-512 target without GFNI, whose
+// kernels look one up across the 64 bytes of a ZMM register.
+func gf256NibbleTargets() []gf256NibbleTarget {
+	return []gf256NibbleTarget{
+		{prefix: "mulAvx2", width: gf256Avx2Vector},
+		{prefix: "mulAvx512BW", width: gf256Avx512BWVector},
+	}
+}
+
 // TestGfniMatrixWordsAreTheCoefficients checks the coefficient argument of the GFNI kernels: the word of
 // a coefficient has to be the matrix the affine transform of a kernel multiplies every byte of a vector
 // with, and it has to sit at the place the kernel reads it. The invariant it guards is the layout that

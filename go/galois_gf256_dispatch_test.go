@@ -5,6 +5,7 @@ package reedsolomon
 import (
 	"bytes"
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -72,6 +73,18 @@ func TestGf256RowsMatchThePortableKernel(t *testing.T) {
 					gf256CheckRow(t, d, r, rnd)
 				})
 				checked++
+				if r.tail != nil {
+					lengths := gf256RowLengths(r.bytes)
+					tails, largest := 0, 0
+					for _, n := range lengths {
+						if left := n % r.bytes; left != 0 {
+							tails++
+							largest = max(largest, left)
+						}
+					}
+					t.Logf("row %s: the masked kernel %s wrote the bytes below the last whole iteration of %d of the %d lengths, the largest tail %d bytes",
+						r.name, gf256KernelName(r.tail), tails, len(lengths), largest)
+				}
 			}
 			pairs := 0
 			for j := range d.small {
@@ -541,4 +554,65 @@ func TestGf256ChosenIsTheHeadOfTheOrder(t *testing.T) {
 				off, got.name, tables[0].name)
 		}
 	}
+}
+
+// gf256NibbleTarget is one target of the nibble family of an architecture. The test file of each
+// architecture lists them in gf256NibbleTargets.
+type gf256NibbleTarget struct {
+	// prefix is the start of the names of the kernels of the target, up to the first underscore.
+	prefix string
+	// width is the byte length of one nibble table in the coefficient block of those kernels.
+	width int
+}
+
+// TestGf256RowsReadTheirTableNibble checks that every row of a nibble table runs kernels lowered at the
+// width of that table. A coefficient block holds the low-nibble table across that width and the
+// high-nibble table after it. A kernel of another width reads the tables of the wrong coefficient, and its
+// output still looks coded. The test reads kernel names, so it also checks the tables this CPU cannot run.
+func TestGf256RowsReadTheirTableNibble(t *testing.T) {
+	targets := gf256NibbleTargets()
+	nibbleTables := 0
+	for i := range gf256Dispatches {
+		d := &gf256Dispatches[i]
+		if d.nibble == 0 {
+			continue
+		}
+		nibbleTables++
+		t.Run(d.name, func(t *testing.T) {
+			for j := range d.rows {
+				r := &d.rows[j]
+				gf256CheckKernelNibble(t, d, targets, "kernel", r.kernel)
+				gf256CheckKernelNibble(t, d, targets, "add kernel", r.addKernel)
+				gf256CheckKernelNibble(t, d, targets, "masked kernel", r.tail)
+			}
+		})
+	}
+	if nibbleTables == 0 {
+		t.Errorf("no dispatch table of this architecture builds a nibble coefficient argument, so the check of the widths of its kernels guards nothing")
+	}
+}
+
+// gf256CheckKernelNibble fails when kernel was lowered at another width than the nibble of the table d,
+// or when its name starts with no prefix of targets. A nil kernel passes, because a row may lack the form.
+func gf256CheckKernelNibble(t *testing.T, d *gf256Dispatch, targets []gf256NibbleTarget, form string,
+	kernel func(matrix []gf256Matrix, in, out [][]byte, start, n int)) {
+	if kernel == nil {
+		return
+	}
+	name := gf256KernelName(kernel)
+	prefix := name
+	if i := strings.IndexByte(prefix, '_'); i >= 0 {
+		prefix = prefix[:i]
+	}
+	for _, target := range targets {
+		if target.prefix == prefix {
+			if target.width != d.nibble {
+				t.Errorf("the %s table builds its coefficient argument at %d bytes, while the %s %s of a row was lowered at %d",
+					d.name, d.nibble, form, name, target.width)
+			}
+			return
+		}
+	}
+	t.Errorf("the %s table holds the %s %s, whose target %s names no nibble width of this architecture",
+		d.name, form, name, prefix)
 }

@@ -62,8 +62,11 @@ of the shape takes the table row of the shape.
 
 A row covers the bytes of a call in whole loop iterations. A row with a masked kernel also writes
 the bytes after the last whole iteration. A row without one leaves those bytes to the portable
-kernel. Only the `gfni512` table has masked kernels, five in all: the row of 4x4, and both rows of
-11x4 and of 12x4.
+kernel. The `gfni512` table has masked kernels for five rows: the row of 4x4, and both rows of
+11x4 and of 12x4. The `avx512bw` table has one for each of its eight rows of 8x1 to 8x4 and of
+12x1 to 12x4. A masked kernel codes the shape of its row one data vector at a time, with the
+setting and the scheduling model of that row. It reads and writes with the masked byte load and
+store of the target, so it touches no byte past the end of the call.
 
 ## Kernel pairs and groups
 
@@ -180,6 +183,13 @@ The search picked the setting of each row: the count of data vectors per pass, a
 reads the coefficients before the loop or inside it. `knobs_avx512bw` in the lowering holds these
 settings. `models_avx512bw` holds the scheduling model of a row whose fastest build named one. One pass
 of the loop covers 64 bytes for one data vector, 128 for two and 256 for four.
+
+Each of the eight rows also has a masked kernel. `tail_rows_avx512bw` in the lowering holds their
+settings, which are the settings of the rows. The shard of a 1 MiB block of 12+4 is 87382 bytes, which
+leaves 86 bytes to the masked kernel. A row of 8 inputs covers the 131072-byte shard of 8+4 in whole
+passes, so its masked kernel runs only on a shorter block. A masked kernel stays in its row only while
+the row runs at least as fast as without it, within 1%, at a size that leaves a tail and at 4096 bytes.
+`BenchmarkGF256RowTail` measures both sizes.
 
 ### AVX2
 

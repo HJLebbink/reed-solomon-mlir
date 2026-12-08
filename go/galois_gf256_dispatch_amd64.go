@@ -210,27 +210,41 @@ var gf256Gfni256Rows = []gf256Row{
 // too. The coefficient-bit row of 12x4 stands before the row of the same shape, because a row is taken in
 // the order of the table and the parity of the default matrix therefore keeps running the kernel that
 // holds its coefficients inside itself.
+//
+// Each of the eight rows names a masked kernel as its tail. That kernel codes the bytes after the last
+// whole loop iteration, one data vector at a time, with the setting and the scheduling model of its row.
+// The shard of a 1 MiB block of 12 inputs is 87382 bytes: 682 iterations of 128 bytes and 86 bytes more.
+// A row of 8 inputs covers the shard of a 1 MiB block in whole iterations, so its masked kernel runs only
+// on a shorter block, such as the last block of an object. The coefficient-bit row has no masked kernel.
 var gf256Avx512BWRows = []gf256Row{
 	{name: "mulAvx512BW_12x4_cbit_u2", inputs: 12, outputs: 4, bytes: 128, cbit: true, kernel: mulAvx512BW_12x4_cbit_u2},
 	{name: "mulAvx512BW_8x1_mlir_u2l_spr", inputs: 8, outputs: 1, bytes: 128,
-		kernel: mulAvx512BW_8x1_mlir_u2l_spr, addKernel: mulAvx512BW_8x1_mlir_u2l_spr_xor},
+		kernel: mulAvx512BW_8x1_mlir_u2l_spr, addKernel: mulAvx512BW_8x1_mlir_u2l_spr_xor,
+		tail: mulAvx512BW_8x1_tail_l_spr},
 	{name: "mulAvx512BW_8x2_mlir_u4h_znver4", inputs: 8, outputs: 2, bytes: 256,
-		kernel: mulAvx512BW_8x2_mlir_u4h_znver4, addKernel: mulAvx512BW_8x2_mlir_u4h_znver4_xor},
+		kernel: mulAvx512BW_8x2_mlir_u4h_znver4, addKernel: mulAvx512BW_8x2_mlir_u4h_znver4_xor,
+		tail: mulAvx512BW_8x2_tail_h_znver4},
 	{name: "mulAvx512BW_8x3_mlir_u4l_znver4", inputs: 8, outputs: 3, bytes: 256,
-		kernel: mulAvx512BW_8x3_mlir_u4l_znver4, addKernel: mulAvx512BW_8x3_mlir_u4l_znver4_xor},
+		kernel: mulAvx512BW_8x3_mlir_u4l_znver4, addKernel: mulAvx512BW_8x3_mlir_u4l_znver4_xor,
+		tail: mulAvx512BW_8x3_tail_l_znver4},
 	{name: "mulAvx512BW_8x4_mlir_u4l_spr", inputs: 8, outputs: 4, bytes: 256,
-		kernel: mulAvx512BW_8x4_mlir_u4l_spr, addKernel: mulAvx512BW_8x4_mlir_u4l_spr_xor},
+		kernel: mulAvx512BW_8x4_mlir_u4l_spr, addKernel: mulAvx512BW_8x4_mlir_u4l_spr_xor,
+		tail: mulAvx512BW_8x4_tail_l_spr},
 	{name: "mulAvx512BW_12x1_mlir_u2l_spr", inputs: 12, outputs: 1, bytes: 128,
-		kernel: mulAvx512BW_12x1_mlir_u2l_spr, addKernel: mulAvx512BW_12x1_mlir_u2l_spr_xor},
+		kernel: mulAvx512BW_12x1_mlir_u2l_spr, addKernel: mulAvx512BW_12x1_mlir_u2l_spr_xor,
+		tail: mulAvx512BW_12x1_tail_l_spr},
 	{name: "mulAvx512BW_12x2_mlir_u2h_znver4", inputs: 12, outputs: 2, bytes: 128,
-		kernel: mulAvx512BW_12x2_mlir_u2h_znver4, addKernel: mulAvx512BW_12x2_mlir_u2h_znver4_xor},
+		kernel: mulAvx512BW_12x2_mlir_u2h_znver4, addKernel: mulAvx512BW_12x2_mlir_u2h_znver4_xor,
+		tail: mulAvx512BW_12x2_tail_h_znver4},
 	{name: "mulAvx512BW_12x3_mlir_u2l_znver4", inputs: 12, outputs: 3, bytes: 128,
-		kernel: mulAvx512BW_12x3_mlir_u2l_znver4, addKernel: mulAvx512BW_12x3_mlir_u2l_znver4_xor},
+		kernel: mulAvx512BW_12x3_mlir_u2l_znver4, addKernel: mulAvx512BW_12x3_mlir_u2l_znver4_xor,
+		tail: mulAvx512BW_12x3_tail_l_znver4},
 	// The shape of the server of 12 data shards and 4 parity shards, which the coefficient-bit row above
 	// answers for the parity of the default matrix. This row answers the matrices a rebuild carries, on
 	// the coding call that no coefficient-bit kernel holds.
 	{name: "mulAvx512BW_12x4_mlir_u2l_znver4", inputs: 12, outputs: 4, bytes: 128,
-		kernel: mulAvx512BW_12x4_mlir_u2l_znver4, addKernel: mulAvx512BW_12x4_mlir_u2l_znver4_xor},
+		kernel: mulAvx512BW_12x4_mlir_u2l_znver4, addKernel: mulAvx512BW_12x4_mlir_u2l_znver4_xor,
+		tail: mulAvx512BW_12x4_tail_l_znver4},
 }
 
 // gf256Avx2Rows are the rows of the table of the encoders whose widest instruction set is AVX2. A

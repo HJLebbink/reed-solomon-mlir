@@ -7671,6 +7671,20 @@ func mulAvx2_10x10_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, star
 //go:noescape
 func mulAvx512BW_8x1_mlir_u2l_spr(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
+// mulAvx512BW_8x1_tail_l_spr takes 8 inputs and produces 1 outputs of the
+// GF(2^8) matrix multiply of the bytes a call leaves below one whole iteration
+// of the kernel of the shape, 64 bytes at a time, with the vpshufb lookups of
+// both nibbles. matrix holds the two 64-byte nibble table vectors of input j by
+// output i in the block of 128 bytes that begins at word 16*(j*1+i), the
+// low-nibble table at the head of the block and the high-nibble table 64 bytes
+// into it, as genCodeGenMatrix fills it for the vector length of 64. The 8
+// coefficients of the shape are read inside the block loop. Every data vector is
+// loaded and stored through a mask built from n, so the kernel reads and writes
+// no byte at or above start+n.
+//
+//go:noescape
+func mulAvx512BW_8x1_tail_l_spr(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
+
 // mulAvx512BW_8x2_mlir_u4h_znver4 takes 8 inputs and produces 2 outputs of a
 // GF(2^8) matrix multiply, 256 bytes at a time, with the vpshufb lookups of both
 // nibbles. matrix holds the two 64-byte nibble table vectors of input j by
@@ -7682,6 +7696,20 @@ func mulAvx512BW_8x1_mlir_u2l_spr(matrix []uint64, in [][]byte, out [][]byte, st
 //
 //go:noescape
 func mulAvx512BW_8x2_mlir_u4h_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
+
+// mulAvx512BW_8x2_tail_h_znver4 takes 8 inputs and produces 2 outputs of the
+// GF(2^8) matrix multiply of the bytes a call leaves below one whole iteration
+// of the kernel of the shape, 64 bytes at a time, with the vpshufb lookups of
+// both nibbles. matrix holds the two 64-byte nibble table vectors of input j by
+// output i in the block of 128 bytes that begins at word 16*(j*2+i), the
+// low-nibble table at the head of the block and the high-nibble table 64 bytes
+// into it, as genCodeGenMatrix fills it for the vector length of 64. The 16
+// coefficients of the shape are read before the block loop. Every data vector is
+// loaded and stored through a mask built from n, so the kernel reads and writes
+// no byte at or above start+n.
+//
+//go:noescape
+func mulAvx512BW_8x2_tail_h_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulAvx512BW_8x3_mlir_u4l_znver4 takes 8 inputs and produces 3 outputs of a
 // GF(2^8) matrix multiply, 256 bytes at a time, with the vpshufb lookups of both
@@ -7695,6 +7723,20 @@ func mulAvx512BW_8x2_mlir_u4h_znver4(matrix []uint64, in [][]byte, out [][]byte,
 //go:noescape
 func mulAvx512BW_8x3_mlir_u4l_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
+// mulAvx512BW_8x3_tail_l_znver4 takes 8 inputs and produces 3 outputs of the
+// GF(2^8) matrix multiply of the bytes a call leaves below one whole iteration
+// of the kernel of the shape, 64 bytes at a time, with the vpshufb lookups of
+// both nibbles. matrix holds the two 64-byte nibble table vectors of input j by
+// output i in the block of 128 bytes that begins at word 16*(j*3+i), the
+// low-nibble table at the head of the block and the high-nibble table 64 bytes
+// into it, as genCodeGenMatrix fills it for the vector length of 64. The 24
+// coefficients of the shape are read inside the block loop. Every data vector is
+// loaded and stored through a mask built from n, so the kernel reads and writes
+// no byte at or above start+n.
+//
+//go:noescape
+func mulAvx512BW_8x3_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
+
 // mulAvx512BW_8x4_mlir_u4l_spr takes 8 inputs and produces 4 outputs of a
 // GF(2^8) matrix multiply, 256 bytes at a time, with the vpshufb lookups of both
 // nibbles. matrix holds the two 64-byte nibble table vectors of input j by
@@ -7706,6 +7748,20 @@ func mulAvx512BW_8x3_mlir_u4l_znver4(matrix []uint64, in [][]byte, out [][]byte,
 //
 //go:noescape
 func mulAvx512BW_8x4_mlir_u4l_spr(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
+
+// mulAvx512BW_8x4_tail_l_spr takes 8 inputs and produces 4 outputs of the
+// GF(2^8) matrix multiply of the bytes a call leaves below one whole iteration
+// of the kernel of the shape, 64 bytes at a time, with the vpshufb lookups of
+// both nibbles. matrix holds the two 64-byte nibble table vectors of input j by
+// output i in the block of 128 bytes that begins at word 16*(j*4+i), the
+// low-nibble table at the head of the block and the high-nibble table 64 bytes
+// into it, as genCodeGenMatrix fills it for the vector length of 64. The 32
+// coefficients of the shape are read inside the block loop. Every data vector is
+// loaded and stored through a mask built from n, so the kernel reads and writes
+// no byte at or above start+n.
+//
+//go:noescape
+func mulAvx512BW_8x4_tail_l_spr(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulAvx512BW_12x1_mlir_u2l_spr takes 12 inputs and produces 1 outputs of a
 // GF(2^8) matrix multiply, 128 bytes at a time, with the vpshufb lookups of both
@@ -7719,6 +7775,20 @@ func mulAvx512BW_8x4_mlir_u4l_spr(matrix []uint64, in [][]byte, out [][]byte, st
 //go:noescape
 func mulAvx512BW_12x1_mlir_u2l_spr(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
+// mulAvx512BW_12x1_tail_l_spr takes 12 inputs and produces 1 outputs of the
+// GF(2^8) matrix multiply of the bytes a call leaves below one whole iteration
+// of the kernel of the shape, 64 bytes at a time, with the vpshufb lookups of
+// both nibbles. matrix holds the two 64-byte nibble table vectors of input j by
+// output i in the block of 128 bytes that begins at word 16*(j*1+i), the
+// low-nibble table at the head of the block and the high-nibble table 64 bytes
+// into it, as genCodeGenMatrix fills it for the vector length of 64. The 12
+// coefficients of the shape are read inside the block loop. Every data vector is
+// loaded and stored through a mask built from n, so the kernel reads and writes
+// no byte at or above start+n.
+//
+//go:noescape
+func mulAvx512BW_12x1_tail_l_spr(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
+
 // mulAvx512BW_12x2_mlir_u2h_znver4 takes 12 inputs and produces 2 outputs of a
 // GF(2^8) matrix multiply, 128 bytes at a time, with the vpshufb lookups of both
 // nibbles. matrix holds the two 64-byte nibble table vectors of input j by
@@ -7730,6 +7800,20 @@ func mulAvx512BW_12x1_mlir_u2l_spr(matrix []uint64, in [][]byte, out [][]byte, s
 //
 //go:noescape
 func mulAvx512BW_12x2_mlir_u2h_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
+
+// mulAvx512BW_12x2_tail_h_znver4 takes 12 inputs and produces 2 outputs of the
+// GF(2^8) matrix multiply of the bytes a call leaves below one whole iteration
+// of the kernel of the shape, 64 bytes at a time, with the vpshufb lookups of
+// both nibbles. matrix holds the two 64-byte nibble table vectors of input j by
+// output i in the block of 128 bytes that begins at word 16*(j*2+i), the
+// low-nibble table at the head of the block and the high-nibble table 64 bytes
+// into it, as genCodeGenMatrix fills it for the vector length of 64. The 24
+// coefficients of the shape are read before the block loop. Every data vector is
+// loaded and stored through a mask built from n, so the kernel reads and writes
+// no byte at or above start+n.
+//
+//go:noescape
+func mulAvx512BW_12x2_tail_h_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulAvx512BW_12x3_mlir_u2l_znver4 takes 12 inputs and produces 3 outputs of a
 // GF(2^8) matrix multiply, 128 bytes at a time, with the vpshufb lookups of both
@@ -7743,6 +7827,20 @@ func mulAvx512BW_12x2_mlir_u2h_znver4(matrix []uint64, in [][]byte, out [][]byte
 //go:noescape
 func mulAvx512BW_12x3_mlir_u2l_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
+// mulAvx512BW_12x3_tail_l_znver4 takes 12 inputs and produces 3 outputs of the
+// GF(2^8) matrix multiply of the bytes a call leaves below one whole iteration
+// of the kernel of the shape, 64 bytes at a time, with the vpshufb lookups of
+// both nibbles. matrix holds the two 64-byte nibble table vectors of input j by
+// output i in the block of 128 bytes that begins at word 16*(j*3+i), the
+// low-nibble table at the head of the block and the high-nibble table 64 bytes
+// into it, as genCodeGenMatrix fills it for the vector length of 64. The 36
+// coefficients of the shape are read inside the block loop. Every data vector is
+// loaded and stored through a mask built from n, so the kernel reads and writes
+// no byte at or above start+n.
+//
+//go:noescape
+func mulAvx512BW_12x3_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
+
 // mulAvx512BW_12x4_mlir_u2l_znver4 takes 12 inputs and produces 4 outputs of a
 // GF(2^8) matrix multiply, 128 bytes at a time, with the vpshufb lookups of both
 // nibbles. matrix holds the two 64-byte nibble table vectors of input j by
@@ -7754,6 +7852,20 @@ func mulAvx512BW_12x3_mlir_u2l_znver4(matrix []uint64, in [][]byte, out [][]byte
 //
 //go:noescape
 func mulAvx512BW_12x4_mlir_u2l_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
+
+// mulAvx512BW_12x4_tail_l_znver4 takes 12 inputs and produces 4 outputs of the
+// GF(2^8) matrix multiply of the bytes a call leaves below one whole iteration
+// of the kernel of the shape, 64 bytes at a time, with the vpshufb lookups of
+// both nibbles. matrix holds the two 64-byte nibble table vectors of input j by
+// output i in the block of 128 bytes that begins at word 16*(j*4+i), the
+// low-nibble table at the head of the block and the high-nibble table 64 bytes
+// into it, as genCodeGenMatrix fills it for the vector length of 64. The 48
+// coefficients of the shape are read inside the block loop. Every data vector is
+// loaded and stored through a mask built from n, so the kernel reads and writes
+// no byte at or above start+n.
+//
+//go:noescape
+func mulAvx512BW_12x4_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulAvx512BW_8x1_mlir_u2l_spr_xor takes 8 inputs and produces 1 outputs of a
 // GF(2^8) matrix multiply, 128 bytes at a time, with the vpshufb lookups of both
