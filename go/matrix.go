@@ -1,0 +1,180 @@
+package reedsolomon
+
+// The coding matrices of the codec and the arithmetic over them.
+//
+// Both matrices here are the ones the Go package builds for the same shape, so the two codecs
+// agree on every parity byte. The tests compare them against the vectors the Go package wrote.
+
+// matrix is a matrix of field elements, one slice per row.
+type matrix [][]byte
+
+// vandermonde is the matrix whose entry at r and c is r to the power of c. Every square part of it
+// can be inverted, which is the property the coding matrix is built from.
+func vandermonde(rows, cols int) matrix {
+	m := make(matrix, rows)
+	for r := 0; r < rows; r++ {
+		// One table of the field gives the whole row: the entry of column c is the entry of
+		// column c minus one times r, and the first entry is r to the power of zero, which is 1.
+		table := &mulTable[byte(r)]
+		row := make([]byte, cols)
+		x := byte(1)
+		for c := range row {
+			row[c] = x
+			x = table[x]
+		}
+		m[r] = row
+	}
+	return m
+}
+
+// buildMatrix returns the coding matrix of a shape, which is the default matrix of the Go package: a
+// Vandermonde matrix scaled so that its top square became the identity. The data shards therefore
+// pass the encoder unchanged. It reports the error of [invert] when the top square cannot be
+// inverted.
+func buildMatrix(dataShards, totalShards int) (matrix, error) {
+	vm := vandermonde(totalShards, dataShards)
+	// invert reads the rows it is given and works on copies of them, so the top square needs no
+	// copy of its own here.
+	topInv, err := invert(vm[:dataShards])
+	if err != nil {
+		return nil, err
+	}
+	return multiplyMatrices(vm, topInv), nil
+}
+
+// buildMatrixCauchy returns the coding matrix of the Cauchy variant: the identity on top of a Cauchy
+// matrix, whose entry at r and c is 1 over the exclusive-or of r and c. Every square part of that
+// matrix can be inverted, so the shape it codes can lose any of its shards.
+func buildMatrixCauchy(dataShards, totalShards int) (matrix, error) {
+	m := make(matrix, totalShards)
+	for r := 0; r < totalShards; r++ {
+		if r < dataShards {
+			row := make([]byte, dataShards)
+			row[r] = 1
+			m[r] = row
+			continue
+		}
+		row := make([]byte, dataShards)
+		for c := 0; c < dataShards; c++ {
+			row[c] = fieldInv(byte(r) ^ byte(c))
+		}
+		m[r] = row
+	}
+	return m, nil
+}
+
+// multiplyMatrices is the product of two matrices over the field, where adding is the binary
+// exclusive-or. The caller builds both operands from one shape, so every row of the left operand is
+// as long as the right operand has rows, and every row of the right operand is as long as the answer
+// is wide.
+func multiplyMatrices(left, right matrix) matrix {
+	out := make(matrix, len(left))
+	for r, leftRow := range left {
+		outRow := make([]byte, len(right[0]))
+		for i, coef := range leftRow {
+			table := &mulTable[coef]
+			rightRow := right[i]
+			for c := range outRow {
+				outRow[c] ^= table[rightRow[c]]
+			}
+		}
+		out[r] = outRow
+	}
+	return out
+}
+
+// multiplyRowWithMatrix writes into dst the product of one row with a matrix: entry j is the sum over
+// i of row[i] times m[i][j], and dst holds as many entries as the matrix has columns. The
+// reconstruction of a parity shard uses it to fold the inverted data matrix into a parity row. The
+// caller takes both from one inverted data matrix, so the row is as long as the matrix has rows, and
+// it hands memory it owns, which is what lets a rebuild write its coefficients where they will stay.
+func multiplyRowWithMatrix(dst, row []byte, m matrix) []byte {
+	clear(dst)
+	for i, coef := range row {
+		table := &mulTable[coef]
+		rightRow := m[i]
+		for j := range dst {
+			dst[j] ^= table[rightRow[j]]
+		}
+	}
+	return dst
+}
+
+// invert returns the inverse of a square matrix over the field, by Gaussian elimination with the
+// identity augmented on the right. It reports errSingular when the matrix holds no rows, is not
+// square, or is singular, which for a coding matrix means that the shards it was built from do not
+// determine the block.
+func invert(m matrix) (matrix, error) {
+	size := len(m)
+	if size == 0 {
+		return nil, errSingular
+	}
+	for _, row := range m {
+		if len(row) != size {
+			return nil, errSingular
+		}
+	}
+	// work[r] holds row r of the augmented matrix: the matrix itself, then the identity.
+	work := make(matrix, size)
+	for r := 0; r < size; r++ {
+		row := make([]byte, 2*size)
+		copy(row, m[r])
+		row[size+r] = 1
+		work[r] = row
+	}
+	for r := 0; r < size; r++ {
+		// A zero on the diagonal needs a row from below with a non-zero entry in this column.
+		if work[r][r] == 0 {
+			below := -1
+			for b := r + 1; b < size; b++ {
+				if work[b][r] != 0 {
+					below = b
+					break
+				}
+			}
+			if below < 0 {
+				return nil, errSingular
+			}
+			work[r], work[below] = work[below], work[r]
+		}
+		// Scale the diagonal entry to 1.
+		if work[r][r] != 1 {
+			scale := fieldInv(work[r][r])
+			for i := range work[r] {
+				work[r][i] = fieldMultiply(work[r][i], scale)
+			}
+		}
+		// Clear everything below the diagonal by adding this row, which is what subtracting does
+		// too, because adding and subtracting are both the binary exclusive-or.
+		for below := r + 1; below < size; below++ {
+			scale := work[below][r]
+			if scale == 0 {
+				continue
+			}
+			table := &mulTable[scale]
+			for i := range work[below] {
+				work[below][i] ^= table[work[r][i]]
+			}
+		}
+	}
+	for d := 0; d < size; d++ {
+		for above := 0; above < d; above++ {
+			scale := work[above][d]
+			if scale == 0 {
+				continue
+			}
+			table := &mulTable[scale]
+			for i := range work[above] {
+				work[above][i] ^= table[work[d][i]]
+			}
+		}
+	}
+	// The elimination left the identity in the left half of every work row, so the right half is the
+	// inverse. The work rows belong to this call alone, so their right halves are the answer without
+	// another copy.
+	out := make(matrix, size)
+	for r := 0; r < size; r++ {
+		out[r] = work[r][size:]
+	}
+	return out, nil
+}

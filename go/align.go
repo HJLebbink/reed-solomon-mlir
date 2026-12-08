@@ -1,0 +1,35 @@
+package reedsolomon
+
+// The alignment and the capacity AllocAligned gives the shards it hands out.
+//
+// alignEach is the granularity of the capacity of a shard and alignStart is the alignment every
+// shard start gets where the build can align, both in bytes. The capacity is rounded up so that a
+// shard written past its length copies itself instead of writing into its neighbor, and the starts
+// are on a cache line so that the kernels of the package read and write whole lines. The distance two
+// shards of one block are laid apart is a whole count of cache lines too, which is what keeps every
+// start aligned once the padding is in; see stride.go.
+
+const (
+	alignEach  = 64
+	alignStart = 64
+)
+
+// alignUp is n rounded up to a multiple of align, which is a power of two.
+func alignUp(n, align int) int {
+	return (n + align - 1) &^ (align - 1)
+}
+
+// cutShards cuts shards slices of each bytes from block, one every stride bytes from its start. The
+// capacity of a shard is each rounded up to [alignEach] bytes, which is never more than the distance to
+// the next shard, so a shard written past its length copies itself instead of writing into the shard
+// that follows it. block holds the last shard at its stride: (shards-1) times stride bytes and the
+// capacity of one shard.
+func cutShards(block []byte, shards, each, stride int) [][]byte {
+	capacity := alignUp(each, alignEach)
+	res := make([][]byte, shards)
+	for i := range res {
+		start := i * stride
+		res[i] = block[start : start+each : start+capacity]
+	}
+	return res
+}
