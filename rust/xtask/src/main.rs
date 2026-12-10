@@ -1,9 +1,8 @@
 //! The developer commands of this workspace, run as `cargo xtask <command>` from `rust/`.
 //!
 //! `lower` writes the machine code of the kernels of the mlir directory into the Go assembly of the
-//! reedsolomon package, the way the Go tool of this repository does: the GF(2^8) kernels of the table
-//! and coefficient-bit families and the Leopard kernels of the butterflies and the multiplies of a
-//! codec. `test` names a package with `--out` and runs the checks of that package, or runs the checks
+//! reedsolomon package: the GF(2^8) kernels of the table and coefficient-bit families and the
+//! Leopard kernels of the butterflies and the multiplies of a codec. `test` names a package with `--out` and runs the checks of that package, or runs the checks
 //! of this workspace when it names none. `vectors` rewrites the vector file from the Go package at
 //! the commit the file records, and `bench` times the package of `--out` against the tree of
 //! `--base`, or against a copy of the Go package of Klaus Post when `--base` says `upstream`.
@@ -143,8 +142,19 @@ machine. Run cargo xtask lower after a run of net. The drawing of the same netwo
 Graphviz document is the graph command.";
 
 fn main() {
-    let args = take_go_style_flags(env::args().collect());
-    let color = Color::of(cli::color_flag(&args));
+    let args: Vec<String> = env::args().collect();
+    // A first parse that ignores errors reads --color, so that the help and the complaints of the
+    // second parse take the colors the flag names.
+    let first = command(clap::ColorChoice::Never)
+        .ignore_errors(true)
+        .try_get_matches_from(&args);
+    let color = Color::of(
+        first
+            .ok()
+            .and_then(|m| m.get_one::<String>("color").cloned())
+            .unwrap_or_default()
+            .as_str(),
+    );
     let matches = command(color.clap()).try_get_matches_from(&args);
     let x = Out::new(color);
     let matches = match matches {
@@ -162,27 +172,11 @@ fn main() {
                 check: m.get_flag("check"),
                 leo: m.get_flag("leo"),
             };
-            let extra = rest(m);
-            if !extra.is_empty() {
-                x.fail(&format!(
-                    "lower: lower takes no arguments, not {}",
-                    extra.join(" ")
-                ));
-                1
-            } else {
-                code_of(&x, "lower", cmd.run(&x))
-            }
+            code_of(&x, "lower", cmd.run(&x))
         }
         Some(("test", m)) => {
-            let extra = rest(m);
             let paths = paths_of(m);
-            if !extra.is_empty() {
-                x.fail(&format!(
-                    "test: test takes no arguments, not {}",
-                    extra.join(" ")
-                ));
-                1
-            } else if paths.out.is_empty() {
+            if paths.out.is_empty() {
                 // With no package named the command checks this workspace, which is what it has
                 // always checked.
                 run_test(&dirs)
@@ -198,100 +192,59 @@ fn main() {
                 )
             }
         }
-        Some(("vectors", m)) => {
-            let extra = rest(m);
-            if !extra.is_empty() {
-                x.fail(&format!(
-                    "vectors: vectors takes no arguments, not {}",
-                    extra.join(" ")
-                ));
-                1
-            } else {
-                run_vectors(
-                    &x,
-                    &dirs,
-                    m.get_one::<String>("package")
-                        .cloned()
-                        .unwrap_or_default()
-                        .as_str(),
-                    m.get_one::<String>("work")
-                        .cloned()
-                        .unwrap_or_default()
-                        .as_str(),
-                )
-            }
-        }
+        Some(("vectors", m)) => run_vectors(
+            &x,
+            &dirs,
+            m.get_one::<String>("package")
+                .cloned()
+                .unwrap_or_default()
+                .as_str(),
+            m.get_one::<String>("work")
+                .cloned()
+                .unwrap_or_default()
+                .as_str(),
+        ),
         Some(("bench", m)) => {
-            let extra = rest(m);
-            if !extra.is_empty() {
-                x.fail(&format!(
-                    "bench: bench takes no arguments, not {}",
-                    extra.join(" ")
-                ));
-                1
-            } else {
-                let mut cmd = BenchCmd {
-                    base: m.get_one("base").cloned().unwrap_or_default(),
-                    out: m.get_one("out").cloned().unwrap_or_default(),
-                    package: m.get_one("package").cloned().unwrap_or_default(),
-                    work: m.get_one("work").cloned().unwrap_or_default(),
-                    filter: m
-                        .get_one("filter")
-                        .cloned()
-                        .unwrap_or_else(|| bench::DEFAULT_FILTER.to_string()),
-                    count: *m.get_one::<i64>("count").unwrap_or(&bench::DEFAULT_COUNT),
-                    cpu: *m.get_one::<i32>("cpu").unwrap_or(&bench::DEFAULT_CPU),
-                    tags: m.get_one("tags").cloned().unwrap_or_default(),
-                };
-                code_of(&x, "bench", cmd.run(&x))
-            }
+            let mut cmd = BenchCmd {
+                base: m.get_one("base").cloned().unwrap_or_default(),
+                out: m.get_one("out").cloned().unwrap_or_default(),
+                package: m.get_one("package").cloned().unwrap_or_default(),
+                work: m.get_one("work").cloned().unwrap_or_default(),
+                filter: m
+                    .get_one("filter")
+                    .cloned()
+                    .unwrap_or_else(|| bench::DEFAULT_FILTER.to_string()),
+                count: *m.get_one::<i64>("count").unwrap_or(&bench::DEFAULT_COUNT),
+                cpu: *m.get_one::<i32>("cpu").unwrap_or(&bench::DEFAULT_CPU),
+                tags: m.get_one("tags").cloned().unwrap_or_default(),
+            };
+            code_of(&x, "bench", cmd.run(&x))
         }
         Some(("search", m)) => match m.subcommand() {
             Some(("net", nm)) => {
-                let extra = rest(nm);
-                if !extra.is_empty() {
-                    x.fail(&format!(
-                        "search net: search net takes no arguments, not {}",
-                        extra.join(" ")
-                    ));
-                    1
-                } else {
-                    let mut cmd = SearchNetCmd {
-                        paths: Paths::default(),
-                        shapes: nm.get_one("shape").cloned().unwrap_or_default(),
-                        xor: nm.get_one("xor").cloned().unwrap_or_default(),
-                        rounds: *nm
-                            .get_one::<i64>("rounds")
-                            .unwrap_or(&searchnet::DEFAULT_ROUNDS),
-                        seed: *nm
-                            .get_one::<i64>("seed")
-                            .unwrap_or(&searchnet::DEFAULT_SEED),
-                        force: nm.get_flag("force"),
-                    };
-                    code_of(&x, "search net", cmd.run(&x))
-                }
+                let mut cmd = SearchNetCmd {
+                    paths: Paths::default(),
+                    shapes: list_of(nm, "shape"),
+                    xor: nm.get_one("xor").cloned().unwrap_or_default(),
+                    rounds: *nm
+                        .get_one::<i64>("rounds")
+                        .unwrap_or(&searchnet::DEFAULT_ROUNDS),
+                    seed: *nm
+                        .get_one::<i64>("seed")
+                        .unwrap_or(&searchnet::DEFAULT_SEED),
+                    force: nm.get_flag("force"),
+                };
+                code_of(&x, "search net", cmd.run(&x))
             }
             Some(("gen", nm)) => {
-                let extra = rest(nm);
-                if !extra.is_empty() {
-                    x.fail(&format!(
-                        "search gen: gen takes no arguments, not {}",
-                        extra.join(" ")
-                    ));
-                    1
-                } else {
-                    let cmd = SearchGenCmd {
-                        paths: paths_of(nm),
-                        arch: nm.get_one("arch").cloned().unwrap_or_default(),
-                        mca_cpu: nm.get_one("mca-cpu").cloned().unwrap_or_default(),
-                        shapes: nm
-                            .get_one("shapes")
-                            .cloned()
-                            .unwrap_or_else(|| DEFAULT_SEARCH_SHAPES.to_string()),
-                        keep: *nm.get_one::<i64>("keep").unwrap_or(&SEARCH_DEFAULT_KEEP),
-                    };
-                    code_of(&x, "search gen", cmd.run(&x))
-                }
+                let cmd = SearchGenCmd {
+                    paths: paths_of(nm),
+                    arch: nm.get_one("arch").cloned().unwrap_or_default(),
+                    mca_cpu: nm.get_one("mca-cpu").cloned().unwrap_or_default(),
+                    shapes: list_of(nm, "shapes"),
+                    keep: *nm.get_one::<i64>("keep").unwrap_or(&SEARCH_DEFAULT_KEEP),
+                };
+                code_of(&x, "search gen", cmd.run(&x))
             }
             Some(("pick", nm)) => {
                 let cmd = SearchPickCmd {
@@ -300,51 +253,26 @@ fn main() {
                         .map(|it| it.cloned().collect())
                         .unwrap_or_default(),
                 };
-                let args = rest(nm);
-                code_of(&x, "search pick", cmd.run(&x, &args))
+                let file: String = nm.get_one("file").cloned().unwrap_or_default();
+                code_of(&x, "search pick", cmd.run(&x, &file))
             }
             Some(("clean", nm)) => {
-                let extra = rest(nm);
-                if !extra.is_empty() {
-                    x.fail(&format!(
-                        "search clean: clean takes no arguments, not {}",
-                        extra.join(" ")
-                    ));
-                    1
-                } else {
-                    let cmd = SearchCleanCmd {
-                        out: nm.get_one("out").cloned().unwrap_or_default(),
-                    };
-                    code_of(&x, "search clean", cmd.run(&x))
-                }
+                let cmd = SearchCleanCmd {
+                    out: nm.get_one("out").cloned().unwrap_or_default(),
+                };
+                code_of(&x, "search clean", cmd.run(&x))
             }
-            _ => {
-                let mut c = command(color.clap());
-                if let Some(search) = c.find_subcommand_mut("search") {
-                    let _ = search.print_help();
-                }
-                x.fail("search needs the name of a part");
-                2
-            }
+            _ => unreachable!("clap requires a part of search"),
         },
         Some(("graph", m)) => {
-            let extra = rest(m);
-            if !extra.is_empty() {
-                x.fail(&format!(
-                    "graph: unexpected argument {:?}",
-                    extra.first().unwrap_or(&String::new())
-                ));
-                1
-            } else {
-                let cmd = GraphCmd {
-                    shape: m.get_one("shape").cloned().unwrap_or_default(),
-                    beta: *m.get_one::<i64>("beta").unwrap_or(&2),
-                    xor: m.get_one("xor").cloned().unwrap_or_default(),
-                    reuse: m.get_one("reuse").cloned().unwrap_or_default(),
-                    dir: m.get_one("dir").cloned().unwrap_or_default(),
-                };
-                code_of(&x, "graph", cmd.run(&x))
-            }
+            let cmd = GraphCmd {
+                shape: m.get_one("shape").cloned().unwrap_or_default(),
+                beta: *m.get_one::<i64>("beta").unwrap_or(&2),
+                xor: m.get_one("xor").cloned().unwrap_or_default(),
+                reuse: list_of(m, "reuse"),
+                dir: m.get_one("dir").cloned().unwrap_or_default(),
+            };
+            code_of(&x, "graph", cmd.run(&x))
         }
         _ => {
             let _ = command(color.clap()).print_help();
@@ -357,10 +285,9 @@ fn main() {
     }
 }
 
-/// The arguments the line left over for a command that takes none of them, which every command of the
-/// tool reports and none of them runs.
-fn rest(m: &ArgMatches) -> Vec<String> {
-    m.get_many("args")
+/// The values of the comma-separated list flag `name`, as clap splits them.
+fn list_of(m: &ArgMatches, name: &str) -> Vec<String> {
+    m.get_many::<String>(name)
         .map(|it| it.cloned().collect())
         .unwrap_or_default()
 }
@@ -388,8 +315,8 @@ fn code_of(x: &Out, label: &str, ran: Result<(), String>) -> i32 {
     }
 }
 
-/// The command line of the tool, with the same command names and flags as the Go tool. The colors of
-/// its own help and of its complaints are those the `--color` flag names.
+/// The command line of the tool. clap parses all of it. The colors of its own help and of its
+/// complaints are those the `--color` flag names.
 fn command(color: clap::ColorChoice) -> ClapCommand {
     ClapCommand::new("xtask")
         .about("xtask: the developer tool of the GF(2^8) kernels of this repository")
@@ -414,8 +341,7 @@ fn command(color: clap::ColorChoice) -> ClapCommand {
                         .long("leo")
                         .action(ArgAction::SetTrue)
                         .help("lower the kernels of the Leopard family only, into the pair of generated files of each architecture"),
-                )
-                .arg(leftover_args()),
+                ),
         )
         .subcommand(
             ClapCommand::new("test")
@@ -427,8 +353,7 @@ fn command(color: clap::ColorChoice) -> ClapCommand {
                         .long("full")
                         .action(ArgAction::SetTrue)
                         .help("run the whole test suite, dropping -short from the steps that test the package"),
-                )
-                .arg(leftover_args()),
+                ),
         )
         .subcommand(
             ClapCommand::new("vectors")
@@ -440,8 +365,7 @@ fn command(color: clap::ColorChoice) -> ClapCommand {
                         .value_name("dir")
                         .help("a local copy of the Go package at the pinned commit, for a machine without network (default: the go command downloads that commit)"),
                 )
-                .arg(work_arg())
-                .arg(leftover_args()),
+                .arg(work_arg()),
         )
         .subcommand(
             ClapCommand::new("bench")
@@ -493,8 +417,7 @@ fn command(color: clap::ColorChoice) -> ClapCommand {
                         .value_name("list")
                         .help("the build tags of both trees, as go test -tags takes them (default: none)"),
                 )
-                .arg(work_arg())
-                .arg(leftover_args()),
+                .arg(work_arg()),
         )
         .subcommand(
             ClapCommand::new("search")
@@ -510,7 +433,7 @@ fn command(color: clap::ColorChoice) -> ClapCommand {
                             Arg::new("shape")
                                 .long("shape")
                                 .value_name("list")
-                                .default_value("")
+                                .value_delimiter(',')
                                 .help("the shapes to search, named by their counts with the beta of the outputs behind a slash to tell two of them apart, for example 12x4/145 (default: every shape of the family)"),
                         )
                         .arg(
@@ -539,8 +462,7 @@ fn command(color: clap::ColorChoice) -> ClapCommand {
                                 .long("force")
                                 .action(ArgAction::SetTrue)
                                 .help("write the file of a shape even when its network is no cheaper than the greedy pass or than the file it replaces"),
-                        )
-                        .arg(leftover_args()),
+                        ),
                 )
                 .subcommand(
                     ClapCommand::new("gen")
@@ -565,7 +487,8 @@ fn command(color: clap::ColorChoice) -> ClapCommand {
                             Arg::new("shapes")
                                 .long("shapes")
                                 .value_name("list")
-                                .default_value(DEFAULT_SEARCH_SHAPES)
+                                .value_delimiter(',')
+                                .default_values(DEFAULT_SEARCH_SHAPES)
                                 .help("the shapes to search, as inputs x outputs, separated by commas"),
                         )
                         .arg(
@@ -575,8 +498,7 @@ fn command(color: clap::ColorChoice) -> ClapCommand {
                                 .value_parser(clap::value_parser!(i64))
                                 .default_value(SEARCH_DEFAULT_KEEP_TEXT)
                                 .help("the most variants kept per shape"),
-                        )
-                        .arg(leftover_args()),
+                        ),
                 )
                 .subcommand(
                     ClapCommand::new("pick")
@@ -587,9 +509,15 @@ fn command(color: clap::ColorChoice) -> ClapCommand {
                                 .long("cpu")
                                 .value_name("core=name")
                                 .action(ArgAction::Append)
-                                .help("the CPU the runs of core n belong to, by its scheduling model name, as 8=cortex-x925; repeat it for every core section of the file, and leave the core out for a file that holds none (required)"),
+                                .required(true)
+                                .help("the CPU the runs of core n belong to, by its scheduling model name, as 8=cortex-x925; repeat it for every core section of the file, and leave the core out for a file that holds none"),
                         )
-                        .arg(leftover_args()),
+                        .arg(
+                            Arg::new("file")
+                                .value_name("file")
+                                .required(true)
+                                .help("the benchmark output to read"),
+                        ),
                 )
                 .subcommand(
                     ClapCommand::new("clean")
@@ -600,8 +528,7 @@ fn command(color: clap::ColorChoice) -> ClapCommand {
                                 .long("out")
                                 .value_name("dir")
                                 .help("the directory of the reedsolomon package to work on (default: the package root)"),
-                        )
-                        .arg(leftover_args()),
+                        ),
                 ),
         )
         .subcommand(
@@ -634,7 +561,9 @@ fn command(color: clap::ColorChoice) -> ClapCommand {
                     Arg::new("reuse")
                         .long("reuse")
                         .value_name("list")
-                        .default_value("none,naive,full")
+                        .value_delimiter(',')
+                        .value_parser(["none", "naive", "full"])
+                        .default_values(["none", "naive", "full"])
                         .help("comma-separated sharing levels to write: none, naive, full"),
                 )
                 .arg(
@@ -643,8 +572,7 @@ fn command(color: clap::ColorChoice) -> ClapCommand {
                         .value_name("path")
                         .default_value(".")
                         .help(r#"where to write the documents, or "-" for stdout with exactly one level"#),
-                )
-                .arg(leftover_args()),
+                ),
         )
 }
 
@@ -692,37 +620,6 @@ fn color_arg() -> Arg {
         .value_parser(cli::COLOR_CHOICES)
         .global(true)
         .help("color the output: auto, always or never (default: auto, which colors a terminal)")
-}
-
-/// The positional arguments a command leaves over so that it can name them in a complaint of its own.
-fn leftover_args() -> Arg {
-    Arg::new("args")
-        .num_args(0..)
-        .action(ArgAction::Append)
-        .value_name("argument")
-        .hide(true)
-}
-
-/// Writes the flags of the Go tool the way its flag package reads them: `-out` names the same flag
-/// as `--out`. Everything after the first `--` goes to the tool of a subcommand untouched.
-fn take_go_style_flags(args: Vec<String>) -> Vec<String> {
-    let mut out = Vec::with_capacity(args.len());
-    let mut trailing = false;
-    for (i, arg) in args.iter().enumerate() {
-        if !trailing {
-            if arg == "--" {
-                trailing = true;
-            } else if i > 0 && arg.starts_with('-') && !arg.starts_with("--") && arg.len() > 2 {
-                let name = arg.trim_start_matches('-');
-                if name.starts_with(char::is_alphabetic) {
-                    out.push(format!("--{name}"));
-                    continue;
-                }
-            }
-        }
-        out.push(arg.clone());
-    }
-    out
 }
 
 /// Dirs holds the two directories a command runs in.

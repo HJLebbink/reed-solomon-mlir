@@ -138,15 +138,6 @@ fn build_pipeline() -> String {
     format!("--pass-pipeline=builtin.module({})", steps.join(","))
 }
 
-/// Splits a comma separated list of a command line into its trimmed, non-empty items.
-pub(crate) fn split_list(list: &str) -> Vec<String> {
-    list.split(',')
-        .map(|item| item.trim())
-        .filter(|item| !item.is_empty())
-        .map(String::from)
-        .collect()
-}
-
 /// Splits `text` into its lines, whether they end in LF or in the CRLF of a Windows checkout or a
 /// Windows tool. The empty element after a final newline stays.
 pub(crate) fn split_lines(text: &str) -> Vec<&str> {

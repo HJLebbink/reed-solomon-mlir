@@ -46,7 +46,7 @@ use crate::lower::{
     default_root, file_head, par_each, tool_dir, Lowering, Paths, ASM_HEAD, BUILD_LINE, GO_HEAD,
 };
 use crate::netfile::parse_shape_name;
-use crate::tools::{split_lines, split_list, Llvm};
+use crate::tools::{split_lines, Llvm};
 use crate::work::WorkDir;
 
 /// The build tag of every generated search file: a normal build of the package never sees them.
@@ -91,7 +91,7 @@ const MEASURE_BYTES: f64 = 64.0;
 
 /// The shapes of two common storage layouts: the 8 drive layout with its 4 data shards and 4 parity
 /// shards, and the 16 drive layout with 12 and 4.
-pub(crate) const DEFAULT_SEARCH_SHAPES: &str = "4x4,12x4";
+pub(crate) const DEFAULT_SEARCH_SHAPES: [&str; 2] = ["4x4", "12x4"];
 
 /// The most inputs a shape of the search may have, and the most outputs it may have, which are the
 /// widest shape the kernels of this repository are written for.
@@ -231,8 +231,8 @@ fn parse_shape_setting(name: &str) -> Option<(ShapeDim, Knob)> {
 
 /// Reads the `--shapes` list of gen, the shapes to search, as 4x4,12x4, each of them with the setting of
 /// the two knobs behind a slash to narrow the enumeration of that shape to one setting, as 4x4/u1h.
-fn parse_shapes(list: &str) -> Result<Vec<SearchShape>, String> {
-    let names = split_list(list);
+fn parse_shapes<S: AsRef<str>>(list: &[S]) -> Result<Vec<SearchShape>, String> {
+    let names: Vec<&str> = list.iter().map(|n| n.as_ref()).collect();
     if names.is_empty() {
         return Err("--shapes names no shape".to_string());
     }
@@ -243,8 +243,9 @@ fn parse_shapes(list: &str) -> Result<Vec<SearchShape>, String> {
             None => {
                 let (inputs, outputs) = parse_shape_name(name).ok_or_else(|| {
                     format!(
-                        "--shapes wants inputs and outputs of the multiply, as {DEFAULT_SEARCH_SHAPES}, \
+                        "--shapes wants inputs and outputs of the multiply, as {}, \
                          and the setting of the two knobs behind a slash, as 12x4/u1l, not {}",
+                        DEFAULT_SEARCH_SHAPES.join(","),
                         json_str(name)
                     )
                 })?;
@@ -846,7 +847,7 @@ pub(crate) struct SearchGenCmd {
     pub paths: Paths,
     pub arch: String,
     pub mca_cpu: String,
-    pub shapes: String,
+    pub shapes: Vec<String>,
     pub keep: i64,
 }
 
@@ -1932,23 +1933,14 @@ impl SearchPickCmd {
          the file with it for a machine timed on more than one core."
     }
 
-    pub(crate) fn run(&self, x: &Out, args: &[String]) -> Result<(), String> {
-        if args.len() != 1 {
-            return Err(
-                "pick takes one benchmark output, as xtask search pick --cpu <cpu> <file>"
-                    .to_string(),
-            );
-        }
-        if self.cpus.is_empty() {
-            return Err("pick needs the CPU the runs belong to, name it with --cpu, or one --cpu per core section of the file".to_string());
-        }
-        let text =
-            fs::read_to_string(&args[0]).map_err(|e| format!("{}: {}", args[0], named_io(&e)))?;
+    /// Reads the benchmark output `file` and records the winner of every shape in it.
+    pub(crate) fn run(&self, x: &Out, file: &str) -> Result<(), String> {
+        let text = fs::read_to_string(file).map_err(|e| format!("{file}: {}", named_io(&e)))?;
         let sections = parse_bench_sections(&text);
         if sections.is_empty() {
             return Err(format!(
                 "{} holds no benchmark line of {SEARCH_BENCHMARK}",
-                args[0]
+                file
             ));
         }
         let (cpus, arch) = pick_cpus(&self.cpus, &sections)?;
@@ -1967,8 +1959,7 @@ impl SearchPickCmd {
             } else {
                 x.plain(&x.green(&format!("core {}: {cpu}", s.core)));
             }
-            let shapes =
-                shape_runs_of(&s.runs).map_err(|e| format!("{}: {cpu}: {}", args[0], e))?;
+            let shapes = shape_runs_of(&s.runs).map_err(|e| format!("{}: {cpu}: {}", file, e))?;
             if !seen.contains(cpu) {
                 tuned
                     .get_mut(&arch)
@@ -1978,8 +1969,7 @@ impl SearchPickCmd {
             }
             for sh in &shapes {
                 print_shape(x, sh);
-                let (entry, why) =
-                    pick_shape(sh).map_err(|e| format!("{}: {cpu}: {}", args[0], e))?;
+                let (entry, why) = pick_shape(sh).map_err(|e| format!("{}: {cpu}: {}", file, e))?;
                 x.step(&format!("{why} of {}: {cpu}", shape_text(sh.shape)));
                 tuned
                     .get_mut(&arch)
@@ -2220,19 +2210,20 @@ mod tests {
     /// The `--shapes` list of gen, both the default shapes and the command lines it turns down.
     #[test]
     fn the_shape_list_is_read_or_turned_down() {
-        let shapes = parse_shapes(" 4x4,12x4 ").expect("the default shapes");
+        let shapes = parse_shapes(&DEFAULT_SEARCH_SHAPES).expect("the default shapes");
         assert_eq!(shapes, [NAME_4X4, NAME_12X4]);
         for list in [
             "", "  ", "4", "4x4x4", "ax4", "0x4", "4x0", "21x4", "4x11", "4x4/", "4x4/u", "4x4/u1",
             "4x4/u1x", "4x4/uh", "4x4/u01h", "4x4/u1h/",
         ] {
             assert!(
-                parse_shapes(list).is_err(),
+                parse_shapes(&[list]).is_err(),
                 "--shapes {list:?}: accepted, want turned down"
             );
         }
+        assert!(parse_shapes::<&str>(&[]).is_err());
         assert_eq!(
-            parse_shapes("20x10").expect("the widest shape"),
+            parse_shapes(&["20x10"]).expect("the widest shape"),
             [SearchShape {
                 shape: ShapeDim {
                     inputs: 20,
@@ -2249,7 +2240,7 @@ mod tests {
     #[test]
     fn a_shape_of_the_list_narrows_itself_to_one_setting() {
         assert_eq!(
-            parse_shapes("12x4/u1l").expect("the setting of a shape"),
+            parse_shapes(&["12x4/u1l"]).expect("the setting of a shape"),
             [SearchShape {
                 shape: SHAPE_12X4,
                 setting: Some(knob(1, false)),
@@ -2257,14 +2248,14 @@ mod tests {
         );
         // The same shape twice with the same setting is one name of it.
         assert_eq!(
-            parse_shapes("4x4/u2h,4x4/u2h").expect("the same name twice"),
+            parse_shapes(&["4x4/u2h", "4x4/u2h"]).expect("the same name twice"),
             [SearchShape {
                 shape: SHAPE_4X4,
                 setting: Some(knob(2, true)),
             }]
         );
         assert_eq!(
-            parse_shapes("4x4,12x4/u1h").expect("two shapes of which one is narrowed"),
+            parse_shapes(&["4x4", "12x4/u1h"]).expect("two shapes of which one is narrowed"),
             [
                 NAME_4X4,
                 SearchShape {
@@ -2273,9 +2264,9 @@ mod tests {
                 }
             ]
         );
-        for list in ["12x4/u1l,12x4/u2l", "12x4,12x4/u1l"] {
+        for list in [["12x4/u1l", "12x4/u2l"], ["12x4", "12x4/u1l"]] {
             assert!(
-                parse_shapes(list).is_err(),
+                parse_shapes(&list).is_err(),
                 "--shapes {list:?}: accepted, want turned down"
             );
         }

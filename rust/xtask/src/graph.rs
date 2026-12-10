@@ -20,14 +20,13 @@ use crate::gf::cbit_coords;
 use crate::lower::tool_dir;
 use crate::netfile::{base_name, cbit_net_of_shape, parse_shape_name};
 use crate::searchnet::parse_cbit_xor;
-use crate::tools::split_list;
 
 /// The graph command of the tool.
 pub(crate) struct GraphCmd {
     pub shape: String,
     pub beta: i64,
     pub xor: String,
-    pub reuse: String,
+    pub reuse: Vec<String>,
     pub dir: String,
 }
 
@@ -160,11 +159,12 @@ fn parse_cbit_level(name: &str) -> Option<CbitLevel> {
         .find(|l| level_name(*l) == name)
 }
 
-/// The --reuse list.
-fn graph_levels(list: &str) -> Result<Vec<CbitLevel>, String> {
+/// The levels of the --reuse list.
+fn graph_levels<S: AsRef<str>>(list: &[S]) -> Result<Vec<CbitLevel>, String> {
     let mut levels: Vec<CbitLevel> = Vec::new();
-    for name in split_list(list) {
-        match parse_cbit_level(&name) {
+    for name in list {
+        let name = name.as_ref();
+        match parse_cbit_level(name) {
             Some(l) => levels.push(l),
             None => {
                 return Err(format!(
@@ -334,13 +334,13 @@ mod tests {
     #[test]
     fn the_reuse_list_names_the_sharing_levels() {
         assert_eq!(
-            graph_levels("none,naive,full").unwrap(),
+            graph_levels(&["none", "naive", "full"]).unwrap(),
             vec![CbitLevel::None, CbitLevel::Naive, CbitLevel::Full]
         );
-        assert_eq!(graph_levels(" full ").unwrap(), vec![CbitLevel::Full]);
-        assert_eq!(graph_levels("full,full").unwrap().len(), 2);
-        assert!(graph_levels("full,pair").is_err());
-        assert!(graph_levels("").is_err());
+        assert_eq!(graph_levels(&["full"]).unwrap(), vec![CbitLevel::Full]);
+        assert_eq!(graph_levels(&["full", "full"]).unwrap().len(), 2);
+        assert!(graph_levels(&["full", "pair"]).is_err());
+        assert!(graph_levels::<&str>(&[]).is_err());
         assert_eq!(level_name(CbitLevel::Naive), "naive");
         assert_eq!(parse_cbit_level("none"), Some(CbitLevel::None));
         assert_eq!(parse_cbit_level("None"), None);

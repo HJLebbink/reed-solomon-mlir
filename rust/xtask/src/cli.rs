@@ -62,27 +62,6 @@ impl Color {
     }
 }
 
-/// The value the command line gives to `--color`, or the empty string when it names none. The scan
-/// stops at the `--` that hands everything behind it to a tool of the command, and it runs on the
-/// arguments after `take_go_style_flags`, which writes `-color` as `--color`.
-pub(crate) fn color_flag(args: &[String]) -> &str {
-    let mut at = 1;
-    while at < args.len() {
-        let arg = args[at].as_str();
-        if arg == "--" {
-            break;
-        }
-        if arg == "--color" {
-            return args.get(at + 1).map(String::as_str).unwrap_or("");
-        }
-        if let Some(value) = arg.strip_prefix("--color=") {
-            return value;
-        }
-        at += 1;
-    }
-    ""
-}
-
 /// One run of the command line: whether its output may hold colors.
 pub(crate) struct Out {
     color: bool,
@@ -167,32 +146,9 @@ fn to_err(text: &str) {
 mod tests {
     use super::*;
 
-    /// The command line of a run, as `take_go_style_flags` hands it to the tool.
-    fn line(list: &[&str]) -> Vec<String> {
-        list.iter().map(|s| (*s).to_string()).collect()
-    }
-
-    /// Finds the value of `--color` in a command line, whether the flag carries it with an equals
-    /// sign or as the argument behind it, and names none for a run whose line holds no flag or only a
-    /// flag behind the `--` that belongs to a tool of the command.
+    /// Reads each value of `--color`, and takes an empty value as auto.
     #[test]
-    fn the_color_flag_is_read_from_the_command_line() {
-        assert_eq!(color_flag(&line(&["xtask", "lower"])), "");
-        assert_eq!(
-            color_flag(&line(&["xtask", "lower", "--color", "never"])),
-            "never"
-        );
-        assert_eq!(
-            color_flag(&line(&["xtask", "bench", "--color=always", "--base", "t"])),
-            "always"
-        );
-        assert_eq!(
-            color_flag(&line(&[
-                "xtask", "search", "pick", "--", "--color", "never"
-            ])),
-            "",
-            "the flag behind the -- belongs to the tool of the command"
-        );
+    fn each_color_value_names_its_choice() {
         assert_eq!(Color::of(""), Color::Auto);
         assert_eq!(Color::of("auto"), Color::Auto);
         assert_eq!(Color::of("always"), Color::Always);

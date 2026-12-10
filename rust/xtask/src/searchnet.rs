@@ -34,7 +34,6 @@ use crate::netfile::{
     cbit_net_file_name, cbit_net_of_text, cbit_net_path, cbit_net_text, check_cbit_net,
     parse_shape_name,
 };
-use crate::tools::split_list;
 
 /// `CBIT_SRC_LIM` is the greatest count of values of one sum the search takes as operands of a gate,
 /// and `CBIT_RUIN_ROUNDS` and `CBIT_RUIN_MAX` are the settings of the destruction that looks for a
@@ -1037,16 +1036,18 @@ pub(crate) fn parse_cbit_xor(s: &str) -> Option<CbitXor> {
 /// The shapes of the family that a list of names asks for, which is every shape of the family when the
 /// list is empty. A name is the count of inputs and outputs, with the beta of the outputs behind a
 /// slash to tell two shapes of the same counts apart.
-pub(crate) fn cbit_shapes_named(list: &str) -> Result<Vec<&'static CbitShape>, String> {
-    let wanted = split_list(list);
-    if wanted.is_empty() {
+pub(crate) fn cbit_shapes_named<S: AsRef<str>>(
+    list: &[S],
+) -> Result<Vec<&'static CbitShape>, String> {
+    if list.is_empty() {
         return Ok(CBIT_SHAPES.iter().collect());
     }
     let mut out: Vec<&'static CbitShape> = Vec::new();
-    for w in wanted {
+    for w in list {
+        let w = w.as_ref();
         let (name, beta) = match w.split_once('/') {
             Some((a, b)) => (a, Some(b)),
-            None => (w.as_str(), None),
+            None => (w, None),
         };
         let (in_c, out_c) =
             parse_shape_name(name).ok_or_else(|| format!("{w:?} is no shape of the form 12x4"))?;
@@ -1095,7 +1096,7 @@ pub(crate) fn cbit_shapes_named(list: &str) -> Result<Vec<&'static CbitShape>, S
 /// nets directory that holds it.
 pub(crate) struct SearchNetCmd {
     pub paths: Paths,
-    pub shapes: String,
+    pub shapes: Vec<String>,
     pub xor: String,
     pub rounds: i64,
     pub seed: i64,
@@ -1363,17 +1364,17 @@ mod tests {
     /// of inputs and outputs apart.
     #[test]
     fn shapes_named_pick_the_shapes_of_the_family() {
-        let all = cbit_shapes_named("").unwrap();
+        let all = cbit_shapes_named::<&str>(&[]).unwrap();
         assert!(!all.is_empty());
-        let one = cbit_shapes_named("14x2/2").unwrap();
+        let one = cbit_shapes_named(&["14x2/2"]).unwrap();
         assert_eq!(one.len(), 1);
         assert_eq!((one[0].inputs, one[0].outputs), (14, 2));
-        let two = cbit_shapes_named("14x2/2,10x4/130").unwrap();
+        let two = cbit_shapes_named(&["14x2/2", "10x4/130"]).unwrap();
         assert_eq!(two.len(), 2);
-        assert!(cbit_shapes_named("99x99").is_err());
-        assert!(cbit_shapes_named("14x2/0").is_err());
-        assert!(cbit_shapes_named("14x2/300").is_err());
-        assert!(cbit_shapes_named("14x2/x").is_err());
+        assert!(cbit_shapes_named(&["99x99"]).is_err());
+        assert!(cbit_shapes_named(&["14x2/0"]).is_err());
+        assert!(cbit_shapes_named(&["14x2/300"]).is_err());
+        assert!(cbit_shapes_named(&["14x2/x"]).is_err());
     }
 
     /// The kinds of XOR a flag names.
@@ -1395,7 +1396,7 @@ mod tests {
             ("12x4/145", CbitXor::Ternary, 39),
         ];
         for (shape, kind, want_xor) in cases {
-            let s = &cbit_shapes_named(shape).unwrap()[0];
+            let s = &cbit_shapes_named(&[shape]).unwrap()[0];
             let (n, base) = search_cbit_net(s, kind, 200, DEFAULT_SEED as u64).unwrap();
             assert!(
                 cbit_net_cost(&n) < cbit_net_cost(&base),
@@ -1416,7 +1417,7 @@ mod tests {
     /// file of the nets directory.
     #[test]
     fn one_seed_writes_the_same_network_twice() {
-        let s = &cbit_shapes_named("14x2/2").unwrap()[0];
+        let s = &cbit_shapes_named(&["14x2/2"]).unwrap()[0];
         let (mut a, _) = search_cbit_net(s, CbitXor::Ternary, 20, DEFAULT_SEED as u64).unwrap();
         let (mut b, _) = search_cbit_net(s, CbitXor::Ternary, 20, DEFAULT_SEED as u64).unwrap();
         assert_eq!(
@@ -1430,7 +1431,7 @@ mod tests {
     /// the counts, which is the check the command runs before it writes a file.
     #[test]
     fn a_searched_network_reads_back_from_its_text() {
-        let s = &cbit_shapes_named("10x4/130").unwrap()[0];
+        let s = &cbit_shapes_named(&["10x4/130"]).unwrap()[0];
         let (mut n, _) = search_cbit_net(s, CbitXor::Binary, 3, DEFAULT_SEED as u64).unwrap();
         let text = cbit_net_text(s, CbitXor::Binary, &mut n);
         let nf = parse_cbit_net_text("10x4-130-binary.txt", &text).unwrap();
@@ -1445,7 +1446,7 @@ mod tests {
     /// and `--force` writes the dearer network anyway.
     #[test]
     fn a_file_of_the_nets_directory_is_kept_against_a_dearer_network() {
-        let s = &cbit_shapes_named("12x4/145").unwrap()[0];
+        let s = &cbit_shapes_named(&["12x4/145"]).unwrap()[0];
         let kind = CbitXor::Ternary;
         let name = cbit_net_file_name(s, kind);
         let committed = std::fs::read_to_string(format!("{}/{}", NETS_DIR, name))
@@ -1481,7 +1482,7 @@ mod tests {
                 nets: nets.clone(),
                 ..Default::default()
             },
-            shapes: "12x4/145".to_string(),
+            shapes: vec!["12x4/145".to_string()],
             xor: "ternary".to_string(),
             rounds: 1,
             seed: DEFAULT_SEED,
