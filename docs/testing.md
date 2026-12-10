@@ -12,7 +12,7 @@ Run these commands from `rust/`:
 | `cargo xtask test --out ../go`        | gofmt, go vet and the short tests of the Go package                        |
 | `cargo xtask test --out ../go --full` | the same, with the whole test suite                                        |
 | `cargo xtask test`                    | `cargo fmt --check`, `cargo clippy` and `cargo test` of the Rust workspace |
-| `cargo xtask lower --check`           | that the generated files in `go/` match the MLIR sources                   |
+| `cargo xtask lower --check`           | that the generated files in `go/` and the crate match the MLIR sources     |
 
 `cargo xtask test` stops at the first check that fails. The tests of `go/` check the package in
 three ways:
@@ -69,6 +69,30 @@ file to write:
 The other files follow the same steps, with the writer, the shared file and the flag of their row.
 A writer without a shared file goes into the copy alone. A plain `go test` names no path, so a
 normal run of a writer skips and writes nothing.
+
+## The tests of the Rust crate
+
+`cargo test` in `rust/` runs the unit tests of `xtask` and five test files of
+`rust/reedsolomon/tests/`.
+
+| File             | Checks                                                                                           |
+| ---------------- | ------------------------------------------------------------------------------------------------ |
+| `vectors.rs`     | the encode and the rebuild of every case of `testdata/vectors.bin`, byte for byte                |
+| `properties.rs`  | the round trips of every shape, the errors, the layout `split` gives, and the kernel `new` picks |
+| `kernels.rs`     | every row and every kernel pair of both NEON dispatch tables against the portable kernel         |
+| `kernels_x86.rs` | every row, kernel pair and masked tail of the four amd64 tables against the portable kernel      |
+| `cpu.rs`         | the table that the crate picks on a CPU of amd64 against the gate of the package                 |
+
+`kernels.rs` runs on arm64 only, because the machine code it calls exists on no other target. It
+logs the rows and the pairs it checked per table, and how many of those codings reached a kernel of
+the table.
+
+`kernels_x86.rs` runs on x86-64 only, for the same reason. It logs the same counts per table, and it
+names the build that coded every call: the block loop of the kernel alone, the block loop and the
+masked kernel of the row, the masked kernel alone, or the portable kernel alone. The two smallest
+sizes are below one pass of every block loop, which is where a masked kernel of a row codes a call on
+its own. `cpu.rs` reads CPUID and XGETBV the way `go/galois_cpu_amd64.go` does and compares the table
+at the head of the order of preference with the one the crate chose, naming both.
 
 ## The vector file of the Rust crate
 

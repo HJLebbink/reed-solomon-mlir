@@ -1,0 +1,721 @@
+//! The dispatch that runs the generated machine code of the dispatch tables, which `neon` and `x86`
+//! share.
+//!
+//! A coding picks kernels the way `gf256KernelOf` of the Go package does. The tables stand in the order of
+//! preference, and a coding walks them. Within a table the first row of the shape whose coefficients the
+//! coding may run wins. Where the table holds no such row the shape goes to the kernel pairs of the grid of
+//! that table, in groups of at most ten inputs and ten outputs. A table whose own grid holds no pair is
+//! skipped, so a grouped coding of the AVX-512BW table reaches the pairs of the AVX2 table.
+//!
+//! The two families differ in the coefficient argument. A GFNI kernel reads one 8-byte affine matrix word per
+//! coefficient. A kernel without GFNI reads the two nibble tables of a coefficient as one block of twice the
+//! vector length of its target. The table names which of the two its kernels read, so a plan never hands the
+//! argument of one family to the other.
+//!
+//! The rows of the two AVX-512 tables also have a masked build of their shape, the masked tail. It codes the
+//! bytes a block loop leaves below its last whole pass and touches no byte above the count it is given. Where
+//! a plan has no masked tail, the portable kernel codes those bytes.
+//!
+//! The kernels of arm64 and of x86-64 take the same five arguments and differ only in the calling
+//! convention, which [`KernelFn`] names. A build holds the tables of one architecture only.
+
+// Only this module calls the generated machine code, so only this module allows the `unsafe` the crate denies.
+// Every `unsafe` block names the invariant its call rests on.
+#![allow(unsafe_code)]
+
+use crate::gf256::MUL_TABLE;
+use crate::kernel::TableKernel;
+use crate::Kernel;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+/// The bytes of the argument word of one coefficient of a GFNI kernel: the 8x8 bit matrix of the multiply. It is
+/// the operand of the affine transform.
+const GFNI_WORD: usize = 8;
+
+/// The bytes of one nibble table: the 16 entries a shuffle looks one nibble up in.
+const NIBBLE_TABLE: usize = 16;
+
+/// A grouped coding cuts a shape into groups of at most this many inputs and outputs, the width of the grid.
+const GROUP_MAX: usize = 10;
+
+/// One shard entry of a kernel call. The crate tests use it, and it may change in any release.
+#[doc(hidden)]
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct SliceHeader {
+    base: *mut u8,
+    len: usize,
+    cap: usize,
+}
+
+/// The signature every generated kernel of the two arm64 tables is entered with, in the Arm procedure call
+/// standard. The crate tests use it, and it may change in any release.
+#[cfg(target_arch = "aarch64")]
+#[doc(hidden)]
+pub type KernelFn = unsafe extern "C" fn(
+    matrix: *const u8,
+    inputs: *const SliceHeader,
+    outputs: *mut SliceHeader,
+    start: usize,
+    bytes: usize,
+);
+
+/// The signature every generated kernel of the four amd64 tables is entered with, in the System V convention
+/// of x86-64. Rust on Windows uses another convention for `extern "C"`, so naming this one outright lets one
+/// declaration serve both systems. The crate tests use it, and it may change in any release.
+#[cfg(target_arch = "x86_64")]
+#[doc(hidden)]
+pub type KernelFn = unsafe extern "sysv64" fn(
+    matrix: *const u8,
+    inputs: *const SliceHeader,
+    outputs: *mut SliceHeader,
+    start: usize,
+    bytes: usize,
+);
+
+/// One row of a dispatch table: the shape, the bytes of one block pass, the coefficients its code holds, and its
+/// builds. The crate tests use it, and it may change in any release.
+#[doc(hidden)]
+#[derive(Clone, Copy)]
+pub struct Row {
+    pub name: &'static str,
+    pub inputs: usize,
+    pub outputs: usize,
+    pub bytes: usize,
+    /// The parity coefficients the code holds inside itself. `None` for a table-family row.
+    pub fixed: Option<&'static [u8]>,
+    /// The build that writes its outputs.
+    pub kernel: KernelFn,
+    /// The build that binary XORs into its outputs.
+    pub add: Option<KernelFn>,
+    /// The masked build, for the bytes the block loop of `kernel` leaves.
+    pub tail: Option<KernelFn>,
+}
+
+/// One kernel pair of the grid: the shape, the bytes of one block pass, and the two builds. A pair whose setting
+/// covers more bytes per pass holds that wider pass and its own two builds. The crate tests use it, and it may
+/// change in any release.
+#[doc(hidden)]
+#[derive(Clone, Copy)]
+pub struct Pair {
+    pub inputs: usize,
+    pub outputs: usize,
+    pub bytes: usize,
+    /// The build that writes its outputs.
+    pub kernel: KernelFn,
+    /// The build that binary XORs into its outputs, which lets a shape of the grid keep what its outputs hold.
+    pub add: KernelFn,
+    /// The wide builds: the bytes one pass of their block loop covers, the build that writes the outputs and
+    /// the build that binary XORs into them.
+    pub wide: Option<(usize, KernelFn, KernelFn)>,
+}
+
+/// One dispatch table: its rows, the pairs of its grid, and the form of the coefficient argument.
+pub(crate) struct Kernels {
+    pub name: &'static str,
+    pub rows: &'static [Row],
+    /// Empty for the one target that holds no grid.
+    pub pairs: &'static [Pair],
+    /// The vector length, in bytes, that the kernels build nibble blocks at, or 0 where they read the GFNI word
+    /// instead.
+    pub nibble: usize,
+}
+
+/// What coded a call that a test handed one row or one pair. The crate tests use it, and it may change in any
+/// release.
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ran {
+    /// A block pass ran, and the portable kernel coded what it left.
+    Kernel,
+    /// A block pass ran, and the masked kernel coded what it left.
+    KernelAndTail,
+    /// The masked kernel coded the whole call.
+    TailOnly,
+    /// Nothing coded, which leaves the whole call to the portable kernel.
+    NoKernel,
+    /// Nothing ran, because the row has no build of that form.
+    NoBuild,
+}
+
+/// One generated kernel call of a plan: the kernel, the argument it reads, and the corner it codes.
+struct Part {
+    kernel: KernelFn,
+    /// Empty where the code of the kernel holds its own coefficients.
+    matrix: Vec<u64>,
+    /// The wide build of `kernel` and the bytes one pass of its block loop covers, where the pair of the corner
+    /// holds one.
+    wide: Option<(KernelFn, usize)>,
+    /// The corner of the call the part codes, and the counts of the kernel, which its machine code already
+    /// holds.
+    in_from: usize,
+    out_from: usize,
+    inputs: usize,
+    outputs: usize,
+}
+
+/// The coding of one matrix by the generated kernels of its shape. A plan holds nothing a call changes, so one
+/// plan serves every call of that coding from any thread.
+struct Plan {
+    /// The name of the kernels the plan runs.
+    name: String,
+    /// The kernel calls, in order. A coding that keeps what its outputs hold and has only zero coefficients has
+    /// no part.
+    parts: Vec<Part>,
+    /// The bytes one pass of the widest block loop covers.
+    bytes: usize,
+    /// Whether the plan writes its outputs, the form the portable kernel codes the leftovers in.
+    clear: bool,
+    /// The masked kernel for the bytes the block loops leave, which only the plan of one writing row has. It
+    /// reads the argument of the single part.
+    tail: Option<KernelFn>,
+}
+
+/// The key of the plan cache: the coefficients, the shape and the form of one coding.
+type ArgKey = (usize, usize, bool, Vec<u8>);
+
+/// The tables one kernel walks and the plans of the codings it has seen.
+///
+/// A storage server rebuilds the same matrix for every block of an object, so a plan is kept once its coding
+/// is seen, as the Go package does.
+pub(crate) struct Dispatch {
+    /// The tables a coding walks, in the order of preference.
+    tables: Vec<&'static Kernels>,
+    /// The plans by coding: coefficients, shape and form of the outputs.
+    plans: Mutex<HashMap<ArgKey, Arc<Plan>>>,
+}
+
+impl Dispatch {
+    /// The dispatch that walks `tables` in their order.
+    pub fn new(tables: Vec<&'static Kernels>) -> Self {
+        Self {
+            tables,
+            plans: Mutex::new(HashMap::new()),
+        }
+    }
+
+    /// The name of the head table, or of the portable kernel where the dispatch walks no table.
+    pub fn name(&self) -> &'static str {
+        self.tables
+            .first()
+            .map_or_else(|| TableKernel.name(), |head| head.name)
+    }
+
+    /// The names of the tables a coding walks, in their order.
+    pub fn table_names(&self) -> Vec<&'static str> {
+        self.tables.iter().map(|kernels| kernels.name).collect()
+    }
+
+    /// The name of the kernels a coding of these coefficients runs, or `None` where the coding runs the portable
+    /// kernel.
+    pub fn plan_name(
+        &self,
+        coefs: &[u8],
+        inputs: usize,
+        outputs: usize,
+        clear: bool,
+    ) -> Option<String> {
+        self.plan(coefs, inputs, outputs, clear)
+            .map(|plan| plan.name.clone())
+    }
+
+    /// The plan of a coding, from the cache where one exists.
+    fn plan(&self, coefs: &[u8], inputs: usize, outputs: usize, clear: bool) -> Option<Arc<Plan>> {
+        if inputs == 0 || outputs == 0 || coefs.len() != inputs * outputs {
+            return None;
+        }
+        let key = (inputs, outputs, clear, coefs.to_vec());
+        let mut held = self.plans.lock().expect("the plan cache is never poisoned");
+        if let Some(plan) = held.get(&key) {
+            return Some(Arc::clone(plan));
+        }
+        let plan = Arc::new(plan_of(&self.tables, coefs, inputs, outputs, clear)?);
+        held.insert(key, Arc::clone(&plan));
+        Some(plan)
+    }
+
+    /// Codes the whole call with one row of a table this dispatch walks.
+    ///
+    /// # Panics
+    ///
+    /// When `row` is not a row of such a table, or the call does not match `row`.
+    pub fn code_row(
+        &self,
+        row: &Row,
+        coefs: &[u8],
+        inputs: &[&[u8]],
+        outputs: &mut [&mut [u8]],
+        clear: bool,
+    ) -> Ran {
+        let kernels = self
+            .tables
+            .iter()
+            .find(|kernels| kernels.rows.iter().any(|held| std::ptr::eq(held, row)))
+            .expect("the row is not a row of a table this kernel walks");
+        check_call(row.inputs, row.outputs, coefs, inputs, outputs);
+        run_once(
+            plan_of_row(kernels, row, coefs, clear),
+            coefs,
+            inputs,
+            outputs,
+        )
+    }
+
+    /// Codes the whole call with one kernel pair of a table this dispatch walks. `coefs` holds the coefficients
+    /// of the whole shape.
+    ///
+    /// # Panics
+    ///
+    /// When `pair` is not a pair of such a table, or the call does not match `pair`.
+    pub fn code_pair(
+        &self,
+        pair: &Pair,
+        coefs: &[u8],
+        inputs: &[&[u8]],
+        outputs: &mut [&mut [u8]],
+        clear: bool,
+    ) -> Ran {
+        let kernels = self
+            .tables
+            .iter()
+            .find(|kernels| kernels.pairs.iter().any(|held| std::ptr::eq(held, pair)))
+            .expect("the pair is not a pair of a table this kernel walks");
+        check_call(pair.inputs, pair.outputs, coefs, inputs, outputs);
+        run_once(
+            Some(plan_of_pair(kernels, pair, coefs, inputs.len(), clear)),
+            coefs,
+            inputs,
+            outputs,
+        )
+    }
+
+    /// Codes one call as [`Kernel::code`] does: with the plan of its coding, or with the portable kernel where
+    /// the shards differ in length or no table serves the shape.
+    pub fn code(&self, coefs: &[u8], inputs: &[&[u8]], outputs: &mut [&mut [u8]], clear: bool) {
+        let plan = call_width(inputs, outputs).and_then(|width| {
+            self.plan(coefs, inputs.len(), outputs.len(), clear)
+                .map(|plan| (plan, width))
+        });
+        let Some((plan, width)) = plan else {
+            TableKernel.code(coefs, inputs, outputs, clear);
+            return;
+        };
+        if plan.parts.is_empty() {
+            // The coding adds nothing to its outputs, which is the whole of what it does.
+            debug_assert!(!clear, "a coding that writes its outputs runs one kernel");
+            return;
+        }
+        run_plan(&plan, coefs, inputs, outputs, width);
+    }
+}
+
+/// Runs the parts of a plan over one call, whose shards all hold `width` bytes. Each part runs its kernel over
+/// the bytes one pass of the widest block loop covers. A part with a wide build runs that build over the head of
+/// that range and its narrow build over the rest. What a pass leaves goes to the masked kernel of the plan where
+/// it has one, and to the portable kernel where it has none. The answer says what coded the call.
+fn run_plan(
+    plan: &Plan,
+    coefs: &[u8],
+    inputs: &[&[u8]],
+    outputs: &mut [&mut [u8]],
+    width: usize,
+) -> Ran {
+    debug_assert!(
+        plan.tail.is_none() || plan.parts.len() == 1,
+        "only the plan of one row has a masked kernel"
+    );
+    // The bytes of the call rounded down to one pass of the widest block loop.
+    let whole = width & !(plan.bytes - 1);
+    let tail = plan.tail.filter(|_| whole != width);
+    if whole == 0 && tail.is_none() {
+        return run_portable(plan, coefs, inputs, outputs, 0);
+    }
+    let in_headers = headers_in(inputs);
+    let out_headers = headers_out(outputs);
+    // Runs one build of one part over `n` bytes that start at `start` in every shard of the call.
+    let run = |part: &Part, kernel: KernelFn, start: usize, n: usize| {
+        debug_assert!(part.in_from + part.inputs <= in_headers.len());
+        debug_assert!(part.out_from + part.outputs <= out_headers.len());
+        debug_assert!(n != 0);
+        // SAFETY: `call_width` proved that every input and every output reaches `start + n` bytes, so the kernel
+        // touches only bytes of a live slice. Each list holds one 24-byte entry per shard, the part indexes from
+        // its own corner, and the counts of that corner are those of the kernel. The kernel loads only the base
+        // pointer of an entry, one word at 8-byte alignment. The argument holds the affine matrix word or the
+        // nibble block of every coefficient of the part, which is what the kernel was built to read, or nothing
+        // where its code holds the default matrix inside itself. The kernel is entered at its start, aligned to
+        // 64 bytes, with the five arguments in the registers of its convention: X0 to X4 on arm64, and RDI,
+        // RSI, RDX, RCX and R8 on x86-64. It moves the stack pointer before it stores anything, it calls
+        // nothing, and it keeps every register its convention makes it keep, which `xtask lower` checked in the
+        // object file. No x86-64 kernel reaches deeper than the guard page of a Windows stack.
+        unsafe {
+            (kernel)(
+                part.matrix.as_ptr().cast(),
+                in_headers.as_ptr().add(part.in_from),
+                out_headers.as_ptr().add(part.out_from) as *mut SliceHeader,
+                start,
+                n,
+            )
+        }
+    };
+    if whole != 0 {
+        for part in plan.parts.iter() {
+            // The wide build covers the head of the range, over the largest multiple of its pass that the range
+            // holds. The narrow build of the part covers what that leaves, which is a multiple of its own pass
+            // because the range of a plan is a multiple of the widest narrow pass of its parts.
+            let head = part.wide.map_or(0, |(wide, bytes)| {
+                let head = whole & !(bytes - 1);
+                if head != 0 {
+                    run(part, wide, 0, head);
+                }
+                head
+            });
+            if head != whole {
+                run(part, part.kernel, head, whole - head);
+            }
+        }
+    }
+    match tail {
+        // The masked kernel reads and writes no byte at or above `width`, which is where the count it is given
+        // stops, and it reads the argument of the single part.
+        Some(tail) => {
+            run(&plan.parts[0], tail, whole, width - whole);
+            if whole == 0 {
+                Ran::TailOnly
+            } else {
+                Ran::KernelAndTail
+            }
+        }
+        None => run_portable(plan, coefs, inputs, outputs, whole),
+    }
+}
+
+/// Codes the bytes from `whole` to the end of every shard with the portable kernel, in the form of the plan,
+/// which the plan is keyed on. The answer says whether a block pass coded the bytes below `whole`.
+fn run_portable(
+    plan: &Plan,
+    coefs: &[u8],
+    inputs: &[&[u8]],
+    outputs: &mut [&mut [u8]],
+    whole: usize,
+) -> Ran {
+    if inputs.first().is_some_and(|shard| shard.len() > whole) {
+        let tails: Vec<&[u8]> = inputs.iter().map(|shard| &shard[whole..]).collect();
+        let mut heads: Vec<&mut [u8]> = outputs
+            .iter_mut()
+            .map(|shard| &mut shard[whole..])
+            .collect();
+        TableKernel.code(coefs, &tails, &mut heads, plan.clear);
+    }
+    if whole == 0 {
+        Ran::NoKernel
+    } else {
+        Ran::Kernel
+    }
+}
+
+/// Codes one call with one plan and reports what coded it. `None` leaves `outputs` as the caller left them.
+fn run_once(plan: Option<Plan>, coefs: &[u8], inputs: &[&[u8]], outputs: &mut [&mut [u8]]) -> Ran {
+    let Some(plan) = plan else {
+        return Ran::NoBuild;
+    };
+    let width = inputs.first().map_or(0, |shard| shard.len());
+    run_plan(&plan, coefs, inputs, outputs, width)
+}
+
+/// Checks that a call of one row or one pair matches the kernel: the shape, the coefficient count, and one byte
+/// count for every shard. The machine code trusts all three, so these asserts run in a release build too, where
+/// a wrong call would read past the shards.
+fn check_call(
+    kernel_inputs: usize,
+    kernel_outputs: usize,
+    coefs: &[u8],
+    inputs: &[&[u8]],
+    outputs: &[&mut [u8]],
+) {
+    assert_eq!(kernel_inputs, inputs.len(), "the kernel of another shape");
+    assert_eq!(kernel_outputs, outputs.len(), "the kernel of another shape");
+    assert_eq!(
+        coefs.len(),
+        inputs.len() * outputs.len(),
+        "the coefficients of another shape"
+    );
+    assert!(
+        call_width(inputs, outputs).is_some(),
+        "every shard of a call of the machine code holds the same count of bytes"
+    );
+}
+
+/// The bytes one call codes, which every shard of the call has to hold.
+///
+/// A generated kernel reads and writes one range of every shard, where the portable kernel stops at the shorter
+/// of two shards.
+fn call_width(inputs: &[&[u8]], outputs: &[&mut [u8]]) -> Option<usize> {
+    let first = inputs.first()?.len();
+    if inputs.iter().any(|shard| shard.len() != first) {
+        return None;
+    }
+    if outputs.iter().any(|shard| shard.len() != first) {
+        return None;
+    }
+    Some(first)
+}
+
+/// The shard headers of the inputs of a call.
+fn headers_in(inputs: &[&[u8]]) -> Vec<SliceHeader> {
+    inputs
+        .iter()
+        .map(|shard| SliceHeader {
+            base: shard.as_ptr() as *mut u8,
+            len: shard.len(),
+            cap: shard.len(),
+        })
+        .collect()
+}
+
+/// The shard headers of the outputs of a call.
+fn headers_out(outputs: &mut [&mut [u8]]) -> Vec<SliceHeader> {
+    outputs
+        .iter_mut()
+        .map(|shard| SliceHeader {
+            base: shard.as_mut_ptr(),
+            len: shard.len(),
+            cap: shard.len(),
+        })
+        .collect()
+}
+
+/// The plan of `coefs` for the shape of `inputs` by `outputs`: the row of the shape of the first table that
+/// holds one the coefficients allow, else the groups of the grid of that table where its grid holds pairs.
+fn plan_of(
+    tables: &[&'static Kernels],
+    coefs: &[u8],
+    inputs: usize,
+    outputs: usize,
+    clear: bool,
+) -> Option<Plan> {
+    for kernels in tables.iter().copied() {
+        for row in kernels.rows {
+            if row.inputs != inputs || row.outputs != outputs {
+                continue;
+            }
+            if let Some(fixed) = row.fixed {
+                if coefs != fixed {
+                    continue;
+                }
+            }
+            if let Some(plan) = plan_of_row(kernels, row, coefs, clear) {
+                return Some(plan);
+            }
+        }
+        if !kernels.pairs.is_empty() {
+            if let Some(plan) = plan_of_groups(kernels, coefs, inputs, outputs, clear) {
+                return Some(plan);
+            }
+        }
+    }
+    None
+}
+
+/// The plan of one call of one row, in the build that fits `clear`. Where the coding writes its outputs and the
+/// row has a masked kernel, the plan holds that kernel too. `None` lets the caller try the next row.
+fn plan_of_row(kernels: &Kernels, row: &Row, coefs: &[u8], clear: bool) -> Option<Plan> {
+    let (kernel, tail) = if clear {
+        (row.kernel, row.tail)
+    } else {
+        (row.add?, None)
+    };
+    Some(Plan {
+        name: row.name.to_string(),
+        parts: vec![Part {
+            kernel,
+            // A coefficient-bit row holds the default matrix inside its own code, so its argument is empty.
+            matrix: match row.fixed {
+                Some(_) => Vec::new(),
+                None => argument(kernels, coefs, row.inputs, row.inputs, 0, row.outputs, 0),
+            },
+            wide: None,
+            in_from: 0,
+            out_from: 0,
+            inputs: row.inputs,
+            outputs: row.outputs,
+        }],
+        bytes: row.bytes,
+        clear,
+        tail,
+    })
+}
+
+/// The build of `pair` that fits a part that writes its outputs or one that binary XORs into them, with its
+/// wide build and that pass where the pair holds one.
+fn builds(pair: &Pair, writes: bool) -> (KernelFn, Option<(KernelFn, usize)>) {
+    if writes {
+        (pair.kernel, pair.wide.map(|(bytes, wide, _)| (wide, bytes)))
+    } else {
+        (pair.add, pair.wide.map(|(bytes, _, wide)| (wide, bytes)))
+    }
+}
+
+/// The plan of one call of one kernel pair, in the build that fits `clear`. Where the pair has a wide build, the
+/// part names it, and [`run_plan`] runs it over the head of the range. `inputs` is the stride of the matrix
+/// rows, so the argument of the pair covers the whole matrix.
+fn plan_of_pair(kernels: &Kernels, pair: &Pair, coefs: &[u8], inputs: usize, clear: bool) -> Plan {
+    let (kernel, wide) = builds(pair, clear);
+    Plan {
+        name: format!("{}x{} of the grid", pair.inputs, pair.outputs),
+        parts: vec![Part {
+            kernel,
+            matrix: argument(kernels, coefs, inputs, pair.inputs, 0, pair.outputs, 0),
+            wide,
+            in_from: 0,
+            out_from: 0,
+            inputs: pair.inputs,
+            outputs: pair.outputs,
+        }],
+        bytes: pair.bytes,
+        clear,
+        tail: None,
+    }
+}
+
+/// The plan that codes the shape with the kernel pairs of the grid of one table: the inputs and the outputs cut
+/// into groups of at most [`GROUP_MAX`], and one call per pair of groups.
+///
+/// The head group of inputs writes an output group and the later groups binary XOR into it, as they do where the
+/// coding keeps what the outputs hold. A group of only zero coefficients is left out, which lets a coding of only
+/// zero coefficients run no kernel.
+fn plan_of_groups(
+    kernels: &Kernels,
+    coefs: &[u8],
+    inputs: usize,
+    outputs: usize,
+    clear: bool,
+) -> Option<Plan> {
+    let mut parts = Vec::new();
+    let mut bytes = 0;
+    for out_from in (0..outputs).step_by(GROUP_MAX) {
+        let o = GROUP_MAX.min(outputs - out_from);
+        for in_from in (0..inputs).step_by(GROUP_MAX) {
+            let i = GROUP_MAX.min(inputs - in_from);
+            let pair = kernels
+                .pairs
+                .iter()
+                .find(|pair| pair.inputs == i && pair.outputs == o)?;
+            bytes = bytes.max(pair.bytes);
+            let writes = clear && in_from == 0;
+            if !writes && coefs_zero(coefs, inputs, i, in_from, o, out_from) {
+                continue;
+            }
+            let (kernel, wide) = builds(pair, writes);
+            parts.push(Part {
+                kernel,
+                matrix: argument(kernels, coefs, inputs, i, in_from, o, out_from),
+                wide,
+                in_from,
+                out_from,
+                inputs: i,
+                outputs: o,
+            });
+        }
+    }
+    Some(Plan {
+        name: format!("groups of {inputs}x{outputs}"),
+        parts,
+        bytes,
+        clear,
+        tail: None,
+    })
+}
+
+/// Whether one corner of a coding multiplies nothing. `coefs` is flat and row-major with `stride` coefficients
+/// per row, and the corner starts at `in_from`.
+fn coefs_zero(
+    coefs: &[u8],
+    stride: usize,
+    inputs: usize,
+    in_from: usize,
+    outputs: usize,
+    out_from: usize,
+) -> bool {
+    (0..outputs).all(|i| {
+        let head = (out_from + i) * stride + in_from;
+        coefs[head..head + inputs].iter().all(|coef| *coef == 0)
+    })
+}
+
+/// The coefficient argument a generated kernel reads, in the form the table names. The argument of
+/// `coefs[(out_from + i) * stride + in_from + j]` sits at entry `j * outputs + i`: one [`GFNI_WORD`] of affine
+/// matrix for a GFNI table, one nibble block of twice the vector length for the other family. `stride` is the
+/// count of inputs of the coding.
+fn argument(
+    kernels: &Kernels,
+    coefs: &[u8],
+    stride: usize,
+    inputs: usize,
+    in_from: usize,
+    outputs: usize,
+    out_from: usize,
+) -> Vec<u64> {
+    let per_coef = match kernels.nibble {
+        0 => 1,
+        vector_len => 2 * vector_len / GFNI_WORD,
+    };
+    let mut matrix = vec![0u64; inputs * outputs * per_coef];
+    let mut block = vec![0u8; 2 * kernels.nibble];
+    for i in 0..outputs {
+        for j in 0..inputs {
+            let coef = coefs[(out_from + i) * stride + in_from + j];
+            let at = (j * outputs + i) * per_coef;
+            if kernels.nibble == 0 {
+                matrix[at] = gfni_word(coef);
+                continue;
+            }
+            table_block(coef, kernels.nibble, &mut block);
+            for (word, chunk) in block.chunks_exact(GFNI_WORD).enumerate() {
+                let eight = chunk
+                    .try_into()
+                    .expect("the block of a coefficient holds whole words");
+                matrix[at + word] = u64::from_le_bytes(eight);
+            }
+        }
+    }
+    matrix
+}
+
+/// The 8x8 bit matrix of the multiply by `coef`, in the form the affine transform of a GFNI kernel reads. Counted
+/// from the high byte, byte `k` holds the input bits whose product reaches output bit `k`. The word of 1 is the
+/// identity 0x0102040810204080, and that of 2 is 0x8001828488102040.
+fn gfni_word(coef: u8) -> u64 {
+    let row = &MUL_TABLE[usize::from(coef)];
+    let mut basis = [0u8; 8];
+    for bit in 0..8 {
+        basis[bit] = row[1usize << bit];
+    }
+    let mut word = 0u64;
+    for k in 0..8 {
+        let mut bits = 0u8;
+        for (bit, product) in basis.iter().enumerate() {
+            if product & (1 << (7 - k)) != 0 {
+                bits |= 1 << bit;
+            }
+        }
+        word |= u64::from(bits) << (8 * k);
+    }
+    word
+}
+
+/// Fills `block` with the two nibble tables of a multiply by `coef`: the low-nibble table repeated across the
+/// `vector_len` bytes at the head of the block, and the high-nibble table across the `vector_len` bytes after it.
+/// The table of a nibble sits in every 16-byte copy of the half it is looked up in, because a data vector of the
+/// wider target spans more than the half the other target reads.
+fn table_block(coef: u8, vector_len: usize, block: &mut [u8]) {
+    let row = &MUL_TABLE[usize::from(coef)];
+    for nibble in 0..NIBBLE_TABLE {
+        let low = row[nibble];
+        let high = row[nibble << 4];
+        for at in (nibble..vector_len).step_by(NIBBLE_TABLE) {
+            block[at] = low;
+            block[vector_len + at] = high;
+        }
+    }
+}

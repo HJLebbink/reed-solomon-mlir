@@ -2255,19 +2255,6 @@ func mulNeon_10x1_mlir_u2h_xor(matrix []byte, in [][]byte, out [][]byte, start i
 //go:noescape
 func mulNeon_1x2_mlir_u2l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
 
-// mulNeon_2x2_mlir_u1h_xor takes 2 inputs and produces 2 outputs of a GF(2^8)
-// matrix multiply, 16 bytes at a time, with the NEON table lookups of both
-// nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
-// the block of 64 bytes at matrix[64*(j*2+i):], the low-nibble table at the head
-// of the block and the high-nibble table 32 bytes into it, as genCodeGenMatrix
-// fills it for the vector length of 32. The 4 coefficients of the shape are read
-// before the block loop. It reads an output where it writes it and XORs its
-// result into the bytes that stood there. The bytes of out from start+(n>>4)<<4
-// on are left as they were.
-//
-//go:noescape
-func mulNeon_2x2_mlir_u1h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
 // mulNeon_2x2_mlir_u2l_xor takes 2 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply, 32 bytes at a time, with the NEON table lookups of both
 // nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
@@ -2280,19 +2267,6 @@ func mulNeon_2x2_mlir_u1h_xor(matrix []byte, in [][]byte, out [][]byte, start in
 //
 //go:noescape
 func mulNeon_2x2_mlir_u2l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeon_3x2_mlir_u1h_xor takes 3 inputs and produces 2 outputs of a GF(2^8)
-// matrix multiply, 16 bytes at a time, with the NEON table lookups of both
-// nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
-// the block of 64 bytes at matrix[64*(j*2+i):], the low-nibble table at the head
-// of the block and the high-nibble table 32 bytes into it, as genCodeGenMatrix
-// fills it for the vector length of 32. The 6 coefficients of the shape are read
-// before the block loop. It reads an output where it writes it and XORs its
-// result into the bytes that stood there. The bytes of out from start+(n>>4)<<4
-// on are left as they were.
-//
-//go:noescape
-func mulNeon_3x2_mlir_u1h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeon_3x2_mlir_u2l_xor takes 3 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply, 32 bytes at a time, with the NEON table lookups of both
@@ -2424,19 +2398,6 @@ func mulNeon_1x3_mlir_u2l_xor(matrix []byte, in [][]byte, out [][]byte, start in
 //go:noescape
 func mulNeon_2x3_mlir_u1h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
 
-// mulNeon_2x3_mlir_u2l_xor takes 2 inputs and produces 3 outputs of a GF(2^8)
-// matrix multiply, 32 bytes at a time, with the NEON table lookups of both
-// nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
-// the block of 64 bytes at matrix[64*(j*3+i):], the low-nibble table at the head
-// of the block and the high-nibble table 32 bytes into it, as genCodeGenMatrix
-// fills it for the vector length of 32. The 6 coefficients of the shape are read
-// inside the block loop. It reads an output where it writes it and XORs its
-// result into the bytes that stood there. The bytes of out from start+(n>>5)<<5
-// on are left as they were.
-//
-//go:noescape
-func mulNeon_2x3_mlir_u2l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
 // mulNeon_3x3_mlir_u1h_xor takes 3 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply, 16 bytes at a time, with the NEON table lookups of both
 // nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
@@ -2449,19 +2410,6 @@ func mulNeon_2x3_mlir_u2l_xor(matrix []byte, in [][]byte, out [][]byte, start in
 //
 //go:noescape
 func mulNeon_3x3_mlir_u1h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeon_3x3_mlir_u2l_xor takes 3 inputs and produces 3 outputs of a GF(2^8)
-// matrix multiply, 32 bytes at a time, with the NEON table lookups of both
-// nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
-// the block of 64 bytes at matrix[64*(j*3+i):], the low-nibble table at the head
-// of the block and the high-nibble table 32 bytes into it, as genCodeGenMatrix
-// fills it for the vector length of 32. The 9 coefficients of the shape are read
-// inside the block loop. It reads an output where it writes it and XORs its
-// result into the bytes that stood there. The bytes of out from start+(n>>5)<<5
-// on are left as they were.
-//
-//go:noescape
-func mulNeon_3x3_mlir_u2l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeon_4x3_mlir_u2h_xor takes 4 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply, 32 bytes at a time, with the NEON table lookups of both
@@ -2580,32 +2528,6 @@ func mulNeon_2x4_mlir_u2l_xor(matrix []byte, in [][]byte, out [][]byte, start in
 //go:noescape
 func mulNeon_3x4_mlir_u2l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
 
-// mulNeon_4x4_mlir_u1h_xor takes 4 inputs and produces 4 outputs of a GF(2^8)
-// matrix multiply, 16 bytes at a time, with the NEON table lookups of both
-// nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
-// the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the head
-// of the block and the high-nibble table 32 bytes into it, as genCodeGenMatrix
-// fills it for the vector length of 32. The 16 coefficients of the shape are
-// read before the block loop. It reads an output where it writes it and XORs its
-// result into the bytes that stood there. The bytes of out from start+(n>>4)<<4
-// on are left as they were.
-//
-//go:noescape
-func mulNeon_4x4_mlir_u1h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeon_4x4_mlir_u1l_xor takes 4 inputs and produces 4 outputs of a GF(2^8)
-// matrix multiply, 16 bytes at a time, with the NEON table lookups of both
-// nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
-// the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the head
-// of the block and the high-nibble table 32 bytes into it, as genCodeGenMatrix
-// fills it for the vector length of 32. The 16 coefficients of the shape are
-// read inside the block loop. It reads an output where it writes it and XORs its
-// result into the bytes that stood there. The bytes of out from start+(n>>4)<<4
-// on are left as they were.
-//
-//go:noescape
-func mulNeon_4x4_mlir_u1l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
 // mulNeon_4x4_mlir_u2h_xor takes 4 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply, 32 bytes at a time, with the NEON table lookups of both
 // nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
@@ -2618,45 +2540,6 @@ func mulNeon_4x4_mlir_u1l_xor(matrix []byte, in [][]byte, out [][]byte, start in
 //
 //go:noescape
 func mulNeon_4x4_mlir_u2h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeon_4x4_mlir_u2l_xor takes 4 inputs and produces 4 outputs of a GF(2^8)
-// matrix multiply, 32 bytes at a time, with the NEON table lookups of both
-// nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
-// the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the head
-// of the block and the high-nibble table 32 bytes into it, as genCodeGenMatrix
-// fills it for the vector length of 32. The 16 coefficients of the shape are
-// read inside the block loop. It reads an output where it writes it and XORs its
-// result into the bytes that stood there. The bytes of out from start+(n>>5)<<5
-// on are left as they were.
-//
-//go:noescape
-func mulNeon_4x4_mlir_u2l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeon_4x4_mlir_u4h_xor takes 4 inputs and produces 4 outputs of a GF(2^8)
-// matrix multiply, 64 bytes at a time, with the NEON table lookups of both
-// nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
-// the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the head
-// of the block and the high-nibble table 32 bytes into it, as genCodeGenMatrix
-// fills it for the vector length of 32. The 16 coefficients of the shape are
-// read before the block loop. It reads an output where it writes it and XORs its
-// result into the bytes that stood there. The bytes of out from start+(n>>6)<<6
-// on are left as they were.
-//
-//go:noescape
-func mulNeon_4x4_mlir_u4h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeon_4x4_mlir_u4l_xor takes 4 inputs and produces 4 outputs of a GF(2^8)
-// matrix multiply, 64 bytes at a time, with the NEON table lookups of both
-// nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
-// the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the head
-// of the block and the high-nibble table 32 bytes into it, as genCodeGenMatrix
-// fills it for the vector length of 32. The 16 coefficients of the shape are
-// read inside the block loop. It reads an output where it writes it and XORs its
-// result into the bytes that stood there. The bytes of out from start+(n>>6)<<6
-// on are left as they were.
-//
-//go:noescape
-func mulNeon_4x4_mlir_u4l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeon_5x4_mlir_u1h_xor takes 5 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply, 16 bytes at a time, with the NEON table lookups of both
@@ -2671,71 +2554,6 @@ func mulNeon_4x4_mlir_u4l_xor(matrix []byte, in [][]byte, out [][]byte, start in
 //go:noescape
 func mulNeon_5x4_mlir_u1h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
 
-// mulNeon_5x4_mlir_u1l_xor takes 5 inputs and produces 4 outputs of a GF(2^8)
-// matrix multiply, 16 bytes at a time, with the NEON table lookups of both
-// nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
-// the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the head
-// of the block and the high-nibble table 32 bytes into it, as genCodeGenMatrix
-// fills it for the vector length of 32. The 20 coefficients of the shape are
-// read inside the block loop. It reads an output where it writes it and XORs its
-// result into the bytes that stood there. The bytes of out from start+(n>>4)<<4
-// on are left as they were.
-//
-//go:noescape
-func mulNeon_5x4_mlir_u1l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeon_5x4_mlir_u2h_xor takes 5 inputs and produces 4 outputs of a GF(2^8)
-// matrix multiply, 32 bytes at a time, with the NEON table lookups of both
-// nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
-// the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the head
-// of the block and the high-nibble table 32 bytes into it, as genCodeGenMatrix
-// fills it for the vector length of 32. The 20 coefficients of the shape are
-// read before the block loop. It reads an output where it writes it and XORs its
-// result into the bytes that stood there. The bytes of out from start+(n>>5)<<5
-// on are left as they were.
-//
-//go:noescape
-func mulNeon_5x4_mlir_u2h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeon_5x4_mlir_u2l_xor takes 5 inputs and produces 4 outputs of a GF(2^8)
-// matrix multiply, 32 bytes at a time, with the NEON table lookups of both
-// nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
-// the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the head
-// of the block and the high-nibble table 32 bytes into it, as genCodeGenMatrix
-// fills it for the vector length of 32. The 20 coefficients of the shape are
-// read inside the block loop. It reads an output where it writes it and XORs its
-// result into the bytes that stood there. The bytes of out from start+(n>>5)<<5
-// on are left as they were.
-//
-//go:noescape
-func mulNeon_5x4_mlir_u2l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeon_5x4_mlir_u4h_xor takes 5 inputs and produces 4 outputs of a GF(2^8)
-// matrix multiply, 64 bytes at a time, with the NEON table lookups of both
-// nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
-// the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the head
-// of the block and the high-nibble table 32 bytes into it, as genCodeGenMatrix
-// fills it for the vector length of 32. The 20 coefficients of the shape are
-// read before the block loop. It reads an output where it writes it and XORs its
-// result into the bytes that stood there. The bytes of out from start+(n>>6)<<6
-// on are left as they were.
-//
-//go:noescape
-func mulNeon_5x4_mlir_u4h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeon_5x4_mlir_u4l_xor takes 5 inputs and produces 4 outputs of a GF(2^8)
-// matrix multiply, 64 bytes at a time, with the NEON table lookups of both
-// nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
-// the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the head
-// of the block and the high-nibble table 32 bytes into it, as genCodeGenMatrix
-// fills it for the vector length of 32. The 20 coefficients of the shape are
-// read inside the block loop. It reads an output where it writes it and XORs its
-// result into the bytes that stood there. The bytes of out from start+(n>>6)<<6
-// on are left as they were.
-//
-//go:noescape
-func mulNeon_5x4_mlir_u4l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
 // mulNeon_6x4_mlir_u1h_xor takes 6 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply, 16 bytes at a time, with the NEON table lookups of both
 // nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
@@ -2748,71 +2566,6 @@ func mulNeon_5x4_mlir_u4l_xor(matrix []byte, in [][]byte, out [][]byte, start in
 //
 //go:noescape
 func mulNeon_6x4_mlir_u1h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeon_6x4_mlir_u1l_xor takes 6 inputs and produces 4 outputs of a GF(2^8)
-// matrix multiply, 16 bytes at a time, with the NEON table lookups of both
-// nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
-// the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the head
-// of the block and the high-nibble table 32 bytes into it, as genCodeGenMatrix
-// fills it for the vector length of 32. The 24 coefficients of the shape are
-// read inside the block loop. It reads an output where it writes it and XORs its
-// result into the bytes that stood there. The bytes of out from start+(n>>4)<<4
-// on are left as they were.
-//
-//go:noescape
-func mulNeon_6x4_mlir_u1l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeon_6x4_mlir_u2h_xor takes 6 inputs and produces 4 outputs of a GF(2^8)
-// matrix multiply, 32 bytes at a time, with the NEON table lookups of both
-// nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
-// the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the head
-// of the block and the high-nibble table 32 bytes into it, as genCodeGenMatrix
-// fills it for the vector length of 32. The 24 coefficients of the shape are
-// read before the block loop. It reads an output where it writes it and XORs its
-// result into the bytes that stood there. The bytes of out from start+(n>>5)<<5
-// on are left as they were.
-//
-//go:noescape
-func mulNeon_6x4_mlir_u2h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeon_6x4_mlir_u2l_xor takes 6 inputs and produces 4 outputs of a GF(2^8)
-// matrix multiply, 32 bytes at a time, with the NEON table lookups of both
-// nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
-// the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the head
-// of the block and the high-nibble table 32 bytes into it, as genCodeGenMatrix
-// fills it for the vector length of 32. The 24 coefficients of the shape are
-// read inside the block loop. It reads an output where it writes it and XORs its
-// result into the bytes that stood there. The bytes of out from start+(n>>5)<<5
-// on are left as they were.
-//
-//go:noescape
-func mulNeon_6x4_mlir_u2l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeon_6x4_mlir_u4h_xor takes 6 inputs and produces 4 outputs of a GF(2^8)
-// matrix multiply, 64 bytes at a time, with the NEON table lookups of both
-// nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
-// the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the head
-// of the block and the high-nibble table 32 bytes into it, as genCodeGenMatrix
-// fills it for the vector length of 32. The 24 coefficients of the shape are
-// read before the block loop. It reads an output where it writes it and XORs its
-// result into the bytes that stood there. The bytes of out from start+(n>>6)<<6
-// on are left as they were.
-//
-//go:noescape
-func mulNeon_6x4_mlir_u4h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeon_6x4_mlir_u4l_xor takes 6 inputs and produces 4 outputs of a GF(2^8)
-// matrix multiply, 64 bytes at a time, with the NEON table lookups of both
-// nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
-// the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the head
-// of the block and the high-nibble table 32 bytes into it, as genCodeGenMatrix
-// fills it for the vector length of 32. The 24 coefficients of the shape are
-// read inside the block loop. It reads an output where it writes it and XORs its
-// result into the bytes that stood there. The bytes of out from start+(n>>6)<<6
-// on are left as they were.
-//
-//go:noescape
-func mulNeon_6x4_mlir_u4l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeon_7x4_mlir_u1h_xor takes 7 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply, 16 bytes at a time, with the NEON table lookups of both
@@ -2827,71 +2580,6 @@ func mulNeon_6x4_mlir_u4l_xor(matrix []byte, in [][]byte, out [][]byte, start in
 //go:noescape
 func mulNeon_7x4_mlir_u1h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
 
-// mulNeon_7x4_mlir_u1l_xor takes 7 inputs and produces 4 outputs of a GF(2^8)
-// matrix multiply, 16 bytes at a time, with the NEON table lookups of both
-// nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
-// the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the head
-// of the block and the high-nibble table 32 bytes into it, as genCodeGenMatrix
-// fills it for the vector length of 32. The 28 coefficients of the shape are
-// read inside the block loop. It reads an output where it writes it and XORs its
-// result into the bytes that stood there. The bytes of out from start+(n>>4)<<4
-// on are left as they were.
-//
-//go:noescape
-func mulNeon_7x4_mlir_u1l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeon_7x4_mlir_u2h_xor takes 7 inputs and produces 4 outputs of a GF(2^8)
-// matrix multiply, 32 bytes at a time, with the NEON table lookups of both
-// nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
-// the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the head
-// of the block and the high-nibble table 32 bytes into it, as genCodeGenMatrix
-// fills it for the vector length of 32. The 28 coefficients of the shape are
-// read before the block loop. It reads an output where it writes it and XORs its
-// result into the bytes that stood there. The bytes of out from start+(n>>5)<<5
-// on are left as they were.
-//
-//go:noescape
-func mulNeon_7x4_mlir_u2h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeon_7x4_mlir_u2l_xor takes 7 inputs and produces 4 outputs of a GF(2^8)
-// matrix multiply, 32 bytes at a time, with the NEON table lookups of both
-// nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
-// the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the head
-// of the block and the high-nibble table 32 bytes into it, as genCodeGenMatrix
-// fills it for the vector length of 32. The 28 coefficients of the shape are
-// read inside the block loop. It reads an output where it writes it and XORs its
-// result into the bytes that stood there. The bytes of out from start+(n>>5)<<5
-// on are left as they were.
-//
-//go:noescape
-func mulNeon_7x4_mlir_u2l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeon_7x4_mlir_u4h_xor takes 7 inputs and produces 4 outputs of a GF(2^8)
-// matrix multiply, 64 bytes at a time, with the NEON table lookups of both
-// nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
-// the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the head
-// of the block and the high-nibble table 32 bytes into it, as genCodeGenMatrix
-// fills it for the vector length of 32. The 28 coefficients of the shape are
-// read before the block loop. It reads an output where it writes it and XORs its
-// result into the bytes that stood there. The bytes of out from start+(n>>6)<<6
-// on are left as they were.
-//
-//go:noescape
-func mulNeon_7x4_mlir_u4h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeon_7x4_mlir_u4l_xor takes 7 inputs and produces 4 outputs of a GF(2^8)
-// matrix multiply, 64 bytes at a time, with the NEON table lookups of both
-// nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
-// the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the head
-// of the block and the high-nibble table 32 bytes into it, as genCodeGenMatrix
-// fills it for the vector length of 32. The 28 coefficients of the shape are
-// read inside the block loop. It reads an output where it writes it and XORs its
-// result into the bytes that stood there. The bytes of out from start+(n>>6)<<6
-// on are left as they were.
-//
-//go:noescape
-func mulNeon_7x4_mlir_u4l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
 // mulNeon_8x4_mlir_u1h_xor takes 8 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply, 16 bytes at a time, with the NEON table lookups of both
 // nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
@@ -2905,71 +2593,6 @@ func mulNeon_7x4_mlir_u4l_xor(matrix []byte, in [][]byte, out [][]byte, start in
 //go:noescape
 func mulNeon_8x4_mlir_u1h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
 
-// mulNeon_8x4_mlir_u1l_xor takes 8 inputs and produces 4 outputs of a GF(2^8)
-// matrix multiply, 16 bytes at a time, with the NEON table lookups of both
-// nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
-// the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the head
-// of the block and the high-nibble table 32 bytes into it, as genCodeGenMatrix
-// fills it for the vector length of 32. The 32 coefficients of the shape are
-// read inside the block loop. It reads an output where it writes it and XORs its
-// result into the bytes that stood there. The bytes of out from start+(n>>4)<<4
-// on are left as they were.
-//
-//go:noescape
-func mulNeon_8x4_mlir_u1l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeon_8x4_mlir_u2h_xor takes 8 inputs and produces 4 outputs of a GF(2^8)
-// matrix multiply, 32 bytes at a time, with the NEON table lookups of both
-// nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
-// the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the head
-// of the block and the high-nibble table 32 bytes into it, as genCodeGenMatrix
-// fills it for the vector length of 32. The 32 coefficients of the shape are
-// read before the block loop. It reads an output where it writes it and XORs its
-// result into the bytes that stood there. The bytes of out from start+(n>>5)<<5
-// on are left as they were.
-//
-//go:noescape
-func mulNeon_8x4_mlir_u2h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeon_8x4_mlir_u2l_xor takes 8 inputs and produces 4 outputs of a GF(2^8)
-// matrix multiply, 32 bytes at a time, with the NEON table lookups of both
-// nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
-// the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the head
-// of the block and the high-nibble table 32 bytes into it, as genCodeGenMatrix
-// fills it for the vector length of 32. The 32 coefficients of the shape are
-// read inside the block loop. It reads an output where it writes it and XORs its
-// result into the bytes that stood there. The bytes of out from start+(n>>5)<<5
-// on are left as they were.
-//
-//go:noescape
-func mulNeon_8x4_mlir_u2l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeon_8x4_mlir_u4h_xor takes 8 inputs and produces 4 outputs of a GF(2^8)
-// matrix multiply, 64 bytes at a time, with the NEON table lookups of both
-// nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
-// the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the head
-// of the block and the high-nibble table 32 bytes into it, as genCodeGenMatrix
-// fills it for the vector length of 32. The 32 coefficients of the shape are
-// read before the block loop. It reads an output where it writes it and XORs its
-// result into the bytes that stood there. The bytes of out from start+(n>>6)<<6
-// on are left as they were.
-//
-//go:noescape
-func mulNeon_8x4_mlir_u4h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeon_8x4_mlir_u4l_xor takes 8 inputs and produces 4 outputs of a GF(2^8)
-// matrix multiply, 64 bytes at a time, with the NEON table lookups of both
-// nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
-// the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the head
-// of the block and the high-nibble table 32 bytes into it, as genCodeGenMatrix
-// fills it for the vector length of 32. The 32 coefficients of the shape are
-// read inside the block loop. It reads an output where it writes it and XORs its
-// result into the bytes that stood there. The bytes of out from start+(n>>6)<<6
-// on are left as they were.
-//
-//go:noescape
-func mulNeon_8x4_mlir_u4l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
 // mulNeon_9x4_mlir_u1l_xor takes 9 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply, 16 bytes at a time, with the NEON table lookups of both
 // nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
@@ -2982,32 +2605,6 @@ func mulNeon_8x4_mlir_u4l_xor(matrix []byte, in [][]byte, out [][]byte, start in
 //
 //go:noescape
 func mulNeon_9x4_mlir_u1l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeon_9x4_mlir_u2l_xor takes 9 inputs and produces 4 outputs of a GF(2^8)
-// matrix multiply, 32 bytes at a time, with the NEON table lookups of both
-// nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
-// the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the head
-// of the block and the high-nibble table 32 bytes into it, as genCodeGenMatrix
-// fills it for the vector length of 32. The 36 coefficients of the shape are
-// read inside the block loop. It reads an output where it writes it and XORs its
-// result into the bytes that stood there. The bytes of out from start+(n>>5)<<5
-// on are left as they were.
-//
-//go:noescape
-func mulNeon_9x4_mlir_u2l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeon_9x4_mlir_u4l_xor takes 9 inputs and produces 4 outputs of a GF(2^8)
-// matrix multiply, 64 bytes at a time, with the NEON table lookups of both
-// nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
-// the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the head
-// of the block and the high-nibble table 32 bytes into it, as genCodeGenMatrix
-// fills it for the vector length of 32. The 36 coefficients of the shape are
-// read inside the block loop. It reads an output where it writes it and XORs its
-// result into the bytes that stood there. The bytes of out from start+(n>>6)<<6
-// on are left as they were.
-//
-//go:noescape
-func mulNeon_9x4_mlir_u4l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeon_10x4_mlir_u1l_xor takes 10 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply, 16 bytes at a time, with the NEON table lookups of both
@@ -3515,19 +3112,6 @@ func mulNeon_7x8_mlir_u1l_xor(matrix []byte, in [][]byte, out [][]byte, start in
 //
 //go:noescape
 func mulNeon_8x8_mlir_u1l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeon_8x8_mlir_u2l_xor takes 8 inputs and produces 8 outputs of a GF(2^8)
-// matrix multiply, 32 bytes at a time, with the NEON table lookups of both
-// nibbles. matrix holds the two 16-byte nibble tables of input j by output i in
-// the block of 64 bytes at matrix[64*(j*8+i):], the low-nibble table at the head
-// of the block and the high-nibble table 32 bytes into it, as genCodeGenMatrix
-// fills it for the vector length of 32. The 64 coefficients of the shape are
-// read inside the block loop. It reads an output where it writes it and XORs its
-// result into the bytes that stood there. The bytes of out from start+(n>>5)<<5
-// on are left as they were.
-//
-//go:noescape
-func mulNeon_8x8_mlir_u2l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeon_9x8_mlir_u1l_xor takes 9 inputs and produces 8 outputs of a GF(2^8)
 // matrix multiply, 16 bytes at a time, with the NEON table lookups of both
@@ -6066,19 +5650,6 @@ func mulNeonNoSHA3_10x1_mlir_u2h_xor(matrix []byte, in [][]byte, out [][]byte, s
 //go:noescape
 func mulNeonNoSHA3_1x2_mlir_u2l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
 
-// mulNeonNoSHA3_2x2_mlir_u1h_xor takes 2 inputs and produces 2 outputs of a
-// GF(2^8) matrix multiply, 16 bytes at a time, with the NEON table lookups of
-// both nibbles. matrix holds the two 16-byte nibble tables of input j by output
-// i in the block of 64 bytes at matrix[64*(j*2+i):], the low-nibble table at the
-// head of the block and the high-nibble table 32 bytes into it, as
-// genCodeGenMatrix fills it for the vector length of 32. The 4 coefficients of
-// the shape are read before the block loop. It reads an output where it writes
-// it and XORs its result into the bytes that stood there. The bytes of out from
-// start+(n>>4)<<4 on are left as they were.
-//
-//go:noescape
-func mulNeonNoSHA3_2x2_mlir_u1h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
 // mulNeonNoSHA3_2x2_mlir_u2l_xor takes 2 inputs and produces 2 outputs of a
 // GF(2^8) matrix multiply, 32 bytes at a time, with the NEON table lookups of
 // both nibbles. matrix holds the two 16-byte nibble tables of input j by output
@@ -6091,19 +5662,6 @@ func mulNeonNoSHA3_2x2_mlir_u1h_xor(matrix []byte, in [][]byte, out [][]byte, st
 //
 //go:noescape
 func mulNeonNoSHA3_2x2_mlir_u2l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeonNoSHA3_3x2_mlir_u1h_xor takes 3 inputs and produces 2 outputs of a
-// GF(2^8) matrix multiply, 16 bytes at a time, with the NEON table lookups of
-// both nibbles. matrix holds the two 16-byte nibble tables of input j by output
-// i in the block of 64 bytes at matrix[64*(j*2+i):], the low-nibble table at the
-// head of the block and the high-nibble table 32 bytes into it, as
-// genCodeGenMatrix fills it for the vector length of 32. The 6 coefficients of
-// the shape are read before the block loop. It reads an output where it writes
-// it and XORs its result into the bytes that stood there. The bytes of out from
-// start+(n>>4)<<4 on are left as they were.
-//
-//go:noescape
-func mulNeonNoSHA3_3x2_mlir_u1h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeonNoSHA3_3x2_mlir_u2l_xor takes 3 inputs and produces 2 outputs of a
 // GF(2^8) matrix multiply, 32 bytes at a time, with the NEON table lookups of
@@ -6235,19 +5793,6 @@ func mulNeonNoSHA3_1x3_mlir_u2l_xor(matrix []byte, in [][]byte, out [][]byte, st
 //go:noescape
 func mulNeonNoSHA3_2x3_mlir_u1h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
 
-// mulNeonNoSHA3_2x3_mlir_u2l_xor takes 2 inputs and produces 3 outputs of a
-// GF(2^8) matrix multiply, 32 bytes at a time, with the NEON table lookups of
-// both nibbles. matrix holds the two 16-byte nibble tables of input j by output
-// i in the block of 64 bytes at matrix[64*(j*3+i):], the low-nibble table at the
-// head of the block and the high-nibble table 32 bytes into it, as
-// genCodeGenMatrix fills it for the vector length of 32. The 6 coefficients of
-// the shape are read inside the block loop. It reads an output where it writes
-// it and XORs its result into the bytes that stood there. The bytes of out from
-// start+(n>>5)<<5 on are left as they were.
-//
-//go:noescape
-func mulNeonNoSHA3_2x3_mlir_u2l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
 // mulNeonNoSHA3_3x3_mlir_u1h_xor takes 3 inputs and produces 3 outputs of a
 // GF(2^8) matrix multiply, 16 bytes at a time, with the NEON table lookups of
 // both nibbles. matrix holds the two 16-byte nibble tables of input j by output
@@ -6260,19 +5805,6 @@ func mulNeonNoSHA3_2x3_mlir_u2l_xor(matrix []byte, in [][]byte, out [][]byte, st
 //
 //go:noescape
 func mulNeonNoSHA3_3x3_mlir_u1h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeonNoSHA3_3x3_mlir_u2l_xor takes 3 inputs and produces 3 outputs of a
-// GF(2^8) matrix multiply, 32 bytes at a time, with the NEON table lookups of
-// both nibbles. matrix holds the two 16-byte nibble tables of input j by output
-// i in the block of 64 bytes at matrix[64*(j*3+i):], the low-nibble table at the
-// head of the block and the high-nibble table 32 bytes into it, as
-// genCodeGenMatrix fills it for the vector length of 32. The 9 coefficients of
-// the shape are read inside the block loop. It reads an output where it writes
-// it and XORs its result into the bytes that stood there. The bytes of out from
-// start+(n>>5)<<5 on are left as they were.
-//
-//go:noescape
-func mulNeonNoSHA3_3x3_mlir_u2l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeonNoSHA3_4x3_mlir_u2h_xor takes 4 inputs and produces 3 outputs of a
 // GF(2^8) matrix multiply, 32 bytes at a time, with the NEON table lookups of
@@ -6391,32 +5923,6 @@ func mulNeonNoSHA3_2x4_mlir_u2l_xor(matrix []byte, in [][]byte, out [][]byte, st
 //go:noescape
 func mulNeonNoSHA3_3x4_mlir_u2l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
 
-// mulNeonNoSHA3_4x4_mlir_u1h_xor takes 4 inputs and produces 4 outputs of a
-// GF(2^8) matrix multiply, 16 bytes at a time, with the NEON table lookups of
-// both nibbles. matrix holds the two 16-byte nibble tables of input j by output
-// i in the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the
-// head of the block and the high-nibble table 32 bytes into it, as
-// genCodeGenMatrix fills it for the vector length of 32. The 16 coefficients of
-// the shape are read before the block loop. It reads an output where it writes
-// it and XORs its result into the bytes that stood there. The bytes of out from
-// start+(n>>4)<<4 on are left as they were.
-//
-//go:noescape
-func mulNeonNoSHA3_4x4_mlir_u1h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeonNoSHA3_4x4_mlir_u1l_xor takes 4 inputs and produces 4 outputs of a
-// GF(2^8) matrix multiply, 16 bytes at a time, with the NEON table lookups of
-// both nibbles. matrix holds the two 16-byte nibble tables of input j by output
-// i in the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the
-// head of the block and the high-nibble table 32 bytes into it, as
-// genCodeGenMatrix fills it for the vector length of 32. The 16 coefficients of
-// the shape are read inside the block loop. It reads an output where it writes
-// it and XORs its result into the bytes that stood there. The bytes of out from
-// start+(n>>4)<<4 on are left as they were.
-//
-//go:noescape
-func mulNeonNoSHA3_4x4_mlir_u1l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
 // mulNeonNoSHA3_4x4_mlir_u2h_xor takes 4 inputs and produces 4 outputs of a
 // GF(2^8) matrix multiply, 32 bytes at a time, with the NEON table lookups of
 // both nibbles. matrix holds the two 16-byte nibble tables of input j by output
@@ -6429,45 +5935,6 @@ func mulNeonNoSHA3_4x4_mlir_u1l_xor(matrix []byte, in [][]byte, out [][]byte, st
 //
 //go:noescape
 func mulNeonNoSHA3_4x4_mlir_u2h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeonNoSHA3_4x4_mlir_u2l_xor takes 4 inputs and produces 4 outputs of a
-// GF(2^8) matrix multiply, 32 bytes at a time, with the NEON table lookups of
-// both nibbles. matrix holds the two 16-byte nibble tables of input j by output
-// i in the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the
-// head of the block and the high-nibble table 32 bytes into it, as
-// genCodeGenMatrix fills it for the vector length of 32. The 16 coefficients of
-// the shape are read inside the block loop. It reads an output where it writes
-// it and XORs its result into the bytes that stood there. The bytes of out from
-// start+(n>>5)<<5 on are left as they were.
-//
-//go:noescape
-func mulNeonNoSHA3_4x4_mlir_u2l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeonNoSHA3_4x4_mlir_u4h_xor takes 4 inputs and produces 4 outputs of a
-// GF(2^8) matrix multiply, 64 bytes at a time, with the NEON table lookups of
-// both nibbles. matrix holds the two 16-byte nibble tables of input j by output
-// i in the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the
-// head of the block and the high-nibble table 32 bytes into it, as
-// genCodeGenMatrix fills it for the vector length of 32. The 16 coefficients of
-// the shape are read before the block loop. It reads an output where it writes
-// it and XORs its result into the bytes that stood there. The bytes of out from
-// start+(n>>6)<<6 on are left as they were.
-//
-//go:noescape
-func mulNeonNoSHA3_4x4_mlir_u4h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeonNoSHA3_4x4_mlir_u4l_xor takes 4 inputs and produces 4 outputs of a
-// GF(2^8) matrix multiply, 64 bytes at a time, with the NEON table lookups of
-// both nibbles. matrix holds the two 16-byte nibble tables of input j by output
-// i in the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the
-// head of the block and the high-nibble table 32 bytes into it, as
-// genCodeGenMatrix fills it for the vector length of 32. The 16 coefficients of
-// the shape are read inside the block loop. It reads an output where it writes
-// it and XORs its result into the bytes that stood there. The bytes of out from
-// start+(n>>6)<<6 on are left as they were.
-//
-//go:noescape
-func mulNeonNoSHA3_4x4_mlir_u4l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeonNoSHA3_5x4_mlir_u1h_xor takes 5 inputs and produces 4 outputs of a
 // GF(2^8) matrix multiply, 16 bytes at a time, with the NEON table lookups of
@@ -6482,71 +5949,6 @@ func mulNeonNoSHA3_4x4_mlir_u4l_xor(matrix []byte, in [][]byte, out [][]byte, st
 //go:noescape
 func mulNeonNoSHA3_5x4_mlir_u1h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
 
-// mulNeonNoSHA3_5x4_mlir_u1l_xor takes 5 inputs and produces 4 outputs of a
-// GF(2^8) matrix multiply, 16 bytes at a time, with the NEON table lookups of
-// both nibbles. matrix holds the two 16-byte nibble tables of input j by output
-// i in the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the
-// head of the block and the high-nibble table 32 bytes into it, as
-// genCodeGenMatrix fills it for the vector length of 32. The 20 coefficients of
-// the shape are read inside the block loop. It reads an output where it writes
-// it and XORs its result into the bytes that stood there. The bytes of out from
-// start+(n>>4)<<4 on are left as they were.
-//
-//go:noescape
-func mulNeonNoSHA3_5x4_mlir_u1l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeonNoSHA3_5x4_mlir_u2h_xor takes 5 inputs and produces 4 outputs of a
-// GF(2^8) matrix multiply, 32 bytes at a time, with the NEON table lookups of
-// both nibbles. matrix holds the two 16-byte nibble tables of input j by output
-// i in the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the
-// head of the block and the high-nibble table 32 bytes into it, as
-// genCodeGenMatrix fills it for the vector length of 32. The 20 coefficients of
-// the shape are read before the block loop. It reads an output where it writes
-// it and XORs its result into the bytes that stood there. The bytes of out from
-// start+(n>>5)<<5 on are left as they were.
-//
-//go:noescape
-func mulNeonNoSHA3_5x4_mlir_u2h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeonNoSHA3_5x4_mlir_u2l_xor takes 5 inputs and produces 4 outputs of a
-// GF(2^8) matrix multiply, 32 bytes at a time, with the NEON table lookups of
-// both nibbles. matrix holds the two 16-byte nibble tables of input j by output
-// i in the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the
-// head of the block and the high-nibble table 32 bytes into it, as
-// genCodeGenMatrix fills it for the vector length of 32. The 20 coefficients of
-// the shape are read inside the block loop. It reads an output where it writes
-// it and XORs its result into the bytes that stood there. The bytes of out from
-// start+(n>>5)<<5 on are left as they were.
-//
-//go:noescape
-func mulNeonNoSHA3_5x4_mlir_u2l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeonNoSHA3_5x4_mlir_u4h_xor takes 5 inputs and produces 4 outputs of a
-// GF(2^8) matrix multiply, 64 bytes at a time, with the NEON table lookups of
-// both nibbles. matrix holds the two 16-byte nibble tables of input j by output
-// i in the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the
-// head of the block and the high-nibble table 32 bytes into it, as
-// genCodeGenMatrix fills it for the vector length of 32. The 20 coefficients of
-// the shape are read before the block loop. It reads an output where it writes
-// it and XORs its result into the bytes that stood there. The bytes of out from
-// start+(n>>6)<<6 on are left as they were.
-//
-//go:noescape
-func mulNeonNoSHA3_5x4_mlir_u4h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeonNoSHA3_5x4_mlir_u4l_xor takes 5 inputs and produces 4 outputs of a
-// GF(2^8) matrix multiply, 64 bytes at a time, with the NEON table lookups of
-// both nibbles. matrix holds the two 16-byte nibble tables of input j by output
-// i in the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the
-// head of the block and the high-nibble table 32 bytes into it, as
-// genCodeGenMatrix fills it for the vector length of 32. The 20 coefficients of
-// the shape are read inside the block loop. It reads an output where it writes
-// it and XORs its result into the bytes that stood there. The bytes of out from
-// start+(n>>6)<<6 on are left as they were.
-//
-//go:noescape
-func mulNeonNoSHA3_5x4_mlir_u4l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
 // mulNeonNoSHA3_6x4_mlir_u1h_xor takes 6 inputs and produces 4 outputs of a
 // GF(2^8) matrix multiply, 16 bytes at a time, with the NEON table lookups of
 // both nibbles. matrix holds the two 16-byte nibble tables of input j by output
@@ -6559,71 +5961,6 @@ func mulNeonNoSHA3_5x4_mlir_u4l_xor(matrix []byte, in [][]byte, out [][]byte, st
 //
 //go:noescape
 func mulNeonNoSHA3_6x4_mlir_u1h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeonNoSHA3_6x4_mlir_u1l_xor takes 6 inputs and produces 4 outputs of a
-// GF(2^8) matrix multiply, 16 bytes at a time, with the NEON table lookups of
-// both nibbles. matrix holds the two 16-byte nibble tables of input j by output
-// i in the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the
-// head of the block and the high-nibble table 32 bytes into it, as
-// genCodeGenMatrix fills it for the vector length of 32. The 24 coefficients of
-// the shape are read inside the block loop. It reads an output where it writes
-// it and XORs its result into the bytes that stood there. The bytes of out from
-// start+(n>>4)<<4 on are left as they were.
-//
-//go:noescape
-func mulNeonNoSHA3_6x4_mlir_u1l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeonNoSHA3_6x4_mlir_u2h_xor takes 6 inputs and produces 4 outputs of a
-// GF(2^8) matrix multiply, 32 bytes at a time, with the NEON table lookups of
-// both nibbles. matrix holds the two 16-byte nibble tables of input j by output
-// i in the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the
-// head of the block and the high-nibble table 32 bytes into it, as
-// genCodeGenMatrix fills it for the vector length of 32. The 24 coefficients of
-// the shape are read before the block loop. It reads an output where it writes
-// it and XORs its result into the bytes that stood there. The bytes of out from
-// start+(n>>5)<<5 on are left as they were.
-//
-//go:noescape
-func mulNeonNoSHA3_6x4_mlir_u2h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeonNoSHA3_6x4_mlir_u2l_xor takes 6 inputs and produces 4 outputs of a
-// GF(2^8) matrix multiply, 32 bytes at a time, with the NEON table lookups of
-// both nibbles. matrix holds the two 16-byte nibble tables of input j by output
-// i in the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the
-// head of the block and the high-nibble table 32 bytes into it, as
-// genCodeGenMatrix fills it for the vector length of 32. The 24 coefficients of
-// the shape are read inside the block loop. It reads an output where it writes
-// it and XORs its result into the bytes that stood there. The bytes of out from
-// start+(n>>5)<<5 on are left as they were.
-//
-//go:noescape
-func mulNeonNoSHA3_6x4_mlir_u2l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeonNoSHA3_6x4_mlir_u4h_xor takes 6 inputs and produces 4 outputs of a
-// GF(2^8) matrix multiply, 64 bytes at a time, with the NEON table lookups of
-// both nibbles. matrix holds the two 16-byte nibble tables of input j by output
-// i in the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the
-// head of the block and the high-nibble table 32 bytes into it, as
-// genCodeGenMatrix fills it for the vector length of 32. The 24 coefficients of
-// the shape are read before the block loop. It reads an output where it writes
-// it and XORs its result into the bytes that stood there. The bytes of out from
-// start+(n>>6)<<6 on are left as they were.
-//
-//go:noescape
-func mulNeonNoSHA3_6x4_mlir_u4h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeonNoSHA3_6x4_mlir_u4l_xor takes 6 inputs and produces 4 outputs of a
-// GF(2^8) matrix multiply, 64 bytes at a time, with the NEON table lookups of
-// both nibbles. matrix holds the two 16-byte nibble tables of input j by output
-// i in the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the
-// head of the block and the high-nibble table 32 bytes into it, as
-// genCodeGenMatrix fills it for the vector length of 32. The 24 coefficients of
-// the shape are read inside the block loop. It reads an output where it writes
-// it and XORs its result into the bytes that stood there. The bytes of out from
-// start+(n>>6)<<6 on are left as they were.
-//
-//go:noescape
-func mulNeonNoSHA3_6x4_mlir_u4l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeonNoSHA3_7x4_mlir_u1h_xor takes 7 inputs and produces 4 outputs of a
 // GF(2^8) matrix multiply, 16 bytes at a time, with the NEON table lookups of
@@ -6638,71 +5975,6 @@ func mulNeonNoSHA3_6x4_mlir_u4l_xor(matrix []byte, in [][]byte, out [][]byte, st
 //go:noescape
 func mulNeonNoSHA3_7x4_mlir_u1h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
 
-// mulNeonNoSHA3_7x4_mlir_u1l_xor takes 7 inputs and produces 4 outputs of a
-// GF(2^8) matrix multiply, 16 bytes at a time, with the NEON table lookups of
-// both nibbles. matrix holds the two 16-byte nibble tables of input j by output
-// i in the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the
-// head of the block and the high-nibble table 32 bytes into it, as
-// genCodeGenMatrix fills it for the vector length of 32. The 28 coefficients of
-// the shape are read inside the block loop. It reads an output where it writes
-// it and XORs its result into the bytes that stood there. The bytes of out from
-// start+(n>>4)<<4 on are left as they were.
-//
-//go:noescape
-func mulNeonNoSHA3_7x4_mlir_u1l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeonNoSHA3_7x4_mlir_u2h_xor takes 7 inputs and produces 4 outputs of a
-// GF(2^8) matrix multiply, 32 bytes at a time, with the NEON table lookups of
-// both nibbles. matrix holds the two 16-byte nibble tables of input j by output
-// i in the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the
-// head of the block and the high-nibble table 32 bytes into it, as
-// genCodeGenMatrix fills it for the vector length of 32. The 28 coefficients of
-// the shape are read before the block loop. It reads an output where it writes
-// it and XORs its result into the bytes that stood there. The bytes of out from
-// start+(n>>5)<<5 on are left as they were.
-//
-//go:noescape
-func mulNeonNoSHA3_7x4_mlir_u2h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeonNoSHA3_7x4_mlir_u2l_xor takes 7 inputs and produces 4 outputs of a
-// GF(2^8) matrix multiply, 32 bytes at a time, with the NEON table lookups of
-// both nibbles. matrix holds the two 16-byte nibble tables of input j by output
-// i in the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the
-// head of the block and the high-nibble table 32 bytes into it, as
-// genCodeGenMatrix fills it for the vector length of 32. The 28 coefficients of
-// the shape are read inside the block loop. It reads an output where it writes
-// it and XORs its result into the bytes that stood there. The bytes of out from
-// start+(n>>5)<<5 on are left as they were.
-//
-//go:noescape
-func mulNeonNoSHA3_7x4_mlir_u2l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeonNoSHA3_7x4_mlir_u4h_xor takes 7 inputs and produces 4 outputs of a
-// GF(2^8) matrix multiply, 64 bytes at a time, with the NEON table lookups of
-// both nibbles. matrix holds the two 16-byte nibble tables of input j by output
-// i in the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the
-// head of the block and the high-nibble table 32 bytes into it, as
-// genCodeGenMatrix fills it for the vector length of 32. The 28 coefficients of
-// the shape are read before the block loop. It reads an output where it writes
-// it and XORs its result into the bytes that stood there. The bytes of out from
-// start+(n>>6)<<6 on are left as they were.
-//
-//go:noescape
-func mulNeonNoSHA3_7x4_mlir_u4h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeonNoSHA3_7x4_mlir_u4l_xor takes 7 inputs and produces 4 outputs of a
-// GF(2^8) matrix multiply, 64 bytes at a time, with the NEON table lookups of
-// both nibbles. matrix holds the two 16-byte nibble tables of input j by output
-// i in the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the
-// head of the block and the high-nibble table 32 bytes into it, as
-// genCodeGenMatrix fills it for the vector length of 32. The 28 coefficients of
-// the shape are read inside the block loop. It reads an output where it writes
-// it and XORs its result into the bytes that stood there. The bytes of out from
-// start+(n>>6)<<6 on are left as they were.
-//
-//go:noescape
-func mulNeonNoSHA3_7x4_mlir_u4l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
 // mulNeonNoSHA3_8x4_mlir_u1h_xor takes 8 inputs and produces 4 outputs of a
 // GF(2^8) matrix multiply, 16 bytes at a time, with the NEON table lookups of
 // both nibbles. matrix holds the two 16-byte nibble tables of input j by output
@@ -6716,71 +5988,6 @@ func mulNeonNoSHA3_7x4_mlir_u4l_xor(matrix []byte, in [][]byte, out [][]byte, st
 //go:noescape
 func mulNeonNoSHA3_8x4_mlir_u1h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
 
-// mulNeonNoSHA3_8x4_mlir_u1l_xor takes 8 inputs and produces 4 outputs of a
-// GF(2^8) matrix multiply, 16 bytes at a time, with the NEON table lookups of
-// both nibbles. matrix holds the two 16-byte nibble tables of input j by output
-// i in the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the
-// head of the block and the high-nibble table 32 bytes into it, as
-// genCodeGenMatrix fills it for the vector length of 32. The 32 coefficients of
-// the shape are read inside the block loop. It reads an output where it writes
-// it and XORs its result into the bytes that stood there. The bytes of out from
-// start+(n>>4)<<4 on are left as they were.
-//
-//go:noescape
-func mulNeonNoSHA3_8x4_mlir_u1l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeonNoSHA3_8x4_mlir_u2h_xor takes 8 inputs and produces 4 outputs of a
-// GF(2^8) matrix multiply, 32 bytes at a time, with the NEON table lookups of
-// both nibbles. matrix holds the two 16-byte nibble tables of input j by output
-// i in the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the
-// head of the block and the high-nibble table 32 bytes into it, as
-// genCodeGenMatrix fills it for the vector length of 32. The 32 coefficients of
-// the shape are read before the block loop. It reads an output where it writes
-// it and XORs its result into the bytes that stood there. The bytes of out from
-// start+(n>>5)<<5 on are left as they were.
-//
-//go:noescape
-func mulNeonNoSHA3_8x4_mlir_u2h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeonNoSHA3_8x4_mlir_u2l_xor takes 8 inputs and produces 4 outputs of a
-// GF(2^8) matrix multiply, 32 bytes at a time, with the NEON table lookups of
-// both nibbles. matrix holds the two 16-byte nibble tables of input j by output
-// i in the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the
-// head of the block and the high-nibble table 32 bytes into it, as
-// genCodeGenMatrix fills it for the vector length of 32. The 32 coefficients of
-// the shape are read inside the block loop. It reads an output where it writes
-// it and XORs its result into the bytes that stood there. The bytes of out from
-// start+(n>>5)<<5 on are left as they were.
-//
-//go:noescape
-func mulNeonNoSHA3_8x4_mlir_u2l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeonNoSHA3_8x4_mlir_u4h_xor takes 8 inputs and produces 4 outputs of a
-// GF(2^8) matrix multiply, 64 bytes at a time, with the NEON table lookups of
-// both nibbles. matrix holds the two 16-byte nibble tables of input j by output
-// i in the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the
-// head of the block and the high-nibble table 32 bytes into it, as
-// genCodeGenMatrix fills it for the vector length of 32. The 32 coefficients of
-// the shape are read before the block loop. It reads an output where it writes
-// it and XORs its result into the bytes that stood there. The bytes of out from
-// start+(n>>6)<<6 on are left as they were.
-//
-//go:noescape
-func mulNeonNoSHA3_8x4_mlir_u4h_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeonNoSHA3_8x4_mlir_u4l_xor takes 8 inputs and produces 4 outputs of a
-// GF(2^8) matrix multiply, 64 bytes at a time, with the NEON table lookups of
-// both nibbles. matrix holds the two 16-byte nibble tables of input j by output
-// i in the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the
-// head of the block and the high-nibble table 32 bytes into it, as
-// genCodeGenMatrix fills it for the vector length of 32. The 32 coefficients of
-// the shape are read inside the block loop. It reads an output where it writes
-// it and XORs its result into the bytes that stood there. The bytes of out from
-// start+(n>>6)<<6 on are left as they were.
-//
-//go:noescape
-func mulNeonNoSHA3_8x4_mlir_u4l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
 // mulNeonNoSHA3_9x4_mlir_u1l_xor takes 9 inputs and produces 4 outputs of a
 // GF(2^8) matrix multiply, 16 bytes at a time, with the NEON table lookups of
 // both nibbles. matrix holds the two 16-byte nibble tables of input j by output
@@ -6793,32 +6000,6 @@ func mulNeonNoSHA3_8x4_mlir_u4l_xor(matrix []byte, in [][]byte, out [][]byte, st
 //
 //go:noescape
 func mulNeonNoSHA3_9x4_mlir_u1l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeonNoSHA3_9x4_mlir_u2l_xor takes 9 inputs and produces 4 outputs of a
-// GF(2^8) matrix multiply, 32 bytes at a time, with the NEON table lookups of
-// both nibbles. matrix holds the two 16-byte nibble tables of input j by output
-// i in the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the
-// head of the block and the high-nibble table 32 bytes into it, as
-// genCodeGenMatrix fills it for the vector length of 32. The 36 coefficients of
-// the shape are read inside the block loop. It reads an output where it writes
-// it and XORs its result into the bytes that stood there. The bytes of out from
-// start+(n>>5)<<5 on are left as they were.
-//
-//go:noescape
-func mulNeonNoSHA3_9x4_mlir_u2l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeonNoSHA3_9x4_mlir_u4l_xor takes 9 inputs and produces 4 outputs of a
-// GF(2^8) matrix multiply, 64 bytes at a time, with the NEON table lookups of
-// both nibbles. matrix holds the two 16-byte nibble tables of input j by output
-// i in the block of 64 bytes at matrix[64*(j*4+i):], the low-nibble table at the
-// head of the block and the high-nibble table 32 bytes into it, as
-// genCodeGenMatrix fills it for the vector length of 32. The 36 coefficients of
-// the shape are read inside the block loop. It reads an output where it writes
-// it and XORs its result into the bytes that stood there. The bytes of out from
-// start+(n>>6)<<6 on are left as they were.
-//
-//go:noescape
-func mulNeonNoSHA3_9x4_mlir_u4l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeonNoSHA3_10x4_mlir_u1l_xor takes 10 inputs and produces 4 outputs of a
 // GF(2^8) matrix multiply, 16 bytes at a time, with the NEON table lookups of
@@ -7326,19 +6507,6 @@ func mulNeonNoSHA3_7x8_mlir_u1l_xor(matrix []byte, in [][]byte, out [][]byte, st
 //
 //go:noescape
 func mulNeonNoSHA3_8x8_mlir_u1l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeonNoSHA3_8x8_mlir_u2l_xor takes 8 inputs and produces 8 outputs of a
-// GF(2^8) matrix multiply, 32 bytes at a time, with the NEON table lookups of
-// both nibbles. matrix holds the two 16-byte nibble tables of input j by output
-// i in the block of 64 bytes at matrix[64*(j*8+i):], the low-nibble table at the
-// head of the block and the high-nibble table 32 bytes into it, as
-// genCodeGenMatrix fills it for the vector length of 32. The 64 coefficients of
-// the shape are read inside the block loop. It reads an output where it writes
-// it and XORs its result into the bytes that stood there. The bytes of out from
-// start+(n>>5)<<5 on are left as they were.
-//
-//go:noescape
-func mulNeonNoSHA3_8x8_mlir_u2l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeonNoSHA3_9x8_mlir_u1l_xor takes 9 inputs and produces 8 outputs of a
 // GF(2^8) matrix multiply, 16 bytes at a time, with the NEON table lookups of

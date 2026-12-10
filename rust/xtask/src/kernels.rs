@@ -152,6 +152,13 @@ pub(crate) struct Target {
     /// of that row, which the ranking of the shape does not put first. A shape whose pair runs that first
     /// setting is absent from this table.
     pub small_knobs: &'static [(Shape, Knob)],
+    /// Whether a kernel pair of the grid of the target keeps a wide build where `wide_grid_knob` codes
+    /// more than `GRID_BLOCK` bytes per pass. Only the AVX2 table keeps one. Upstream runs its pairs for
+    /// every coding of more than 10 inputs with one goroutine. Their 128-byte builds of one output
+    /// rebuild a shard of 12+4 5 to 7% faster on an Intel Core i9-11900K and an Intel Xeon w5-2455X.
+    /// The 128-byte builds of the GFNI tables gained nothing on either CPU. The one of 8x4 of GFNI 512
+    /// coded 8+4 with two goroutines 3% slower on the Core i9-11900K.
+    pub wide_pairs: bool,
     /// The name of the Go table that holds the kernel pair of every shape of the grid of the target, or
     /// the empty text for a target that writes no kernel of the table family.
     pub small: &'static str,
@@ -200,6 +207,7 @@ pub(crate) static GFNI512: Target = Target {
     tail_rows: TAIL_ROWS_GFNI512,
     models: &[],
     small_knobs: SMALL_KNOBS_GFNI512,
+    wide_pairs: false,
     small: "gf256Gfni512Small",
     small_doc: "are the kernel pairs of the grid of the AVX-512 GFNI table, in the order of the count of \
                 outputs and then of the count of inputs.",
@@ -241,6 +249,7 @@ pub(crate) static GFNI256: Target = Target {
     tail_rows: &[],
     models: MODELS_GFNI256,
     small_knobs: SMALL_KNOBS_GFNI256,
+    wide_pairs: false,
     small: "gf256Gfni256Small",
     small_doc: "are the kernel pairs of the grid of the GFNI table of the 256-bit registers, in the order \
                 of the count of outputs and then of the count of inputs.",
@@ -253,7 +262,11 @@ pub(crate) static GFNI256: Target = Target {
 /// the architecture hands one slice to both of its matrix families: the bytes of the slice are the
 /// blocks of 64 bytes that genCodeGenMatrix writes at the vector length of 32. The CPU model is
 /// Haswell, the widest x86 the target may ask for: it has AVX2 and no AVX-512. The features turn
-/// AVX-512 off as well, for the same reason as those of the 256-bit GFNI target.
+/// AVX-512 off as well, for the same reason as those of the 256-bit GFNI target, and they turn GFNI
+/// off beside it. A row of the table can be lowered for another scheduling model, as
+/// [`MODELS_AVX2`] pins one, and the Zen 4 model has GFNI. LLVM would then shift a byte with
+/// `vgf2p8affineqb`, an instruction whose feature the gate of the dispatch table never asks the CPU
+/// for.
 pub(crate) static AVX2: Target = Target {
     name: "avx2",
     file: "avx2.mlir",
@@ -269,7 +282,7 @@ pub(crate) static AVX2: Target = Target {
     named_width: false,
     triple: "x86_64-unknown-linux-gnu",
     mcpu: "haswell",
-    attrs: &["+avx2", "-avx512f"],
+    attrs: &["+avx2", "-avx512f", "-gfni"],
     mc: &["+avx2"],
     intel: true,
     regs: &["DI", "SI", "DX", "CX", "R8"],
@@ -287,6 +300,7 @@ pub(crate) static AVX2: Target = Target {
     tail_rows: &[],
     models: MODELS_AVX2,
     small_knobs: &[],
+    wide_pairs: true,
     small: "gf256Avx2Small",
     small_doc: "are the kernel pairs of the grid of the AVX2 table, in the order of the count of outputs \
                 and then of the count of inputs.",
@@ -337,6 +351,7 @@ pub(crate) static AVX512BW: Target = Target {
     tail_rows: tail_rows_avx512bw(),
     models: models_avx512bw(),
     small_knobs: &[],
+    wide_pairs: false,
     small: "",
     small_doc: "",
     nibble: "gf256Avx512BWVector",
@@ -482,6 +497,7 @@ const fn neon_target(
         tail_rows: &[],
         models: pins.models,
         small_knobs: SMALL_KNOBS_NEON,
+        wide_pairs: false,
         small: pins.small,
         small_doc: pins.small_doc,
         nibble: "gf256NeonVector",
@@ -650,8 +666,13 @@ static SHAPES_GFNI256: &[Shape] = &[
 /// at least 0.98 of the kernel of the code generation of the same shape at both 4096 and 87360
 /// bytes on an i9-11900K, each with the one setting of the two knobs that `Target::pinned_knobs`
 /// names for it. No call of the dispatch reaches 1x1, because a multiply of two shards is below
-/// codeGenMinShards. The three shapes of 12 inputs at the end are wider than the grid: a row of
-/// the table runs each of them in one kernel call, where the grid would need two grouped calls.
+/// codeGenMinShards. The two shapes of 12 inputs at the end are wider than the grid: a row of the
+/// table runs each of them in one kernel call, where the grid would need two grouped calls. The shape
+/// 12x4 of this target keeps only its coefficient-bit row. The call that decides a table row of these
+/// shapes is the rebuild of four lost shards, and the bar there is 4 to 5 percent more MB/s than the
+/// two grouped calls of the grid. The table kernel of 12x4 gave 2.0 percent fewer MB/s at that call. It
+/// gave 4.4 percent more at the rebuild of one lost shard, and 6.1 percent more at a 1 MiB shard of the
+/// call over a matrix that the coefficient-bit row does not hold.
 static SHAPES_AVX2: &[Shape] = &[
     shape(2, 1),
     shape(3, 1),
@@ -683,7 +704,6 @@ static SHAPES_AVX2: &[Shape] = &[
     shape(1, 10),
     shape(12, 1),
     shape(12, 2),
-    shape(12, 4),
 ];
 
 /// The shapes of the two NEON targets, which lower the same shapes: the sets a storage server with four
@@ -815,9 +835,9 @@ static ADD_SHAPES_IDX: &[Shape] = &[shape(1, 4), shape(12, 1), shape(12, 2), sha
 /// fall back on, because the grid is cut at 10 inputs, so the row of the shape carries it.
 static ADD_SHAPES_GFNI256: &[Shape] = &[shape(12, 1), shape(12, 3)];
 
-/// The add shapes of the AVX2 target: the add form of its three rows of 12 inputs, for the same reason
+/// The add shapes of the AVX2 target: the add form of its two rows of 12 inputs, for the same reason
 /// as those of the 256-bit GFNI target.
-static ADD_SHAPES_AVX2: &[Shape] = &[shape(12, 1), shape(12, 2), shape(12, 4)];
+static ADD_SHAPES_AVX2: &[Shape] = &[shape(12, 1), shape(12, 2)];
 
 /// The shapes the kernel table holds for the AVX-512 target of the servers with no GFNI: the two sets a
 /// storage server of that target encodes, 8 and 12 data shards with four parity shards, and the rebuild
@@ -987,19 +1007,22 @@ const fn tail_rows_avx512bw() -> &'static [(Shape, Knob)] {
 /// small encoder multiplies at most 10 inputs into at most 10 outputs. The dispatch of the Go package
 /// splits a wider shape into groups of at most this many inputs and outputs, which is why every shape
 /// of the grid has a kernel of both forms on every target that holds kernels of the table.
-const GRID: i32 = 10;
+pub(crate) const GRID: i32 = 10;
 
-/// The shapes of the grid of 1 to `GRID` inputs and 1 to `GRID` outputs that `held` does not already
-/// hold, counted by the outputs and then by the inputs. The dispatch runs one kernel pair per shape of
-/// the grid, so such a shape takes the one setting of the two knobs that `grid_knob` names.
-fn grid_shapes(held: &[Shape]) -> Vec<Shape> {
+/// The bytes of one piece of the work upstream gives a kernel. Upstream rounds such a piece up to a
+/// multiple of this count, so a kernel that codes more than this per pass leaves the bytes of a piece
+/// to the byte loop that upstream runs beside the exported kernels. The pair of a shape of the grid
+/// therefore codes at most this many bytes per pass.
+pub(crate) const GRID_BLOCK: i32 = 64;
+
+/// The shapes of the grid of 1 to `GRID` inputs and 1 to `GRID` outputs, counted by the outputs and
+/// then by the inputs. The dispatch runs one kernel pair per shape of the grid, so such a shape takes
+/// the one setting of the two knobs that `grid_knob` names.
+pub(crate) fn grid_shapes() -> Vec<Shape> {
     let mut shapes = Vec::new();
     for outputs in 1..=GRID {
         for inputs in 1..=GRID {
-            let sh = shape(inputs, outputs);
-            if !held.contains(&sh) && !shapes.contains(&sh) {
-                shapes.push(sh);
-            }
+            shapes.push(shape(inputs, outputs));
         }
     }
     shapes
@@ -1061,7 +1084,9 @@ static KNOBS_GFNI512: &[(Shape, &[Knob])] = &[
     (shape(9, 3), &[knob(1, true)]),
     (shape(10, 3), &[knob(2, false)]),
     (shape(1, 4), &[knob(1, true)]),
-    (shape(2, 4), &[knob(1, true)]),
+    // The search of 2x4 measured the reads inside the block loop ahead of the reads before it on an
+    // i9-11900K: 234313 and 100274 MB/s against 229681 and 94311.
+    (shape(2, 4), &[knob(1, false)]),
     (shape(3, 4), &[knob(2, false)]),
     (shape(3, 5), &[knob(1, true)]),
     (shape(4, 5), &[knob(2, false)]),
@@ -1201,17 +1226,13 @@ static KNOBS_AVX2: &[(Shape, &[Knob])] = &[
     (shape(1, 6), &[knob(1, true)]),
     (shape(3, 6), &[knob(1, false)]),
     (shape(1, 10), &[knob(1, false)]),
-    // The rows of 12 inputs need more coefficients than the 16 vector registers of the target hold,
-    // so all three read them inside the block loop. Against the two grouped calls of the grid, at
-    // 87382, 4096 and 1048576 bytes on core 2 of an i9-11900K, the row of 12x1 gave 10.5, 18.5 and
-    // 14.7 percent more MB/s, and the row of 12x2 gave 14.7, 14.4 and 13.4 percent. All three are
-    // built for the Zen 4, as `MODELS_AVX2` says.
+    // The rows of 12 inputs need more coefficients than the 16 vector registers of the target hold, so
+    // both read them inside the block loop. Against the two grouped calls of the grid, at 87382, 4096
+    // and 1048576 bytes on core 2 of an i9-11900K, the row of 12x1 gave 5.1, 4.3 and 7.3 percent more
+    // MB/s, and the row of 12x2 gave 10.3, 6.2 and 9.4 percent. Both are built for the Zen 4, as
+    // `MODELS_AVX2` says.
     (shape(12, 1), &[knob(4, false)]),
     (shape(12, 2), &[knob(2, false)]),
-    // The coding of a set of 12 data drives with four parity shards, which the row answers in one
-    // call where the grid needs the two grouped calls of its pairs. The setting is the one data vector
-    // per input, the setting that the search of the shape kept for the row.
-    (shape(12, 4), &[knob(1, false)]),
 ];
 
 /// The pinned settings of the two NEON targets, which lower the same shapes: the setting of each shape
@@ -1375,15 +1396,17 @@ static ADD_KNOBS_NEON: &[(Shape, &[Knob])] = &[
 /// pair runs another setting than the one `grid_knob` arrives at. A pair follows the row of its shape
 /// where the dispatch table of the Go package holds one, and the row of these shapes runs a setting other
 /// than the first that `Target::pinned_knobs` names, so the pair is pinned here to the setting of the row.
-/// A shape with no row needs no entry, because its pair then runs the first setting of the shape.
+/// A shape with no row needs no entry where the first setting that `search_knobs` allows for it is also
+/// the fastest of the settings that stay within `GRID_BLOCK`; where the search of the pair ranks another
+/// of them fastest, the shape has an entry. The widest shapes of the grid need none for their
+/// pair: 10x4 already takes the single vector per pass that the block allows, and there the search gave
+/// 112053 and 74436 MB/s at 4096 and 87360 bytes, against 108444 and 70732 with the coefficients read
+/// inside the block loop.
 static SMALL_KNOBS_GFNI512: &[(Shape, Knob)] = &[
-    // The rows of 7x4 and 9x4 run two data vectors per iteration. The first setting the target allows
-    // for these shapes runs one.
-    (shape(7, 4), knob(2, true)),
-    (shape(9, 4), knob(2, true)),
-    // The row of 10x4 runs the setting that reads its coefficients inside the block loop. The search
-    // of the shape ranks the setting that reads them before the loop ahead of it.
-    (shape(10, 4), knob(2, false)),
+    // The search of 10x3 measured one vector with the reads before the block loop at 139667 and 80665
+    // MB/s at 4096 and 87360 bytes, against 140082 and 79703 with the reads inside it. The pair keeps
+    // the setting that is faster at 87360 bytes, the shard of a 1 MiB block of 12 data shards.
+    (shape(10, 3), knob(1, true)),
 ];
 
 /// The setting of the two knobs that the kernel pair of a shape of the 256-bit GFNI target runs beyond
@@ -1392,6 +1415,12 @@ static SMALL_KNOBS_GFNI256: &[(Shape, Knob)] = &[
     // The row of 4x4 runs the runner up of the shape, so the pair of the shape runs it too, where
     // `KNOBS_GFNI256` names the fastest of the three first.
     (shape(4, 4), knob(1, false)),
+    // One data vector per input leaves 32 bytes for the pass of these two shapes, and the search of
+    // the target measured two vectors ahead of one. On core 2 of an i9-11900K 10x3 gave 97451 and
+    // 71271 MB/s at 4096 and 87360 bytes, against 86254 and 65802 at one vector.
+    (shape(10, 3), knob(2, false)),
+    // The same here, one output less: 132632 and 77713 MB/s against 113206 and 72660.
+    (shape(10, 2), knob(2, false)),
 ];
 
 /// The setting of the two knobs that the kernel pair of a shape of the two NEON targets runs beyond the
@@ -1413,21 +1442,15 @@ static SMALL_KNOBS_NEON: &[(Shape, Knob)] = &[
 /// than 1 percent less at 4096 and at 1048576 bytes.
 static MODELS_AVX2: &[(Shape, &Model)] = &[
     // The kernel pair of 8x4, which the encode of a server with 8 data drives runs. On core 2 of
-    // an i9-11900K, the Zen 4 build gave 8.6 percent more MB/s than the Haswell build at the
-    // encode of 8x4, and 6.6 percent more at reconstructdata of 8x4.
+    // an i9-11900K, the Zen 4 build gave 5.7 percent more MB/s than the Haswell build at the
+    // encode of 8x4, and 3.5 percent more at reconstructdata of 8x4.
     (shape(8, 4), &ZNVER4),
-    // At 87382 bytes the Zen 4 build gave 10.5 percent more MB/s than the two grouped calls of the
-    // grid, and the Haswell build of the target only 1.0 percent.
+    // At 87382, 4096 and 1048576 bytes the Zen 4 build gave 5.1, 4.3 and 7.3 percent more MB/s than the
+    // two grouped calls of the grid, and the Haswell build of the target 4.0, 3.1 and 3.5 percent.
     (shape(12, 1), &ZNVER4),
-    // At 87382, 4096 and 1048576 bytes the Zen 4 build gave 14.7, 14.4 and 13.4 percent more MB/s
-    // than the two grouped calls of the grid, and the Haswell build 3.8, 2.2 and 2.3 percent.
+    // At 87382, 4096 and 1048576 bytes the Zen 4 build gave 10.3, 6.2 and 9.4 percent more MB/s than
+    // the two grouped calls of the grid, and the Haswell build 6.2, 3.8 and 6.8 percent.
     (shape(12, 2), &ZNVER4),
-    // At the 87382-byte shard of a block of 12 inputs, on core 2 of an i9-11900K, the build of the
-    // Zen 4 schedule gave 4 to 5 percent more MB/s than the two grouped calls of the grid at the
-    // reconstruct of four lost shards of the shape, and about 5 percent more on the table of
-    // `avx512bw`, which holds no pairs of its own and reaches this row. The encode of the shape
-    // stayed within the noise of the two grouped calls.
-    (shape(12, 4), &ZNVER4),
 ];
 
 /// The scheduling models the kernel table pins for a shape of the GFNI 256-bit target, by the rule of
@@ -1833,7 +1856,7 @@ pub(crate) fn left_text(k: &Kernel) -> String {
 }
 
 /// Splits the words of `text` into lines of at most `width` columns, breaking between words.
-fn wrap(text: &str, width: usize) -> Vec<String> {
+pub(crate) fn wrap(text: &str, width: usize) -> Vec<String> {
     let mut lines = Vec::new();
     let mut line = String::new();
     for word in text.split_whitespace() {
@@ -1865,23 +1888,32 @@ fn wrap(text: &str, width: usize) -> Vec<String> {
 pub(crate) fn table_kernels() -> Vec<Kernel> {
     let mut ks = Vec::new();
     for t in KERNEL_TARGETS {
-        form_kernels(t, t.shapes, false, &mut ks);
-        form_kernels(t, t.add_shapes, true, &mut ks);
+        form_kernels(t, t.shapes, false, false, &mut ks);
+        form_kernels(t, t.add_shapes, true, false, &mut ks);
         if t.holds_pairs() {
-            form_kernels(t, &grid_shapes(t.shapes), false, &mut ks);
-            form_kernels(t, &grid_shapes(t.add_shapes), true, &mut ks);
+            form_kernels(t, &grid_shapes(), false, true, &mut ks);
+            form_kernels(t, &grid_shapes(), true, true, &mut ks);
         }
     }
     ks
 }
 
 /// Appends the kernels of one form of the shapes of a target: `add` tells whether the kernels XOR
-/// their result into their outputs. Each overwrite kernel is followed by its masked kernel when
-/// `Target::has_tail_row` names it.
-fn form_kernels(t: &'static Target, shapes: &[Shape], add: bool, ks: &mut Vec<Kernel>) {
-    for sh in shapes {
-        let model = t.pinned_model(*sh);
-        for kn in knobs_of(t, *sh, add) {
+/// their result into their outputs, and `grid` tells whether the shapes are those of the grid, whose
+/// pair runs the settings that `grid_knobs` names. Each overwrite kernel is followed by its masked
+/// kernel when `Target::has_tail_row` names it. A kernel that the table already holds by its name is
+/// left out, which is how the pair of a shape of the grid shares the kernel of the row of that shape:
+/// the two name one kernel when the pair runs the setting of the row, and the pair has kernels of its
+/// own where its setting is narrower than the row.
+fn form_kernels(t: &'static Target, shapes: &[Shape], add: bool, grid: bool, ks: &mut Vec<Kernel>) {
+    for sh in shapes.iter().copied() {
+        let model = t.pinned_model(sh);
+        let knobs = if grid {
+            grid_knobs(t, sh)
+        } else {
+            knobs_of(t, sh, add)
+        };
+        for (at, kn) in knobs.into_iter().enumerate() {
             let mut k = Kernel::new_form(
                 t,
                 sh.inputs,
@@ -1892,8 +1924,14 @@ fn form_kernels(t: &'static Target, shapes: &[Shape], add: bool, ks: &mut Vec<Ke
                 add,
             );
             k.mcpu = model.map(|m| m.mcpu);
+            if ks.iter().any(|held| held.name == k.name) {
+                continue;
+            }
             ks.push(k);
-            if !add && t.has_tail_row(*sh, kn) {
+            // The masked kernel of a pair of the grid belongs to the narrow kernel of that pair,
+            // which is its first: a call that runs the wide kernel is always followed by one that
+            // runs the narrow kernel over the bytes the wide one leaves.
+            if !add && t.has_tail_row(sh, kn) && (!grid || at == 0) {
                 let last = ks.last().expect("the kernel just pushed");
                 ks.push(Kernel::tail_kernel(last, model));
             }
@@ -1924,17 +1962,57 @@ fn knobs_of(t: &Target, sh: Shape, add: bool) -> Vec<Knob> {
     vec![grid_knob(t, sh)]
 }
 
-/// The setting of the two knobs a shape of the grid takes for both of its forms: the setting the table
-/// pins for the pair of the shape, the first of the settings `Target::pinned_knobs` names for the shape
-/// where none is pinned for the pair, and the first of those `search_knobs` allows for it where none are
-/// pinned at all, which is the narrowest iteration that keeps the coefficients of the shape in the vector
-/// registers of the target. The dispatch of the Go package names the kernel pair of a shape of the grid by
-/// this setting, and the lowering writes no other setting of such a shape.
+/// The setting of the two knobs that the narrow kernel pair of a shape of the grid runs for both of its
+/// forms: `wide_grid_knob` with its block loop no wider than `GRID_BLOCK`. The dispatch of the Go package
+/// names the narrow pair of a shape of the grid by this setting, and a coding of a count that is no
+/// multiple of the wide pass runs the narrow pair alone.
 fn grid_knob(t: &Target, sh: Shape) -> Knob {
-    if let Some(&(_, kn)) = t.small_knobs.iter().find(|(s, _)| *s == sh) {
-        return kn;
+    narrow_grid_knob(t, wide_grid_knob(t, sh))
+}
+
+/// The settings of the two knobs that the two kernel pairs of a shape of the grid run: the setting of
+/// `grid_knob` first, which every call of the pair runs, and behind it the setting of `wide_grid_knob`
+/// where that is wider and `Target::wide_pairs` keeps it. A shape whose pair has no wide kernel gives
+/// one setting.
+fn grid_knobs(t: &Target, sh: Shape) -> Vec<Knob> {
+    std::iter::once(grid_knob(t, sh))
+        .chain(wide_knob(t, sh))
+        .collect()
+}
+
+/// The setting of `wide_grid_knob` where the pair of a shape of the grid keeps a wide build of it: the
+/// setting covers more than `GRID_BLOCK` bytes per pass and `Target::wide_pairs` keeps it. `None` is a
+/// pair without a wide kernel.
+fn wide_knob(t: &Target, sh: Shape) -> Option<Knob> {
+    let wide = wide_grid_knob(t, sh);
+    (t.wide_pairs && wide != narrow_grid_knob(t, wide)).then_some(wide)
+}
+
+/// The setting of the two knobs that the wide kernel pair of a shape of the grid runs, which is the
+/// setting the table pins for the pair of the shape, the first of the settings `Target::pinned_knobs`
+/// names for the shape where none is pinned for the pair, and the first of those `search_knobs` allows
+/// for it where none are pinned at all, which is the narrowest iteration that keeps the coefficients of
+/// the shape in the vector registers of the target. Where this setting covers more than `GRID_BLOCK`
+/// bytes per pass and `Target::wide_pairs` keeps a wide build, the pair names the kernels of this
+/// setting beside its narrow kernels, and a coding runs the wide pair first.
+fn wide_grid_knob(t: &Target, sh: Shape) -> Knob {
+    match t.small_knobs.iter().find(|(s, _)| *s == sh) {
+        Some(&(_, kn)) => kn,
+        None => ranked_grid_knob(t, sh),
     }
-    ranked_grid_knob(t, sh)
+}
+
+/// The setting `kn` with its block loop no wider than `GRID_BLOCK`: upstream gives a kernel of the grid
+/// the bytes of one piece of work, and a kernel that covers more per pass leaves the last piece to the
+/// byte loop upstream runs beside the exported kernels. A setting above the count narrows to the widest
+/// count of data vectors that stays within it, where the coefficients keep the place they are read in.
+fn narrow_grid_knob(t: &Target, kn: Knob) -> Knob {
+    let widest = GRID_BLOCK / t.width;
+    if kn.vectors <= widest {
+        kn
+    } else {
+        knob(widest, kn.hoist)
+    }
 }
 
 /// The setting `grid_knob` arrives at before the pair settings of the target have their say: the first
@@ -1998,16 +2076,27 @@ fn small_table(t: &'static Target) -> String {
 }
 
 /// The row of the table that holds the kernel pair of one shape: the shape, the bytes one iteration of its
-/// block loop covers, and the two kernels of the pair.
+/// narrow block loop covers, the two narrow kernels, and the two wide kernels with the bytes their wider
+/// block loop covers. A pair without a wide kernel names none and gives 0 for their pass.
 fn small_row(t: &'static Target, sh: Shape) -> String {
     let (over, add) = small_pair(t, sh);
+    let (wide, wide_add, wide_bytes) = match wide_pair(t, sh) {
+        Some((wide, wide_add)) => {
+            let bytes = wide.bytes();
+            (wide.name, wide_add.name, bytes)
+        }
+        None => ("nil".to_string(), "nil".to_string(), 0),
+    };
     format!(
-        "\t{{{}, {}, {}, {}, {}}},\n",
+        "\t{{{}, {}, {}, {}, {}, {}, {}, {}}},\n",
         sh.inputs,
         sh.outputs,
         over.bytes(),
         over.name,
-        add.name
+        add.name,
+        wide_bytes,
+        wide,
+        wide_add,
     )
 }
 
@@ -2015,8 +2104,20 @@ fn small_row(t: &'static Target, sh: Shape) -> String {
 /// kernel of the same shape, the same setting and the same block that reads each of its outputs and binary
 /// XORs what it computes into the bytes that stood there. Both are built as `form_kernels` builds the
 /// kernels of the target, with the setting of `grid_knob` and the scheduling model of the row of the shape.
-fn small_pair(t: &'static Target, sh: Shape) -> (Kernel, Kernel) {
-    let kn = grid_knob(t, sh);
+pub(crate) fn small_pair(t: &'static Target, sh: Shape) -> (Kernel, Kernel) {
+    pair_with(t, sh, grid_knob(t, sh))
+}
+
+/// The wide kernel pair of one shape of the grid: the two kernels of the setting of `wide_knob`. `None`
+/// is a pair without a wide kernel. A call runs the wide pair over the largest multiple of its
+/// pass and the narrow pair over what that leaves.
+pub(crate) fn wide_pair(t: &'static Target, sh: Shape) -> Option<(Kernel, Kernel)> {
+    wide_knob(t, sh).map(|kn| pair_with(t, sh, kn))
+}
+
+/// The two kernels of one shape of the grid at one setting, built as `form_kernels` builds the kernels of
+/// the target, with the scheduling model of the row of the shape.
+fn pair_with(t: &'static Target, sh: Shape, kn: Knob) -> (Kernel, Kernel) {
     let model = t.pinned_model(sh).map_or("", |m| m.short);
     (
         Kernel::new_form(t, sh.inputs, sh.outputs, kn.vectors, kn.hoist, model, false),
@@ -2033,10 +2134,13 @@ const SMALL_LEAD_AMD64: &str = "The kernel pairs of the grid that a grouped codi
      the three targets that hold kernel pairs of the table family. The rows of those shapes, the ones that \
      measured fastest over the whole shape, stand in galois_gf256_dispatch_amd64.go and are tried first; a \
      pair here serves a shape with no row of its own and the corner of a matrix that no row of a wider \
-     shape covers.\n\nA pair follows the row of its shape where the table has one, so the overwrite kernel \
-     of the pair is the kernel that row names and the add kernel is the build of that same kernel that \
-     binary XORs into its outputs. Where the table has no row of the shape, the pair names the setting of \
-     the shape that the search of the lowering allows and ranks best among the settings it allows.\n\nThe \
+     shape covers.\n\nA pair names two kernels that code at most 64 bytes in one pass. Upstream gives a \
+     kernel the bytes of one piece of its work, a multiple of 64. A pair of the avx2 table also names two \
+     wide kernels where the setting of its shape codes more than 64 bytes in one pass. A coding of such a \
+     pair runs the wide kernels over the largest multiple of their pass, then the narrow kernels over the \
+     rest. The rest is 0 or 64 bytes, so the block of every table stays 64. Where the table has no row of \
+     the shape, the pair names the setting that the search of the lowering ranks best for it. That \
+     setting is narrowed to the same count.\n\nThe \
      avx512bw target names no kernel pair table, so it has no pairs here and an encoder of that CPU \
      groups with the pairs of the avx2 table; see the comment of gf256Dispatches.";
 
@@ -2045,11 +2149,13 @@ const SMALL_LEAD_ARM64: &str = "The kernel pairs of the grid that a grouped codi
      tables: one pair per shape of 1 to gf256GroupMax inputs and 1 to gf256GroupMax outputs, for each of \
      the two NEON targets. The rows of those shapes, the ones that measured fastest over the whole shape, \
      stand in galois_gf256_dispatch_arm64.go and are tried first; a pair here serves a shape with no row of \
-     its own and the corner of a matrix that no row of a wider shape covers.\n\nA pair follows the row of \
-     its shape where the table has one, so the overwrite kernel of the pair is the kernel that row names \
-     and the add kernel is the build of that same kernel that binary XORs into its outputs. Where the table \
-     has no row of the shape, the pair names the setting of the shape that the search of the lowering \
-     allows and ranks best among the settings it allows.\n\nThe pairs of the two tables have the same \
+     its own and the corner of a matrix that no row of a wider shape covers.\n\nA pair names two kernels \
+     that code at most 64 bytes in one pass, and two wide kernels where the setting of its shape codes \
+     more than that. A NEON pass holds four data vectors at most, which is 64 bytes, so no pair of these \
+     tables names a wide kernel. The overwrite kernel of a pair is the kernel that the row of its shape \
+     names and the add kernel is the build of that same kernel that binary XORs into its outputs. Where the \
+     table has no row of the shape, the pair names the setting that the search of the lowering ranks best \
+     for it.\n\nThe pairs of the two tables have the same \
      shape, bytes and knobs row by row, as the rows of the two tables do, because the pair of the second is \
      the pair of the first built for a core that has no ternary XOR of SHA3.";
 
@@ -2695,13 +2801,130 @@ mod tests {
         }
     }
 
+    /// Checks the two kernel pairs of every shape of every table that holds pairs. The narrow pair of a
+    /// shape codes at most `GRID_BLOCK` bytes in one pass, because upstream codes a piece of its work in
+    /// one call and hands the bytes a kernel leaves to its own byte loop. In a table that keeps wide
+    /// builds, a shape whose setting covers more than that count names the two kernels of that setting
+    /// as its wide pair, and a shape whose setting stays within the count names none. A table that keeps
+    /// no wide builds names none. The pass of the wide pair is a whole count of the pass
+    /// of the narrow pair, so the bytes one wide call leaves are a multiple of the narrow pass, which is
+    /// 0 or `GRID_BLOCK` bytes.
+    #[test]
+    fn a_pair_above_the_block_names_its_wide_kernels() {
+        let ks = table_kernels();
+        let mut wide_pairs = 0;
+        for t in KERNEL_TARGETS.iter().filter(|t| t.holds_pairs()) {
+            for outputs in 1..=GRID {
+                for inputs in 1..=GRID {
+                    let sh = shape(inputs, outputs);
+                    let (over, add) = small_pair(t, sh);
+                    assert_eq!(
+                        over.bytes(),
+                        add.bytes(),
+                        "the two kernels of the pair of {}x{} of {} cover another count per pass",
+                        inputs,
+                        outputs,
+                        t.name
+                    );
+                    assert!(
+                        over.bytes() <= GRID_BLOCK,
+                        "the narrow pair of {}x{} of {} covers {} bytes per pass, above the {} that \
+                         upstream codes in one piece of its work",
+                        inputs,
+                        outputs,
+                        t.name,
+                        over.bytes(),
+                        GRID_BLOCK
+                    );
+                    match wide_pair(t, sh) {
+                        Some((wide, wide_add)) => {
+                            wide_pairs += 1;
+                            assert!(
+                                t.wide_pairs,
+                                "the pair of {}x{} of {} names a wide kernel in a table that keeps none",
+                                inputs,
+                                outputs,
+                                t.name
+                            );
+                            assert!(
+                                wide.bytes() > GRID_BLOCK,
+                                "the pair of {}x{} of {} names a wide kernel of {} bytes per pass, which \
+                                 its narrow kernel already covers",
+                                inputs,
+                                outputs,
+                                t.name,
+                                wide.bytes()
+                            );
+                            assert_eq!(
+                                (wide.vectors, wide.hoist),
+                                (
+                                    wide_grid_knob(t, sh).vectors,
+                                    wide_grid_knob(t, sh).hoist
+                                ),
+                                "the wide pair of {}x{} of {} runs no other setting than that of the row",
+                                inputs,
+                                outputs,
+                                t.name
+                            );
+                            assert_eq!(
+                                wide_add.name,
+                                format!("{}_xor", wide.name),
+                                "the wide add kernel of {}x{} of {} is no build of the wide kernel",
+                                inputs,
+                                outputs,
+                                t.name
+                            );
+                            assert_eq!(
+                                wide.bytes() % over.bytes(),
+                                0,
+                                "the pass of the wide pair of {}x{} of {} is no whole count of the pass \
+                                 of its narrow pair",
+                                inputs,
+                                outputs,
+                                t.name
+                            );
+                            for (held, form) in [
+                                (wide.name.as_str(), "overwrite kernel"),
+                                (wide_add.name.as_str(), "add kernel"),
+                            ] {
+                                assert!(
+                                    holds(&ks, held),
+                                    "the lowering writes no {} of the wide pair of {}x{} of {}",
+                                    form,
+                                    inputs,
+                                    outputs,
+                                    t.name
+                                );
+                            }
+                        }
+                        None => assert!(
+                            !t.wide_pairs || wide_grid_knob(t, sh) == grid_knob(t, sh),
+                            "{}x{} of {} names no wide pair, so the setting of its row covers no more \
+                             bytes per pass than the block of upstream",
+                            inputs,
+                            outputs,
+                            t.name
+                        ),
+                    }
+                }
+            }
+        }
+        assert!(
+            wide_pairs > 0,
+            "no pair of any table runs a setting above the block of upstream, so this test guards nothing"
+        );
+    }
+
     /// Checks the pair of a shape whose row pins a setting, and a scheduling model where the target pins
-    /// one: the row of the table names the kernel of that setting and of that model, and its partner is
-    /// the `_xor` build of that same kernel. The table below holds one shape of every target.
+    /// one: the row of the table names the kernel of that setting, narrowed to `GRID_BLOCK` where the
+    /// setting covers more than that, and of that model, and its partner is the `_xor` build of that same
+    /// kernel. The table below holds one shape of every target.
     #[test]
     fn the_pair_of_a_pinned_shape_names_the_kernel_of_its_setting_and_model() {
         /// One shape of a target, the setting of the two knobs and the scheduling model that its row
-        /// pins, and the kernel name and the bytes of one iteration that follow from them.
+        /// pins, and the kernel name and the bytes of one iteration that the narrow pair takes from
+        /// them. `wide` is the text of the last three fields of the row, which name the pass of the wide
+        /// pair and its two kernels.
         struct Pinned {
             t: &'static Target,
             sh: Shape,
@@ -2711,29 +2934,48 @@ mod tests {
             model: Option<(&'static str, &'static str)>,
             name: &'static str,
             bytes: i32,
+            wide: &'static str,
         }
         let cases = [
-            // The encode of eight data shards with four parity shards, on the widest target.
+            // The encode of eight data shards with four parity shards, on the widest target. The row
+            // covers 128 bytes in one pass, so the pair keeps one of the two vectors of its row. The
+            // table keeps no wide build.
             Pinned {
                 t: &GFNI512,
                 sh: shape(8, 4),
                 kn: knob(2, true),
                 model: None,
-                name: "mulGFNI_8x4_64_mlir_u2h",
-                bytes: 128,
+                name: "mulGFNI_8x4_64_mlir_u1h",
+                bytes: 64,
+                wide: "0, nil, nil",
             },
             // The rebuild of one shard of a server of nine data shards, on the target of the 256-bit
-            // registers, whose row runs the widest iteration the target allows.
+            // registers, whose row runs the widest iteration the target allows and covers 128 bytes, so
+            // the pair takes half of it.
             Pinned {
                 t: &GFNI256,
                 sh: shape(9, 1),
                 kn: knob(4, true),
                 model: None,
-                name: "mulGFNI256_9x1_32_mlir_u4h",
-                bytes: 128,
+                name: "mulGFNI256_9x1_32_mlir_u2h",
+                bytes: 64,
+                wide: "0, nil, nil",
+            },
+            // The rebuild of one shard of a server of ten data shards, on the target that reads its
+            // coefficients from a pair of nibble tables. Its row covers 128 bytes in one pass, so the
+            // narrow pair takes half of it and the wide pair names the row.
+            Pinned {
+                t: &AVX2,
+                sh: shape(10, 1),
+                kn: knob(4, false),
+                model: None,
+                name: "mulAvx2_10x1_mlir_u2l",
+                bytes: 64,
+                wide: "128, mulAvx2_10x1_mlir_u4l, mulAvx2_10x1_mlir_u4l_xor",
             },
             // The encode of five data shards with two parity shards, on the target that reads its
-            // coefficients from a pair of nibble tables.
+            // coefficients from a pair of nibble tables. The setting of its row covers 32 bytes, so the
+            // pair names no wide kernel.
             Pinned {
                 t: &AVX2,
                 sh: shape(5, 2),
@@ -2741,6 +2983,7 @@ mod tests {
                 model: None,
                 name: "mulAvx2_5x2_mlir_u1l",
                 bytes: 32,
+                wide: "0, nil, nil",
             },
             // The encode of eight data shards with two parity shards, whose row is ordered for the
             // Cortex-A725 rather than for the Cortex-X925 of the target.
@@ -2751,6 +2994,7 @@ mod tests {
                 model: Some(("cortex-a725", "a725")),
                 name: "mulNeon_8x2_mlir_u1h_a725",
                 bytes: 16,
+                wide: "0, nil, nil",
             },
             // The same shape on the core that has no ternary XOR of SHA3, where no row pins a model and
             // the kernel of the pair carries nothing for one.
@@ -2761,14 +3005,16 @@ mod tests {
                 model: None,
                 name: "mulNeonNoSHA3_8x2_mlir_u1h",
                 bytes: 16,
+                wide: "0, nil, nil",
             },
         ];
         let ks = table_kernels();
         for c in cases {
             assert_eq!(
                 grid_knob(c.t, c.sh),
-                c.kn,
-                "the pair of {}x{} of {} runs no other setting than that of its row",
+                narrow_grid_knob(c.t, c.kn),
+                "the pair of {}x{} of {} runs no other setting than that of its row, narrowed to the \
+                 block of upstream",
                 c.sh.inputs,
                 c.sh.outputs,
                 c.t.name
@@ -2791,32 +3037,71 @@ mod tests {
             assert_eq!(
                 small_row(c.t, c.sh),
                 format!(
-                    "\t{{{}, {}, {}, {}, {}}},\n",
-                    c.sh.inputs, c.sh.outputs, c.bytes, c.name, add.name
+                    "\t{{{}, {}, {}, {}, {}, {}}},\n",
+                    c.sh.inputs, c.sh.outputs, c.bytes, c.name, add.name, c.wide
                 ),
                 "the row of the pair of {}x{} of {}",
                 c.sh.inputs,
                 c.sh.outputs,
                 c.t.name
             );
-            assert!(
-                holds(&ks, &add.name),
-                "the lowering writes no {} of the pair",
-                add.name
-            );
+            for (held, form) in [
+                (over.name.as_str(), "overwrite kernel"),
+                (add.name.as_str(), "add kernel"),
+            ] {
+                assert!(
+                    holds(&ks, held),
+                    "the lowering writes no {} of the pair",
+                    form
+                );
+            }
+            match wide_pair(c.t, c.sh) {
+                Some((wide, wide_add)) => {
+                    assert_eq!(
+                        (wide.vectors, wide.hoist, wide.add),
+                        (c.kn.vectors, c.kn.hoist, false),
+                        "the wide pair of {}x{} of {} runs no other setting than that of its row",
+                        c.sh.inputs,
+                        c.sh.outputs,
+                        c.t.name
+                    );
+                    for (held, form) in [
+                        (wide.name.as_str(), "overwrite kernel"),
+                        (wide_add.name.as_str(), "add kernel"),
+                    ] {
+                        assert!(
+                            holds(&ks, held),
+                            "the lowering writes no {} of the wide pair of {}x{}",
+                            form,
+                            c.sh.inputs,
+                            c.sh.outputs
+                        );
+                    }
+                }
+                None => assert!(
+                    !c.t.wide_pairs || c.kn == grid_knob(c.t, c.sh),
+                    "{}x{} of {} names no wide pair, so its row runs the setting of the narrow pair",
+                    c.sh.inputs,
+                    c.sh.outputs,
+                    c.t.name
+                ),
+            }
         }
     }
 
-    /// Checks the pair settings that the targets pin: each names a shape whose kernel the table measures,
-    /// with a setting the lowering writes for both forms of the shape and that the pair does not take on
-    /// its own, so that the pair of a shape with a row names the kernel that row runs.
+    /// Checks the pair settings that the targets pin: each names a shape whose kernel the table measures
+    /// with a setting that the pair does not take on its own, and the lowering writes both forms of the
+    /// shape at that setting, either because a row of the target runs it or because the pass of the grid
+    /// writes the setting of the pair.
     #[test]
     fn every_pinned_pair_setting_names_a_kernel_of_its_shape() {
+        let ks = table_kernels();
         for t in KERNEL_TARGETS {
             for (sh, kn) in t.small_knobs {
                 assert!(
-                    t.shapes.contains(sh),
-                    "{} pins the pair of {}x{}, which no row of the target measures",
+                    t.shapes.contains(sh) || grid_shapes().contains(sh),
+                    "{} pins the pair of {}x{}, which is neither a shape of the grid nor a shape whose \
+                     row the target measures",
                     t.name,
                     sh.inputs,
                     sh.outputs
@@ -2837,11 +3122,11 @@ mod tests {
                     sh.outputs,
                     t.name
                 );
-                for add in [false, true] {
+                let (over, add) = pair_with(t, *sh, *kn);
+                for (k, form) in [(over, "overwrite form"), (add, "add form")] {
                     assert!(
-                        knobs_of(t, *sh, add).contains(kn),
-                        "the lowering writes no {} of {}x{} of {} at {}",
-                        if add { "add form" } else { "overwrite form" },
+                        holds(&ks, &k.name),
+                        "the lowering writes no {form} of {}x{} of {} at {}",
                         sh.inputs,
                         sh.outputs,
                         t.name,

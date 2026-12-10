@@ -46,8 +46,25 @@ upstream, such as `WithAVX2(false)`, take kernels away as upstream does.
 
 ## Use the Rust crate
 
-`rust/reedsolomon/` encodes and rebuilds with one portable kernel. It does not use the generated
-kernels yet. It needs Rust 1.85 or later. Run its tests with `cargo test` in `rust/`.
+`rust/reedsolomon/` writes the same parity bytes as the Go package. It needs Rust 1.85 or later. Run
+its tests with `cargo test` in `rust/`. The tests need Rust 1.88 or later, because the test
+dependency `sha2` asks for it.
+
+The crate runs the generated kernels of the Go package on two platforms. `ReedSolomon::new` picks the
+kernel:
+
+| Platform                   | Kernel              | Tables                                      |
+| -------------------------- | ------------------- | ------------------------------------------- |
+| Linux for arm64            | `neon::NeonKernel`  | the two NEON tables                         |
+| Linux or Windows for amd64 | `x86::X86Kernel`    | GFNI 512-bit, GFNI 256-bit, AVX-512BW, AVX2 |
+| every other target         | the portable kernel | none                                        |
+
+`cargo xtask lower` writes the machine code into six files of the crate, so no assembler or compiler
+runs at build time. macOS for amd64 keeps the portable kernel, because a Mach-O object names its
+symbols with a leading underscore and the generated labels have none. `with_kernel` takes any kernel.
+[docs/lowering.md](docs/lowering.md) describes the files. The hooks that only the tests and the
+benchmark of the crate use stay public, are hidden from the documentation, and may change in any
+release.
 
 ## How it works
 

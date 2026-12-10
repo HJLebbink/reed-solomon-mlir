@@ -106,8 +106,9 @@ MLIR set adds a second method: the coefficient-bit kernel.
 - **CPUs without AVX-512 GFNI.** Each of these CPUs gets MLIR kernels of a separate target:
   - AVX-512 without GFNI: the avo set runs the AVX2 table kernels. The MLIR set has table kernels
     for 8x1 to 8x4 and 12x1 to 12x4, and a coefficient-bit kernel for 12x4.
-  - AVX2 only: the avo set runs the AVX2 table kernels. The MLIR set has table kernels and a
-    coefficient-bit kernel for 12x4 with beta 2.
+  - AVX2 only: the avo set runs the AVX2 table kernels. The MLIR set has table kernels for every
+    shape of its grid and a coefficient-bit kernel for 12x4 with beta 2. The set has no table
+    kernel of 12x4, so a rebuild of four lost shards of 12+4 runs the pairs of the grid there.
   - GFNI on 256-bit registers only: the avo set runs the 256-bit GFNI table kernels. The MLIR set
     has table kernels and a coefficient-bit kernel for 12x4.
   - Arm cores: upstream runs its SVE kernels on a core whose SVE vectors hold at most 256 bits, and

@@ -388,6 +388,7 @@ mod tests {
             out: "C:/Temp/reedsolomon-gf256/pkg-rsxt-5".to_string(),
             nets: String::new(),
             work: String::new(),
+            rust: String::new(),
         };
         let steps = steps_of(&paths, &WorkDir::of_test(), false);
         let names: Vec<&str> = steps.iter().map(|s| s.name.as_str()).collect();

@@ -6,10 +6,17 @@
 //! thread, and counts the bytes of all shards of the block, as `BenchmarkGF256Block` of the Go
 //! package does. The numbers are the baseline that a faster kernel has to beat.
 //!
-//! The file also times the build of a codec, which is the coding matrix and its inverse, and one
-//! rebuild of a block that lost one data shard and one parity shard.
+//! Every timed case runs with two kernels out of one binary: the portable kernel and the kernel that
+//! [`ReedSolomon::new`] starts with, which on a Linux system for arm64 and on a Linux or Windows system
+//! for amd64 is the one that runs the machine code `cargo xtask lower` wrote. The benchmark of a case
+//! carries the name of its kernel, so one run times both over the same buffer and the same bytes, and the
+//! rows of one shape differ in nothing but the kernel.
 //!
-//! Run it with `cargo xtask bench`.
+//! The file also times the build of a codec, which is the coding matrix and its inverse, and the
+//! rebuild of a block that lost shards.
+//!
+//! Run it with `cargo xtask bench`. The two kernels of one case come out under the names `table` and
+//! the name of the generated kernel, so a filter that names a case selects both of its rows.
 
 #[path = "../tests/common/mod.rs"]
 mod common;
@@ -18,7 +25,7 @@ use std::hint::black_box;
 
 use common::{fnv1a, Rand};
 use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion, Throughput};
-use reedsolomon::ReedSolomon;
+use reedsolomon::{MatrixKind, ReedSolomon, TableKernel};
 
 /// The size of one block of an object, in bytes.
 const BLOCK: usize = 1 << 20;
@@ -35,23 +42,61 @@ const BUILD_SHAPES: [(usize, usize); 3] = [(8, 4), (12, 4), (200, 56)];
 /// The shape whose rebuild is timed.
 const REBUILD_SHAPE: (usize, usize) = (12, 4);
 
+/// One rebuild case: the name that `BenchmarkReconstruct` of the Go package gives the lost shard set,
+/// and whether the case loses a parity shard beside its data shard and asks for every shard back.
+struct Case {
+    name: &'static str,
+    parity_too: bool,
+}
+
+/// The rebuild cases of the timed group, under the names of the Go package: `data1` loses one data
+/// shard and is rebuilt by `reconstruct_data`, and `heal2` loses that shard and the first parity shard
+/// and is rebuilt by `reconstruct`.
+const CASES: [Case; 2] = [
+    Case {
+        name: "data1",
+        parity_too: false,
+    },
+    Case {
+        name: "heal2",
+        parity_too: true,
+    },
+];
+
+/// The codecs of a shape that the timed cases run: the portable kernel, and the kernel that
+/// [`ReedSolomon::new`] starts with. A target whose default kernel is the portable kernel yields one
+/// codec, because a row of a case that only repeats another row measures nothing.
+fn codecs(data: usize, parity: usize) -> Vec<ReedSolomon> {
+    let portable =
+        ReedSolomon::with_kernel(data, parity, MatrixKind::Vandermonde, Box::new(TableKernel))
+            .expect("the shape builds");
+    let mut out = vec![portable];
+    let default = ReedSolomon::new(data, parity).expect("the shape builds");
+    if default.kernel_name() != out[0].kernel_name() {
+        out.push(default);
+    }
+    out
+}
+
 fn criterion_benchmark(c: &mut Criterion) {
     let mut group = c.benchmark_group("minio-block");
     for (data, parity) in SHAPES {
-        let rs = ReedSolomon::new(data, parity).expect("the shape builds");
         let shard_size = BLOCK.div_ceil(data);
         group.throughput(Throughput::Bytes((shard_size * (data + parity)) as u64));
-        group.bench_function(
-            BenchmarkId::new("split-encode", format!("{data}x{parity}")),
-            |b| {
-                let mut buf = filled_buffer();
-                b.iter(|| {
-                    let mut shards = rs.split(&mut buf, black_box(BLOCK)).expect("split");
-                    rs.encode(&mut shards).expect("encode");
-                    black_box(&shards);
-                });
-            },
-        );
+        for rs in codecs(data, parity) {
+            let name = rs.kernel_name();
+            let mut buf = filled_buffer();
+            group.bench_function(
+                BenchmarkId::new(format!("split-encode/{data}x{parity}"), name),
+                |b| {
+                    b.iter(|| {
+                        let mut shards = rs.split(&mut buf, black_box(BLOCK)).expect("split");
+                        rs.encode(&mut shards).expect("encode");
+                        black_box(&shards);
+                    });
+                },
+            );
+        }
     }
     group.finish();
 
@@ -67,45 +112,63 @@ fn criterion_benchmark(c: &mut Criterion) {
     }
     group.finish();
 
-    // One rebuild of a block that lost one data shard and one parity shard: the decoder of the
-    // present shards, the row of the lost data shard, and the parity row folded through that
-    // decoder. The lost shards stay missing between the iterations, so every iteration rebuilds
-    // both of them.
+    // The rebuild of a block that lost shards, under the two cases that `BenchmarkReconstruct` of the
+    // Go package names. The lost shards stay lost between the iterations of a case: each iteration
+    // empties them, which keeps the capacity a rebuild already gave a shard, so no iteration pays for
+    // an allocation that the call of the codec does not make.
     let mut group = c.benchmark_group("rebuild");
     let (data, parity) = REBUILD_SHAPE;
-    let rs = ReedSolomon::new(data, parity).expect("the shape builds");
     let shard_size = BLOCK.div_ceil(data);
+    group.throughput(Throughput::Bytes((shard_size * (data + parity)) as u64));
     let mut gen = Rand {
         state: fnv1a(b"minio-rebuild-benchmark"),
     };
-    let mut block: Vec<Vec<u8>> = (0..data)
-        .map(|_| {
-            let mut shard = vec![0u8; shard_size];
-            gen.fill(&mut shard);
-            shard
-        })
-        .collect();
-    block.extend((0..parity).map(|_| vec![0u8; shard_size]));
-    let mut views: Vec<&mut [u8]> = block.iter_mut().map(|shard| &mut shard[..]).collect();
-    rs.encode(&mut views).expect("encode");
-    let mut shards: Vec<Option<Vec<u8>>> = block.into_iter().map(Some).collect();
-    let lost = [0usize, data];
-    for &index in &lost {
-        shards[index] = None;
+    for case in CASES {
+        let lost: Vec<usize> = if case.parity_too {
+            vec![0, data]
+        } else {
+            vec![0]
+        };
+        let data_only = !case.parity_too;
+        for rs in codecs(data, parity) {
+            let mut block: Vec<Vec<u8>> = (0..data)
+                .map(|_| {
+                    let mut shard = vec![0u8; shard_size];
+                    gen.fill(&mut shard);
+                    shard
+                })
+                .collect();
+            block.extend((0..parity).map(|_| vec![0u8; shard_size]));
+            let mut views: Vec<&mut [u8]> = block.iter_mut().map(|shard| &mut shard[..]).collect();
+            rs.encode(&mut views).expect("encode");
+            let mut shards: Vec<Option<Vec<u8>>> = block.into_iter().map(Some).collect();
+            for &index in &lost {
+                shards[index] = None;
+            }
+            let name = rs.kernel_name();
+            group.bench_function(
+                BenchmarkId::new(
+                    format!("reconstruct/{data}x{parity}"),
+                    format!("{}-{name}", case.name),
+                ),
+                |b| {
+                    b.iter(|| {
+                        for &index in &lost {
+                            if let Some(shard) = &mut shards[index] {
+                                shard.clear();
+                            }
+                        }
+                        if data_only {
+                            rs.reconstruct_data(&mut shards).expect("reconstruct_data");
+                        } else {
+                            rs.reconstruct(&mut shards).expect("reconstruct");
+                        }
+                        black_box(&shards);
+                    });
+                },
+            );
+        }
     }
-    group.throughput(Throughput::Bytes((shard_size * (data + parity)) as u64));
-    group.bench_function(
-        BenchmarkId::new("reconstruct", format!("{data}x{parity}")),
-        |b| {
-            b.iter(|| {
-                for &index in &lost {
-                    shards[index] = None;
-                }
-                rs.reconstruct(&mut shards).expect("reconstruct");
-                black_box(&shards);
-            });
-        },
-    );
     group.finish();
 }
 

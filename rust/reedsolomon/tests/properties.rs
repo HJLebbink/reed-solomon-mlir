@@ -628,6 +628,43 @@ fn new_refuses_the_shapes_the_field_cannot_hold() {
     assert_eq!(rs.total_shards(), 256);
     assert_eq!(rs.data_shards(), 200);
     assert_eq!(rs.parity_shards(), 56);
+    // The kernel of the codec is the one `new` starts with, which is the generated kernel of the
+    // platform on a Linux system for arm64 and on a Linux or Windows system for amd64, and the
+    // portable kernel on every other target. On amd64 the name is the name of the dispatch table the
+    // CPU qualifies for, and the portable kernel stands in when no table qualifies.
+    #[cfg(all(target_arch = "aarch64", target_os = "linux"))]
+    assert_ne!(
+        rs.kernel_name(),
+        "table",
+        "the portable kernel is not the one new chooses"
+    );
+    #[cfg(all(
+        target_arch = "x86_64",
+        any(target_os = "linux", target_os = "windows")
+    ))]
+    {
+        use reedsolomon::x86::Table;
+        if Table::ALL.iter().any(|table| table.ready()) {
+            assert_ne!(
+                rs.kernel_name(),
+                "table",
+                "the portable kernel is not the one new chooses"
+            );
+        } else {
+            assert_eq!(
+                rs.kernel_name(),
+                "table",
+                "no table holds the instructions of this CPU"
+            );
+        }
+    }
+    #[cfg(not(any(
+        all(target_arch = "aarch64", target_os = "linux"),
+        all(
+            target_arch = "x86_64",
+            any(target_os = "linux", target_os = "windows")
+        )
+    )))]
     assert_eq!(rs.kernel_name(), "table");
 
     // A shape with no parity shard encodes nothing and verifies a block of its own size.

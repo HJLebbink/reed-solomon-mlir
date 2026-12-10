@@ -94,7 +94,7 @@ var gf256Gfni512Rows = []gf256Row{
 	{name: "mulGFNI_9x3_64_mlir_u1h", inputs: 9, outputs: 3, bytes: 64, kernel: mulGFNI_9x3_64_mlir_u1h},
 	{name: "mulGFNI_10x3_64_mlir_u2l", inputs: 10, outputs: 3, bytes: 128, kernel: mulGFNI_10x3_64_mlir_u2l},
 	{name: "mulGFNI_1x4_64_mlir_u1h", inputs: 1, outputs: 4, bytes: 64, kernel: mulGFNI_1x4_64_mlir_u1h},
-	{name: "mulGFNI_2x4_64_mlir_u1h", inputs: 2, outputs: 4, bytes: 64, kernel: mulGFNI_2x4_64_mlir_u1h},
+	{name: "mulGFNI_2x4_64_mlir_u1l", inputs: 2, outputs: 4, bytes: 64, kernel: mulGFNI_2x4_64_mlir_u1l},
 	{name: "mulGFNI_3x4_64_mlir_u2l", inputs: 3, outputs: 4, bytes: 128, kernel: mulGFNI_3x4_64_mlir_u2l},
 	{name: "mulGFNI_5x4_64_mlir_u2l", inputs: 5, outputs: 4, bytes: 128, kernel: mulGFNI_5x4_64_mlir_u2l},
 	{name: "mulGFNI_6x4_64_mlir_u2l", inputs: 6, outputs: 4, bytes: 128, kernel: mulGFNI_6x4_64_mlir_u2l},
@@ -267,10 +267,10 @@ var gf256Avx2Rows = []gf256Row{
 	{name: "mulAvx2_10x1_mlir_u4l", inputs: 10, outputs: 1, bytes: 128, kernel: mulAvx2_10x1_mlir_u4l},
 	// The shape is wider than the grid, so its coding runs in two grouped calls of the pairs unless a row
 	// answers it. The row kernel is the setting that the search of the lowering ranked first for 12x1: at
-	// the 87382-byte shard of 12 inputs it measures 10.48 percent over those two grouped calls, on core 2
-	// of an i9-11900K, and is not slower than they are at 4096 bytes or at 1048576. It is the build of the
-	// Zen 4 schedule, the only build of the two settings of the shape that reaches the bar of a pin; see
-	// MODEL_AVX2 in the lowering.
+	// the 87382-byte shard of 12 inputs it gave 5.1 percent more MB/s than those two grouped calls on
+	// core 2 of an i9-11900K, beside 4.3 percent at 4096 bytes and 7.3 percent at 1048576. It is the build
+	// of the Zen 4 schedule, the build that gave the most MB/s of the two settings that the search kept
+	// for the shape; see MODELS_AVX2 in the lowering.
 	{name: "mulAvx2_12x1_mlir_u4l_znver4", inputs: 12, outputs: 1, bytes: 128,
 		kernel: mulAvx2_12x1_mlir_u4l_znver4, addKernel: mulAvx2_12x1_mlir_u4l_znver4_xor},
 	{name: "mulAvx2_1x2_mlir_u2h", inputs: 1, outputs: 2, bytes: 64, kernel: mulAvx2_1x2_mlir_u2h},
@@ -281,11 +281,12 @@ var gf256Avx2Rows = []gf256Row{
 	{name: "mulAvx2_7x2_mlir_u2l", inputs: 7, outputs: 2, bytes: 64, kernel: mulAvx2_7x2_mlir_u2l},
 	{name: "mulAvx2_8x2_mlir_u2l", inputs: 8, outputs: 2, bytes: 64, kernel: mulAvx2_8x2_mlir_u2l},
 	// The shape is wider than the grid, so its coding runs in two grouped calls of the pairs unless a row
+	// The shape is wider than the grid, so its coding runs in two grouped calls of the pairs unless a row
 	// answers it. The row kernel is the setting that the search of the lowering ranked first for 12x2: at
-	// the 87382-byte shard of 12 inputs it measures 14.7 percent over those two grouped calls, on core 2
-	// of an i9-11900K, and is not slower than they are at 4096 bytes or at 1048576. It is the build of the
-	// Zen 4 schedule, which beat the build of the target's own schedule by about 10 percent; see
-	// MODEL_AVX2 in the lowering.
+	// the 87382-byte shard of 12 inputs it gave 10.3 percent more MB/s than those two grouped calls on
+	// core 2 of an i9-11900K, beside 6.2 percent at 4096 bytes and 9.4 percent at 1048576. It is the build
+	// of the Zen 4 schedule, which beat the build of the target's own schedule by 6.2, 3.8 and 6.8
+	// percent at those three sizes; see MODELS_AVX2 in the lowering.
 	{name: "mulAvx2_12x2_mlir_u2l_znver4", inputs: 12, outputs: 2, bytes: 64,
 		kernel: mulAvx2_12x2_mlir_u2l_znver4, addKernel: mulAvx2_12x2_mlir_u2l_znver4_xor},
 	{name: "mulAvx2_1x4_mlir_u2h", inputs: 1, outputs: 4, bytes: 64, kernel: mulAvx2_1x4_mlir_u2h},
@@ -293,15 +294,6 @@ var gf256Avx2Rows = []gf256Row{
 	{name: "mulAvx2_3x4_mlir_u1l", inputs: 3, outputs: 4, bytes: 32, kernel: mulAvx2_3x4_mlir_u1l},
 	{name: "mulAvx2_4x4_mlir_u1l", inputs: 4, outputs: 4, bytes: 32, kernel: mulAvx2_4x4_mlir_u1l},
 	{name: "mulAvx2_5x4_mlir_u1l", inputs: 5, outputs: 4, bytes: 32, kernel: mulAvx2_5x4_mlir_u1l},
-	// The shape is wider than the grid, so its coding runs in two grouped calls of the pairs unless a row
-	// answers it. The row kernel is the setting that the search of the lowering kept for 12x4: at the
-	// 87382-byte shard of a block of 12 inputs, on core 2 of an i9-11900K, it gave 4 to 5 percent more
-	// MB/s than those two grouped calls at the reconstruct of four lost shards of the shape, and the
-	// table of `avx512bw`, which holds no pairs of its own, reaches this row and gained the same. The
-	// encode of the shape stayed within the noise of the two grouped calls. It is the build of the Zen 4
-	// schedule; see MODEL_AVX2 in the lowering.
-	{name: "mulAvx2_12x4_mlir_u1l_znver4", inputs: 12, outputs: 4, bytes: 32,
-		kernel: mulAvx2_12x4_mlir_u1l_znver4, addKernel: mulAvx2_12x4_mlir_u1l_znver4_xor},
 	{name: "mulAvx2_1x5_mlir_u1h", inputs: 1, outputs: 5, bytes: 32, kernel: mulAvx2_1x5_mlir_u1h},
 	{name: "mulAvx2_2x5_mlir_u1l", inputs: 2, outputs: 5, bytes: 32, kernel: mulAvx2_2x5_mlir_u1l},
 	{name: "mulAvx2_5x5_mlir_u1l", inputs: 5, outputs: 5, bytes: 32, kernel: mulAvx2_5x5_mlir_u1l},

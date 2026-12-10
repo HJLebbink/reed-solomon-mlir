@@ -19,8 +19,8 @@ var (
 	// the multiply runs on the 256-bit registers.
 	cpuGfni256 bool
 
-	// cpuAvx512BW is true where the CPU has AVX-512 F, BW and VL and the operating system keeps the
-	// AVX-512 register state on top of cpuAvx2.
+	// cpuAvx512BW is true where the CPU has AVX-512 F, BW and VL and the two scalar bit-manipulation
+	// sets, and the operating system keeps the AVX-512 register state on top of cpuAvx2.
 	cpuAvx512BW bool
 
 	// cpuGfni512 is true where the CPU has GFNI on top of the AVX-512 of cpuAvx512BW, with AVX-512
@@ -62,12 +62,21 @@ const (
 	// cpuFeature512BW is the AVX-512 bit for the byte and word forms.
 	cpuFeature512BW = 1 << 30
 
-	// cpuFeature512VL is the AVX-512 bit that lets its forms use the low 16 registers.
+	// cpuFeature512VL is the AVX-512 bit for the forms on 128-bit and 256-bit vectors.
 	cpuFeature512VL = 1 << 31
 
 	// cpuFeatureGFNI is the GFNI bit of the structured feature leaf, which covers both the 256-bit
 	// and the 512-bit form of the affine transform.
 	cpuFeatureGFNI = 1 << 8
+
+	// cpuFeatureBMI1 is the bit 3 of EBX of the structured feature leaf: the first set of scalar bit
+	// manipulation, whose forms a scalar tail of a kernel runs.
+	cpuFeatureBMI1 = 1 << 3
+
+	// cpuFeatureBMI2 is the bit 8 of EBX of the structured feature leaf: the second set of scalar bit
+	// manipulation, whose forms the same tails run. The bit shares its number with cpuFeatureGFNI,
+	// which sits in ECX of the same leaf.
+	cpuFeatureBMI2 = 1 << 8
 
 	// xcrAVX is the pair of bits of XCR0 that says the operating system keeps the upper halves of
 	// the vector registers.
@@ -81,9 +90,11 @@ const (
 	// instructions, and OSXSAVE, which is what makes the read of the register state below legal.
 	cpuHintVector = cpuHintAVX | cpuHintOSXSAVE
 
-	// cpuFeature512Gate is the AVX-512 triple that the two tables of that width ask for, which the
-	// table with GFNI answers with DQ on top of it.
-	cpuFeature512Gate = cpuFeature512F | cpuFeature512BW | cpuFeature512VL
+	// cpuFeature512Gate is the feature set that the two tables of that width ask the CPU for: the
+	// AVX-512 triple, and the two scalar bit-manipulation sets that the masked tails of those tables
+	// run. The table with GFNI answers with DQ on top of it.
+	cpuFeature512Gate = cpuFeature512F | cpuFeature512BW | cpuFeature512VL |
+		cpuFeatureBMI1 | cpuFeatureBMI2
 
 	// xcrVector is the register state that an AVX-512 kernel needs: the vector state of every table,
 	// and the AVX-512 state on top of it.

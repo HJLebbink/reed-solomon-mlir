@@ -5,25 +5,77 @@
 
 ## Commands
 
-| Command   | What it does                                                              |
-| --------- | ------------------------------------------------------------------------- |
-| `lower`   | writes the 18 generated files into `go/`; `--check` only compares them    |
-| `test`    | checks the Rust workspace, or with `--out` the Go package                 |
-| `vectors` | writes the vector file of the Rust crate again, from upstream             |
-| `bench`   | times the benchmarks of `go/` against another tree or against upstream    |
-| `search`  | finds the fastest kernel variant per shape: `gen`, `pick`, `net`, `clean` |
-| `graph`   | draws the XOR network of a shape                                          |
+| Command           | What it does                                                                                                    |
+| ----------------- | --------------------------------------------------------------------------------------------------------------- |
+| `lower`           | writes the 24 generated files, 18 into `go/` and six into `rust/reedsolomon/src/`; `--check` only compares them |
+| `test`            | checks the Rust workspace, or with `--out` the Go package                                                       |
+| `vectors`         | writes the vector file of the Rust crate again, from upstream                                                   |
+| `bench`           | times the benchmarks of `go/` against another tree or against upstream                                          |
+| `search`          | finds the fastest kernel variant per shape: `gen`, `pick`, `net`, `clean`                                       |
+| `graph`           | draws the XOR network of a shape                                                                                |
+| `export-upstream` | writes the kernel pairs of the grid as Go files for github.com/klauspost/reedsolomon                            |
 
 ### `lower`
 
-`lower` turns the MLIR sources into the Go assembly files of the package.
+`lower` turns the MLIR sources into the generated files of the package and of the Rust crate.
 [lowering.md](lowering.md) describes the steps.
 
-    cargo xtask lower                 # writes the generated files into go/
-    cargo xtask lower --check         # fails, naming each file, when go/ differs
-    cargo xtask lower --out <dir>     # writes into another checkout of the package
+    cargo xtask lower                 # writes the generated files into go/ and the crate
+    cargo xtask lower --check         # fails, naming each file, when either side differs
+    cargo xtask lower --out <dir>     # writes the Go files into another checkout of the package
 
-`--leo` lowers the Leopard kernels only.
+`--leo` lowers the Leopard kernels only. The six Rust files always go into `rust/reedsolomon/src/` of
+this worktree, also with `--out`.
+
+### `export-upstream`
+
+`export-upstream` writes the kernels of this repository in the form that the Go package
+github.com/klauspost/reedsolomon ("upstream") compiles in place of its avo matrix kernels.
+
+    cargo xtask export-upstream --out <dir>           # writes six files into a checkout of upstream
+    cargo xtask export-upstream --out <dir> --check   # fails, naming each file, when one differs
+
+The command reads the generated files of `go/` and runs no LLVM tool. It writes one pair of files
+per build:
+
+- `galois_mlir_amd64.s` and `.go`: the GFNI tables of AVX-512 and of AVX2;
+- `galois_mlir_pshufb_amd64.s` and `.go`: the AVX2 table, which upstream's `nopshufb` build leaves out;
+- `galois_mlir_arm64.s` and `.go`: the NEON tables with and without SHA3.
+
+Each table holds the 100 kernel pairs of the grid in `galois_gf256_dispatch_small_*.go`: one pair
+per shape from 1x1 to 10x10. The `.s` file holds the machine code of each kernel byte for byte, with
+its constant pool. The `.go` file holds the declarations and two functions per table that upstream
+calls, for example `galMulSlicesGFNI` and `galMulSlicesGFNIXor`. A function picks the kernel by the
+count of inputs and outputs.
+
+Upstream codes a large matrix in groups of up to 10 inputs and 10 outputs. It codes the rest of the
+bytes after the count that the last call returns. So every call of one coding must return the same
+count. A function therefore rounds the count down to the largest block of its table, which the
+constant `<function>Block` names. Every block is a power of two, so every kernel of the table codes
+exactly that count. Upstream also cuts its work into pieces whose count is a multiple of 64 bytes:
+`New` rounds the bytes of one round up to that multiple, and so does each of the three coding
+functions. A kernel that codes more than 64 bytes per pass leaves the bytes of one whole piece to the
+byte loop that upstream runs beside the kernels. The command therefore fails when the largest block of
+a table is above 64 bytes, and its message names the table and every pair of it above 64 bytes. The
+block of a table is the largest pass of its narrow kernels, because the wide kernels of a pair round
+the count of a call down on their own. The pair of a shape of the grid takes the setting of
+`grid_knob` in `rust/xtask/src/kernels.rs`, whose block loop stays within one piece. In the AVX2
+table, where the setting the pair would run covers more than 64 bytes per pass, the pair also names
+the two kernels of that setting, with the pass of their block loop. Each exported function then codes such a
+shape in two calls: the wide kernel over the largest multiple of its pass that the count holds, and
+the narrow kernel over the rest, which is 0 or 64 bytes. The export reads the wide kernels out of the
+same pair table the package reads, so the two run the same kernels of a shape.
+
+Each declaration carries one sentence: the shape and the bytes per pass. One comment above the
+kernels of a table says what they multiply with, what `matrix` holds and what their names say.
+
+A kernel of the AVX2 table takes its nibble tables as `[]uint64` in `go/`. Upstream passes them as
+`[]byte`, so the command changes the type of the declaration, and the comment of the table names the
+offset in bytes. The machine code reads only the base pointer of the slice.
+
+The command fails when a kernel uses an instruction of an extension that some CPU of its table
+lacks: AVX-512 in the two 256-bit tables, GFNI in the AVX2 table, and SHA3 in the NEON table without
+it.
 
 ### `test`
 
@@ -92,6 +144,10 @@ under the same names.
 `lower` needs `mlir-opt`, `mlir-translate`, `opt`, `llc`, `llvm-mc` and `llvm-objdump`.
 `search gen` also needs `llvm-mca`, and `gofmt` on `PATH`. LLVM 23.1.3 and 23.1.6 write the
 committed bytes. Another version may write other bytes, and `lower --check` then fails.
+
+`lower` reads the rows of the six Rust files from `go/galois_gf256_dispatch_arm64.go` and
+`go/galois_gf256_dispatch_amd64.go`, which stay the one hand-written source of them. A row it cannot read
+fails the run, with the file and the line named. [lowering.md](lowering.md) describes the six files.
 
 ## Change a kernel or add a shape
 

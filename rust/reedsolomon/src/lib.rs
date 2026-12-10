@@ -25,12 +25,30 @@
 //! assert!(rs.verify(&shards.iter().map(|s| &s[..]).collect::<Vec<_>>()).unwrap());
 //! ```
 
-#![forbid(unsafe_code)]
+// The machine code of the generated kernels is called through `unsafe`, which the one module that
+// holds those calls allows itself. Everywhere else the crate holds no `unsafe`.
+#![deny(unsafe_code)]
 
 /// The field tables the codec multiplies with, which a kernel of its own also needs.
 pub mod gf256;
 mod kernel;
 mod matrix;
+
+#[cfg(any(
+    all(target_arch = "aarch64", target_os = "linux"),
+    all(
+        target_arch = "x86_64",
+        any(target_os = "linux", target_os = "windows")
+    ),
+))]
+mod machine;
+#[cfg(all(target_arch = "aarch64", target_os = "linux"))]
+pub mod neon;
+#[cfg(all(
+    target_arch = "x86_64",
+    any(target_os = "linux", target_os = "windows")
+))]
+pub mod x86;
 
 pub use kernel::Kernel;
 pub use kernel::TableKernel;
@@ -43,6 +61,37 @@ pub const MAX_SHARDS: usize = 256;
 
 /// The page size that decides whether the shards of a block collide in the cache, in bytes.
 const PAGE_SIZE: usize = 4096;
+
+/// The kernel a codec built by [`ReedSolomon::new`] codes its blocks with.
+///
+/// On Linux for arm64 it is `neon::NeonKernel`, and on Linux or Windows for amd64 it is
+/// `x86::X86Kernel`. Both run the machine code that `cargo xtask lower` wrote, and both pick their table
+/// once from the CPU features. Every other target starts with the portable kernel. macOS for amd64 is one
+/// of them, because a Mach-O object names its symbols with a leading underscore and the generated labels
+/// have none.
+fn default_kernel() -> Box<dyn Kernel> {
+    #[cfg(all(target_arch = "aarch64", target_os = "linux"))]
+    {
+        Box::new(neon::NeonKernel::new())
+    }
+    #[cfg(all(
+        target_arch = "x86_64",
+        any(target_os = "linux", target_os = "windows")
+    ))]
+    {
+        Box::new(x86::X86Kernel::new())
+    }
+    #[cfg(not(any(
+        all(target_arch = "aarch64", target_os = "linux"),
+        all(
+            target_arch = "x86_64",
+            any(target_os = "linux", target_os = "windows")
+        ),
+    )))]
+    {
+        Box::new(TableKernel)
+    }
+}
 
 /// The smallest shard size that gets padding between the shards of a block, in bytes. Shards below
 /// it fit in the small caches together, so they keep their layout.
@@ -149,7 +198,8 @@ impl ReedSolomon {
         Self::with_matrix(data_shards, parity_shards, MatrixKind::Cauchy)
     }
 
-    /// Builds the codec of a shape with the matrix kind you name, with the portable table kernel.
+    /// Builds the codec of a shape with the matrix kind you name, with the kernel a new codec starts
+    /// with.
     ///
     /// # Errors
     ///
@@ -159,11 +209,14 @@ impl ReedSolomon {
         parity_shards: usize,
         kind: MatrixKind,
     ) -> Result<Self, Error> {
-        Self::with_kernel(data_shards, parity_shards, kind, Box::new(TableKernel))
+        Self::with_kernel(data_shards, parity_shards, kind, default_kernel())
     }
 
     /// Builds the codec of a shape and chooses `kernel` as the kernel that codes its blocks. This is
     /// the one place a kernel is chosen, which is where a faster kernel joins.
+    ///
+    /// The kernel you name is the kernel the codec runs, so a codec built here with
+    /// [`TableKernel`] codes every block with the portable kernel, whatever the CPU has.
     ///
     /// # Errors
     ///
@@ -423,14 +476,14 @@ impl ReedSolomon {
     /// data shards followed by the parity shards. The shards are views into `buf`, which the caller
     /// must therefore keep unchanged while it holds them.
     ///
-    /// A shard is [`per_shard`] bytes long, so the last data shard holds the last bytes of the block
+    /// A shard is `per_shard` bytes long, so the last data shard holds the last bytes of the block
     /// followed by zeros, which are written here. Every parity shard is zeroed, ready for
     /// [`ReedSolomon::encode`].
     ///
     /// The layout is the layout of the Go `Split`, so the two codecs put a block in the same places
     /// of a buffer. The shards follow each other in `buf`. When the shard size is a multiple of the
     /// page size, every shard would then start at the same offset inside a page and compete for the
-    /// same cache sets, so the parity shards are moved apart by [`SHARD_PAD`] bytes each, which is
+    /// same cache sets, so the parity shards are moved apart by `SHARD_PAD` bytes each, which is
     /// what the Go package does by default too. That needs room in `buf` past the block, which
     /// [`ReedSolomon::split_buffer_len`] reports; without that room the shards stay back to back.
     ///

@@ -29,10 +29,12 @@ mod kernels;
 mod leo;
 mod lower;
 mod netfile;
+mod rustasm;
 mod search;
 mod searchnet;
 mod test;
 mod tools;
+mod upstream;
 mod work;
 mod xor;
 
@@ -174,6 +176,13 @@ fn main() {
             };
             code_of(&x, "lower", cmd.run(&x))
         }
+        Some(("export-upstream", m)) => {
+            let cmd = upstream::ExportCmd {
+                out: m.get_one("out").cloned().unwrap_or_default(),
+                check: m.get_flag("check"),
+            };
+            code_of(&x, "export-upstream", cmd.run(&x))
+        }
         Some(("test", m)) => {
             let paths = paths_of(m);
             if paths.out.is_empty() {
@@ -300,6 +309,7 @@ fn paths_of(m: &ArgMatches) -> Paths {
         out: m.get_one("out").cloned().unwrap_or_default(),
         nets: m.get_one("nets").cloned().unwrap_or_default(),
         work: m.get_one("work").cloned().unwrap_or_default(),
+        rust: String::new(),
     }
 }
 
@@ -341,6 +351,25 @@ fn command(color: clap::ColorChoice) -> ClapCommand {
                         .long("leo")
                         .action(ArgAction::SetTrue)
                         .help("lower the kernels of the Leopard family only, into the pair of generated files of each architecture"),
+                ),
+        )
+        .subcommand(
+            ClapCommand::new("export-upstream")
+                .about(upstream::SUMMARY)
+                .after_help(upstream::DETAIL)
+                .arg(
+                    Arg::new("out")
+                        .long("out")
+                        .value_name("dir")
+                        .required(true)
+                        .value_parser(clap::builder::NonEmptyStringValueParser::new())
+                        .help("the root of a checkout of github.com/klauspost/reedsolomon"),
+                )
+                .arg(
+                    Arg::new("check")
+                        .long("check")
+                        .action(ArgAction::SetTrue)
+                        .help("write nothing, and fail, naming each file, when a file in --out differs from what the command writes"),
                 ),
         )
         .subcommand(

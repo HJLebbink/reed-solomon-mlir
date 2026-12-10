@@ -88,17 +88,31 @@ type gf256Dispatch struct {
 // shape, the same knobs and the same block that reads each of its outputs and binary XORs what it
 // computes into the bytes that stood there. A grouped coding writes the outputs of a group with the
 // first and adds into them with the second.
+//
+// The pair of a shape whose setting codes more than gf256PairBlock bytes per pass holds a second, wider
+// build of both kernels. A coding of such a pair runs the wide kernel over the largest multiple of its
+// pass that the count holds and the narrow kernel over the rest, which is 0 or gf256PairBlock bytes.
 type gf256Small struct {
 	// inputs and outputs is the shape of the multiply the pair does.
 	inputs, outputs int
-	// bytes is the bytes one iteration of the block loop of the pair covers, as in gf256Row.
+	// bytes is the bytes one iteration of the block loop of the narrow kernels covers, as in gf256Row.
 	bytes int
 	// kernel writes the outputs of its shape and never reads them, and addKernel reads them and
 	// binary XORs into them. Both take the coefficient argument of their own shape, in the form the
 	// table names.
 	kernel    func(matrix []gf256Matrix, in, out [][]byte, start, n int)
 	addKernel func(matrix []gf256Matrix, in, out [][]byte, start, n int)
+	// wideBytes is the bytes one iteration of the block loop of the wide kernels covers, or 0 where the
+	// pair holds no wide kernel. wideBytes is a whole count of bytes. wideKernel and wideAddKernel are
+	// the wide builds of kernel and addKernel, or nil where the pair holds no wide kernel.
+	wideBytes     int
+	wideKernel    func(matrix []gf256Matrix, in, out [][]byte, start, n int)
+	wideAddKernel func(matrix []gf256Matrix, in, out [][]byte, start, n int)
 }
+
+// gf256PairBlock is the bytes one piece of the work of upstream holds. A wide kernel of a pair of the
+// grid codes the head of a count, and the narrow kernel codes the rest, which is 0 or this many bytes.
+const gf256PairBlock = 64
 
 // gf256Kernel is the kernel of one encoder: a row of a dispatch table with the coefficient argument
 // of that encoder built for it, or the plan of the grouped coding that covers its shape when the table

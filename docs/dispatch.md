@@ -20,14 +20,21 @@ that the shape needs. The instruction set options, such as `WithAVX2(false)`, ta
 with that instruction set out of the list for one codec. `go/options_isa.go` names the tables each
 option takes away.
 
-| Table      | Rows                  | Architecture | Features                           |
-| ---------- | --------------------- | ------------ | ---------------------------------- |
-| `gfni512`  | `gf256Gfni512Rows`    | amd64        | AVX-512 F, BW, DQ and VL with GFNI |
-| `gfni256`  | `gf256Gfni256Rows`    | amd64        | AVX2 with GFNI                     |
-| `avx512bw` | `gf256Avx512BWRows`   | amd64        | AVX-512 F, BW and VL               |
-| `avx2`     | `gf256Avx2Rows`       | amd64        | AVX2                               |
-| `neon`     | `gf256NeonRows`       | arm64        | Advanced SIMD with SHA3            |
-| `nosha3`   | `gf256NeonNoSHA3Rows` | arm64        | Advanced SIMD without SHA3         |
+| Table      | Rows                  | Architecture | Features                                      |
+| ---------- | --------------------- | ------------ | --------------------------------------------- |
+| `gfni512`  | `gf256Gfni512Rows`    | amd64        | AVX-512 F, BW, DQ and VL, GFNI, BMI1 and BMI2 |
+| `gfni256`  | `gf256Gfni256Rows`    | amd64        | AVX2 with GFNI                                |
+| `avx512bw` | `gf256Avx512BWRows`   | amd64        | AVX-512 F, BW and VL, BMI1 and BMI2           |
+| `avx2`     | `gf256Avx2Rows`       | amd64        | AVX2                                          |
+| `neon`     | `gf256NeonRows`       | arm64        | Advanced SIMD with SHA3                       |
+| `nosha3`   | `gf256NeonNoSHA3Rows` | arm64        | Advanced SIMD without SHA3                    |
+
+The Features column is the gate of the table. `detectCPU` of `go/galois_cpu_amd64.go` asks the CPU for
+these features, and `Table::ready` of `rust/reedsolomon/src/x86.rs` asks for the same. The two AVX-512
+tables ask for BMI1 and BMI2 beside their AVX-512 features, because the masked tail of one of their
+kernels shifts and masks with those two sets. No kernel of the two narrower tables runs either set, so
+their gate stays as it is. `go/galois_gf256_gate_test.go` checks the column against the machine code of
+the kernels, and it fails a kernel that reaches an instruction of a feature its gate leaves out.
 
 A developer writes the rows by hand. `lower` does not read `tuned.json`.
 `go/galois_gf256_dispatch.go` holds what the architectures share: the row type, the kernel that runs
@@ -76,8 +83,24 @@ the call.
 Each table of the table family also holds 100 kernel pairs, one pair for every shape of 1 to 10
 inputs and 1 to 10 outputs. A pair has an overwrite kernel and a kernel that XORs into its outputs.
 The pairs are in `go/galois_gf256_dispatch_small_amd64.go` and
-`go/galois_gf256_dispatch_small_arm64.go`. A pair reuses the kernel of the row of its shape where
-the table has one.
+`go/galois_gf256_dispatch_small_arm64.go`. The two kernels of a pair run one setting of the shape,
+the setting `grid_knob` names in `rust/xtask/src/kernels.rs`. Where a row of the table names that
+setting too, the pair reuses the kernels of the row.
+
+Upstream cuts the bytes of a coding into pieces whose count is a multiple of 64 bytes. A kernel
+above that count leaves the bytes of one whole piece to the byte loop of upstream. The pair of a
+shape therefore codes at most 64 bytes per pass, whatever the setting of the shape is. In the AVX2
+table, a pair whose setting covers more also keeps the two builds of that setting as its wide build:
+`wideBytes`, `wideKernel` and `wideAddKernel` of the pair. A coding of such a pair runs the wide
+kernel over the largest multiple of its pass that the count holds, and the narrow kernel over the
+rest. The rest is 0 or 64 bytes. The field `wide_pairs` of a target in `rust/xtask/src/kernels.rs`
+says which tables keep a wide build, and the timing that decided it. The reason for the block is the
+paragraph on it in [xtask.md](xtask.md).
+
+Two calls of one part of a coding, a wide one and a narrow one, replace the single call such a pair
+would otherwise need. `gf256Plan.code` of `go/galois_gf256_call.go` runs them for the package, the
+dispatch of `rust/reedsolomon/src/machine.rs` runs them for the crate, and each exported function of
+the upstream export runs them for upstream.
 
 A shape without a row runs as groups:
 
@@ -86,9 +109,9 @@ A shape without a row runs as groups:
 - The first input group of an output group overwrites the outputs. Each later input group XORs into
   them.
 
-A row always wins over groups, so 12x4 runs its row on a table that has one. A shape of at most
-10x10 without a row runs as one group. Groups have no masked kernel, so the portable kernel writes
-the bytes after the last whole iteration of the widest group.
+A row always wins over groups, so 12x4 runs a row on the tables that hold one for the matrix of the
+call. A shape of at most 10x10 without a row runs as one group. Groups have no masked kernel, so the
+portable kernel writes the bytes after the last whole iteration of the widest group.
 
 The `avx512bw` target holds no kernel pairs, so its table names no pairs of its own. A coding that the
 rows of that table do not answer runs the pairs of the `avx2` table, because a CPU with AVX-512 BW also
@@ -103,18 +126,18 @@ The Rows column counts the entries of the Go literal that holds the table.
 | `gfni512`  | 87   | see [AVX-512 GFNI](#avx-512-gfni) | 7x4, 9x4 to 12x4, 14x2  |
 | `gfni256`  | 38   | see [256-bit GFNI](#256-bit-gfni) | 12x4                    |
 | `avx512bw` | 9    | 8x1 to 8x4, 12x1 to 12x4          | 12x4                    |
-| `avx2`     | 31   | see [AVX2](#avx2)                 | 12x4                    |
+| `avx2`     | 30   | see [AVX2](#avx2)                 | 12x4                    |
 | `neon`     | 114  | see [NEON](#neon)                 | 12x4, 13x3, 14x2        |
 | `nosha3`   | 114  | the same shapes as `neon`         | 12x4, 13x3, 14x2        |
 
 The counts of the coefficient-bit column are part of the Rows count of the same row: the `gfni512`
 table holds 6 coefficient-bit rows and 81 table rows.
 
-Twenty-two rows also name the `_xor` form of their kernel, the form that XORs into the outputs:
+Twenty-one rows also name the `_xor` form of their kernel, the form that XORs into the outputs:
 
 - `gfni512`, `neon` and `nosha3`: the rows of 12x1, 12x2 and 12x3.
 - `gfni256`: the rows of 12x1 and 12x3.
-- `avx2`: the rows of 12x1, 12x2 and 12x4.
+- `avx2`: the rows of 12x1 and 12x2.
 - `avx512bw`: the eight table rows, 8x1 to 8x4 and 12x1 to 12x4.
 
 A coding call that keeps what its outputs hold runs that form. The groups run the `_xor` kernels of
@@ -204,10 +227,15 @@ The table kernels of `avx2` cover these shapes:
 
 - 1 output: 2 to 10, 12 inputs.
 - 2 outputs: 1, 2, 4 to 8, 12 inputs.
-- 4 outputs: 1 to 5, 12 inputs.
+- 4 outputs: 1 to 5 inputs.
 - 5 outputs: 1, 2, 5 inputs.
 - 6 outputs: 1, 3 inputs.
 - 10 outputs: 1 input.
+
+The table holds one row beside these: the coefficient-bit row of 12x4. It codes the default parity
+matrix of the shape from bits built into the code. The shape has no table kernel. That kernel gave 2.0
+percent fewer MB/s than the two grouped calls of the grid at the rebuild of four lost shards, where the
+rows of 12x1 and 12x2 gave 5.1 and 10.3 percent more.
 
 ### NEON
 

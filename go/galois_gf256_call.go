@@ -38,10 +38,15 @@ type gf256KernelFunc = func(matrix []gf256Matrix, in, out [][]byte, start, n int
 // gf256Part is one generated kernel call of a coding plan: the kernel to run, the coefficient argument
 // it reads, and the corner of the inputs and the outputs of the coding it codes. The kernel is the one
 // that writes its outputs where the coding may overwrite them, and the build that binary XORs into
-// them where the coding keeps what they hold.
+// them where the coding keeps what they hold. Where the kernel pair of the corner has a wide build, the
+// part names it too, with the bytes its block loop covers.
 type gf256Part struct {
 	kernel gf256KernelFunc
 	matrix []gf256Matrix
+	// wideKernel is the wide build of kernel, and wideBytes the bytes one iteration of its block loop
+	// covers. Both name no kernel where the pair of the corner holds no wide build.
+	wideKernel gf256KernelFunc
+	wideBytes  int
 	// inFrom and outFrom are where the corner of the coding starts, and inputs and outputs is its
 	// shape.
 	inFrom, outFrom, inputs, outputs int
@@ -80,6 +85,11 @@ type gf256Plan struct {
 // The parts cover the bytes of the range rounded down to one of their iterations. Where one part codes
 // the whole coding and its row has a masked kernel, that kernel covers what is left; otherwise the
 // portable kernel covers it, in the form that keeps what the outputs hold when the plan does too.
+//
+// A part with a wide kernel codes the head of the range with that kernel, over the largest multiple of
+// its pass that the range holds, and the narrow kernel of the part covers the rest. The range of a plan
+// is a multiple of the widest narrow pass of its parts, so the count the narrow kernel covers is a
+// multiple of its own pass.
 func (p *gf256Plan) code(inputs, outputs [][]byte, start, stop int) bool {
 	if len(p.parts) == 0 {
 		// The coding adds nothing to its outputs, which is the whole of what it does.
@@ -96,9 +106,18 @@ func (p *gf256Plan) code(inputs, outputs [][]byte, start, stop int) bool {
 	}
 	for i := range p.parts {
 		part := &p.parts[i]
-		part.kernel(part.matrix,
-			inputs[part.inFrom:part.inFrom+part.inputs],
-			outputs[part.outFrom:part.outFrom+part.outputs], start, whole)
+		in := inputs[part.inFrom : part.inFrom+part.inputs]
+		out := outputs[part.outFrom : part.outFrom+part.outputs]
+		head := 0
+		if part.wideKernel != nil {
+			head = whole &^ (part.wideBytes - 1)
+			if head != 0 {
+				part.wideKernel(part.matrix, in, out, start, head)
+			}
+		}
+		if head != whole {
+			part.kernel(part.matrix, in, out, start+head, whole-head)
+		}
 	}
 	if whole == n {
 		return true
@@ -210,23 +229,31 @@ func gf256PlanRow(d *gf256Dispatch, inputs, outputs int) *gf256Row {
 // row names it where the lowering generated one of its shape; otherwise the kernel pair of the same
 // shape holds it, and the plan then rounds the range of the call down to an iteration of that pair and
 // leaves what is left to the portable kernel, because the masked kernel of the row belongs to the kernel
-// of the row. A row with neither answers nil, and the coding is planned as groups instead.
+// of the row. A row with neither answers nil, and the coding is planned as groups instead. Where the pair
+// of the shape holds a wide build of its add kernel, the plan holds it too, and gf256Plan.code runs it
+// over the head of the range.
 func gf256PlanOfRow(d *gf256Dispatch, r *gf256Row, rows matrix, inputs, outputs int, coefs []byte, clear bool) *gf256Plan {
 	kernel, block, tail := r.kernel, r.bytes, r.tail
+	var wide gf256KernelFunc
+	var wideBytes int
 	if !clear {
 		kernel, block, tail = nil, 0, nil
 		if r.addKernel != nil {
 			kernel, block = r.addKernel, r.bytes
 		} else if s := gf256SmallOf(d, inputs, outputs); s != nil {
 			kernel, block = s.addKernel, s.bytes
+			wide, wideBytes = s.wideAddKernel, s.wideBytes
 		}
 		if kernel == nil {
 			return nil
 		}
 	}
 	return &gf256Plan{
-		name:   r.name,
-		parts:  []gf256Part{{kernel: kernel, matrix: gf256Argument(d, r, rows), inputs: inputs, outputs: outputs}},
+		name: r.name,
+		parts: []gf256Part{{
+			kernel: kernel, matrix: gf256Argument(d, r, rows),
+			wideKernel: wide, wideBytes: wideBytes, inputs: inputs, outputs: outputs,
+		}},
 		coefs:  coefs,
 		inputs: inputs, outputs: outputs, clear: clear, bytes: block, tail: tail,
 	}
@@ -244,6 +271,9 @@ func gf256PlanOfRow(d *gf256Dispatch, r *gf256Row, rows matrix, inputs, outputs 
 // A group whose coefficients are all zero adds nothing and is left out of the plan, which is what lets a
 // coding whose every coefficient is zero run no kernel at all. The portable kernel of the bytes a block
 // loop leaves codes zero into the outputs, which changes nothing either.
+//
+// A part of a pair that holds a wide build names that build, so that gf256Plan.code runs the wide kernel
+// of the part over the head of the range and the narrow kernel of the part over the rest.
 func gf256PlanOfGroups(d *gf256Dispatch, rows matrix, inputs, outputs int, coefs []byte, clear bool) *gf256Plan {
 	var parts []gf256Part
 	block := 0
@@ -256,9 +286,9 @@ func gf256PlanOfGroups(d *gf256Dispatch, rows matrix, inputs, outputs int, coefs
 				return nil
 			}
 			block = max(block, s.bytes)
-			kernel, writes := s.addKernel, false
+			kernel, wide, writes := s.addKernel, s.wideAddKernel, false
 			if clear && inFrom == 0 {
-				kernel, writes = s.kernel, true
+				kernel, wide, writes = s.kernel, s.wideKernel, true
 			}
 			if kernel == nil {
 				return nil
@@ -267,8 +297,9 @@ func gf256PlanOfGroups(d *gf256Dispatch, rows matrix, inputs, outputs int, coefs
 				continue
 			}
 			parts = append(parts, gf256Part{
-				kernel: kernel,
-				matrix: gf256GroupArgument(d, rows, i, inFrom, o, outFrom),
+				kernel:     kernel,
+				matrix:     gf256GroupArgument(d, rows, i, inFrom, o, outFrom),
+				wideKernel: wide, wideBytes: s.wideBytes,
 				inFrom: inFrom, outFrom: outFrom, inputs: i, outputs: o,
 			})
 		}

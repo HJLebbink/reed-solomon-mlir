@@ -100,17 +100,59 @@ or failed.
 
 ## The generated files
 
-| File                                            | Holds                                   |
-| ----------------------------------------------- | --------------------------------------- |
-| `galois_gf256_amd64.s`, `galois_gf256_amd64.go` | the table kernels of the x86 targets    |
-| `galois_gf256_arm64.s`, `galois_gf256_arm64.go` | the table kernels of the NEON targets   |
-| `galois_gf256cbit_amd64.s`, `.go`               | the coefficient-bit kernels of x86      |
-| `galois_gf256cbit_arm64.s`, `.go`               | the coefficient-bit kernels of NEON     |
-| `galois_leo_amd64.s`, `galois_leo_amd64.go`     | the Leopard kernels of the x86 targets  |
-| `galois_leo_arm64.s`, `galois_leo_arm64.go`     | the Leopard kernels of the NEON targets |
-| `galois_xor_amd64.s`, `galois_xor_amd64.go`     | the XOR kernels of the x86 targets      |
-| `galois_xor_arm64.s`, `galois_xor_arm64.go`     | the XOR kernels of the NEON targets     |
-| `galois_gf256_dispatch_small_amd64.go`          | the kernel pairs of the grid of x86     |
-| `galois_gf256_dispatch_small_arm64.go`          | the kernel pairs of the grid of NEON    |
+| File                                            | Holds                                             |
+| ----------------------------------------------- | ------------------------------------------------- |
+| `galois_gf256_amd64.s`, `galois_gf256_amd64.go` | the table kernels of the x86 targets              |
+| `galois_gf256_arm64.s`, `galois_gf256_arm64.go` | the table kernels of the NEON targets             |
+| `galois_gf256cbit_amd64.s`, `.go`               | the coefficient-bit kernels of x86                |
+| `galois_gf256cbit_arm64.s`, `.go`               | the coefficient-bit kernels of NEON               |
+| `galois_leo_amd64.s`, `galois_leo_amd64.go`     | the Leopard kernels of the x86 targets            |
+| `galois_leo_arm64.s`, `galois_leo_arm64.go`     | the Leopard kernels of the NEON targets           |
+| `galois_xor_amd64.s`, `galois_xor_amd64.go`     | the XOR kernels of the x86 targets                |
+| `galois_xor_arm64.s`, `galois_xor_arm64.go`     | the XOR kernels of the NEON targets               |
+| `galois_gf256_dispatch_small_amd64.go`          | the kernel pairs of the grid of x86               |
+| `galois_gf256_dispatch_small_arm64.go`          | the kernel pairs of the grid of NEON              |
+| `rust/reedsolomon/src/neon_sha3.rs`             | the kernels of the NEON table of a core with SHA3 |
+| `rust/reedsolomon/src/neon_nosha3.rs`           | the kernels of the NEON table of any core         |
+| `rust/reedsolomon/src/x86_gfni512.rs`           | the kernels of the GFNI table of 512-bit vectors  |
+| `rust/reedsolomon/src/x86_gfni256.rs`           | the kernels of the GFNI table of 256-bit vectors  |
+| `rust/reedsolomon/src/x86_avx512bw.rs`          | the kernels of the AVX-512BW table                |
+| `rust/reedsolomon/src/x86_avx2.rs`              | the kernels of the AVX2 table                     |
 
 The first line of each file names this repository as the generator.
+
+The six files of the Rust crate hold the machine code of every kernel that a row, a kernel pair or a
+masked tail of the six dispatch tables names. A pair of the AVX2 table whose setting covers more than
+one piece of the work of upstream names four kernels: the two builds of its narrow pass and the two
+builds of its wide pass. Each kernel is one operand of a `core::arch::global_asm!` call. The bytes
+come from the same run that writes the Go files, so both languages always run the same build of a
+kernel.
+
+The label of a kernel is its entry, and the first instruction of the kernel follows it directly. LLVM
+placed the loops of a kernel for an entry aligned to 64 bytes, so the label is aligned to 64 bytes. A
+call of the label is an ordinary call under the calling convention the bytes were compiled for:
+
+- the kernel moves the stack pointer before it stores anything, so the caller needs no frame of its own
+  for the call;
+- it calls nothing;
+- it keeps every register the convention asks it to keep.
+
+A kernel reads five arguments: the coefficient argument, the list of the input shard headers, the list
+of the output shard headers, the start offset and the byte count.
+
+| Architecture | Registers              | Convention                  | Rust declaration  |
+| ------------ | ---------------------- | --------------------------- | ----------------- |
+| arm64        | X0 to X4               | Arm procedure call standard | `extern "C"`      |
+| x86-64       | RDI, RSI, RDX, RCX, R8 | System V                    | `extern "sysv64"` |
+
+On Windows, `extern "C"` means the Windows convention, which passes arguments in other registers. The
+x86-64 kernels are declared `extern "sysv64"`, so the Windows build calls them correctly too.
+
+Windows commits the stack of a thread one page at a time, when code touches the guard page below the
+committed part. The kernels do not probe the stack. `lower` therefore fails for an x86-64 kernel that
+reaches more than 4096 bytes below its entry. The deepest x86-64 kernel reaches 3192 bytes.
+
+Each file also holds the rows read from the dispatch file of its architecture,
+`go/galois_gf256_dispatch_arm64.go` or `go/galois_gf256_dispatch_amd64.go`, and the pairs read from the
+tables of `kernels.rs`. The crate therefore runs the dispatch of the package without a second copy of
+either table. `lower --check` compares these files the way it compares the Go files.
