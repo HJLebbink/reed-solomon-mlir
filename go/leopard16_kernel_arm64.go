@@ -49,12 +49,12 @@ func leoTabFor16(s ffe16) leoTab16 {
 // one unit of a shard per block, which is the whole count of bytes the Go loop of an operation is then
 // left to finish.
 //
-// Neither set names the four kernels of the butterfly of four buffers, so the transforms of both take
-// the pair of layers of a group through the four butterflies of two buffers: on the big core of the
-// GB10 the pass of four buffers cost 13 percent on the rows of 4096-byte shards, and on the little core
-// it cost 6 percent on the encode of the small block, while the same rows of the wider shapes gained. A
-// set is installed only where every row of it is faster, so both sets keep the butterflies of two
-// buffers, and the kernels of the four buffers stay uninstalled on this architecture.
+// Neither set names the four kernels of the butterfly of four buffers. The transforms of both take
+// the pair of layers of a group through the four butterflies of two buffers. On the big core of the
+// GB10 the pass of four buffers cost 13 percent on the rows of 4096-byte shards. On the little core
+// the same pass cost 6 percent on the encode of the small block. The same rows of the wider shapes
+// gained. A set is installed only where every row of it is faster, so both sets keep the butterflies
+// of two buffers, and the kernels of the four buffers stay uninstalled on this architecture.
 var leoKernelSets16 = [2]leoKernelSet16{
 	{
 		name:   "leoNeonNoSHA3",

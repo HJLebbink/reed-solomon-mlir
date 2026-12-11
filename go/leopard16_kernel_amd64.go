@@ -96,14 +96,14 @@ func leoNibbleTabFor16(s ffe16) leoTab16 {
 // count of bytes the Go loop of an operation is then left to finish for the shard that ends inside a
 // block.
 //
-// Only the widest set names the four kernels of the butterfly of four buffers, which are the kernels the
-// generator writes for every target of the field. The set of the byte shuffle and the 256-bit set leave
-// those fields nil, so the transforms of a codec that runs one of them take the pair of layers of a
-// group through the four butterflies of two buffers, as they did before the kernel of four buffers
-// existed: on ice those two sets were faster on every row of 65536-byte shards and between 9 and 12
-// percent slower on the row of 4096-byte shards, which is the row where the block of the three
-// constants of a group is filled as often as the four buffers are read. A set is installed only where
-// every row of it is faster, so these two keep the butterflies of two buffers.
+// Only the widest set names the four kernels of the butterfly of four buffers. The generator writes
+// those four kernels for every target of the field. The set of the byte shuffle and the 256-bit set
+// leave those fields nil. The transforms of those two sets take the pair of layers of a group through
+// the four butterflies of two buffers. On an Intel Core i9-11900K those two sets were faster on every
+// row of 65536-byte shards. The same sets were between 9 and 12 percent slower on the row of
+// 4096-byte shards. In that row the block of the three constants of a group is filled as often as the
+// four buffers are read. A set is installed only where every row of it is faster, so these two keep
+// the butterflies of two buffers.
 var leoKernelSets16 = [3]leoKernelSet16{
 	{
 		name:   "leoAvx2",

@@ -199,9 +199,9 @@ var leoKernelSets8 = [3]leoKernelSet8{
 	},
 }
 
-// The dispatch table every set of the list above takes its multiply kernel from, in the order of the
-// sets: the table of the shuffle target, the one of GFNI on the 256-bit registers and the one of GFNI on
-// the 512-bit registers.
+// leoKernelSetTables8 is the dispatch table every set of the list above takes its multiply
+// kernel from, in the order of the sets: the table of the shuffle target, the one of GFNI on the
+// 256-bit registers and the one of GFNI on the 512-bit registers.
 var leoKernelSetTables8 = [3]*gf256Dispatch{
 	gf256DispatchOfPin(gf256PinAvx2),
 	gf256DispatchOfPin(gf256PinGfni256),

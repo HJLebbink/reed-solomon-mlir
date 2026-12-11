@@ -322,36 +322,15 @@ const (
 // it builds an encoder and read by every New, so it holds no state a coding call depends on.
 var gf256Pinned = gf256PinAuto
 
+// gf256PinFirst is the pin of the first table of the architecture, the one that gf256Dispatches holds
+// at index zero. A pin counts the tables from this constant, so a pin converts to an index of that
+// array by subtracting this constant.
+const gf256PinFirst = gf256PinNeon
+
 // gf256DispatchOfPin answers the dispatch table that pin names. The pins follow the order of
 // gf256Dispatches. A caller names a table by its pin and needs no index into that array.
 func gf256DispatchOfPin(pin int) *gf256Dispatch {
-	return &gf256Dispatches[pin-gf256PinNeon]
-}
-
-// gf256TablesTo appends to out the dispatch tables an encoder may run with the instruction sets of off
-// taken away, and returns the longer list. A caller that hands it a list on its own stack walks the
-// tables without an allocation. The order is the order of preference: the first table whose features
-// the CPU has stands at the head, followed by every later table whose features the CPU also has,
-// because a core with the ternary XOR of the SHA3 extension also runs the kernels built without it. A
-// shape the table at the head serves with a row of its own never reaches a later table, and a shape it
-// cannot serve runs the kernels of a later table rather than the portable kernel. A test that pins one
-// table puts that table at the head and keeps the same tail, so that the pinned table is the one an
-// encoder of the test runs wherever it can. A table built with an instruction set that off took away is
-// left out, a pinned one included.
-func gf256TablesTo(out []*gf256Dispatch, off isaMask) []*gf256Dispatch {
-	from := 0
-	if gf256Pinned != gf256PinAuto {
-		if d := gf256DispatchOfPin(gf256Pinned); gf256Standing(d, off) {
-			out = append(out, d)
-		}
-		from = gf256Pinned - gf256PinNeon + 1
-	}
-	for i := from; i < len(gf256Dispatches); i++ {
-		if d := &gf256Dispatches[i]; d.ready() && gf256Standing(d, off) {
-			out = append(out, d)
-		}
-	}
-	return out
+	return &gf256Dispatches[pin-gf256PinFirst]
 }
 
 // gf256Argument builds the coefficient argument that the kernel of a table row reads: the nibble blocks

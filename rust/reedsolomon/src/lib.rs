@@ -97,8 +97,8 @@ fn default_kernel() -> Box<dyn Kernel> {
 /// it fit in the small caches together, so they keep their layout.
 const MIN_PADDED: usize = 16 * 1024;
 
-/// The distance padding puts between two shards of one block: one page, plus one cache line so that
-/// the shards no longer start at the same offset inside a page, in bytes.
+/// The distance, in bytes, that padding puts between two shards of one block: one page, plus one
+/// cache line, so that the shards do not start at the same offset inside a page.
 const SHARD_PAD: usize = PAGE_SIZE + 64;
 
 /// Which coding matrix the encoder builds, which decides the parity bytes and the recovery of a

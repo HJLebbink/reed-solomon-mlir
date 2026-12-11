@@ -13,8 +13,8 @@ package reedsolomon
 // Where the detection cannot reach the answer, it leaves cpuSHA3 false, which is the safe side: the
 // encoder then runs the table whose kernels hold plain XORs, which every Advanced SIMD CPU runs.
 
-// cpuSHA3 is true where the CPU has the SHA3 extension, which is what lets a kernel use its three-way
-// XOR of three vector registers in one instruction.
+// cpuSHA3 is true where the CPU has the SHA3 extension, which is what lets a kernel use its
+// ternary XOR in one instruction.
 var cpuSHA3 bool
 
 func init() { detectCPU() }

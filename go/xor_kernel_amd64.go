@@ -17,7 +17,7 @@ package reedsolomon
 // set, four vectors, and 64 bytes of the widest set, one vector, which is the count of bytes the loop of
 // xor_kernel.go is then left to finish for a buffer that ends inside a group.
 //
-// Both settings are the ones that ran fastest on core 2 of the ice machine, an 11th Gen Intel
+// Both settings are the ones that ran fastest on core 2 of an Intel Core
 // i9-11900K, over a buffer of 4096 bytes and one of 87360 bytes of either form, in the medians of five
 // runs of each candidate against the loop of xor_kernel.go; the numbers are beside each setting in
 // XOR_FAMILIES. Of the four settings of the 256-bit family, four vectors lost the least, 0.76 percent of

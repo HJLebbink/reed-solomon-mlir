@@ -132,7 +132,7 @@ func (enc *leopardFF16) ShardSizeMultiple() int { return shardUnit16 }
 // AllocAligned returns the total shard count of the codec as slices of each bytes, all cut out of one
 // allocation, every shard starting on an address that is a multiple of [shardUnit16] and the capacity
 // of a shard being each rounded up to a whole unit. The spare bytes past the length of a shard are why
-// a shard written past its end copies itself rather than its neighbour.
+// a shard written past its end copies itself rather than its neighbor.
 func (enc *leopardFF16) AllocAligned(each int) [][]byte {
 	return cutBlock(enc.totalShards, each, alignUp(each, shardUnit16))
 }

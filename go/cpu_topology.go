@@ -47,6 +47,6 @@ type cpuTopology struct {
 	physicalCores int
 }
 
-// The size of the caches and the shape of the cores of the machine this program runs on, which the
-// probe of the build reads once.
+// topology is the size of the caches and the shape of the cores of the machine this program
+// runs on, which the probe of the build reads once.
 var topology = probeTopology()

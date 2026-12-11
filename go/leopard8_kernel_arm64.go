@@ -118,8 +118,9 @@ var leoKernelSets8 = [2]leoKernelSet8{
 	},
 }
 
-// The dispatch table every set of the list above takes its multiply kernel from, in the order of the
-// sets: the table without the ternary XOR of the SHA3 extension and the one with it.
+// leoKernelSetTables8 is the dispatch table every set of the list above takes its multiply
+// kernel from, in the order of the sets: the table without the ternary XOR of the SHA3 extension
+// and the one with it.
 var leoKernelSetTables8 = [2]*gf256Dispatch{
 	gf256DispatchOfPin(gf256PinNoSHA3),
 	gf256DispatchOfPin(gf256PinNeon),

@@ -27,7 +27,7 @@ MLIR set adds a second method: the coefficient-bit kernel.
 - **Table method.** Both sets compute a table kernel with the same GFNI matrices and lookup tables.
   Both sets XOR each product into a register per output and store each output once per loop pass.
 - **Go signature.** Both sets take the coefficients, the input shards, the output shards, a start
-  and a length, as `mulGFNI_10x4_64(matrix []uint64, in, out [][]byte, start, n int)` does.
+  and a length, as `mulGFNI_10x4_64_mlir_u2l(matrix []uint64, in, out [][]byte, start, n int)` does.
 - **Output forms.** One form overwrites the outputs. The other form XORs into the outputs. The name of
   the second form ends in `Xor` in the avo set and in `_xor` in the MLIR set. `go/` runs an `_xor`
   kernel in two cases:
@@ -52,8 +52,8 @@ MLIR set adds a second method: the coefficient-bit kernel.
 - **Size.** The avo assembly of the upstream package has 136,023 lines in `galois_gen_amd64.s` and
   72,599 lines in `galois_gen_nopshufb_amd64.s`, the file a build with the `nopshufb` tag uses. On
   arm64 it has 28,874 lines in `galois_gen_arm64.s`. The MLIR assembly of `go/` holds about
-  320,000 lines in `galois_gf256_amd64.s` and about 13,800 lines in `galois_gf256cbit_amd64.s`. On
-  arm64 it holds about 228,000 lines in `galois_gf256_arm64.s` and about 4,200 lines in
+  307,000 lines in `galois_gf256_amd64.s` and about 14,300 lines in `galois_gf256cbit_amd64.s`. On
+  arm64 it holds about 195,000 lines in `galois_gf256_arm64.s` and about 4,200 lines in
   `galois_gf256cbit_arm64.s`. The two Leopard files of `go/`, `galois_leo_amd64.s` and
   `galois_leo_arm64.s`, add about 6,800 lines and about 3,600 lines.
 
@@ -75,7 +75,8 @@ MLIR set adds a second method: the coefficient-bit kernel.
 - **Last bytes of a call.** Upstream gives the bytes after the last whole loop pass to its multiply
   of one shard at a time. That multiply runs vector code over the longer pieces and a Go loop over
   the rest. Some MLIR rows have a masked kernel that writes those bytes: on AVX-512 GFNI the shapes
-  4x4, 11x4 and 12x4, and on AVX-512 without GFNI the eight rows of 8 and 12 inputs. The other MLIR
+  4x4, 11x4 and 12x4, and on AVX-512 without GFNI the eight table rows of 8 and 12 inputs and the
+  coefficient-bit row of 12x4. The other MLIR
   kernels leave those bytes to the portable kernel of `go/`.
 
 ### What the two sets cover

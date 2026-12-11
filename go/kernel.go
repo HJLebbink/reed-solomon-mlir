@@ -12,7 +12,7 @@ import "sync"
 // has to implement kernel and be chosen there, which is how the dispatch of the generated files
 // works.
 
-// The kernel that codes the shards of a block.
+// kernel codes the shards of a block.
 //
 // A kernel holds no state that a call depends on, so one value serves every call of the encoder
 // that owns it, from any goroutine.

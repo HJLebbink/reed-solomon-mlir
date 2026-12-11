@@ -85,18 +85,18 @@ The radix-4 FFT of a Leopard codec needs two operations:
 - a butterfly, which combines two shards with one field constant;
 - a multiply of a shard by one field constant.
 
-`mlir/leo-body.mlir` holds the loop a unit. Every target shares the hooks `@shardload` and
-`@shardstore` of `mlir/leo-shard.mlir`. They build such a vector from the halves of the units that
-the vector spans:
+`mlir/leo-body.mlir` holds the loop over the bytes of one unit of a shard. Every target shares
+the hooks `@shardload` and `@shardstore` of `mlir/leo-shard.mlir`. They build a data vector from
+the halves of the units that the vector spans:
 
 | Target of the family | One vector holds                 |
 | -------------------- | -------------------------------- |
 | GFNI 256-bit         | one half of one unit             |
 | GFNI 512-bit         | the matching halves of two units |
 | AVX2                 | one half of one unit             |
-| NEON                 | a quarter of one half of a unit  |
+| NEON                 | half of one half of a unit       |
 
-`xtask lower` writes twelve forms of that loop:
+`xtask lower` writes fourteen forms of that loop:
 
 | Form            | Field    | Operation                                       |
 | --------------- | -------- | ----------------------------------------------- |
@@ -191,11 +191,11 @@ names the file of the multiply of its field and the constant its kernels read:
 
 | Family            | Field    | The multiply it runs         | Forms | The constant it reads |
 | ----------------- | -------- | ---------------------------- | ----- | --------------------- |
-| GFNI 512-bit      | GF(2^16) | `vgf2p8affineqb` on 64 bytes | six   | four 64-bit words     |
-| GFNI 256-bit      | GF(2^16) | `vgf2p8affineqb` on 32 bytes | six   | four 64-bit words     |
-| AVX2              | GF(2^16) | `vpshufb` on 32 bytes        | six   | sixteen 64-bit words  |
-| NEON with SHA3    | GF(2^16) | `tbl1` on 16 bytes           | six   | `*[8 * 16]byte`       |
-| NEON without SHA3 | GF(2^16) | `tbl1` on 16 bytes           | six   | `*[8 * 16]byte`       |
+| GFNI 512-bit      | GF(2^16) | `vgf2p8affineqb` on 64 bytes | eight | four 64-bit words     |
+| GFNI 256-bit      | GF(2^16) | `vgf2p8affineqb` on 32 bytes | eight | four 64-bit words     |
+| AVX2              | GF(2^16) | `vpshufb` on 32 bytes        | eight | sixteen 64-bit words  |
+| NEON with SHA3    | GF(2^16) | `tbl1` on 16 bytes           | eight | `*[8 * 16]byte`       |
+| NEON without SHA3 | GF(2^16) | `tbl1` on 16 bytes           | eight | `*[8 * 16]byte`       |
 | GFNI 512-bit      | GF(2^8)  | `vgf2p8affineqb` on 64 bytes | six   | one 64-bit word       |
 | GFNI 256-bit      | GF(2^8)  | `vgf2p8affineqb` on 32 bytes | six   | one 64-bit word       |
 | AVX2              | GF(2^8)  | `vpshufb` on 32 bytes        | six   | four 64-bit words     |
@@ -315,11 +315,11 @@ NEON forms is therefore 2. One iteration of a kernel of either field covers 64 b
 at package start. `cpuSHA3` of `go/galois_cpu_arm64.go` decides the choice. The CPU with the SHA3
 extension gets the set `leoNeon_ifftDIT2_16_u2`, `leoNeon_fftDIT2_16_u2`, `leoNeon_mulgf16_16_u2`
 and `leoNeon_mulgf16Xor_16_u2`. A CPU without that extension gets the set whose four kernels carry
-the same names with `NoSHA3` in them. Neither set names a kernel of the butterfly of four buffers, so
-the pair of layers of a group goes through the four butterflies of two buffers, as it did before that
-butterfly existed: on the Arm Cortex-X925 core of an NVIDIA GB10, the pass of four buffers
-cost 13 percent on the rows of 4096-byte shards and gained only on the wider shapes. The calls that
-reach a kernel stand in `go/leopard16_fft.go`:
+the same names with `NoSHA3` in them. Neither set names a kernel of the butterfly of four buffers.
+The pair of layers of a group therefore goes through the four butterflies of two buffers. The pass of
+four buffers cost 13 percent on the rows of 4096-byte shards on the Arm Cortex-X925 core of an
+NVIDIA GB10. The same pass gained only on the wider shapes. The calls that reach a kernel stand in
+`go/leopard16_fft.go`:
 
 | Call          | Kernel       |
 | ------------- | ------------ |
@@ -335,9 +335,9 @@ over the whole width of the group.
 
 Each call keeps a constant of the multiplier one out of the kernel. Such a constant leaves the
 butterfly as a plain binary XOR and the multiply as a copy, which the Go loop of that branch
-answers. The generated files ask for the build tags `!appengine && !noasm && !gccgo && !nopshufb
-&& gc`, so a build that turns any of those off installs no set. Every multiply of the codec then
-goes the Go way.
+answers. The generated files of an architecture ask for the build tags `!appengine && !noasm &&
+!gccgo && !nopshufb` on arm64 and `!appengine && !noasm && !nogen && !nopshufb && gc` on amd64, so a
+build that turns any of those off installs no set. Every multiply of the codec then goes the Go way.
 
 The instruction set options of `go/options_isa.go`, such as `WithNEON(false)`, do not change this
 choice. The arm64 Leopard codec of upstream ignores them too.
@@ -353,11 +353,13 @@ kernels with `leoGFNI256` in their names, covers 64 bytes per pass, reads the sa
 taken away by `WithAVXGFNI(false)` or `WithAVX2(false)`. The set of the byte shuffle holds the four
 kernels with `leoAvx2` in their names, covers 64 bytes per pass, reads the eight nibble tables of the
 constant, needs AVX2 and nothing else, and is therefore taken away by `WithAVX2(false)` and by no GFNI
-option. Only the widest set names the four kernels of the butterfly of four buffers, the two kernels of
-each direction of its own prefix; the 256-bit set and the set of the byte shuffle leave those fields
-nil, because on ice those two sets gained on the rows of 65536-byte shards and lost between 9 and 12
-percent on the rows of 4096-byte shards, where the block of three constants is filled as often as the
-four buffers are read. The calls that reach a kernel of a set that installs the butterfly are:
+option. Only the widest set names the four kernels of the butterfly of four buffers: the two kernels
+of each direction of its own prefix. The 256-bit set and the set of the byte shuffle leave those
+fields nil, and their transforms take a group through the four butterflies of two buffers. On an
+Intel Core i9-11900K the narrower sets measure better on the rows of 65536-byte shards. They are
+between 9 and 12 percent slower on the rows of 4096-byte shards, where the block of three constants
+is filled as often as the four buffers are read. The calls that reach a kernel of a set that installs
+the butterfly are:
 
 | Call                      | Kernel                     |
 | ------------------------- | -------------------------- |

@@ -217,7 +217,7 @@ block of 12+4 is 87382 bytes, which leaves 86 bytes to a masked kernel. A row of
 131072-byte shard of 8+4 in whole passes, so its masked kernel runs only on a shorter block. A masked
 kernel stays in its row only while the row runs at least as fast as without it, within 1%, at a size
 that leaves a tail and at 4096 bytes. `BenchmarkGF256RowTail` measures the eight table rows at both
-sizes, and `BenchmarkGF256CbitRowTail` measures the coefficient-bit row. On core 2 of an Intel Core
+sizes, and `BenchmarkGF256CbitRowTail` measures the coefficient-bit row. On an Intel Core
 i9-11900K, the masked kernel of the coefficient-bit row makes the encode of a 1 MiB block of 12+4
 (`BenchmarkISA/avx512bw/encode/12x4/g1`) 8.5% faster: 52,754.71 MB/s against 48,635.60 MB/s.
 

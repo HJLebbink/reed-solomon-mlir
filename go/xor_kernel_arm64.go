@@ -5,7 +5,7 @@ package reedsolomon
 // The arm64 build joins and splits buffers on the 128-bit registers of Advanced SIMD, which every
 // arm64 CPU this package runs on has. A binary XOR multiplies nothing, so the two kernels of the set
 // read and write one data vector of the target and hold no table, and neither of them asks for the
-// three-way XOR of the SHA3 extension: the sum of two buffers is one XOR. The instruction set options
+// ternary XOR of the SHA3 extension: the sum of two buffers is one XOR. The instruction set options
 // of go/options_isa.go leave this choice alone, as they leave every other arm64 choice of a codec
 // alone.
 

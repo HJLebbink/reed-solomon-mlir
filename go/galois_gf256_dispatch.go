@@ -359,16 +359,49 @@ func gf256Standing(d *gf256Dispatch, off isaMask) bool {
 	return off&d.isa == 0
 }
 
+// gf256TablesTo appends to out the dispatch tables an encoder may run with the instruction sets of off
+// taken away, and returns the longer list. A caller that hands it a list on its own stack walks the
+// tables without an allocation. The order is the order of preference. The first table whose features
+// the CPU has stands at the head, followed by every later table whose features the CPU also has.
+//
+// The architectures differ in why a later table is still usable. The four tables of amd64 run from
+// the widest instruction set to the narrowest, so a CPU that has the sets of one table has those of
+// every table behind it. The two tables of arm64 differ only in the ternary XOR of the SHA3
+// extension, and a core with that XOR also runs the kernels built without it.
+//
+// A pin names one entry of gf256Dispatches. Subtracting gf256PinFirst, which the dispatch file of the
+// architecture defines, turns a pin into an index of that array. A test that pins one table puts that
+// table at the head and keeps the same tail, so that the pinned table is the one an encoder of the
+// test runs wherever it can. A table built with an instruction set that off took away is left out, a
+// pinned one included.
+//
+// A shape the table at the head serves with a row of its own never reaches a later table. A shape it
+// cannot serve runs the kernels of a later table rather than the portable kernel.
+func gf256TablesTo(out []*gf256Dispatch, off isaMask) []*gf256Dispatch {
+	from := 0
+	if gf256Pinned != gf256PinAuto {
+		if d := gf256DispatchOfPin(gf256Pinned); gf256Standing(d, off) {
+			out = append(out, d)
+		}
+		from = gf256Pinned - gf256PinFirst + 1
+	}
+	for i := from; i < len(gf256Dispatches); i++ {
+		if d := &gf256Dispatches[i]; d.ready() && gf256Standing(d, off) {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
 // gf256Tables returns the dispatch tables an encoder may run with the instruction sets of off taken
-// away, in the order of preference that gf256TablesTo of the dispatch file of the architecture states.
+// away, in the order of preference that gf256TablesTo builds.
 func gf256Tables(off isaMask) []*gf256Dispatch {
 	return gf256TablesTo(make([]*gf256Dispatch, 0, len(gf256Dispatches)), off)
 }
 
 // gf256Chosen returns the dispatch table that the encoders of this program run with the instruction
 // sets of off taken away, or nil where no table serves the CPU and every call runs the portable kernel.
-// It is the table at the head of the order of preference, which is what gf256TablesTo of the dispatch
-// file of the architecture builds.
+// It is the table at the head of the order of preference, which is what gf256TablesTo builds.
 func gf256Chosen(off isaMask) *gf256Dispatch {
 	// The list lives on the stack of this call, so the walk of the tables allocates nothing.
 	var list [len(gf256Dispatches)]*gf256Dispatch
