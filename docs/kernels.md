@@ -292,20 +292,22 @@ each output a separate beta. 12x4 has two versions:
 - The generator builds the version with beta 145 for AVX-512 GFNI only. The dispatch runs this
   version there, because this version measured fastest.
 
-The beta of a new shape comes from a scan, not from a guess. The scan runs the greedy builder over
-every beta whose eight powers are independent. The scan counts the XORs and multiplies of each beta
-for the whole matrix. The scan then asks that the shape carry a cheapest beta. An entry for a
-target with GFNI carries a cheapest beta. An entry for a target without GFNI carries
-beta 2. A shape therefore needs two entries when the two kinds of target want different betas:
+The betas of a shape are constants in `CBIT_SHAPES`, not a guess. The test
+`cbit_beta_is_the_cheap_one` in `rust/xtask/src/cbit.rs` runs the greedy builder over every beta
+whose eight powers are independent, counts the XORs and multiplies of the whole matrix that each beta
+costs, and checks that an entry whose targets all have GFNI carries a cheapest beta and that an entry
+a target without GFNI runs carries beta 2. The scan hands one beta to every output, so an entry that
+gives its outputs betas of their own is asked not to cost more than the cheapest of those betas. A
+shape therefore needs two entries when the two kinds of target want different betas:
 
 - 14x2 folds with beta 3 on AVX-512 GFNI: 28 XORs and 3 multiplies, where beta 2 costs 34
   operations. 14x2 has a second entry with beta 2 for the targets without GFNI. The kernel name of
   14x2 carries no beta suffix. A suffix such as `145` only tells two versions of one target apart.
-- 13x3 needs one entry: the scan charges 47 operations for beta 2, the cheapest charge of any beta.
-  The kernels of 13x3 run only on targets without GFNI.
+- 13x3 needs one entry: the greedy builder charges 47 operations for beta 2, the least charge of any
+  beta. The kernels of 13x3 run only on targets without GFNI.
 
-The scan is no proof that a beta is best. A smaller network for another beta can beat the listed
-beta.
+A cheapest greedy network is no proof that a beta is best. A smaller network for another beta can
+beat the listed beta.
 
 ## The two methods compared
 

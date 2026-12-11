@@ -478,14 +478,17 @@ fn command(color: clap::ColorChoice) -> ClapCommand {
                             Arg::new("rounds")
                                 .long("rounds")
                                 .value_name("n")
-                                .value_parser(clap::value_parser!(i64))
+                                .value_parser(clap::value_parser!(i64).range(1..))
                                 .help("starts of the greedy per shape, each of which is destroyed and rebuilt a number of times (default 200)"),
                         )
                         .arg(
                             Arg::new("seed")
                                 .long("seed")
                                 .value_name("n")
-                                .value_parser(clap::value_parser!(i64))
+                                // Without this, clap reads a seed given after a space as a flag of its
+                                // own and names that flag instead of --seed.
+                                .allow_hyphen_values(true)
+                                .value_parser(clap::value_parser!(i64).range(0..))
                                 .help("the seed of the random source of the search, which fixes every choice it makes (default 20261129)"),
                         )
                         .arg(

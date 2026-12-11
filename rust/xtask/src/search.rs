@@ -996,7 +996,7 @@ impl SearchGenCmd {
 }
 
 /// The generated assembly of a variant, its declaration, and what the model said about its loop.
-pub(crate) struct Modelled {
+pub(crate) struct Modeled {
     pub s: String,
     pub decl: String,
     pub insns: usize,
@@ -1010,14 +1010,14 @@ fn lower_and_model_one(
     llvm: &Llvm,
     v: &Variant,
     mca_cpu: &str,
-) -> Result<Modelled, String> {
+) -> Result<Modeled, String> {
     let k =
         v.k.as_ref()
             .expect("an enumerated variant names its kernel");
     let gen = d.gen(k)?;
     let (loop_text, insns) = block_loop(&gen.listing, &k.name)?;
     let cycles = mca_cycles(llvm, k.target, &loop_text, mca_cpu, SEARCH_ITERATIONS)?;
-    Ok(Modelled {
+    Ok(Modeled {
         s: gen.s,
         decl: gen.decl,
         insns,
@@ -1092,7 +1092,7 @@ impl SearchBench {
     /// The name the benchmark ran under, rebuilt from the shape, the variant and the shard size. The
     /// round trip between it and `parse_search_bench` is what shows that the reader reads all of a
     /// name and the writer of a table names the same benchmark.
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub fn string(&self) -> String {
         format!(
             "{SEARCH_BENCHMARK}/{}/{}/{}",
@@ -3029,7 +3029,7 @@ ok  	github.com/klauspost/reedsolomon	55.123s
             assert_eq!(
                 print_variant_of(t),
                 want,
-                "the line of the table of {} is no longer the one the harness reads",
+                "the line of the table of {} is not the one the harness reads",
                 t.name
             );
         }

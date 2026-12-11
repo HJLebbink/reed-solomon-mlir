@@ -16,6 +16,7 @@ The documents of this repository use these terms.
 | lower           | turn MLIR into machine code                                                                               |
 | dispatch table  | the list in the Go package that names the kernel of each shape for one set of CPUs                        |
 | row             | one entry of a dispatch table: one shape and one kernel                                                   |
+| row (network)   | in a coefficient-bit network, one row of the coding matrix: the inputs whose coefficient one output reads |
 | portable kernel | the multiply of `go/` in plain Go, which runs every call that has no generated kernel                     |
 | upstream        | the Go package `github.com/klauspost/reedsolomon` of Klaus Post, whose API `go/` offers                   |
 | avo             | the Go library that wrote the hand-made kernels of the upstream package                                   |

@@ -8,7 +8,7 @@
 //
 // Render a document with Graphviz, for example:
 //
-//	dot -Tsvg cbit-12x4-full.dot -o cbit-12x4-full.svg
+//	dot -Tsvg cbit-12x4-2-full.dot -o cbit-12x4-2-full.svg
 
 use std::collections::HashMap;
 
@@ -50,7 +50,7 @@ impl GraphCmd {
          \x20        file of the nets directory when the shape has one, and the greedy network\n\
          \x20        otherwise\n\
          \n\
-         Render a document with Graphviz: dot -Tsvg cbit-12x4-full.dot -o cbit-12x4-full.svg"
+         Render a document with Graphviz: dot -Tsvg cbit-12x4-2-full.dot -o cbit-12x4-2-full.svg"
     }
 
     /// Runs the command over the sharing levels that --reuse names.
@@ -235,7 +235,7 @@ fn cbit_dot(n: &CbitNet, title: &str) -> String {
     let mut b = String::new();
     b.push_str(&format!("// cbit network {title}\n"));
     b.push_str(&format!(
-        "// {} XORs ({} of three operands), {} multiplies\n",
+        "// {} XORs ({} ternary), {} multiplies\n",
         n.xor2 + n.xor3,
         n.xor3,
         n.mul_live
@@ -283,7 +283,7 @@ fn cbit_dot(n: &CbitNet, title: &str) -> String {
             fill = "#f6d3d3";
             operands = &op.src[..1];
         } else if op.three {
-            kind = "xor of three";
+            kind = "ternary xor";
             operands = &op.src[..3];
         } else {
             kind = "xor";
@@ -373,7 +373,7 @@ mod tests {
         let doc = cbit_dot(&n, "6x2 beta 2, level full, greedy builder");
         assert!(doc.starts_with("// cbit network 6x2 beta 2, level full, greedy builder\n"));
         assert!(doc.contains(&format!(
-            "// {} XORs ({} of three operands), {} multiplies\n",
+            "// {} XORs ({} ternary), {} multiplies\n",
             n.xor2 + n.xor3,
             n.xor3,
             n.mul_live

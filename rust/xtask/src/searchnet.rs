@@ -1125,18 +1125,6 @@ impl SearchNetCmd {
 
     /// Runs the part over the shapes and the kinds of XOR that the flags name.
     pub(crate) fn run(&mut self, x: &Out) -> Result<(), String> {
-        if self.rounds < 1 {
-            return Err(format!(
-                "--rounds {}: the search needs at least one start of the greedy",
-                self.rounds
-            ));
-        }
-        if self.seed < 0 {
-            return Err(format!(
-                "--seed {}: the seed of the search is no negative number",
-                self.seed
-            ));
-        }
         self.paths.resolve()?;
         let shapes = cbit_shapes_named(&self.shapes)?;
         let only = parse_cbit_xor(&self.xor);

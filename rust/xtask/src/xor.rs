@@ -117,14 +117,14 @@ pub(crate) struct XorFamily {
 /// so the widest target of an architecture is the one its family is written on: AVX-512 with no GFNI,
 /// because the widest XOR of x86 is one instruction of the AVX-512 foundation, and the 128-bit registers
 /// of Advanced SIMD, which is the vector base of every arm64 CPU this package runs on. The setting of
-/// the U knob of a family is the one that measured fastest on the machines of the target, which the
-/// comment beside it names beside the sizes and the cores it was timed at.
+/// the U knob of a family is the one that measured fastest on the machines of the target. The comment
+/// beside the setting names the setting, the sizes and the cores the setting was timed at.
 pub(crate) static XOR_FAMILIES: &[&XorFamily] = &[
     &XorFamily {
         t: &AVX512BW,
         prefix: "xorAvx512",
         phrase: "on the 512-bit registers of AVX-512",
-        // The setting of the U knob that ran fastest on core 2 of the ice machine, an 11th Gen Intel
+        // The setting of the U knob that ran fastest on core 2 of an Intel Core
         // i9-11900K, at 4096 and at 87360 bytes: one data vector, so one iteration of the block loop
         // covers 64 bytes. That is the unit of a shard of both Leopard codecs, which leaves no byte of a
         // chunk of a shard to the loop of xor_kernel.go. The medians of five runs of the form that adds a
@@ -139,14 +139,15 @@ pub(crate) static XOR_FAMILIES: &[&XorFamily] = &[
         t: &AVX2,
         prefix: "xorAvx2",
         phrase: "on the 256-bit registers of AVX2",
-        // The setting of the U knob that ran fastest on the same core of the ice machine beside the
-        // AVX-512 family above, in the same five-run medians of the same two sizes: four data vectors, so
-        // one iteration of the block loop covers 128 bytes. The medians of the form that adds a buffer
-        // into what it writes were 102986 MB/s at 4096 bytes and 71867 at 87360, and of the form that
-        // writes into a third buffer 101099 and 58288; the eight-byte loop of this package gave 16553 and
-        // 17376. One vector lost 7.11 percent of the widest setting at 4096 bytes of the first form, four
-        // vectors 0.76 percent of it at the same size of either form, and eight vectors 1.31 percent at
-        // 87360 bytes of the first form, so the family keeps the middle of the four.
+        // The setting of the U knob that ran fastest on core 2 of an Intel Core
+        // i9-11900K, beside the AVX-512 family above, in the same five-run medians of the same two
+        // sizes: four data vectors, so one iteration of the block loop covers 128 bytes. The medians
+        // of the form that adds a buffer into what it writes were 102986 MB/s at 4096 bytes and 71867
+        // at 87360, and of the form that writes into a third buffer 101099 and 58288; the eight-byte
+        // loop of this package gave 16553 and 17376. One vector lost 7.11 percent of the widest
+        // setting at 4096 bytes of the first form, four vectors 0.76 percent of it at the same size
+        // of either form, and eight vectors 1.31 percent at 87360 bytes of the first form, so the
+        // family keeps the middle of the four.
         vectors: &[4],
     },
     &XorFamily {

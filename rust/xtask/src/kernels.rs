@@ -113,20 +113,20 @@ pub(crate) struct Target {
     /// The count of vector registers a kernel of the target may hold values in, which says how many
     /// coefficients the block loop can keep before it starts to spill.
     pub vector_regs: i32,
-    /// The shapes whose kernel beat what the package otherwise runs on a machine of the target, which is
-    /// what a timing search decided: the counts of inputs and outputs of the sets a storage server with 4
-    /// parity shards runs, of the rebuild of a server of 4 to 11 data shards with one to three shards
-    /// lost, and of the encode of small, square and wide sets of up to 10 drives. `table_kernels` emits the
-    /// kernels of these shapes first and adds the grid of small shapes that they leave out.
+    /// The shapes whose kernel beat what the package runs without that kernel, on a machine of the
+    /// target. A timing search decided the list. It covers the sets a storage server with 4 parity
+    /// shards runs, the rebuild of a server of 4 to 11 data shards with one to three shards lost, and
+    /// the encode of small, square and wide sets of up to 10 drives. `table_kernels` emits the kernels
+    /// of these shapes first and adds the grid of small shapes that they leave out.
     pub shapes: &'static [Shape],
     /// The shapes whose add form a coding call of the package needs for its own shape: the kernel reads
     /// each of its outputs where it writes it and XORs its result into the bytes that stood there. Only
     /// the shapes of the calls that accumulate into their outputs are here.
     pub add_shapes: &'static [Shape],
-    /// The settings of the two knobs the table pins for the overwrite form of a shape, which keeps a
-    /// shape to the variants whose machine code it can pay for: the widest iteration of a shape costs the
-    /// target's data vectors of registers and about one instruction per coefficient and data vector. The
-    /// two that are kept are the fastest of the shape on one of the machines of the target and the next of
+    /// The settings of the two knobs the table pins for the overwrite form of a shape. The table keeps
+    /// the variants of a shape whose machine code the target can pay for. The widest iteration costs one
+    /// register per data vector of the target and about one instruction per coefficient and data vector.
+    /// The two that are kept are the fastest of the shape on one of the machines of the target and the next of
     /// them, which is the one to fall back on when the other measures worse on a later CPU. A shape that
     /// `shapes` holds and this table does not name keeps what `search_knobs` returns.
     pub knobs: &'static [(Shape, &'static [Knob])],
@@ -878,34 +878,43 @@ const fn add_shapes_avx512bw() -> &'static [Shape] {
 /// other two sizes. [`models_avx512bw`] names the build of the setting a shape keeps.
 const fn knobs_avx512bw() -> &'static [(Shape, &'static [Knob])] {
     static KNOBS_AVX512BW: &[(Shape, &[Knob])] = &[
-        // Four data vectors per input and the coefficients read inside the block loop measured most at
-        // 131072 bytes, 0.8 percent over this one. This one measured most of the shape at 4096 bytes and
-        // at 87360, 0.7 and 2.8 percent over that setting of four hoisted vectors.
+        // Four data vectors per input and the coefficients read inside the block loop measured most
+        // at 131072 bytes, 0.8 percent over the pinned setting of two vectors that reads its
+        // coefficients inside the block loop. The pinned setting measured most of the shape at 4096
+        // bytes and at 87360, 0.7 and 2.8 percent over that setting of four hoisted vectors.
         (shape(8, 1), &[knob(2, false)]),
-        // At 131072 bytes the settings of one and two data vectors stood 3.8 to 6.6 percent below this
-        // one, which is also the fastest of the shape at 87360 and at 1048576 bytes.
+        // At 131072 bytes the settings of one and two data vectors stood 3.8 to 6.6 percent below the
+        // pinned setting of four vectors that reads its coefficients before the block loop. The pinned
+        // setting is also the fastest of the shape at 87360 and at 1048576 bytes.
         (shape(8, 2), &[knob(4, true)]),
+        // The pinned setting of four vectors that reads its coefficients inside the block loop wins by
         // 2.8 percent over the setting of two vectors that reads its coefficients inside the loop at
-        // 131072 bytes, which it also beats at 87360 and at 1048576 bytes.
+        // 131072 bytes, and it beats that setting at 87360 and at 1048576 bytes.
         (shape(8, 3), &[knob(4, false)]),
-        // 1.0 percent over the setting of four hoisted vectors at 131072 bytes, which it also beats at
-        // 4096 and at 87360 bytes.
+        // The pinned setting of four vectors that reads its coefficients inside the block loop wins by
+        // 1.0 percent over the setting of four hoisted vectors at 131072 bytes, and it beats that
+        // setting at 4096 and at 87360 bytes.
         (shape(8, 4), &[knob(4, false)]),
-        // The setting of two vectors with the coefficients hoisted measured 0.3 percent over this one at
-        // 87382 bytes; this one measured most of the shape at 4096 bytes, at 87360 and at 1048576, and
-        // 0.9 percent over the setting of four vectors that reads its coefficients inside the loop.
+        // The setting of two vectors with the coefficients hoisted measured 0.3 percent over the
+        // pinned setting of two vectors that reads its coefficients inside the block loop at 87382
+        // bytes. The pinned setting measured most of the shape at 4096 bytes, at 87360 and at 1048576,
+        // and 0.9 percent over the setting of four vectors that reads its coefficients inside the loop.
         (shape(12, 1), &[knob(2, false)]),
-        // The setting of two vectors that reads its coefficients inside the loop stood 0.7 percent below
-        // this one at 87382 bytes and won only 4096 bytes of the four sizes; this one won the other
+        // The setting of two vectors that reads its coefficients inside the loop stood 0.7 percent
+        // below the pinned setting of two vectors that reads its coefficients before the block loop at
+        // 87382 bytes and won only 4096 bytes of the four sizes; the pinned setting won the other
         // three.
         (shape(12, 2), &[knob(2, true)]),
-        // The setting of four vectors stood 0.2 percent above this one at 87382 bytes and 0.5 percent
-        // above it at 87360, and measured 1.7 and 2.1 percent below it at 4096 and at 1048576 bytes.
+        // The setting of four vectors stood 0.2 percent above the pinned setting of two vectors that
+        // reads its coefficients inside the block loop at 87382 bytes and 0.5 percent above the pinned
+        // setting at 87360, and measured 1.7 and 2.1 percent below the pinned setting at 4096 and at
+        // 1048576 bytes.
         (shape(12, 3), &[knob(2, false)]),
         // The encode of twelve data shards with four parity shards, which is the widest shape the
         // kernels of the target are built for: 48 coefficients of 128 bytes do not fit the 32 vector
         // registers of the target hoisted, so only the settings that read them inside the loop measure
-        // at all. This one is 1.6 percent over the setting of four vectors at 87382 bytes.
+        // at all. The pinned setting of two vectors that reads its coefficients inside the block loop
+        // is 1.6 percent over the setting of four vectors at 87382 bytes.
         (shape(12, 4), &[knob(2, false)]),
     ];
     KNOBS_AVX512BW
@@ -1149,10 +1158,10 @@ static KNOBS_GFNI256: &[(Shape, &[Knob])] = &[
     (shape(9, 1), &[knob(4, true)]),
     (shape(10, 1), &[knob(2, true)]),
     // A coding of 12 inputs is wider than the grid, so the table runs it in two grouped calls
-    // unless it holds a row of the shape. The row of each of the two shapes of 12 inputs below
-    // measured faster than those two calls on core 2 of an i9-11900K, beside the code the table
-    // ran before: 1.070, 1.054 and 1.056 for 12x1 and 1.049, 1.155 and 1.125 for 12x3, at 4096,
-    // at 87360 and at 1048576 bytes. The setting that the row of the shape names is the first of
+    // unless the table holds a row of the shape. On core 2 of an i9-11900K, the row of each of the
+    // two shapes of 12 inputs below measured faster than the two grouped calls of the shape:
+    // 1.070, 1.054 and 1.056 for 12x1 and 1.049, 1.155 and 1.125 for 12x3, at 4096, at 87360 and
+    // at 1048576 bytes. The setting that the row of the shape names is the first of
     // the two, and the second is the runner up of the same shape.
     (shape(12, 1), &[knob(2, true), knob(4, true)]),
     (shape(1, 2), &[knob(2, true)]),
@@ -1294,8 +1303,8 @@ static KNOBS_NEON: &[(Shape, &[Knob])] = &[
     // 87360 bytes and at 1 MiB. Two data vectors of one input per iteration with the
     // coefficients read before the block loop ranks first of the six over the twelve columns of
     // that measurement on core 8, where no column of it is more than 4 percent behind the best
-    // of its own column, and it is 3 to 16 percent ahead of the one-vector setting the two
-    // arm64 tables held there. Core 2 ranks it third of the six, 0.7 percent behind the first
+    // of its own column, and it is 3 to 16 percent ahead of the one-vector setting of the two
+    // arm64 tables. Core 2 ranks it third of the six, 0.7 percent behind the first
     // over the same twelve columns and 7 to 9 percent ahead of the one-vector setting.
     (shape(1, 1), &[knob(2, true)]),
     (shape(2, 1), &[knob(2, false)]),
@@ -1437,9 +1446,9 @@ static SMALL_KNOBS_NEON: &[(Shape, Knob)] = &[
 ];
 
 /// The scheduling models the kernel table pins for a shape of the AVX2 target. A row is pinned to the
-/// model whose build gives the most MB/s at the shard size of the block layout of the shape, when that
-/// build gives at least 2 percent more than the code the table ran before at that size, and no more
-/// than 1 percent less at 4096 and at 1048576 bytes.
+/// model whose build gives the most MB/s at the shard size of the block layout of the shape. That build
+/// gives at least 2 percent more there than the code it is compared with, and no more than 1 percent
+/// less at 4096 and at 1048576 bytes. The comment of each row names that code.
 static MODELS_AVX2: &[(Shape, &Model)] = &[
     // The kernel pair of 8x4, which the encode of a server with 8 data drives runs. On core 2 of
     // an i9-11900K, the Zen 4 build gave 5.7 percent more MB/s than the Haswell build at the

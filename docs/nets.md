@@ -32,8 +32,8 @@ A file stays in `nets/` only when the kernels of the file measured faster:
 
 - The network of `10x4-130-binary.txt` makes the 256-bit GFNI kernel of 10x4 about 5% faster on an
   Intel Core i9-11900K. No dispatch table holds a row for that kernel today.
-- The kernels of the two 14x2 files measure up to 7.7% above the greedy kernels at 4096 bytes on an
-  NVIDIA GB10.
+- The kernels of the two 14x2 files measure up to 7.7% above the greedy kernels at 4096 bytes on the
+  Arm Cortex-X925 and Cortex-A725 cores of an NVIDIA GB10.
 
 14x2 with beta 3 on AVX-512 GFNI has no file. The search found a ternary network of 15 XORs, where
 the greedy builder writes 28. The kernel from that network was byte for byte the same as the greedy
@@ -88,7 +88,7 @@ An example, with an explanation beside each line:
 ## The search
 
 `xtask search net` looks for a network with fewer gates than the greedy builder makes. The search
-writes a network for each kind that a shape needs, or for the kind that `-xor` names. The search
+writes a network for each kind that a shape needs, or for the kind that `--xor` names. The search
 differs from the greedy builder in three ways:
 
 - **One problem for all values.** The greedy builder first builds the 8 sums of each output. Horner's
@@ -116,8 +116,7 @@ that way, the 39 gates of `12x4-145-ternary.txt` hold 64 binary XORs, and the gr
 Neither the greedy builder nor the search proves a lower bound:
 
 - An exhaustive search covers every set of rows on 4 inputs: 32767 sets. For 6256 of those sets, the
-  greedy builder needs more XORs than the least possible number. `TestCbitGreedyAgainstExhaustive`
-  repeats that search.
+  greedy builder needs more XORs than the least possible number.
 - An example: for the rows bc, abc, bd, abd and acd, the least number is 5:
 
   ```
@@ -127,7 +126,7 @@ Neither the greedy builder nor the search proves a lower bound:
   The greedy builder uses 7, because the greedy builder never XORs two whole rows.
 
 - The same gap shows at full size. For 12x4 with beta 145, the greedy builder needs 63 binary XORs.
-  `xtask search net -xor binary` finds a network of 57.
+  `xtask search net --xor binary` finds a network of 57.
 - The general problem is to find the shortest linear program over GF(2). That problem is NP-hard, so
   no fast tool can promise the fewest XORs for every matrix.
 
@@ -147,9 +146,9 @@ so the saving of each kind shows:
 | Paar's pair elimination | 43                       | 66                              |
 
 At the full level, the command draws the committed network when `nets/` holds a file of the shape.
-`-xor` names the kind of that file, ternary by default. `-beta 145` therefore shows the network with
-the ternary XORs. The command writes
-into the current directory unless `-dir` names another directory. Graphviz renders a drawing:
+`--xor` names the kind of that file, ternary by default. `--beta 145` therefore shows the network
+with the ternary XORs. The command writes the documents into the current directory unless `--dir`
+names another directory. Graphviz renders a drawing:
 
     cargo xtask graph --dir /tmp/graphs
     dot -Tsvg /tmp/graphs/cbit-12x4-2-full.dot -o cbit-12x4-2-full.svg

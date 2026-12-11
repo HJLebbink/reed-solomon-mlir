@@ -50,7 +50,7 @@ pub(crate) enum CbitXor {
 }
 
 impl CbitXor {
-    /// The kind as the name of a file and the -xor flags write it.
+    /// The kind as a file name and the --xor flags write it.
     pub(crate) fn as_str(self) -> &'static str {
         match self {
             CbitXor::Ternary => "ternary",
@@ -106,11 +106,13 @@ pub(crate) const fn cbit_shape(inputs: i32, outputs: i32, betas: &'static [u8]) 
     }
 }
 
-/// The shapes the generator writes kernels for. The beta of an output is the one the basis study of
-/// the default matrix gives the fewest operations, and the powers of two stand beside it at 12x4,
-/// where both are generated so that the timing decides between them. The counts of the network of
-/// every shape are what the study counted for the same representation, which
-/// `cbit_counts_are_the_study` checks.
+/// The shapes the generator writes kernels for. The beta of an output is a constant here, chosen
+/// because the greedy builder of this file charges the fewest operations for it on the default matrix
+/// of the shape. The test `cbit_beta_is_the_cheap_one` runs that builder over every beta whose eight
+/// powers are independent, and checks that an entry whose targets all have GFNI carries a cheapest
+/// beta and that an entry a target without GFNI runs carries beta 2. The powers of two stand beside
+/// beta 145 at 12x4, where both are generated so that the timing decides between them. The counts of
+/// the network of every shape are what the builder of the network counts for the same representation.
 pub(crate) static CBIT_SHAPES: &[CbitShape] = &[
     CbitShape {
         u_gfni: Some(&[2]),
@@ -150,8 +152,8 @@ pub(crate) static CBIT_SHAPES: &[CbitShape] = &[
         u_avx512bw: Some(&[1, 2, 4]),
         // The masked kernel of the bytes a call leaves is the tail of the coefficient-bit row of the
         // AVX-512 table with no GFNI, which is the row an encode of 12 data shards and 4 parity shards
-        // runs on such a server. The GFNI table runs the beta 145 build of the shape, so no row of that
-        // table reaches a masked kernel of this one.
+        // runs on such a server. The GFNI table runs the beta 145 build of the shape, so no row of the
+        // GFNI table reaches the masked kernel of the beta 2 entry.
         tail_avx512bw: true,
         ..cbit_shape(12, 4, &[2, 2, 2, 2])
     },
@@ -493,8 +495,7 @@ pub(crate) const CBIT_STEM: &str = "galois_gf256cbit";
 pub(crate) struct CbitOp {
     pub src: [i32; 3],
     pub mul: bool,
-    /// Tells a gate of three operands from a gate of two. The third operand of a gate of two is
-    /// meaningless.
+    /// Tells a ternary gate from a binary gate. The third operand of a binary gate is meaningless.
     pub three: bool,
     /// The field element a multiply by multiplies with, meaningless for an XOR.
     pub cst: u8,
@@ -568,7 +569,7 @@ pub(crate) struct CbitNet {
     pub xors: usize,
     pub muls: usize,
     pub horners: usize,
-    /// What an output of the shape reaches: the XOR gates of two and of three operands and the
+    /// What an output of the shape reaches: the binary and ternary XOR gates and the
     /// multiplies. `count_live` writes them, and a network read from a committed file sets xors and
     /// muls from them.
     pub xor2: usize,
@@ -673,8 +674,8 @@ impl CbitNet {
 
     /// The signal of the XOR of a list of signals. The zeros go away and equal operands cancel each
     /// other, so that a sum which cancels to nothing or to one signal asks for no instruction. A sum
-    /// of three signals is one gate of three operands, which is one instruction of the target, and a
-    /// wider sum is a chain of gates of two.
+    /// of three signals is one ternary gate, which is one instruction of the target, and a
+    /// wider sum is a chain of binary gates.
     pub(crate) fn xor_of_signals(&mut self, sigs: &[i32]) -> i32 {
         let mut list: Vec<i32> = sigs.iter().copied().filter(|&s| s != ZERO_SIGNAL).collect();
         list.sort_unstable();
@@ -1001,7 +1002,7 @@ fn cbit_has(set: &[i32], v: i32) -> bool {
 }
 
 impl CbitNet {
-    /// Sums the signals one row holds left to right with two-input XORs and returns the signal of the
+    /// Sums the signals one row holds left to right with binary XORs and returns the signal of the
     /// row: zero for the row that holds nothing, and the signal itself for the row of one. With
     /// `share` false the chain is built again, and no chain of another row supplies a part of it.
     fn tree(&mut self, r: &[i32], share: bool) -> i32 {
@@ -1576,8 +1577,8 @@ impl CbitEmit<'_> {
             self.val[s as usize] = name;
             return self.val[s as usize].clone();
         }
-        // A gate of three operands is two lines of the body, which the target writes as one affine
-        // three-way XOR when the value of the first line has no other use.
+        // A ternary gate is two lines of the body, which the target folds into one ternary XOR when
+        // the value of the first line has no other use.
         let d = self.signal(op.src[2], b, off, n);
         let inner = self.new_name();
         b.push_str(&format!(
@@ -1590,5 +1591,77 @@ impl CbitEmit<'_> {
         ));
         self.val[s as usize] = name;
         self.val[s as usize].clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The greedy network of the shape folded with `betas`: the XORs of the row sums and of the
+    /// Horner steps, the multiplies of the Horner steps, and the count of all of them.
+    fn cost(inputs: i32, outputs: i32, betas: &[u8]) -> (usize, usize, usize) {
+        let matrix = gf_encode_matrix(inputs, outputs).expect("the matrix of a shape");
+        let net = build_cbit_net(matrix, betas.to_vec()).expect("the beta of a shape is a basis");
+        let xors = net.xors + net.horners;
+        (xors, net.muls, xors + net.muls)
+    }
+
+    /// Reports whether the target of the family writes kernels of the shape.
+    fn writes(s: &CbitShape, f: &CbitFamily) -> bool {
+        !s.knob_list(f.knobs).is_empty()
+    }
+
+    /// The least count of operations of a greedy network of the shape over every beta whose eight
+    /// powers are independent, which the scan hands to every output of the shape.
+    fn cheapest(inputs: i32, outputs: i32) -> usize {
+        (2..=255u8)
+            .filter(|&b| cbit_coords(b).is_ok())
+            .map(|b| cost(inputs, outputs, &vec![b; outputs as usize]).2)
+            .min()
+            .expect("a beta whose eight powers are independent")
+    }
+
+    /// What `docs/kernels.md` states of the betas of `CBIT_SHAPES`: an entry whose targets all have
+    /// GFNI carries a beta the greedy builder charges the fewest operations for, and an entry that a
+    /// target without GFNI runs carries beta 2, the only beta such a target multiplies with cheaply.
+    /// The scan hands one beta to every output, so an entry that gives its outputs betas of their own
+    /// is only asked not to cost more than the cheapest of those betas.
+    #[test]
+    fn cbit_beta_is_the_cheap_one() {
+        for s in CBIT_SHAPES {
+            let shape = format!("{}x{}", s.inputs, s.outputs);
+            let plain = CBIT_FAMILIES
+                .iter()
+                .any(|f| f.mul_arg.is_empty() && writes(s, f));
+            let affine = CBIT_FAMILIES
+                .iter()
+                .any(|f| !f.mul_arg.is_empty() && writes(s, f));
+            assert!(plain || affine, "{shape} names no target");
+            if plain {
+                assert!(s.powers_of2(), "{shape} needs a beta of powers of two");
+                continue;
+            }
+            let (_, _, total) = cost(s.inputs, s.outputs, s.betas);
+            let best = cheapest(s.inputs, s.outputs);
+            match s.single_beta() {
+                Some(b) => assert_eq!(total, best, "beta {b} of {shape} is no cheapest beta"),
+                None => assert!(total <= best, "the scan finds a cheaper set for {shape}"),
+            }
+        }
+        // The counts that docs/kernels.md gives for the two shapes of two and three outputs.
+        let (xors, muls, total) = cost(14, 2, &[3, 3]);
+        assert_eq!((xors, muls), (28, 3), "the gates of beta 3 of 14x2");
+        assert_eq!(total, 31, "the operations of beta 3 of 14x2");
+        assert_eq!(
+            cost(14, 2, &[2, 2]).2,
+            34,
+            "the operations of beta 2 of 14x2"
+        );
+        assert_eq!(
+            cost(13, 3, &[2, 2, 2]).2,
+            47,
+            "the operations of beta 2 of 13x3"
+        );
     }
 }
