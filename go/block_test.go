@@ -672,17 +672,12 @@ var blockLowLevelSizes = []int{4096, benchServerShard, benchBlock}
 // coefficient is neither of them.
 const blockLowLevelCoef = 11
 
-// BenchmarkLowLevelCalls times the two low level calls of the package on one reused buffer, the way a
-// storage server multiplies a buffer by one coefficient while it repairs a shard.
-//
-// The rows are BenchmarkLowLevelCalls/mul/<bytes> for GalMulSlice, which writes the product, and
-// BenchmarkLowLevelCalls/xor/<bytes> for GalMulSliceXor, which binary XORs the product into the bytes
-// that stood in the output. A row counts the bytes of the input and the bytes of the output, which is
-// the count BenchmarkBlock gives the same work of the shape 1x1.
-func BenchmarkLowLevelCalls(b *testing.B) {
+// benchmarkLowLevelRows runs the two timed rows of a low level benchmark for every byte count of
+// sizes. The input of a size is the head of one filled buffer, and the output is a new buffer.
+func benchmarkLowLevelRows(b *testing.B, sizes []int) {
 	buf := filledBuffer()
 	var ll LowLevel
-	for _, size := range blockLowLevelSizes {
+	for _, size := range sizes {
 		in := buf[:size]
 		out := make([]byte, size)
 		b.Run("mul/"+strconv.Itoa(size), func(b *testing.B) {
@@ -704,44 +699,34 @@ func BenchmarkLowLevelCalls(b *testing.B) {
 	}
 }
 
+// BenchmarkLowLevelCalls times the two low level calls of the package on one reused buffer, the way a
+// storage server multiplies a buffer by one coefficient while it repairs a shard.
+//
+// The rows are BenchmarkLowLevelCalls/mul/<bytes> for GalMulSlice, which writes the product, and
+// BenchmarkLowLevelCalls/xor/<bytes> for GalMulSliceXor, which binary XORs the product into the bytes
+// that stood in the output. A row counts the bytes of the input and the bytes of the output, which is
+// the count BenchmarkBlock gives the same work of the shape 1x1.
+func BenchmarkLowLevelCalls(b *testing.B) {
+	benchmarkLowLevelRows(b, blockLowLevelSizes)
+}
+
 // blockLowLevelFixedSizes are the byte counts BenchmarkLowLevelFixedCost multiplies: nothing at all,
 // two iterations of the block loop of the kernel of the shape 1x1 of this architecture, and a buffer
 // a small core keeps in its L1 cache.
 var blockLowLevelFixedSizes = []int{0, 64, 4096}
 
 // BenchmarkLowLevelFixedCost times one low level call of a buffer so small that the bytes it
-// multiplies are a part of the run rather than all of it, which is what shows the cost a call holds
-// above its bytes: the two calls of the package, their checks, the kernel entry they reach and the
-// glue of that entry all cost the same whatever the byte count, and a call of 0 bytes multiplies
-// nothing at all.
+// multiplies are a part of the run rather than all of it. The small size is what shows the cost a call
+// holds above its bytes. The two calls of the package, their checks, the kernel entry they reach and the
+// glue of that entry all cost the same whatever the byte count. A call of 0 bytes multiplies nothing at
+// all.
 //
 // The rows are BenchmarkLowLevelFixedCost/mul/<bytes> for GalMulSlice and
 // BenchmarkLowLevelFixedCost/xor/<bytes> for GalMulSliceXor, at 0, 64 and 4096 bytes. A row counts
 // the bytes of the input and the bytes of the output, as BenchmarkLowLevelCalls does, so the ns/op
 // of the row of 0 bytes is the cost above the bytes alone.
 func BenchmarkLowLevelFixedCost(b *testing.B) {
-	buf := filledBuffer()
-	var ll LowLevel
-	for _, size := range blockLowLevelFixedSizes {
-		in := buf[:size]
-		out := make([]byte, size)
-		b.Run("mul/"+strconv.Itoa(size), func(b *testing.B) {
-			b.SetBytes(int64(2 * size))
-			b.ReportAllocs()
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
-				ll.GalMulSlice(blockLowLevelCoef, in, out)
-			}
-		})
-		b.Run("xor/"+strconv.Itoa(size), func(b *testing.B) {
-			b.SetBytes(int64(2 * size))
-			b.ReportAllocs()
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
-				ll.GalMulSliceXor(blockLowLevelCoef, in, out)
-			}
-		})
-	}
+	benchmarkLowLevelRows(b, blockLowLevelFixedSizes)
 }
 
 // dropShards copies the full shard list of a block into the list a benchmark reuses and cuts each

@@ -5,11 +5,11 @@ import (
 	"testing"
 )
 
-// The route that [New] takes between the three codecs of the package. Which of them codes a block
-// follows the two shard counts and the two Leopard options, and the route decides more than the code:
-// the shard length a codec accepts and the errors that refuse a shape come with it, because a shard of
-// a Leopard block holds a whole count of the units its transform deals in and a shape has to fit the
-// group rule of that transform as well.
+// The route that [New] takes between the three codecs of the package. Which of the three codecs codes a
+// block follows the two shard counts and the two Leopard options. The route decides more than the codec.
+// The shard length a codec accepts and the errors that refuse a shape come with the codec the route
+// picked. A shard of a Leopard block holds a whole count of the units its transform deals in, and a
+// shape has to fit the group rule of that transform as well.
 //
 // The files of these two tests name the codecs by the type that [New] answers with, which is what the
 // record file of the route cannot pin down: it carries the shard counts and the shard size multiple of
@@ -86,8 +86,8 @@ var leoRouteCases = []leoRouteCase{
 // codec that came back and the shard length that codec accepts.
 //
 // The invariant the test guards: the codec of a shape follows the two counts and the last Leopard option
-// alone, and the codec answers the shard length its transform deals in — a whole byte of the matrix
-// codec, a whole 64 byte unit of either Leopard codec.
+// alone, and the codec answers the shard length its transform deals in. The length is a whole byte of
+// the matrix codec or a whole 64 byte unit of either Leopard codec.
 func TestNewAnswersTheCodecThatTheCountsAndOptionsAskFor(t *testing.T) {
 	for _, c := range leoRouteCases {
 		enc, err := New(c.data, c.parity, c.opts...)

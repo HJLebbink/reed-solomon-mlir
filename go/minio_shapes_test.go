@@ -10,21 +10,23 @@ import (
 )
 
 // The records of the shapes that a MinIO erasure set can use, which the writer in
-// testdata/minio_shapes_writer_test.go made the reference package compute.
+// testdata/minio_shapes_writer_test.go made upstream compute.
 // The cases, the generator and the calls are in minio_shapes_shared_test.go, which the writer
 // compiles too.
 //
 // A MinIO erasure set has at most 16 drives and allows at most half of them as parity, so the shapes
 // are those of 1 to 15 data shards and 1 to 8 parity shards with no more parity than data: 64
-// shapes. For every one of them the file holds the parity that Encode answers with at six shard
-// sizes, among them the size one shard of a 1 MiB block has, and the bytes that ReconstructData and
-// Reconstruct write for every loss pattern of one and two shards, for a sample of patterns of three
-// shards, and for one pattern that loses more shards than the shape has parity.
+// shapes. For every one of the 64 shapes the file holds the parity that Encode answers with at six
+// shard sizes. One of the six sizes is the size one shard of a 1 MiB block has. The file holds the
+// bytes that ReconstructData and Reconstruct write for every loss pattern of one shard and of two
+// shards. The file holds those bytes for a sample of the loss patterns of three shards. The file
+// holds those bytes for one loss pattern that loses more shards than the shape has parity.
 //
 // The bytes a call read are not in the file: minioShapeFill builds them here and in the writer the
 // same way, so a record holds only the answer. A rebuild record holds the digest of the whole shard
-// list as the caller sees it after the call, so a shard the call wrote when it should have left it
-// alone, and a shard it left empty when it should have filled it, both fail the record.
+// list as the caller sees it after the call, so two things fail the record: a shard the call wrote
+// when the call should have left the shard alone, and a shard the call left empty when the call
+// should have filled the shard.
 //
 // The file lies under testdata of this directory, so no build of the package compiles anything
 // there. A copy of the package that travels without the file skips these tests.
@@ -84,8 +86,7 @@ func (v minioShapeShardValue) kind() string {
 	}
 }
 
-// minioShapeRecord is one record of the file: the call it states and what the reference package
-// answered for it.
+// minioShapeRecord is one record of the file: the call it states and what upstream answered for it.
 type minioShapeRecord struct {
 	kind    byte
 	shape   int
@@ -341,8 +342,8 @@ func minioShapeReplay(t *testing.T, portable bool) {
 		case minioKindBlock:
 			for i := sp[0]; i < len(list); i++ {
 				if !bytes.Equal(minioShapeDigest(list[i]), rec.parity[i-sp[0]]) {
-					fails.errorf(t, "%s: the parity shard %d of the rebuild block is not the one the "+
-						"reference package computed, so the records of its group cannot be trusted",
+					fails.errorf(t, "%s: the parity shard %d of the rebuild block is not the one upstream "+
+						"computed, so the records of its group cannot be trusted",
 						got.name(), i-sp[0])
 				}
 			}
@@ -376,8 +377,8 @@ func minioShapeReplay(t *testing.T, portable bool) {
 // use on the codec that New builds for this CPU, with the kernel that its dispatch table picks.
 //
 // The invariant the test guards: for every shape of a MinIO erasure set and every shard size of a
-// block, the parity that this package writes is the parity the reference package wrote, byte for
-// byte, and a shard the call was not told to write keeps its bytes.
+// block, the parity that this package writes is the parity upstream wrote, byte for byte, and a
+// shard the call was not told to write keeps its bytes.
 func TestMinIOShapeRecordsOnTheCPUKernel(t *testing.T) {
 	minioShapeReplay(t, false)
 }
@@ -386,7 +387,7 @@ func TestMinIOShapeRecordsOnTheCPUKernel(t *testing.T) {
 // package.
 //
 // The invariant the test guards: the portable kernel alone answers the parity and the rebuild of
-// every shape with the bytes the reference package answered with, so a shape without a dispatch row
+// every shape with the bytes upstream answered with, so a shape without a dispatch row
 // loses speed and never correctness.
 func TestMinIOShapeRecordsOnThePortableKernel(t *testing.T) {
 	minioShapeReplay(t, true)

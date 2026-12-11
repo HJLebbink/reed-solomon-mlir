@@ -164,9 +164,9 @@ func TestReconstructRefillsAShardOfTheSplitBuffer(t *testing.T) {
 }
 
 // firstByte is the address of the first byte a slice could be written at, or nil where the slice
-// holds no memory at all, which is what a nil slice and a slice without capacity are. The address
-// of the first byte of a zero-length slice cannot be taken directly, so the slice is grown by one
-// byte within its capacity.
+// holds no memory at all, which is what a nil slice and a slice without capacity are. Go refuses an
+// index of a slice of no length, so the address of the first byte of such a slice cannot be read
+// directly. firstByte therefore grows the slice by one byte within its capacity.
 func firstByte(shard []byte) *byte {
 	if cap(shard) == 0 {
 		return nil

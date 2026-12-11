@@ -320,9 +320,9 @@ fn reconstruct_data_fills_the_data_shards_only() {
     }
 }
 
-/// The layout of `split` is the layout of the Go `Split`: the data shards follow each other, and the
-/// parity shards are moved apart by one page plus one cache line where the shard size is a multiple
-/// of the page size and the buffer has the room.
+/// The layout of `split` is the layout of the Go `Split`. `split` puts the data shards one after the
+/// other. `split` moves the parity shards apart by one page plus one cache line. The function does
+/// this where the shard size is a multiple of the page size and the buffer has the room.
 #[test]
 fn split_lays_the_shards_like_the_go_package() {
     for (data, parity, block_len) in [(8, 4, 1usize << 20), (12, 4, 1 << 20), (5, 3, 10_000)] {
@@ -628,10 +628,11 @@ fn new_refuses_the_shapes_the_field_cannot_hold() {
     assert_eq!(rs.total_shards(), 256);
     assert_eq!(rs.data_shards(), 200);
     assert_eq!(rs.parity_shards(), 56);
-    // The kernel of the codec is the one `new` starts with, which is the generated kernel of the
-    // platform on a Linux system for arm64 and on a Linux or Windows system for amd64, and the
-    // portable kernel on every other target. On amd64 the name is the name of the dispatch table the
-    // CPU qualifies for, and the portable kernel stands in when no table qualifies.
+    // The kernel of the codec is the one `new` starts with. On a Linux system for arm64 and on a
+    // Linux or Windows system for amd64, `new` starts with the generated kernel of the platform. On
+    // every other target, `new` starts with the portable kernel. On amd64 the name is the name of
+    // the dispatch table the CPU qualifies for. The portable kernel stands in when no table
+    // qualifies.
     #[cfg(all(target_arch = "aarch64", target_os = "linux"))]
     assert_ne!(
         rs.kernel_name(),

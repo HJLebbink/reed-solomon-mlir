@@ -26,8 +26,8 @@ import (
 // the rows of this file and those of that file compare with each other.
 //
 // The file calls nothing but the exported API that the package of this repository and the upstream
-// package of Klaus Post share, and every helper of it carries a name that upstream does not use, so
-// that `cargo xtask bench --base upstream` adds this same file to a copy of upstream and times the
+// package of Klaus Post share. Every helper of the file carries a name that upstream does not use.
+// `cargo xtask bench --base upstream` therefore adds this same file to a copy of upstream and times the
 // two packages on the same rows under [BenchmarkISA].
 
 // isaBenchSet is one CPU of the table this file walks: the name its rows carry and the options that

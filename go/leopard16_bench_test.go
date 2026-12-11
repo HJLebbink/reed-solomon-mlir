@@ -32,8 +32,8 @@ var leo16BenchShapes = []struct {
 // set away, which leaves the set that multiplies with the affine transform on the 256-bit registers. The
 // third takes both GFNI sets away, which leaves the set of AVX2 kernels on a CPU that has AVX2, and the
 // Go loops of the package on a CPU that has neither. A build that installs no set runs the Go loops
-// under every way, and an architecture whose options name none of the sets of its kernels — arm64,
-// whose two sets the CPU rather than an option decides between — runs the same set under all three.
+// under every way. On arm64 the options name none of the sets of its kernels, because the CPU decides
+// between its two sets. So arm64 runs the same set under all three ways.
 var leo16BenchWays = []struct {
 	name string
 	opts []Option

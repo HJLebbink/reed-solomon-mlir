@@ -612,10 +612,11 @@ func TestAutoCodecRangesReachTheBlockFloor(t *testing.T) {
 }
 
 // TestMinSplitSizeTurnsTheAutoBlockFloorOff pins that naming a byte minimum with [WithMinSplitSize] leaves
-// the ranges of an auto codec to that minimum. The invariant is that the codec of a 1 MiB block of the shape
-// 8x4, whose shard of 128 KiB leaves the whole block below one floor, codes its calls on one goroutine, while
-// the codec of the same shard size that names a minimum of 16 KiB holds more goroutines than that and shares
-// a block out over as many ranges as its own count allows.
+// the ranges of an auto codec to that minimum. The invariant is how the byte minimum of the tuning cuts a
+// block. The codec of a 1 MiB block of the shape 8x4 has a shard of 128 KiB. That shard leaves the whole
+// block below one floor. That codec codes its calls on one goroutine. The codec of the same shard size
+// that names a minimum of 16 KiB holds more goroutines than one. That codec shares a block out over as
+// many ranges as its own count allows.
 func TestMinSplitSizeTurnsTheAutoBlockFloorOff(t *testing.T) {
 	if cores := runtime.GOMAXPROCS(0); cores < 2 {
 		t.Skipf("the program has %d cores, so the tuning leaves every call to one goroutine", cores)
@@ -652,12 +653,12 @@ func TestMinSplitSizeTurnsTheAutoBlockFloorOff(t *testing.T) {
 }
 
 // TestUpdateRangesKeepTheBytesTheDivideLeftThem checks that an update cuts its block by the plain
-// divide rather than by whole rounds of the kernel. The invariant is that the range of an update is the
-// block divided by the goroutine count of the codec and floored at the byte minimum of it, with nothing
-// rounded up, that the range of an encode of the same block is that same number rounded up to a whole
-// count of rounds, that the goroutine count of an auto codec stays at the whole block over autoBlockFloor
-// at the most, and that an update over a block whose last range is ragged still gives the parity of the
-// same update coded by one goroutine.
+// divide rather than by whole rounds of the kernel. The invariant is how an update cuts its block. The
+// range of an update is the block divided by the goroutine count of the codec, floored at the byte
+// minimum of it, with nothing rounded up. The range of an encode of the same block is that same number
+// rounded up to a whole count of rounds. The goroutine count of an auto codec stays at the whole block
+// over autoBlockFloor at the most. An update over a block whose last range is ragged still gives the
+// parity of the same update coded by one goroutine.
 func TestUpdateRangesKeepTheBytesTheDivideLeftThem(t *testing.T) {
 	const dataShards, parityShards = 12, 4
 	// A block that is not a whole count of any round of any kernel, so that the last range of an
@@ -736,12 +737,12 @@ func TestUpdateRangesKeepTheBytesTheDivideLeftThem(t *testing.T) {
 }
 
 // TestEncodeIdxSharesItsBytesWhereItsKernelCodesThem checks when EncodeIdx hands its bytes to
-// goroutines. The invariant is that it does so only where the codec may start more than one goroutine,
-// where the shape has the count of parity shards the generated kernels of the dispatch tables code from,
-// and where the block is as long as one round of a coding, and that a block of exactly the byte minimum
-// of the codec still starts one goroutine because a range of its own is a whole call of that kernel. An
-// encode of the same length is not shared out at all, because it cuts its bytes by the rule that leaves a
-// block at or below the byte minimum to the calling goroutine.
+// goroutines. The invariant is that EncodeIdx shares its bytes only where the codec may start more than
+// one goroutine. The shape must have the count of parity shards the generated kernels of the dispatch
+// tables code from. The block must be as long as one round of a coding. A block of exactly the byte
+// minimum of the codec still starts one goroutine, because a range of its own is a whole call of that
+// kernel. An encode of the same length is not shared out at all, because it cuts its bytes by the rule
+// that leaves a block at or below the byte minimum to the calling goroutine.
 func TestEncodeIdxSharesItsBytesWhereItsKernelCodesThem(t *testing.T) {
 	const dataShards, parityShards, size = 12, 4, 128 << 10
 	enc := mustNew(t, dataShards, parityShards, WithMinSplitSize(size)).(*reedSolomon)

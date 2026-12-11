@@ -12,13 +12,13 @@ import (
 // The test that every coding call of a matrix other than the parity of the encoder runs the generated
 // kernels of the shape of that call, on every dispatch table.
 //
-// A rebuild takes its coefficients from the inverse of the rows of the shards a reader still has, so it
-// multiplies another matrix of another shape than the parity the encoder was built for, and the
-// incremental decoding, the encoding of one data shard and the incremental update keep what their
-// outputs already hold. None of those calls can run what New built: each has to find the row of its own
-// shape in the tables the encoder may run, or the kernel pair of that shape where no table holds a row
-// of it, or the groups of pairs that cover a wider shape, and to build the coefficient argument of those
-// kernels from its own coefficients.
+// A rebuild takes its coefficients from the inverse of the rows of the shards a reader still has. The
+// rebuild therefore multiplies another matrix, of another shape than the parity the encoder was built
+// for. The incremental decoding, the encoding of one data shard and the incremental update keep what
+// their outputs already hold. None of those calls can run what New built. Each of those calls has to
+// find the row of its own shape in the tables the encoder may run. Where no table holds a row of that
+// shape, the call takes the kernel pair of the shape, or the groups of pairs that cover a wider shape.
+// The call builds the coefficient argument of those kernels from its own coefficients.
 //
 // The shapes are the ones a MinIO erasure set can use, at most 16 shards in all and no more parity than
 // data. For every one of them the sweep rebuilds from every pattern that loses up to the parity count
@@ -634,7 +634,7 @@ const gf256LowLevelLen = 512
 //
 // The invariant it guards: on every table, and not only on the one this CPU runs, the parity that
 // Encode writes, the shards that Reconstruct, ReconstructData and ReconstructSome write, and the shards
-// that Update leaves alone are the bytes that the reference package wrote for the same shape, shard size
+// that Update leaves alone are the bytes that upstream wrote for the same shape, shard size
 // and loss pattern. The replay of the two tests in minio_shapes_test.go covers the table this CPU picked
 // and the portable kernel; this one reaches the tables the CPU lacks a feature for.
 func TestMinIOShapeRecordsOnEveryForcedTable(t *testing.T) {

@@ -31,10 +31,10 @@ use compare::{
 use reedsolomon::x86::{pairs, rows, Ran, Table, X86Kernel};
 use reedsolomon::Kernel;
 
-/// The invariant this guards: for every row and every kernel pair of every dispatch table of amd64 that
-/// the CPU runs, a coding by the machine code of that row or pair gives the same bytes as the same coding
-/// by the portable kernel, in the form that writes its outputs and in the form that binary XORs into
-/// them, at every size of [`SIZES`].
+/// The invariant this guards covers every row and every kernel pair of every dispatch table of
+/// amd64 that the CPU runs. The machine code of that row or pair has to give the same bytes as
+/// the same coding by the portable kernel. The same holds at every size of [`SIZES`], in the form
+/// that writes its outputs and in the form that binary XORs into them.
 ///
 /// A coding of a row of the coefficient-bit family takes the parity coefficients of the default matrix
 /// of its shape, which the code of that row holds inside itself. Every other row and every pair takes

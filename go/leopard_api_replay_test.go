@@ -69,12 +69,13 @@ func leoAPIReadRecord(c *recordCursor) leoAPIRecord {
 // TestReplayLeopardAPIRecords rebuilds every case of the record file and compares what this package
 // answers with what the upstream package answered when the file was written.
 //
-// A record carries the inputs of its call as an index into the tables of the shared half, so the test
-// makes the very call again rather than reading arguments out of the file: the same New with the same
-// shard counts and the same option script, the same Encode or Reconstruct of the same block, the same
-// allocator that keeps or breaks its contract, and the same low level call with the same elements. What
-// it compares is what each call left behind: the error and the message of it, the shard counts and the
-// shard size multiple of a codec, the bytes of a block, the bytes of a slice, the message of a panic.
+// A record carries the inputs of its call as an index into the tables of the shared half. The test
+// therefore makes the very call again rather than reading arguments out of the file. The test runs the
+// same New with the same shard counts and the same option script, and the same Encode or Reconstruct of
+// the same block. The test runs the same low level call with the same elements. The test hands the
+// codec the same allocator that keeps or breaks its contract. What it compares is what each call left
+// behind: the error and the message of it, the shard counts and the shard size multiple of a codec, the
+// bytes of a block, the bytes of a slice, the message of a panic.
 //
 // The test reads go/testdata/leopard_api.bin unless a run names another file with
 // -args -leopard-api=<path>, which is also the flag that makes the writer in go/testdata write one.

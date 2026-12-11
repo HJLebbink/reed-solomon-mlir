@@ -11,10 +11,10 @@ import (
 // a codec. The readiness of a table asks the CPU for those same sets, so the two lists cannot drift
 // apart on their own.
 
-// gf256Amd64IsaWanted is the instruction set mask each table of amd64 has to name: the table of the
-// widest target names GFNI on the 512-bit registers with AVX-512 and AVX2, the table of the narrower
-// GFNI target names GFNI on the 256-bit registers with AVX2, the table of AVX-512 without GFNI names
-// AVX-512 with AVX2, and the table of AVX2 names AVX2 alone.
+// gf256Amd64IsaWanted is the instruction set mask each table of amd64 has to name. The table of the
+// widest target names GFNI on the 512-bit registers with AVX-512 and AVX2. The table of the narrower
+// GFNI target names GFNI on the 256-bit registers with AVX2. The table of AVX-512 without GFNI names
+// AVX-512 with AVX2. The table of AVX2 names AVX2 alone.
 var gf256Amd64IsaWanted = map[string]isaMask{
 	"gfni512":  isaGFNI512 | isaAVX512 | isaAVX2,
 	"gfni256":  isaGFNI256 | isaAVX2,

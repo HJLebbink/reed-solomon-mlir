@@ -21,8 +21,8 @@ const xorMaxChecked = 300
 
 // xorMaxOffset is the largest offset a check starts its range at inside a buffer. Every kernel of the
 // family reads its buffers unaligned, so a range that starts off the alignment of the target is a case
-// like any other; the offsets below 64 are the ones a shard of a chunked call hands a kernel, because a
-// chunk of a shard starts on the unit of the codec and the range inside it does not.
+// like any other. The offsets below 64 are the ones a shard of a chunked call hands a kernel. A chunk of
+// a shard starts on the unit of the codec, and the range inside the chunk does not.
 const xorMaxOffset = 63
 
 // xorForm names one of the two forms the family writes kernels for.
@@ -171,10 +171,11 @@ func (b *xorBuffers) check(t *testing.T, way xorWay, form xorForm, pristine *xor
 }
 
 // TestXorKernelsMatchTheGoLoop guards the invariant that every kernel of every set this CPU runs writes
-// the bytes the loop of xor_kernel.go writes, at every length a call comes with and at every offset a
-// chunk of a shard hands a kernel, and that a kernel writes no byte outside the range of its call: the
-// bytes of the two guards and the source buffers it is only given to read stay as they were. Each set is
-// forced at a time, and the name a failure carries is the name of the set the entry reached.
+// the bytes the loop of xor_kernel.go writes. A check covers every length a call comes with and every
+// offset a chunk of a shard hands a kernel. A kernel writes no byte outside the range of its call. The
+// bytes of the two guards stay as they were, and so do the bytes of the source buffers a kernel is only
+// given to read. Each set is forced at a time, and the name a failure carries is the name of the set the
+// entry reached.
 func TestXorKernelsMatchTheGoLoop(t *testing.T) {
 	ways := xorWaysOfAdding()
 	names := make([]string, 0, len(ways))
@@ -243,10 +244,10 @@ func TestXorEntryHandsTheKernelItsWholeGroups(t *testing.T) {
 	}
 }
 
-// TestXorKernelOfFollowsTheInstructionSetOptions guards the choice the entry makes for a codec: a set of
-// an architecture whose option the codec turned off is no candidate, the widest set the CPU runs is the
-// candidate where no option stands in its way, and a call that hands the choice no options at all, which
-// is the case of a call with no codec, gets the fastest kernel of the CPU. The options of this package
+// TestXorKernelOfFollowsTheInstructionSetOptions guards the choice the entry makes for a codec. A set of
+// an architecture whose option the codec turned off is no candidate. The widest set the CPU runs is the
+// candidate where no option stands in its way. A call that hands the choice no options at all gets the
+// fastest kernel of the CPU, and that is the case of a call with no codec. The options of this package
 // leave the sets of an architecture that needs nothing for them alone, which is the case of arm64.
 func TestXorKernelOfFollowsTheInstructionSetOptions(t *testing.T) {
 	// The fastest set of the CPU, which is the one a codec built without options and a call with no
@@ -312,10 +313,10 @@ func nameOf(set *xorKernelSet) string {
 	return fmt.Sprintf("the set %s", set.name)
 }
 
-// TestXorCodecCarriesTheChosenSet guards that a codec holds the set the options left standing: the two
+// TestXorCodecCarriesTheChosenSet guards that a codec holds the set the options left standing. The two
 // Leopard constructors store the set xorKernelOf answers for their options, and the codec of GF(2^8)
-// stores the one New answers for them, so that a call of a codec adds two buffers with the kernel the
-// caller asked for and not with the one of the CPU.
+// stores the set New answers for them. A call of a codec therefore adds two buffers with the kernel the
+// caller asked for and not with the kernel of the CPU.
 func TestXorCodecCarriesTheChosenSet(t *testing.T) {
 	enc16, err := newFF16(10, 10, nil, isaAVX2)
 	if err != nil {

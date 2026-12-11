@@ -115,8 +115,8 @@ var amd64Tables = []amd64Table{
 		gate: featAVX2},
 }
 
-// The files of the generated amd64 machine code: the table kernels and the coefficient-bit kernels. A
-// masked tail of a row of either family is in the file of that family.
+// amd64CodeFiles are the files of the generated amd64 machine code: the table kernels and the
+// coefficient-bit kernels. A masked tail of a row of either family is in the file of that family.
 var amd64CodeFiles = []string{
 	"galois_gf256_amd64.s",
 	"galois_gf256cbit_amd64.s",
@@ -137,7 +137,7 @@ var (
 )
 
 // The mnemonic sets of the features whose instructions are named, never inferred from an operand. The
-// affine transform of GFNI is recognised by its prefix, because every one of its four instructions
+// affine transform of GFNI is recognized by its prefix, because every one of its four instructions
 // carries it.
 var (
 	bmi1Mnemonics = map[string]bool{
@@ -447,7 +447,7 @@ func missingFeatures(feats map[featureGate]string, gate featureGate) []unmetFeat
 }
 
 // TestGf256Amd64GateNamesEveryFeatureTheKernelsReach checks the gate list of this file against the gate
-// of the package, so that the guard above cannot pass on a feature list that the package no longer reads
+// of the package, so that the guard above cannot pass on a feature list that the package does not read
 // from the CPU. The invariant it guards is that the gate of galois_cpu_amd64.go asks the CPU for every
 // feature that a kernel of the tables can reach, which is what keeps the two gates of the architecture,
 // the one of the package and the one of the Rust crate, honest to the same instruction lists.

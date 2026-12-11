@@ -109,13 +109,13 @@ var leoProbeShapes = []struct {
 	{name: "GF(2^8)", data: 60, parity: 20, opts: []Option{WithLeopardGF(true)}},
 }
 
-// TestLeopardCodecsTakeTheirScratchFromTheAllocator codes and rebuilds a block of each Leopard codec
-// with an allocator that the option named for it.
+// TestLeopardCodecsTakeTheirScratchFromTheAllocatorNamedByAnOption codes and rebuilds a block of each
+// Leopard codec with an allocator that the option named for it.
 //
-// The invariant the test guards: a codec of an allocator takes its scratch from that allocator, hands it
-// back before it answers, and asks for buffers whose length is a whole count of the units of its
-// transform; and the calls of one codec share the allocator without confusing each other, since every
-// list that came back is one that a call was given.
+// The invariant the test guards: a codec of an allocator takes its scratch from that allocator. The
+// codec hands the scratch back before it answers, and asks for buffers whose length is a whole count
+// of the units of its transform. The calls of one codec share the allocator without confusing each
+// other, since every list that came back is one that a call was given.
 func TestLeopardCodecsTakeTheirScratchFromTheAllocatorNamedByAnOption(t *testing.T) {
 	const size = 4096
 	for _, shape := range leoProbeShapes {

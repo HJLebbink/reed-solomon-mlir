@@ -18,13 +18,14 @@ var lowLevelSliceLens = []int{0, 1, 4096, 4097, 87360}
 // neither of them, and every one of them names the coefficient argument the kernel reads.
 var lowLevelSliceCoefs = []byte{0x5d, 0xdb}
 
-// TestLowLevelSliceEntryOfEveryTable guards that every generated kernel of the shape 1x1 that a dispatch
-// table of this architecture hands a low level call has the slice entry the lowering wrote beside it, and
-// that the entry writes the same bytes as the list entry of the same kernel. The invariant it guards is
-// that a low level call reaches its kernel through the table the lowering writes, so that the setting of
-// the shape a dispatch table pins needs no name kept by hand anywhere in the package, and that the entry
-// hands the machine code of its kernel the two shard lists built out of its own arguments, which is the
-// layout the whole idea of the entry rests on.
+// TestLowLevelSliceEntryOfEveryTable guards the slice entry beside every generated kernel of the shape
+// 1x1. A dispatch table of this architecture hands such a kernel to a low level call. The guard asks
+// that the kernel holds the entry the lowering wrote beside it. The guard asks too that the entry
+// writes the same bytes as the list entry of the same kernel. The invariant it guards is that a low
+// level call reaches its kernel through the table the lowering writes. The setting of the shape a
+// dispatch table pins therefore needs no name kept by hand anywhere in the package. The entry hands
+// the machine code of its kernel two shard lists. Those two lists are built out of the arguments of the
+// entry itself, which is the layout the whole idea of the entry rests on.
 func TestLowLevelSliceEntryOfEveryTable(t *testing.T) {
 	kernels := lowLevelKernels()
 	checked := 0

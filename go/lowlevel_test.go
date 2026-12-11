@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// The records of the low level calls, which the reference Go codec wrote with the writer that sits
+// The records of the low level calls, which upstream wrote with the writer that sits
 // in testdata/lowlevel beside its file.
 //
 // testdata/lowlevel/records.bin holds, for GalMulSlice and GalMulSliceXor, every coefficient and
@@ -36,13 +36,13 @@ const (
 	refFine    = 3
 )
 
-// TestLowLevelRecordsMatchTheReferencePackage replays every record of the file: the same input, the
+// TestLowLevelRecordsMatchUpstream replays every record of the file: the same input, the
 // same out before the call, the same call, and the same digest of what the call wrote.
 //
 // The invariant the test guards: for one coefficient and one input length, the bytes a call wrote
 // are the products of the field, and the bytes of out past len(in) are the bytes the caller left
 // there.
-func TestLowLevelRecordsMatchTheReferencePackage(t *testing.T) {
+func TestLowLevelRecordsMatchUpstream(t *testing.T) {
 	r := &recordCursor{name: refFile, data: readRecordFile(t, refFile, true)}
 	var fails cappedFails
 	if r.literal(refMagic); r.err != nil {

@@ -16,10 +16,10 @@ import (
 // call and the generated kernel must leave every byte outside that range alone. The rows come from the
 // tables themselves, so a row that no longer matches its MLIR source fails here instead of in the field.
 //
-// The kernel pairs of the grid are checked the same way, one form at a time: the overwrite kernel of a
-// pair with a call that clears its outputs and the add kernel with a call that keeps them, each over the
-// bytes of a range rounded down to one iteration of the pair, which is what a grouped coding calls a
-// pair with.
+// The kernel pairs of the grid are checked the same way, one form at a time. The overwrite kernel of a
+// pair runs with a call that clears its outputs, and the add kernel runs with a call that keeps them.
+// Each form is checked over the bytes of a range rounded down to one iteration of the pair. A grouped
+// coding calls a pair with exactly that range.
 //
 // The tables of an architecture stand in one list that its own test file names, and each test of this
 // file reaches all of them on a machine that has the features of all of them, because it either reads a
@@ -401,10 +401,10 @@ func TestGf256ForcedTablesEncodeThePortableBytes(t *testing.T) {
 // the groups of the kernel pairs where no row allows it. The expectation of a shape is read from the
 // tables at or behind the pinned one, because the walk of gf256KernelOf reaches a later table when the
 // earlier one holds neither a row of the shape nor the pairs that cover it. The invariant it guards is
-// that the order of the rows of a table decides the kernel of an encoder, that a coefficient-bit row
-// only serves the default matrix it holds, that no row of a table names a kernel that the shape of an
-// encoder cannot reach, that no shape of a table falls back to the portable kernel, and that a table
-// without the kernels of the table family reaches those of the table behind it.
+// that the order of the rows of a table decides the kernel of an encoder. A coefficient-bit row only
+// serves the default matrix the row holds. No row of a table names a kernel that the shape of an encoder
+// cannot reach. No shape of a table falls back to the portable kernel. A table without the kernels of
+// the table family reaches those of the table behind it.
 func TestGf256TablesPickTheRowOfTheShape(t *testing.T) {
 	for _, tt := range gf256TestTables() {
 		d := tt.d
@@ -468,9 +468,10 @@ func wantKernelOfShape(tables []*gf256Dispatch, sp [2]int) string {
 }
 
 // gf256PairsCoverShape reports whether the table holds the kernel pairs that code the shape of a coding
-// that writes its own outputs: every group of the shape cut into at most gf256GroupMax inputs and at
-// most gf256GroupMax outputs has a pair, and the pair holds the overwrite kernel where it is the first
-// input group of its output group and the kernel that binary XORs into the outputs otherwise.
+// that writes its own outputs. Every group of the shape, cut into at most gf256GroupMax inputs and at
+// most gf256GroupMax outputs, has a pair. The pair holds the overwrite kernel where the pair is the
+// first input group of its output group. The pair holds the kernel that binary XORs into the outputs
+// otherwise.
 func gf256PairsCoverShape(d *gf256Dispatch, sp [2]int) bool {
 	for outFrom := 0; outFrom < sp[1]; outFrom += gf256GroupMax {
 		outputs := min(sp[1]-outFrom, gf256GroupMax)
@@ -535,8 +536,7 @@ func cbitNameOf(r *gf256Row) string {
 // first option of the package, and for every set at once.
 //
 // The invariant the test guards: gf256Chosen answers the table at the head of the order that
-// gf256TablesTo of the dispatch file of the architecture builds, and nil where that order holds no table,
-// which is what lets one definition of the choice stand in for the walk of both architectures.
+// gf256TablesTo builds, and nil where that order holds no table.
 func TestGf256ChosenIsTheHeadOfTheOrder(t *testing.T) {
 	gf256Pinned = gf256PinAuto
 	for _, off := range []isaMask{0, isaOptionCases[0].off, isaAllOff} {

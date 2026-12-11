@@ -2,15 +2,15 @@ package reedsolomon
 
 // The generated kernels of GF(2^16) compared with the Go loops of the same four operations.
 //
-// A build installs the sets of kernels its CPU offers, which on amd64 with GFNI are the set of the
-// 512-bit registers and the one of the 256-bit registers, and on arm64 with the SHA3 extension the set
-// that folds three registers into one instruction beside the set of the plain binary XOR. Only the
-// preferred set of the CPU is the one a codec runs, so the other sets of this CPU are reached here by
-// naming them to the operation: each set is put through the two butterflies and the two multiplies, one
-// operation at a time, where the bytes the kernels write have to be the bytes the Go loop of the same
-// operation writes over the same bytes. A set that covers 128-byte blocks is checked at the widths that
-// leave a unit of a shard below its last block too, which is where the Go loop of the operation and the
-// kernel hand the shard over to each other.
+// A build installs the sets of kernels its CPU offers. On amd64 with GFNI those sets are the set
+// of the 512-bit registers and the one of the 256-bit registers. On arm64 with the SHA3 extension
+// they are the set that folds three registers into one instruction and the set of the plain binary
+// XOR. Only the preferred set of the CPU is the one a codec runs, so the other sets of this CPU are
+// reached here by naming them to the operation. Each set is put through the two butterflies and the
+// two multiplies, one operation at a time. The bytes the kernels write have to be the bytes the Go
+// loop of the same operation writes over the same bytes. A set that covers 128-byte blocks is checked
+// at the widths that leave a unit of a shard below its last block too, which is where the Go loop of
+// the operation and the kernel hand the shard over to each other.
 //
 // The bytes of a check are cut out of a run that holds every element value of the field once, laid out
 // in the split form a shard uses. A width shorter than that run is walked over the windows of it, so
@@ -321,13 +321,15 @@ func leo16SetName(set *leoKernelSet16) string {
 	return set.name
 }
 
-// leo16GroupTriples are the three skew entries of one group of a transform that a check of the kernel
-// of four buffers walks, for the two combinations of the zero element a transform reaches: none of the
-// three, and the first two of them — the pair of layers of a group reads the three entries of indices
-// d-1, 2d-1 and 3d-1 of the window, which are all powers of two minus one together or not at all, and
-// those are exactly the indices the skew table holds the zero element at. The triples are built from
-// the constants of leo16KernelExponents, cycled so that the three of a triple are distinct and every
-// constant reaches all three slots.
+// leo16GroupTriples are the three skew entries of one group of a transform. A check of the kernel of
+// four buffers walks them. The check covers the two combinations of the zero element a transform
+// reaches: none of the three, and the first two of them. The pair of layers of a group reads the three
+// entries of the window at indices d-1, 2d-1 and 3d-1, where d is the stride of the first of the two
+// layers and is a power of four or twice one. The skew table holds the zero element at exactly the
+// indices that are a power of two minus one. d-1 and 2d-1 are two of those indices and 3d-1 is none of
+// them, which leaves the two combinations above. The triples are built from the constants of
+// leo16KernelExponents, cycled so that the three of a triple are distinct and every constant reaches
+// all three slots.
 func leo16GroupTriples(stride int) [][3]ffe16 {
 	drawn := leo16KernelExponents()[2:]
 	out := make([][3]ffe16, 0, len(drawn)/stride*2+3)
@@ -366,9 +368,9 @@ func leo16GroupInputs(at, width int) [4][]byte {
 }
 
 // leo16GroupLoops runs the four butterflies of two buffers that the kernel of four buffers stands for,
-// with the Go loops of the package — the reference every kernel of four buffers has to answer the bytes
-// of. The four buffers of the group are bufs[0], bufs[1], bufs[2] and bufs[3], and the order of the four
-// calls is the one of one group of the inverse or of the forward transform.
+// with the Go loops of the package, which are the reference every kernel of four buffers has to answer
+// the bytes of. The four buffers of the group are bufs[0], bufs[1], bufs[2] and bufs[3], and the order
+// of the four calls is the one of one group of the inverse or of the forward transform.
 func leo16GroupLoops(bufs [][]byte, s1, s2, s3 ffe16, width int, inverse bool) {
 	if inverse {
 		leoIFFT16(nil, nil, bufs[0], bufs[1], s1, width)

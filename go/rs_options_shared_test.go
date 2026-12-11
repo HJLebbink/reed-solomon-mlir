@@ -72,7 +72,7 @@ const (
 	rsOptNoParity   = 12 // the parity list of EncodeIdx holds nothing
 )
 
-// rsOptCaseSet is a shard size list that the byte of a record pins, indexed by the case table below.
+// rsOptSizesByte is a shard size list that the byte of a record pins, indexed by the case table below.
 var rsOptSizesByte = []int{1, 4096}
 var rsOptSizesSmall = []int{64}
 var rsOptSizesWide = []int{1, 4096, 64}

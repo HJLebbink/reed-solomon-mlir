@@ -53,10 +53,10 @@ type gf256SearchShape struct {
 // count of cache lines.
 const gf256SearchServerShard = 87360
 
-// gf256SearchSizes are the shard sizes that BenchmarkGF256Search times a variant at: one shard of 4096
-// bytes, which the small cores of a machine keep inside their L1 cache, the shard of one block of an
-// object on a server of 12 data shards, and the whole of one block as one shard, which is the shard of
-// the set of two drives.
+// gf256SearchSizes are the shard sizes that BenchmarkGF256Search times a variant at. The list holds one
+// shard of 4096 bytes, which the small cores of a machine keep inside their L1 cache. The list holds the
+// shard of one block of an object on a server of 12 data shards. The list holds the whole of one block
+// as one shard, which is the shard of the set of two drives.
 var gf256SearchSizes = []int{4096, gf256SearchServerShard, 1 << 20}
 
 // gf256SearchBase is the code that this package runs for a searched shape when no variant of the search
@@ -201,9 +201,10 @@ var gf256SearchTableSizes = []int{4096, gf256SearchShard12, gf256SearchShard8, 1
 // of the shape answers both of them with the grouped coding, so only a row of the coefficient-bit family
 // has a plan form beside its row form.
 //
-// The range of every call is rounded down to a whole count of the widest block loop of the shape, which
-// is the same rounding for every code of one shape of one run: it comes from the variants that gen kept
-// for the shape and from the table that the machine chose by itself, and never from the code timed.
+// The range of every call is rounded down to a whole count of the widest block loop of the shape. That
+// rounding is the same for every code of one shape of one run. The rounding comes from the variants that
+// gen kept for the shape and from the table that the machine chose by itself. The rounding never comes
+// from the code that is timed.
 func BenchmarkGF256SearchTableBase(b *testing.B) {
 	families := gf256Families()
 	for _, f := range families {

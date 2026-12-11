@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// Compares the codec against the vectors the reference Go codec wrote.
+// Compares the codec against the vectors upstream wrote.
 //
 // testdata/vectors.bin of the Rust crate holds the field tables of the Go codec, the parity
 // shards it computes for every shape, shard size and matrix kind, and the block it reconstructs

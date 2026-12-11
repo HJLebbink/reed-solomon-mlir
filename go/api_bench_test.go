@@ -22,9 +22,9 @@ import (
 // compare with each other and with the row of the same name in the other package.
 //
 // The file calls nothing but the exported API that the package of this repository and the upstream
-// package of Klaus Post share, and every helper of it carries a name that upstream does not use, so
-// that `cargo xtask bench --base upstream` adds this same file to a copy of upstream and times the two
-// packages on the same rows under [BenchmarkAPI].
+// package of Klaus Post share. Every helper of the file carries a name that upstream does not use.
+// `cargo xtask bench --base upstream` therefore adds this same file to a copy of upstream and times the
+// two packages on the same rows under [BenchmarkAPI].
 
 // apiShapes are the shapes that every call of a coding row is timed on: a set of six drives and the
 // two sets that a storage server uses.

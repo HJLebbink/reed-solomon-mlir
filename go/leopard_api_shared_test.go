@@ -501,11 +501,12 @@ func leoAPIRunWork(i int) ([]leoAPIField, error) {
 // leoAPIRunBlockCase is both block records: it builds a codec of the case through New, with the allocator
 // the record names, codes the block, and rebuilds it when the record asks for that.
 //
-// Every record of the two kinds carries the same five answers ahead of any bytes, so that a reader knows
-// which call answered without having to guess it from the count of fields: the code of the error of New
-// and the message of that error, then the code of the error of the Encode or Reconstruct and its message,
-// then the count of shards whose bytes follow. The count is 0 for a record that New refused or whose call
-// answered an error, because neither has bytes that mean anything.
+// Every record of the two kinds carries the same five answers ahead of any bytes. A reader therefore
+// knows which call answered without guessing it from the count of fields. The first two answers are the
+// code of the error of New and the message of that error. The next two are the code of the error of the
+// Encode or Reconstruct and the message of that error. The last answer is the count of shards whose
+// bytes follow. The count is 0 for a record that New refused or whose call answered an error, because
+// neither has bytes that mean anything.
 func leoAPIRunBlockCase(b leoAPIBlockCase, rebuild bool, alloc WorkAllocator, keepBytes bool) ([]leoAPIField, error) {
 	enc, err := New(b.data, b.parity, leoAPIOpts(b.script, alloc)...)
 	fields := []leoAPIField{leoAPINum(leoAPIErrCode(err)), leoAPIBytes(leoAPIErrText(err))}

@@ -82,11 +82,12 @@ func TestGfniMatrixWordsAreTheCoefficients(t *testing.T) {
 }
 
 // TestCodeGenMatrixBlocksHoldTheNibbleTables checks the coefficient argument of the table kernels of the
-// targets of the nibble family: every block of twice the vector length holds the two tables of one
-// coefficient, the low-nibble table across the vector length at the head of the block and the
-// high-nibble table across the vector length after it, each the 16-byte table repeated across the half it
-// fills. The invariant it guards is that a lookup of either nibble of a byte of a data vector gives the
-// product of that nibble with the coefficient, in every one of the 16-byte copies the vector spans.
+// targets of the nibble family. Every block of twice the vector length holds the two tables of one
+// coefficient. The low-nibble table fills the vector length at the head of the block. The high-nibble
+// table fills the vector length after it. Each of the two holds the 16-byte table repeated across the
+// half it fills. The invariant is that a lookup of either nibble of a byte of a data vector gives the
+// product of that nibble with the coefficient. That product has to stand in every one of the 16-byte
+// copies the vector spans.
 func TestCodeGenMatrixBlocksHoldTheNibbleTables(t *testing.T) {
 	rnd := &xorshift{state: 0xFEEDFACEBAD0DEED}
 	for _, vectorLen := range []int{gf256Avx2Vector, gf256Avx512BWVector} {

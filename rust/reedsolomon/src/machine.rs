@@ -26,7 +26,7 @@
 use crate::gf256::MUL_TABLE;
 use crate::kernel::TableKernel;
 use crate::Kernel;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
 /// The bytes of the argument word of one coefficient of a GFNI kernel: the 8x8 bit matrix of the multiply. It is
@@ -172,8 +172,68 @@ struct Plan {
     tail: Option<KernelFn>,
 }
 
-/// The key of the plan cache: the coefficients, the shape and the form of one coding.
-type ArgKey = (usize, usize, bool, Vec<u8>);
+/// The key of the plan cache: one coding, named by its coefficients, its shape and the form of its outputs.
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct ArgKey {
+    inputs: usize,
+    outputs: usize,
+    /// Whether the coding writes its outputs instead of adding to what they hold.
+    clear: bool,
+    /// The coefficients of the coding, one byte each. The cache holds each key twice: once in the map and once
+    /// in the drop order. The `Arc` lets both share one copy of these bytes.
+    coefs: Arc<[u8]>,
+}
+
+/// The most plans one dispatch keeps. When a new plan would pass this count, the dispatch drops the plan it has
+/// kept longest. A server that rebuilds a new pattern of lost shards in every block therefore keeps a bounded
+/// cache. The bound equals `maxCachePatterns` of `go/rebuild_cache.go`.
+const MAX_CACHE_PATTERNS: usize = 1024;
+
+/// The most coefficient bytes, 1 MiB, that one dispatch keeps in the keys of its plans. A key holds one byte per
+/// coefficient, so 16 codings of the shape 256x256 fill the bound. When a new plan would pass the bound, the
+/// dispatch drops the plans it has kept longest until the bound holds again. It never drops the plan it stored
+/// last. The bound equals `maxCacheBytes` of `go/rebuild_cache.go`.
+const MAX_CACHE_BYTES: usize = 1 << 20;
+
+/// The plans one dispatch has built, held within the two bounds above.
+#[derive(Default)]
+struct Plans {
+    /// The plan of every coding the cache keeps.
+    by_key: HashMap<ArgKey, Arc<Plan>>,
+    /// The key of every entry of `by_key`, the one kept longest first. The queue holds one entry per map entry,
+    /// in the order the entries were stored, which is the order [`Plans::keep`] drops them in.
+    order: VecDeque<ArgKey>,
+    /// The coefficient bytes of the keys of `by_key`, which is what [`MAX_CACHE_BYTES`] bounds.
+    bytes: usize,
+}
+
+impl Plans {
+    /// Keeps `plan` as the plan of `key` and drops the plans kept longest until the cache again holds at most
+    /// [`MAX_CACHE_PATTERNS`] plans and at most [`MAX_CACHE_BYTES`] of coefficient bytes. The plan kept last
+    /// always stays, so a plan of more coefficients than [`MAX_CACHE_BYTES`] is all the cache holds. `key` names
+    /// a coding the caller looked for in the cache and did not find.
+    fn keep(&mut self, key: ArgKey, plan: Arc<Plan>) {
+        debug_assert!(
+            !self.by_key.contains_key(&key),
+            "the caller looked the coding up first"
+        );
+        self.bytes += key.coefs.len();
+        self.by_key.insert(key.clone(), plan);
+        self.order.push_back(key);
+        while self.order.len() > 1
+            && (self.order.len() > MAX_CACHE_PATTERNS || self.bytes > MAX_CACHE_BYTES)
+        {
+            let oldest = self
+                .order
+                .pop_front()
+                .expect("the queue holds the key of every entry");
+            self.bytes -= oldest.coefs.len();
+            self.by_key
+                .remove(&oldest)
+                .expect("the queue and the map hold the same keys");
+        }
+    }
+}
 
 /// The tables one kernel walks and the plans of the codings it has seen.
 ///
@@ -182,8 +242,9 @@ type ArgKey = (usize, usize, bool, Vec<u8>);
 pub(crate) struct Dispatch {
     /// The tables a coding walks, in the order of preference.
     tables: Vec<&'static Kernels>,
-    /// The plans by coding: coefficients, shape and form of the outputs.
-    plans: Mutex<HashMap<ArgKey, Arc<Plan>>>,
+    /// The plans by coding: coefficients, shape and form of the outputs, within the bounds of
+    /// [`MAX_CACHE_PATTERNS`] and [`MAX_CACHE_BYTES`].
+    plans: Mutex<Plans>,
 }
 
 impl Dispatch {
@@ -191,7 +252,7 @@ impl Dispatch {
     pub fn new(tables: Vec<&'static Kernels>) -> Self {
         Self {
             tables,
-            plans: Mutex::new(HashMap::new()),
+            plans: Mutex::new(Plans::default()),
         }
     }
 
@@ -220,19 +281,60 @@ impl Dispatch {
             .map(|plan| plan.name.clone())
     }
 
-    /// The plan of a coding, from the cache where one exists.
+    /// The plan of a coding, from the cache where one exists. A hit takes the lock once and clones one `Arc`. A
+    /// miss builds the plan and lets [`Plans::keep`] drop the plans kept longest until the cache is bounded again.
     fn plan(&self, coefs: &[u8], inputs: usize, outputs: usize, clear: bool) -> Option<Arc<Plan>> {
         if inputs == 0 || outputs == 0 || coefs.len() != inputs * outputs {
             return None;
         }
-        let key = (inputs, outputs, clear, coefs.to_vec());
+        let key = ArgKey {
+            inputs,
+            outputs,
+            clear,
+            coefs: Arc::from(coefs),
+        };
         let mut held = self.plans.lock().expect("the plan cache is never poisoned");
-        if let Some(plan) = held.get(&key) {
+        if let Some(plan) = held.by_key.get(&key) {
             return Some(Arc::clone(plan));
         }
         let plan = Arc::new(plan_of(&self.tables, coefs, inputs, outputs, clear)?);
-        held.insert(key, Arc::clone(&plan));
+        held.keep(key, Arc::clone(&plan));
         Some(plan)
+    }
+
+    /// The count of plans the cache holds, which the crate tests read.
+    #[cfg(test)]
+    fn plan_count(&self) -> usize {
+        self.plans
+            .lock()
+            .expect("the plan cache is never poisoned")
+            .by_key
+            .len()
+    }
+
+    /// The coefficient bytes the cache holds in the keys of its plans, which the crate tests read.
+    #[cfg(test)]
+    fn plan_bytes(&self) -> usize {
+        self.plans
+            .lock()
+            .expect("the plan cache is never poisoned")
+            .bytes
+    }
+
+    /// Whether the cache holds the plan of a coding, which is how the crate tests see a plan that was dropped.
+    #[cfg(test)]
+    fn holds_plan(&self, coefs: &[u8], inputs: usize, outputs: usize, clear: bool) -> bool {
+        let key = ArgKey {
+            inputs,
+            outputs,
+            clear,
+            coefs: Arc::from(coefs),
+        };
+        self.plans
+            .lock()
+            .expect("the plan cache is never poisoned")
+            .by_key
+            .contains_key(&key)
     }
 
     /// Codes the whole call with one row of a table this dispatch walks.
@@ -717,5 +819,188 @@ fn table_block(coef: u8, vector_len: usize, block: &mut [u8]) {
             block[at] = low;
             block[vector_len + at] = high;
         }
+    }
+}
+
+/// The tests of the plan cache: the two bounds and the rule that drops the plan kept longest. A test asks a
+/// dispatch only which plan the dispatch picks for a coding, so the fixture table holds rows that no test runs.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // The shape of a coding call, whose key holds 32 coefficients.
+    const INPUTS: usize = 8;
+    const OUTPUTS: usize = 4;
+
+    /// The count of inputs and of outputs of the wide fixture row. One key of that shape holds 64 KiB of
+    /// coefficients, so 16 of them fill [`MAX_CACHE_BYTES`] exactly.
+    const WIDE: usize = 256;
+
+    /// The build a fixture row names. No test runs it: a test reads the name of the plan a dispatch picks, so a
+    /// fixture row needs a function pointer and never calls it. The two spellings are the two declarations of
+    /// [`KernelFn`].
+    #[cfg(target_arch = "aarch64")]
+    unsafe extern "C" fn unused_build(
+        _matrix: *const u8,
+        _inputs: *const SliceHeader,
+        _outputs: *mut SliceHeader,
+        _start: usize,
+        _bytes: usize,
+    ) {
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    unsafe extern "sysv64" fn unused_build(
+        _matrix: *const u8,
+        _inputs: *const SliceHeader,
+        _outputs: *mut SliceHeader,
+        _start: usize,
+        _bytes: usize,
+    ) {
+    }
+
+    /// A table-family row of one shape: the row reads the coefficients of the coding it plans, so every coding of
+    /// that shape gets a plan of one part. The pass width of 64 bytes matters to no test, because a test runs no
+    /// part.
+    const fn table_row(name: &'static str, inputs: usize, outputs: usize) -> Row {
+        Row {
+            name,
+            inputs,
+            outputs,
+            bytes: 64,
+            fixed: None,
+            kernel: unused_build,
+            add: Some(unused_build),
+            tail: None,
+        }
+    }
+
+    /// The rows of the fixture table: the row of the coding shape, then the row of the wide shape.
+    static ROWS: [Row; 2] = [
+        table_row("mulTest_8x4_mlir", INPUTS, OUTPUTS),
+        table_row("mulTest_256x256_mlir", WIDE, WIDE),
+    ];
+
+    /// The table a cache test walks: the two fixture rows, no grid, and the coefficient argument of one word per
+    /// coefficient.
+    static TABLE: Kernels = Kernels {
+        name: "test",
+        rows: &ROWS,
+        pairs: &[],
+        nibble: 0,
+    };
+
+    /// The dispatch of the fixture table.
+    fn dispatch() -> Dispatch {
+        Dispatch::new(vec![&TABLE])
+    }
+
+    /// `count` coefficients of a coding, drawn from `seed`. Two codings of one seed are the same coding, and two
+    /// codings of different seeds differ.
+    fn coefs(seed: u64, count: usize) -> Vec<u8> {
+        let mut state = seed;
+        (0..count)
+            .map(|_| {
+                state = state
+                    .wrapping_mul(6_364_136_223_846_793_005)
+                    .wrapping_add(1_442_695_040_888_963_407);
+                (state >> 33) as u8
+            })
+            .collect()
+    }
+
+    /// The invariant: however many codings a dispatch sees, it keeps at most [`MAX_CACHE_PATTERNS`] plans. The
+    /// 2000 codings here share one small shape. Their keys stay far below the byte bound, so the count bound is
+    /// the one that acts.
+    #[test]
+    fn the_cache_holds_no_more_than_max_cache_patterns_plans_after_2000_codings() {
+        let cache = dispatch();
+        for seed in 0..2000u64 {
+            let name = cache
+                .plan_name(&coefs(seed, INPUTS * OUTPUTS), INPUTS, OUTPUTS, true)
+                .expect("the fixture table holds a row of the coding shape");
+            assert_eq!(name, ROWS[0].name, "the coding of seed {seed}");
+        }
+        assert_eq!(
+            cache.plan_count(),
+            MAX_CACHE_PATTERNS,
+            "the cache holds the newest plans of the 2000 codings"
+        );
+        assert!(
+            cache.plan_bytes() <= MAX_CACHE_BYTES,
+            "the cache holds {} bytes of coefficients",
+            cache.plan_bytes()
+        );
+    }
+
+    /// The invariant: a coding whose plan the cache dropped gets the same kernels when the dispatch sees that
+    /// coding again, because dropping a plan costs only the work of building the plan again.
+    #[test]
+    fn a_coding_whose_plan_the_cache_dropped_gets_the_same_kernels_again() {
+        let cache = dispatch();
+        let first = coefs(1, INPUTS * OUTPUTS);
+        let before = cache
+            .plan_name(&first, INPUTS, OUTPUTS, true)
+            .expect("the fixture table holds a row of the coding shape");
+        assert!(
+            cache.holds_plan(&first, INPUTS, OUTPUTS, true),
+            "the first coding kept its plan"
+        );
+        // The churn is longer than the cache and holds the coding of `first` nowhere in it, so the cache drops
+        // that plan before the coding of `first` is seen again.
+        for seed in 100..1300u64 {
+            cache
+                .plan_name(&coefs(seed, INPUTS * OUTPUTS), INPUTS, OUTPUTS, true)
+                .expect("the fixture table holds a row of the coding shape");
+        }
+        assert_eq!(
+            cache.plan_count(),
+            MAX_CACHE_PATTERNS,
+            "the churn filled the cache"
+        );
+        assert!(
+            !cache.holds_plan(&first, INPUTS, OUTPUTS, true),
+            "the churn dropped the plan kept longest"
+        );
+        let again = cache
+            .plan_name(&first, INPUTS, OUTPUTS, true)
+            .expect("the fixture table holds a row of the coding shape");
+        assert_eq!(again, before, "the plan built again names the same kernels");
+        assert!(
+            cache.holds_plan(&first, INPUTS, OUTPUTS, true),
+            "the plan built again is cached again"
+        );
+    }
+
+    /// The invariant: the byte bound holds on its own, whatever a caller codes. The 20 codings here share one wide
+    /// shape. Sixteen of them fill [`MAX_CACHE_BYTES`], while the count bound stays far from full.
+    #[test]
+    fn the_byte_bound_holds_for_a_shape_with_large_keys() {
+        let cache = dispatch();
+        let wide = WIDE * WIDE;
+        for seed in 0..20u64 {
+            let name = cache
+                .plan_name(&coefs(seed, wide), WIDE, WIDE, true)
+                .expect("the fixture table holds a row of the wide shape");
+            assert_eq!(name, ROWS[1].name, "the coding of seed {seed}");
+        }
+        assert_eq!(
+            cache.plan_bytes(),
+            MAX_CACHE_BYTES,
+            "the cache holds the newest plans that fit the byte bound"
+        );
+        assert_eq!(
+            cache.plan_count(),
+            MAX_CACHE_BYTES / wide,
+            "the count bound stayed clear of the cache"
+        );
+        assert!(
+            cache.holds_plan(&coefs(19, wide), WIDE, WIDE, true),
+            "the newest plan stayed"
+        );
+        assert!(
+            !cache.holds_plan(&coefs(0, wide), WIDE, WIDE, true),
+            "the plan kept longest went first"
+        );
     }
 }

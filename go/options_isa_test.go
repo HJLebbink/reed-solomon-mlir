@@ -64,10 +64,11 @@ func isaAllOffOptions() []Option {
 	return opts
 }
 
-// isaShapes are the shapes whose kernel name the tests of this file report: the two shapes of a storage
-// server, the square that every table holds a row of, the narrow shape that a rebuild of one lost shard
-// codes, the wide shape of a rebuild of three, and a shape wider than the grid of kernel pairs, which
-// no table holds a row of and which therefore runs as groups.
+// isaShapes are the shapes whose kernel name the tests of this file report. The list holds the two
+// shapes of a storage server and the square that every table holds a row of. The list holds the narrow
+// shape that a rebuild of one lost shard codes, and the wide shape of a rebuild of three. The list
+// holds a shape wider than the grid of kernel pairs. No table holds a row of that shape, so the shape
+// runs as groups.
 var isaShapes = [][2]int{{8, 4}, {12, 4}, {4, 4}, {2, 1}, {13, 3}, {16, 8}}
 
 // isaSizes are the shard sizes of these tests: one below a page, and one just past a page, which is a
