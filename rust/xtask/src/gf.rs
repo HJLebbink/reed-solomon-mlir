@@ -25,8 +25,8 @@ pub(crate) fn gf_mul(a: u8, b: u8) -> u8 {
     p
 }
 
-/// `a` to the power `n` the way `galExp` of the package does: a to the power 0 is 1, and 0 to any
-/// positive power is 0.
+/// `a` to the power `n`, the way the power function of upstream does it: a to the power 0 is 1, and
+/// 0 to any positive power is 0.
 pub(crate) fn gf_pow(a: u8, n: i32) -> u8 {
     if n == 0 {
         return 1;
@@ -153,16 +153,6 @@ pub(crate) fn gf_affine(c: u8) -> u64 {
     w
 }
 
-/// The product of every byte of a word with the same coefficient `c`, which is the multiply by the
-/// beta of an output of one eight byte block.
-pub(crate) fn gf_mul_word(c: u8, w: u64) -> u64 {
-    let mut out = 0u64;
-    for b in 0..8 {
-        out |= (gf_mul(c, (w >> (8 * b)) as u8) as u64) << (8 * b);
-    }
-    out
-}
-
 /// The coordinate of every field element in the basis 1, beta, beta^2, ..., beta^7: the eight bits
 /// a_k with c = sum of a_k * beta^k. The eight powers have to be independent over GF(2), which is
 /// what makes every element have one coordinate; the enumeration below takes the 256 combinations
@@ -235,7 +225,7 @@ mod tests {
         assert_eq!(gf_affine(2), 0x8001828488102040);
         assert_eq!(gf_affine(1), 0x0102040810204080);
         let w = 0x0123456789abcdef;
-        assert_eq!(gf_mul_word(2, w), {
+        assert_eq!(naive_word(&[2], &[w]), {
             let mut out = 0u64;
             for b in 0..8 {
                 out |= (gf_mul(2, (w >> (8 * b)) as u8) as u64) << (8 * b);

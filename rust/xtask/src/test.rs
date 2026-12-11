@@ -1,9 +1,10 @@
 //! The test command: the checks of the Go package, in the order that gives an answer soonest, and
 //! stopping at the first failure.
 //!
-//! The steps cover the formatting of every tracked Go file of the package, the build of the package
-//! for both architectures, the tests of the package in the modes default, noasm and nopshufb, and
-//! the check that the generated files of the package are what the lowering writes.
+//! The steps cover the formatting of the tracked Go files of the package root and of its `_gen`
+//! directory, the build of the package for both architectures, the tests of the package in the
+//! modes default, noasm and nopshufb, and the check that the generated files of the package are
+//! what the lowering writes.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -49,7 +50,7 @@ impl TestCmd {
             match s.run(x) {
                 Ran::Done(line) if line.is_empty() => x.step(&s.name),
                 Ran::Done(line) => x.step(&format!("{}: {}", s.name, line)),
-                // The step wrote the status line of itself, which the run leaves as it is.
+                // The step already wrote its own status line, which the run leaves as it is.
                 Ran::Announced => {}
                 Ran::Failed(output, message) => {
                     x.fail(&s.display());
@@ -160,7 +161,7 @@ enum Ran {
     /// The step is done and says `line` beside its name, which is empty when it wrote nothing worth
     /// keeping.
     Done(String),
-    /// The step is done and wrote the status line of itself, which the run leaves alone.
+    /// The step already wrote its own status line, which the run leaves as it is.
     Announced,
     /// The whole output of a step that failed, for the run to echo, with the text that ends the run.
     Failed(String, String),
@@ -252,9 +253,9 @@ fn last_done(out: &str) -> String {
     line
 }
 
-/// Checks every tracked Go file of the package with gofmt, and returns the files that are not
-/// formatted with the number of files it looked at. The copies of the files go in a directory of the
-/// run that this call removes again.
+/// Checks the tracked Go files of the package root and of its `_gen` directory with gofmt, and
+/// returns the files that are not formatted with the number of files it looked at. The copies of the
+/// files go in a directory of the run that this call removes again.
 fn gofmt(dir: &Path, work: &WorkDir) -> Result<(Vec<String>, usize), (String, String)> {
     let run = work.dir("gofmt");
     gofmt_tree(dir, &run)
@@ -264,8 +265,8 @@ fn gofmt(dir: &Path, work: &WorkDir) -> Result<(Vec<String>, usize), (String, St
 /// that are not formatted and the number of files it looked at.
 ///
 /// gofmt reads one file per run of its standard input, so every file is copied into the directory of
-/// the run with its carriage returns taken away, which a Windows checkout puts at the end of a line
-/// where gofmt wants LF, and one run of the tool then reports on the whole tree.
+/// the run first. The copy has its carriage returns taken away: a Windows checkout puts one at the
+/// end of a line where gofmt wants LF. One run of the tool then reports on the whole tree.
 fn gofmt_tree(dir: &Path, run: &Path) -> Result<(Vec<String>, usize), (String, String)> {
     let mut copies: Vec<(PathBuf, String)> = Vec::new();
     let mut checked = 0;
@@ -385,7 +386,7 @@ mod tests {
         let paths = Paths {
             llvm: String::new(),
             mlir: String::new(),
-            out: "C:/Temp/reedsolomon-gf256/pkg-rsxt-5".to_string(),
+            out: "C:/Temp/reedsolomon-gf256/pkg".to_string(),
             nets: String::new(),
             work: String::new(),
             rust: String::new(),

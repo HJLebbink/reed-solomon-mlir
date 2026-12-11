@@ -880,20 +880,7 @@ impl SearchGenCmd {
     pub(crate) fn run(&self, x: &Out) -> Result<(), String> {
         let mut paths = self.paths.clone();
         paths.resolve()?;
-        if self.arch.is_empty() {
-            return Err(format!(
-                "gen needs the architecture to enumerate, name it with --arch: {}",
-                SEARCH_ARCHS.join(" or ")
-            ));
-        }
         let models = search_models(&self.arch);
-        if models.is_empty() {
-            return Err(format!(
-                "unknown --arch {}: gen enumerates {}",
-                json_str(&self.arch),
-                SEARCH_ARCHS.join(" and ")
-            ));
-        }
         let targets = search_targets(&self.arch);
         if targets.is_empty() {
             return Err(format!(

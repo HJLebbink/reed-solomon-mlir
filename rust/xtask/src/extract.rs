@@ -525,7 +525,7 @@ inner:
     }
 
     /// Reads the body of a function that holds no label and no constant pool, which is the shape of
-    /// the kernel of this package: the code alone, with nothing to name.
+    /// an arm64 kernel of this package: the code alone, with nothing to name.
     #[test]
     fn extract_reads_a_body_with_no_pool() {
         let body = extract(LISTING, "inner").expect("the listing holds the function");

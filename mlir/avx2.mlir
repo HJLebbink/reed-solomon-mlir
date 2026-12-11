@@ -87,7 +87,7 @@ func.func private @mul(%d: vector<32xi8>, %c: vector<2 x 32 x i8>) -> vector<32x
 // right by seven turns the top bit of every byte into a byte of 0xFF, and the mask of 0x1D keeps
 // the reduction polynomial in the bytes that are set. The four operations are the whole multiply,
 // and the last XOR is the XOR of Horner's rule that folds the step into the level above it. The
-// target has no three-input XOR, so that one stays two instructions here, where the AVX-512 target
+// target has no ternary XOR, so that one stays two instructions here, where the AVX-512 target
 // folds the same pair into one.
 func.func private @mul2(%d: vector<32xi8>) -> vector<32xi8> {
   %c7 = arith.constant dense<7> : vector<32 x i8>

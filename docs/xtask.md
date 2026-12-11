@@ -24,8 +24,9 @@
     cargo xtask lower --check         # fails, naming each file, when either side differs
     cargo xtask lower --out <dir>     # writes the Go files into another checkout of the package
 
-`--leo` lowers the Leopard kernels only. The six Rust files always go into `rust/reedsolomon/src/` of
-this worktree, also with `--out`.
+`--leo` lowers the Leopard kernels only, and leaves the six Rust files of the crate as they stand.
+The six Rust files of a full run always go into `rust/reedsolomon/src/` of this worktree, also with
+`--out`.
 
 ### `export-upstream`
 
@@ -58,13 +59,13 @@ functions. A kernel that codes more than 64 bytes per pass leaves the bytes of o
 byte loop that upstream runs beside the kernels. The command therefore fails when the largest block of
 a table is above 64 bytes, and its message names the table and every pair of it above 64 bytes. The
 block of a table is the largest pass of its narrow kernels, because the wide kernels of a pair round
-the count of a call down on their own. The pair of a shape of the grid takes the setting of
-`grid_knob` in `rust/xtask/src/kernels.rs`, whose block loop stays within one piece. In the AVX2
-table, where the setting the pair would run covers more than 64 bytes per pass, the pair also names
-the two kernels of that setting, with the pass of their block loop. Each exported function then codes such a
-shape in two calls: the wide kernel over the largest multiple of its pass that the count holds, and
-the narrow kernel over the rest, which is 0 or 64 bytes. The export reads the wide kernels out of the
-same pair table the package reads, so the two run the same kernels of a shape.
+the count of a call down on their own. The pair of a shape normally runs the setting that
+`grid_knob` gives it. In the AVX2 table that setting covers more than 64 bytes in one pass. Such a
+pair names the two kernels of that setting too, with the pass of the block loop of each kernel.
+Each exported function then codes such a shape in two calls: the wide kernel over the largest
+multiple of its pass that the count holds, and the narrow kernel over the rest, which is 0 or 64
+bytes. The export reads the wide kernels out of the same pair table the package reads, so the
+exported function and the dispatch of the package run the same kernels of a shape.
 
 Each declaration carries one sentence: the shape and the bytes per pass. One comment above the
 kernels of a table says what they multiply with, what `matrix` holds and what their names say.

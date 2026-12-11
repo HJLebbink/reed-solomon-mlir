@@ -57,8 +57,7 @@ impl GraphCmd {
     pub(crate) fn run(&self, x: &Out) -> Result<(), String> {
         let s = graph_shape(&self.shape, self.beta)?;
         let levels = graph_levels(&self.reuse)?;
-        let kind = parse_cbit_xor(&self.xor)
-            .ok_or_else(|| format!("--xor {:?}: want binary or ternary", self.xor))?;
+        let kind = parse_cbit_xor(&self.xor).expect("--xor names one of the two kinds of XOR");
         if self.dir == "-" && levels.len() != 1 {
             return Err(
                 r#"--dir "-" prints one document, so ask for exactly one level with --reuse"#

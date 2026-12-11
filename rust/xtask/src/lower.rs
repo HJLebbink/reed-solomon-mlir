@@ -4,12 +4,12 @@
 //! Each kernel is lowered with the LLVM tools: `mlir-opt` takes it from the dialects it is written
 //! in to the LLVM dialect, `mlir-translate` turns that into LLVM IR, `opt` optimizes it with its
 //! stack frame kept above the stack pointer, and `llc` writes the assembly of the target, in Intel
-//! syntax for the x86-64 ones. The body of the kernel function and the constant pool it reads are then
-//! assembled with `llvm-mc`, and the bytes of the result go into a Go assembly file as QUAD, LONG,
-//! WORD and BYTE lines, each commented with the instruction it holds. Nothing is rewritten into Go
-//! assembly syntax. A listing that needs a relocation, because it reaches outside its own bytes,
-//! fails the run, and so does a branch to anything that is not inside the kernel, and a write of a
-//! register the Go runtime keeps to itself.
+//! syntax for the x86-64 ones. The body of the kernel function and the constant pool it reads are
+//! then assembled with `llvm-mc`, and the bytes of the result go into a Go assembly file as QUAD,
+//! LONG, WORD and BYTE lines. The first line of each instruction carries the instruction as a
+//! comment. Nothing is rewritten into Go assembly syntax. A listing that needs a relocation, because
+//! it reaches outside its own bytes, fails the run, and so does a branch to anything that is not
+//! inside the kernel, and a write of a register the Go runtime keeps to itself.
 //!
 //! The kernel gets a NOSPLIT function of its own, entered with the arguments in the registers of the
 //! calling convention of its target: the System V ones for x86-64, R0 to R4 of the Arm procedure call
@@ -407,11 +407,6 @@ pub(crate) struct LowerCmd {
 
 impl LowerCmd {
     pub(crate) fn run(&self, x: &Out) -> Result<(), String> {
-        if self.leo && self.check {
-            return Err(
-                "lower -leo writes the Leopard files only, which -check cannot compare".to_string(),
-            );
-        }
         let mut paths = self.paths.clone();
         paths.resolve()?;
         let work = WorkDir::of(&paths.work)?;
@@ -559,8 +554,8 @@ impl LowerCmd {
             if !rows[at].is_empty() {
                 p.decl.push_str(&slice_table(&rows[at]));
             }
-            // The slice entries stand at the end of the file, so that the machine code of the kernels and
-            // the glue of their list entries keep the bytes they had before the entries existed.
+            // The slice entries stand at the end of the file, so that adding one never moves the
+            // machine code of a kernel or the glue of its list entry.
             p.s.push_str(&tails[at]);
         }
         let mut names = write_pairs(&pairs, dir)?;
@@ -775,9 +770,9 @@ pub(crate) struct Generated {
     /// The deepest byte of stack the kernel reaches below the pointer it is entered with, which the
     /// comment of the generated Go kernel carries and the Rust crate checks against its stack.
     pub depth: i64,
-    /// The text of the slice entry of the kernel, which the run writes at the end of the file of its pair
-    /// rather than beside the kernel, so that the machine code of every kernel stands where it stood before
-    /// the entry existed. A kernel without a slice entry leaves it empty.
+    /// The text of the slice entry of the kernel, which the run writes at the end of the file of its
+    /// pair rather than beside the kernel, so that adding an entry never moves the machine code of a
+    /// kernel. A kernel without a slice entry leaves it empty.
     pub slice: String,
 }
 
@@ -1271,7 +1266,7 @@ const BODY_OPS: [&str; 5] = [
 
 /// Fails when the lowering left a loop of the body or a call to one of its helpers in the kernel: the
 /// block loop must hold straight-line code, the way the kernels written by hand do, and the kernel
-/// bytes can hold no call outside themselves.
+/// bytes can hold no call to code outside the kernel.
 fn check_straight_line(llvm: &[u8], name: &str) -> Result<(), String> {
     for line in split_lines(&String::from_utf8_lossy(llvm)) {
         let mut t = line.trim();
@@ -1437,7 +1432,7 @@ func.func @mulGFNI_12x4_64_mlir_u2l() { // gf256:name
         );
     }
 
-    /// Names the bytes the kernel leaves to the masked kernel or to the byte loop of the package.
+    /// Fails a lowering that left a loop of the body or a call of one of its helpers in the kernel.
     #[test]
     fn straight_line_rejects_a_loop_of_the_body() {
         check_straight_line(b"  %0 = arith.addi %a, %b : i32\n", "k").expect("no loop");

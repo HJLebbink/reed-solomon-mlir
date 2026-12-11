@@ -807,7 +807,7 @@ impl CbitNet {
         val.extend_from_slice(input);
         for op in &self.ops {
             let v = if op.mul {
-                crate::gf::gf_mul_word(op.cst, val[op.src[0] as usize])
+                crate::gf::naive_word(&[op.cst], &[val[op.src[0] as usize]])
             } else if op.three {
                 val[op.src[0] as usize] ^ val[op.src[1] as usize] ^ val[op.src[2] as usize]
             } else {

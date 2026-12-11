@@ -300,11 +300,11 @@ fn re_reg_arm64() -> &'static Regex {
     R.get_or_init(|| Regex::new(r"^([wx])([0-9]{1,2})$").expect("general register"))
 }
 
-/// Fails when a kernel of the arm64 target touches the register that holds g, which a signal handler
-/// reads while the kernel runs, or when it changes a register of the Go runtime or of the Arm
-/// procedure call standard that it does not put back before it returns. A kernel gets its frame
-/// record from the call of its glue, so the store of R29 and R30 of its prologue is the save the check
-/// asks for and the load of its epilogue puts them back.
+/// Fails when a kernel of the arm64 target touches the register that holds g: a signal handler reads
+/// that register while the kernel runs. Fails as well when the kernel changes a register of the Go
+/// runtime or of the Arm procedure call standard and does not put it back before it returns. A kernel
+/// gets its frame record from the call of its glue, so the store of R29 and R30 of its prologue is the
+/// save the check asks for and the load of its epilogue puts them back.
 pub(crate) fn check_aapcs(insns: &[Insn]) -> Result<(), String> {
     // The lower case text of every instruction is read once, because the check of a register a kernel
     // writes walks the whole listing looking for the save and the load of it.
@@ -812,8 +812,8 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
 
-    /// A nonempty list of registers to hold the check to, which the amd64 list no longer provides:
-    /// every register of that target is free for a kernel of it.
+    /// A nonempty list of registers to hold the check to. The amd64 list is empty, because every
+    /// register of that target is free for a kernel of it.
     const RESERVED_FOR_TEST: &[&str] = &["r12", "r12d", "r12w", "r12b"];
 
     /// Walks an object file of each kind past the check that keeps a kernel free of relocations: one

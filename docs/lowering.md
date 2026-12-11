@@ -38,7 +38,8 @@ The kernels come from the files of `mlir/`:
 3. **Assembly.** `llvm-mc` assembles the code and the constant pool together. The code
    then reaches the pool without a relocation. `llvm-objdump` reads the bytes back out.
 4. **Go assembly.** `xtask lower` writes the bytes as `QUAD`, `LONG`, `WORD` and `BYTE` lines in a
-   `NOSPLIT|NOFRAME` function. Each line carries the instruction as a comment.
+   `NOSPLIT|NOFRAME` function. The first line of each instruction carries the instruction as a
+   comment.
 5. **Glue.** A glue function with the Go signature loads the Go arguments into the registers of the
    C calling convention and calls the bytes. The Go file beside the assembly file declares the glue
    function.
@@ -60,10 +61,10 @@ the stack bound. The glue function makes that safe:
 The frame holds that move plus 128 bytes. Every byte that the kernel writes then lies inside the
 frame that Go checked. `frame_plan` in `rust/xtask/src/kernels.rs` computes both numbers.
 
-On amd64 the glue keeps the pointer of the call in BX, a register that the C calling convention
-makes the callee save, so the kernel hands the register back before it returns. The glue never
-writes BP: Go keeps BP as the frame pointer that the runtime, the profilers and the debuggers
-unwind with, and the Go assembler saves and restores BP on its own around a function with a frame.
+On amd64 the glue keeps the pointer of the call in BX. The C calling convention makes BX a register
+that the callee keeps, so the kernel hands BX back before it returns. The glue never writes BP. Go
+keeps BP as the frame pointer that the runtime, the profilers and the debuggers unwind with. The Go
+assembler saves and restores BP on its own around a function with a frame.
 On arm64 the glue moves the pointer back down with an instruction of its own, so the arm64 glue
 needs no register for the pointer.
 
@@ -85,11 +86,11 @@ LLVM picks the order of the instructions for the CPU model.
 The tool stops with an error when a kernel:
 
 - holds a relocation or a branch out of the code of the kernel;
-- writes R14 on amd64, which holds the Go goroutine pointer;
 - writes x28 on arm64, which holds the Go goroutine pointer;
-- changes x18, x26, x27, x29 or x30 on arm64 without restoring the register.
+- changes a register x18 to x30 on arm64 without restoring the register.
 
-`lower --check` lowers every kernel into a directory of its own inside the work directory. The flag
+`lower --check` lowers the kernels of the run into a directory of its own inside the work directory,
+with one file per kernel step, named after the kernel. The flag
 `--work` names that directory, which is `target/xtask` under `rust/` when the flag names none. The
 check then compares every generated file of the run with the file of the same name in the package
 that `--out` names, and the check writes nothing into that package. The carriage returns of both

@@ -11,9 +11,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 pub(crate) struct Llvm {
     dir: Option<PathBuf>,
     /// The program name of each tool a run found, so that the thousands of calls of one run look
-    /// at the disk once per tool. It stands behind a reference count because one run needs the same
-    /// tools twice over, for the lowering of a kernel and for the model of its loop, and both of them
-    /// should look at the disk once.
+    /// at the disk once per tool. The names stand behind a reference count, because one run needs
+    /// the same tools twice over, for the lowering of a kernel and for the model of its loop.
     paths: Arc<OnceLock<Mutex<HashMap<String, PathBuf>>>>,
 }
 
@@ -93,10 +92,10 @@ fn with_exe(path: &Path) -> PathBuf {
 }
 
 /// The pass that takes one level of the constant loops of the body away, fully unrolling every
-/// loop whose bounds are constants. It is a pass of a function, and a nested pass manager is the
-/// way to name one, and it runs `UNROLL_ROUNDS` times: one round removes the innermost loops of a
-/// nest, so the deeper the loops of a body nest, the more rounds it needs. The lower command fails
-/// when a loop of the body is left afterwards.
+/// loop whose bounds are constants. The pass works on one function, which a nested pass manager
+/// names. The pipeline holds `UNROLL_ROUNDS` copies of it. One round removes the innermost loops of
+/// a nest, so a deeper nest needs more rounds. The lower command fails when a loop of the body is
+/// left afterwards.
 const UNROLL: &str = "func.func(affine-loop-unroll{unroll-factor=-1})";
 const UNROLL_ROUNDS: usize = 6;
 
@@ -108,8 +107,8 @@ pub(crate) fn passes() -> Vec<&'static str> {
 
 /// The pass list of the lowering. The constant loops of the body go first, so that the block loop
 /// holds straight-line code the way the kernels written by hand do, and `lower-affine` then takes
-/// the affine dialect to the standard ones; the rest is the list the kernels of this package have
-/// always been lowered with.
+/// the affine dialect to the standard ones. The rest takes the lowered dialects to the LLVM dialect
+/// and reconciles the casts the lowering leaves.
 static PIPELINE: OnceLock<String> = OnceLock::new();
 
 /// The `--pass-pipeline=` argument of `mlir-opt`, built once per process.

@@ -90,15 +90,15 @@ goes away again when the run is done.";
 const LOWER_DETAIL: &str = "\
 mlir-opt, mlir-translate, opt and llc turn each kernel into a listing, llvm-mc
 assembles its body and its constant pool, and the bytes go into byte-holding lines of
-the assembly file of its target, each commented with the instruction it holds. The glue
-of the kernel, which loads the Go arguments into the registers of the calling convention
-of the target, is written into the same file, and its declaration into the Go file of it.
-Two runs write the same bytes.";
+the assembly file of its target. The first line of each instruction carries the
+instruction as a comment. The glue of the kernel, which loads the Go arguments into
+the registers of the calling convention of the target, is written into the same file,
+and its declaration into the Go file of it. Two runs write the same bytes.";
 
 /// The detail of the help of the test command, beside its summary.
 const TEST_DETAIL: &str = "\
 With --out the steps run in this order:
-  gofmt of every tracked Go file of the package
+  gofmt of the tracked Go files of the package root and of its _gen directory
   go vet ./... of the package for amd64 and for arm64
   go test -count=1 -short ./... of the package
   the same with -tags noasm and with -tags nopshufb
@@ -120,12 +120,13 @@ before it means anything.
 --base upstream times the package of --out against the Go package of Klaus Post
 rather than against another tree. The command copies that package the same way the
 vectors command does, at the commit the tool pins, into the work directory, adds
-go/block_test.go and go/api_bench_test.go of this repository, which hold
-BenchmarkBlock, BenchmarkReconstruct and BenchmarkAPI and call nothing but the API
-the two packages share, and builds the test binary of the copy. --package names a
-local copy of that package at the same commit, which is what a machine without
-network uses; the command copies that directory the same way and writes nothing into
-it. The table names the two columns upstream and go/ in this mode.";
+go/block_test.go, go/api_bench_test.go and go/isa_bench_test.go of this repository,
+which hold BenchmarkBlock, BenchmarkReconstruct, BenchmarkAPI and BenchmarkISA and
+call nothing but the API the two packages share, and builds the test binary of the
+copy. --package names a local copy of that package at the same commit, which is what
+a machine without network uses; the command copies that directory the same way and
+writes nothing into it. The table names the two columns upstream and go/ in this
+mode.";
 
 /// The detail of the help of the search command, beside its summary.
 const SEARCH_DETAIL: &str = "\
@@ -186,8 +187,7 @@ fn main() {
         Some(("test", m)) => {
             let paths = paths_of(m);
             if paths.out.is_empty() {
-                // With no package named the command checks this workspace, which is what it has
-                // always checked.
+                // With no package named, the command checks this workspace.
                 run_test(&dirs)
             } else {
                 code_of(
@@ -350,6 +350,7 @@ fn command(color: clap::ColorChoice) -> ClapCommand {
                     Arg::new("leo")
                         .long("leo")
                         .action(ArgAction::SetTrue)
+                        .conflicts_with("check")
                         .help("lower the kernels of the Leopard family only, into the pair of generated files of each architecture"),
                 ),
         )
@@ -405,6 +406,7 @@ fn command(color: clap::ColorChoice) -> ClapCommand {
                     Arg::new("base")
                         .long("base")
                         .value_name("dir")
+                        .required(true)
                         .help("the tree to time against, or \"upstream\" for the Go package of Klaus Post at the commit the tool pins (required)"),
                 )
                 .arg(
@@ -430,7 +432,7 @@ fn command(color: clap::ColorChoice) -> ClapCommand {
                     Arg::new("count")
                         .long("count")
                         .value_name("n")
-                        .value_parser(clap::value_parser!(i64))
+                        .value_parser(clap::value_parser!(i64).range(1..))
                         .help("the runs of each tree (default 5)"),
                 )
                 .arg(
@@ -469,7 +471,7 @@ fn command(color: clap::ColorChoice) -> ClapCommand {
                             Arg::new("xor")
                                 .long("xor")
                                 .value_name("kind")
-                                .default_value("")
+                                .value_parser(["binary", "ternary"])
                                 .help("the kind of network to search, binary or ternary (default: each kind that a target of the shape has)"),
                         )
                         .arg(
@@ -502,7 +504,8 @@ fn command(color: clap::ColorChoice) -> ClapCommand {
                             Arg::new("arch")
                                 .long("arch")
                                 .value_name("arch")
-                                .default_value("")
+                                .required(true)
+                                .value_parser(["amd64", "arm64"])
                                 .help("the architecture to enumerate, amd64 or arm64 (required)"),
                         )
                         .arg(
@@ -584,6 +587,7 @@ fn command(color: clap::ColorChoice) -> ClapCommand {
                         .long("xor")
                         .value_name("kind")
                         .default_value("ternary")
+                        .value_parser(["binary", "ternary"])
                         .help("the network the full level draws: binary, or ternary for the targets with a ternary XOR"),
                 )
                 .arg(

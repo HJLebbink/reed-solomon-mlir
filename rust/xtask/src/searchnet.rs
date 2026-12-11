@@ -1139,13 +1139,7 @@ impl SearchNetCmd {
         }
         self.paths.resolve()?;
         let shapes = cbit_shapes_named(&self.shapes)?;
-        let only = if self.xor.is_empty() {
-            None
-        } else {
-            let kind = parse_cbit_xor(&self.xor)
-                .ok_or_else(|| format!("--xor {:?}: want binary or ternary", self.xor))?;
-            Some(kind)
-        };
+        let only = parse_cbit_xor(&self.xor);
         std::fs::create_dir_all(&self.paths.nets)
             .map_err(|e| format!("{}: {e}", self.paths.nets))?;
         let mut wrote = 0;

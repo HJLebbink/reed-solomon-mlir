@@ -115,9 +115,6 @@ impl BenchCmd {
     /// table of their medians. The trees are the package of `--out` and the tree of `--base`, or,
     /// when `--base` names upstream, that package and a copy of the package of Klaus Post.
     pub(crate) fn run(&mut self, x: &Out) -> Result<(), String> {
-        if self.base.is_empty() {
-            return Err("bench needs the tree to time against, name it with --base".to_string());
-        }
         let upstream = is_upstream(&self.base);
         if upstream {
             if !self.package.is_empty() && !is_package_root(&self.package) {
@@ -136,9 +133,6 @@ impl BenchCmd {
         // Left alone, --out is the go directory of this repository, the directory that lower and
         // search gen fill in too.
         default_root(&mut self.out)?;
-        if self.count < 1 {
-            return Err(format!("--count wants at least 1 run, not {}", self.count));
-        }
         check_filter(self.cpu, &self.filter)?;
 
         let work = WorkDir::of(&self.work)?;
