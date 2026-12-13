@@ -2,18 +2,48 @@
 //! the shapes and knob settings each of them holds, and the text of the assembly and of the glue of
 //! one kernel.
 
+/// Where the block loop of a kernel reads the coefficients of its shape: the H knob of a kernel name.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Hoist {
+    /// Every coefficient is read before the block loop.
+    All,
+    /// The coefficients whose tables the vector registers of the target reach are read before the
+    /// block loop and the rest inside it, right before their use.
+    Fit,
+    /// Every coefficient is read inside the block loop, right before its use.
+    None,
+}
+
+impl From<bool> for Hoist {
+    /// The setting of the two settings the kernel table pins, which name the place a coefficient is
+    /// read and nothing else.
+    fn from(flag: bool) -> Hoist {
+        if flag {
+            Hoist::All
+        } else {
+            Hoist::None
+        }
+    }
+}
+
 /// One setting of the two knobs of the body.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Knob {
     pub vectors: i32,
-    pub hoist: bool,
+    pub hoist: Hoist,
 }
 
 impl Knob {
     /// The two knobs as a variant names them: u2l for two data vectors of one input per iteration
-    /// and the coefficients read inside the block loop.
+    /// and the coefficients read inside the block loop, and u2p for two of them with the coefficients
+    /// the registers reach read before the loop and the rest inside it.
     pub fn impl_(&self) -> String {
-        format!("u{}{}", self.vectors, if self.hoist { "h" } else { "l" })
+        let read = match self.hoist {
+            Hoist::All => "h",
+            Hoist::Fit => "p",
+            Hoist::None => "l",
+        };
+        format!("u{}{}", self.vectors, read)
     }
 }
 
@@ -29,7 +59,10 @@ const fn shape(inputs: i32, outputs: i32) -> Shape {
 }
 
 pub(crate) const fn knob(vectors: i32, hoist: bool) -> Knob {
-    Knob { vectors, hoist }
+    Knob {
+        vectors,
+        hoist: if hoist { Hoist::All } else { Hoist::None },
+    }
 }
 
 /// One scheduling model of a CPU: the name that `opt`, `llc` and `llvm-mca` are given for it, and the
@@ -1505,19 +1538,72 @@ static TAIL_ROWS_GFNI512: &[(Shape, Knob)] = &[
 /// twice the vector registers of the target would spend the loop spilling them, so it reads them
 /// inside the loop only.
 pub(crate) fn search_knobs(t: &Target, inputs: i32, outputs: i32) -> Vec<Knob> {
+    settings(t, inputs, outputs, false)
+}
+
+/// The settings of the two knobs the search of a shape times: those of `search_knobs`, and beside the
+/// pair of the H knob they name a third one, the setting that holds the coefficients `held_tables`
+/// counts and reads the rest inside the block loop. A setting of the H knob that reaches the whole
+/// count of coefficients of the shape or none of them is no third setting: the kernel it lowers to is
+/// the one of the setting the pair already holds, under another letter.
+pub(crate) fn ranked_knobs(t: &Target, inputs: i32, outputs: i32) -> Vec<Knob> {
+    settings(t, inputs, outputs, true)
+}
+
+/// The settings of the two knobs, U ascending and for each U the hoisted reads first, the settings of
+/// the pair of the H knob that the target allows for the shape. With `partial` the third setting of
+/// that knob, the partial hold, stands between the two of the pair wherever it holds a count of
+/// coefficients that is neither none of them nor all of them.
+fn settings(t: &Target, inputs: i32, outputs: i32, partial: bool) -> Vec<Knob> {
     let coef_regs = (t.coef_bytes + t.width - 1) / t.width;
-    let hoists: &[bool] = if inputs * outputs * coef_regs > 2 * t.vector_regs {
-        &[false]
-    } else {
-        &[true, false]
-    };
+    let whole = inputs * outputs * coef_regs <= 2 * t.vector_regs;
     let mut knobs = Vec::new();
     for u in t.vectors {
-        for h in hoists {
-            knobs.push(knob(*u, *h));
+        if whole {
+            knobs.push(knob_h(*u, Hoist::All));
         }
+        if partial {
+            let held = held_tables(t, inputs, outputs, *u);
+            if held > 0 && held < inputs * outputs {
+                knobs.push(knob_h(*u, Hoist::Fit));
+            }
+        }
+        knobs.push(knob_h(*u, Hoist::None));
     }
     knobs
+}
+
+/// The count of coefficients of the shape whose tables the block loop of a kernel of the partial hold
+/// keeps in its vector registers, counted from the first coefficient of the shape. The rest are read
+/// inside the loop.
+///
+/// A target whose multiply reads the pair of nibble tables of a coefficient is the one the count means
+/// something for: every one of those tables is a vector of its own, and a kernel that holds more of
+/// them than the registers of the machine reach spills the tables it holds above this count into the
+/// frame of the call, to read them back from it on every pass of the loop. The count leaves the
+/// registers the loop needs for what it multiplies with, and shares what is left between the tables:
+/// the accumulators of every output and every data vector, the data vector of the input in hand with
+/// its two nibble copies, the two tables of the coefficient the loop reads inside itself, the mask of
+/// `0x0F` that splits a byte, and the product of the two lookups that the XOR of the multiply
+/// consumes. What is left holds two tables apiece. For 10x2 at two data vectors that is the half of
+/// the 40 tables of the shape, 18 of them, which is what the hand-written kernel of the same shape
+/// and setting keeps in registers on the same machine.
+pub(crate) fn held_tables(t: &Target, inputs: i32, outputs: i32, vectors: i32) -> i32 {
+    let coef_regs = (t.coef_bytes + t.width - 1) / t.width;
+    if coef_regs < 2 {
+        return 0;
+    }
+    let held_for = outputs * vectors + 3 * vectors + coef_regs + 2;
+    let free = t.vector_regs - held_for;
+    if free < coef_regs {
+        return 0;
+    }
+    (free / coef_regs).min(inputs * outputs)
+}
+
+/// One setting of the two knobs of the body.
+pub(crate) const fn knob_h(vectors: i32, hoist: Hoist) -> Knob {
+    Knob { vectors, hoist }
 }
 
 /// The Go arguments every kernel of this package takes. The glue reads each of them at the offset
@@ -1553,8 +1639,10 @@ pub(crate) struct Kernel {
     pub inputs: i32,
     pub outputs: i32,
     pub vectors: i32,
-    /// The H knob: the coefficients are read before the block loop at true and inside it at false.
-    pub hoist: bool,
+    /// The H knob: the count of coefficients the block loop holds, which decides where a coefficient
+    /// is read. At `All` the loop holds every one of them, at `None` it holds none of them, and at
+    /// `Fit` it holds those that `held_tables` counts and reads the rest inside itself.
+    pub hoist: Hoist,
     /// The X knob: at true the kernel XORs what it writes into the bytes its outputs already hold.
     pub add: bool,
     /// The kernel of the bytes a call leaves below one whole iteration of the kernel of its shape.
@@ -1616,11 +1704,23 @@ impl Kernel {
         b.trailing_zeros()
     }
 
+    /// The count of coefficients of the shape that the block loop of the kernel holds, which is the
+    /// number the body reads before the block loop: every one of them at `All`, none of them at
+    /// `None`, and those that the vector registers of the target reach at `Fit`.
+    pub(crate) fn held(&self) -> i32 {
+        match self.hoist {
+            Hoist::All => self.inputs * self.outputs,
+            Hoist::None => 0,
+            Hoist::Fit => held_tables(self.target, self.inputs, self.outputs, self.vectors),
+        }
+    }
+
     /// The part of the name of the kernel that names its knobs: u1h for one data vector per input and
-    /// the coefficients read before the block loop, u2l for two of them and the reads inside it, and
-    /// _xor beside them for the kernel that XORs its result into its outputs.
+    /// the coefficients read before the block loop, u2l for two of them and the reads inside it, u2p
+    /// for two of them with the coefficients the registers reach read before the loop, and _xor beside
+    /// them for the kernel that XORs its result into its outputs.
     pub fn impl_(&self) -> String {
-        let mut impl_ = knob(self.vectors, self.hoist).impl_();
+        let mut impl_ = knob_h(self.vectors, self.hoist).impl_();
         if self.add {
             impl_.push_str("_xor");
         }
@@ -1630,10 +1730,10 @@ impl Kernel {
     /// The part of the name of a masked kernel that names its setting: the H knob, the only knob left
     /// to a kernel whose data vectors are the vectors of the target.
     fn tail_impl(&self) -> &'static str {
-        if self.hoist {
-            "tail_h"
-        } else {
-            "tail_l"
+        match self.hoist {
+            Hoist::All => "tail_h",
+            Hoist::Fit => "tail_p",
+            Hoist::None => "tail_l",
         }
     }
 
@@ -1666,7 +1766,7 @@ impl Kernel {
             inputs: 0,
             outputs: 0,
             vectors: 0,
-            hoist: false,
+            hoist: Hoist::None,
             add: false,
             masked: false,
             doc: Vec::new(),
@@ -1689,10 +1789,11 @@ impl Kernel {
         inputs: i32,
         outputs: i32,
         vectors: i32,
-        hoist: bool,
+        hoist: impl Into<Hoist>,
         model: &str,
         add: bool,
     ) -> Kernel {
+        let hoist = hoist.into();
         let mut k = Kernel {
             inputs,
             outputs,
@@ -1701,7 +1802,7 @@ impl Kernel {
             add,
             ..Kernel::empty(target)
         };
-        let mut tail = format!("mlir_{}", knob(vectors, hoist).impl_());
+        let mut tail = format!("mlir_{}", knob_h(vectors, hoist).impl_());
         if !model.is_empty() {
             tail.push('_');
             tail.push_str(model);
@@ -1812,7 +1913,7 @@ pub(crate) fn doc_text(k: &Kernel) -> String {
         k.target.phrase,
         k.target.matrix.replace("{o}", &k.outputs.to_string()),
         k.inputs * k.outputs,
-        coef_place(k.hoist),
+        coef_place(k),
         form,
         left_text(k),
     )
@@ -1833,7 +1934,7 @@ pub(crate) fn tail_doc_text(k: &Kernel) -> String {
         k.target.phrase,
         k.target.matrix.replace("{o}", &k.outputs.to_string()),
         k.inputs * k.outputs,
-        coef_place(k.hoist),
+        coef_place(k),
         MASKED_LEFT_TEXT,
     )
 }
@@ -1847,12 +1948,18 @@ pub(crate) const MASKED_LEFT_TEXT: &str =
     "Every data vector is loaded and stored through a mask built from n, \
                                 so the kernel reads and writes no byte at or above start+n.";
 
-/// Names the place of the block loop where the body of the kernel reads its coefficients.
-fn coef_place(hoist: bool) -> &'static str {
-    if hoist {
-        "before the block loop"
-    } else {
-        "inside the block loop"
+/// Names the place of the block loop where the body of the kernel reads its coefficients. The partial
+/// hold names the count of coefficients the vector registers of the target reach as well, because the
+/// two ways a coefficient reaches its use meet inside one kernel of that setting.
+fn coef_place(k: &Kernel) -> String {
+    match k.hoist {
+        Hoist::All => "before the block loop".to_string(),
+        Hoist::None => "inside the block loop".to_string(),
+        Hoist::Fit => format!(
+            "before the block loop for the {} of them the vector registers of the target reach and \
+             inside it for the rest",
+            k.held()
+        ),
     }
 }
 
@@ -2020,7 +2127,7 @@ fn narrow_grid_knob(t: &Target, kn: Knob) -> Knob {
     if kn.vectors <= widest {
         kn
     } else {
-        knob(widest, kn.hoist)
+        knob_h(widest, kn.hoist)
     }
 }
 
@@ -2569,6 +2676,55 @@ mod tests {
         named(ks, name).is_some()
     }
 
+    /// The settings of the two knobs as the names of the variants of the search that run them.
+    fn setting_names(knobs: &[Knob]) -> Vec<String> {
+        knobs.iter().map(|k| k.impl_()).collect()
+    }
+
+    /// Checks the count of coefficients that the block loop of a kernel of the partial hold keeps in
+    /// its vector registers, and the settings of the H knob the search of a shape therefore times.
+    ///
+    /// The count is the one the hand-written kernel of upstream holds for 10x2 at two data vectors, it
+    /// is nothing for a loop whose accumulators and data vectors fill every register, it is the whole
+    /// count of the shape where the registers reach all the tables of the shape, and it is nothing for
+    /// a target whose coefficient is the word of an affine transform instead of the pair of nibble
+    /// tables of a multiply that reads no operand.
+    #[test]
+    fn held_tables_counts_what_the_block_loop_holds() {
+        // The accumulators of the two outputs and the two data vectors of the iteration, with their
+        // nibble copies, the tables of one coefficient, the mask and the product, take 14 of the 32
+        // registers. The 18 left hold the half of the 40 tables of the shape: 9 coefficients.
+        assert_eq!(held_tables(&NEON, 10, 2, 2), 9);
+        // The widest iteration of 8x4 holds 16 accumulators and 12 registers of data.
+        assert_eq!(held_tables(&NEON, 8, 4, 4), 0);
+        // The registers reach every table of 2x2 at one data vector.
+        assert_eq!(held_tables(&NEON, 2, 2, 1), 4);
+        // A coefficient of a GFNI target is the affine transform of the multiply, which the loop reads
+        // as an operand of the instruction it calls the multiply with.
+        assert_eq!(held_tables(&GFNI512, 10, 2, 2), 0);
+        // The partial hold stands between the two settings of the flag wherever it holds a count that
+        // is neither none of the tables nor all of them.
+        assert_eq!(
+            setting_names(&ranked_knobs(&NEON, 10, 2)),
+            ["u1h", "u1p", "u1l", "u2h", "u2p", "u2l", "u4h", "u4p", "u4l"],
+        );
+        assert_eq!(
+            setting_names(&ranked_knobs(&NEON, 2, 2)),
+            ["u1h", "u1l", "u2h", "u2l", "u4h", "u4l"],
+        );
+        assert_eq!(
+            setting_names(&ranked_knobs(&GFNI512, 10, 2)),
+            ["u1h", "u1l", "u2h", "u2l"],
+        );
+        // The tables of 12x3 fill more than twice the registers of the NEON target, so its kernel table
+        // reads every one of them inside the block loop. The partial hold is the setting that keeps the
+        // search from timing only a kernel that reads all 72 tables in every pass.
+        assert_eq!(
+            setting_names(&ranked_knobs(&NEON, 12, 3)),
+            ["u1p", "u1l", "u2p", "u2l", "u4p", "u4l"],
+        );
+    }
+
     /// A kernel of the shape of a GFNI kernel that keeps its coefficient matrices on the stack: six
     /// pushes, one sub of the stack pointer, stores of the matrices at the bottom of that area, and
     /// the epilogue that gives the area back.
@@ -2629,7 +2785,7 @@ mod tests {
             inputs: 8,
             outputs: 8,
             vectors: 2,
-            hoist: true,
+            hoist: Hoist::All,
             add: false,
             masked: false,
             doc: Vec::new(),
@@ -3251,7 +3407,7 @@ mod tests {
                 format!("{}{named}", k.tail_impl())
             } else {
                 let (knobs, add) = (
-                    knob(k.vectors, k.hoist).impl_(),
+                    knob_h(k.vectors, k.hoist).impl_(),
                     if k.add { "_xor" } else { "" },
                 );
                 format!("mlir_{knobs}{named}{add}")
@@ -3281,7 +3437,7 @@ mod tests {
             inputs: 8,
             outputs: 8,
             vectors: 2,
-            hoist: true,
+            hoist: Hoist::All,
             add: false,
             masked: false,
             doc: Vec::new(),

@@ -1,3 +1,6 @@
 xtask.exe
 target/
 *.exe
+
+# The local settings and notes of coding agents
+/.claude/

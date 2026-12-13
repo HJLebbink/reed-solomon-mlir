@@ -173,6 +173,19 @@ The filter of the rebuild rows is quoted, so that the shell keeps the `$`. The `
 filter to the end of a benchmark name, which leaves the upstream benchmarks that only start with
 `BenchmarkReconstruct` out of the run.
 
+The flag `--grid` times all 64 shapes of a MinIO erasure set. The flag `--report` writes the table
+to a Markdown file, with the method each tree ran beside each row:
+
+    cd rust
+    cargo xtask bench --base upstream --grid --count 10 --cpu 8 --report grid.md
+
+Each grid row carries the name of its shape. So `--filter 'BenchmarkBlock/(8x4|12x4)$'` times only
+the encode of those two shapes. The flag `--no-sha3` takes the ternary XOR of the SHA3 extension out
+of both trees: `go/` then runs its `nosha3` table, and upstream runs its NEON kernels without that
+instruction. [docs/xtask.md](docs/xtask.md), section `bench`, describes the grid, the two method
+columns and the rule behind the upstream column. The rows below hold only the two shapes 8x4 and
+12x4, timed without `--grid`.
+
 ### The two arm64 tables against each other
 
 `BenchmarkGF256Block` of `go/benchmark_gf256_test.go` times the block encode above once per

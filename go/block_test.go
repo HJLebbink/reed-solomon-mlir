@@ -2,6 +2,7 @@ package reedsolomon
 
 import (
 	"bytes"
+	"flag"
 	"fmt"
 	"runtime"
 	"strconv"
@@ -59,6 +60,54 @@ var benchShapes = [][2]int{{8, 4}, {12, 4}}
 // drives is not a shape of BenchmarkReconstruct, whose heal2 case loses two shards.
 var benchBlockShapes = [][2]int{{8, 4}, {12, 4}, {1, 1}}
 
+// benchGrid is the test flag that walks the shapes of a MinIO erasure set instead of the shapes a
+// benchmark was written with. [BenchmarkBlock], [BenchmarkReconstruct] and [BenchmarkISA] read it, and
+// every row of such a run times one goroutine, because a run pinned to one core would put all the
+// goroutines of an automatic row on that core. The flag is a flag of the test binary and not an
+// environment variable, which is the rule of docs/xtask.md.
+var benchGrid = flag.Bool("grid", false,
+	"walk the 64 shapes of a MinIO erasure set instead of the shapes of a storage server")
+
+// The widest shape of a MinIO erasure set, which is what sets the 64 shapes of [benchGridShapes]: a set
+// has 2 to 16 drives, at most half of them parity drives, and at most 15 of them carry data. See
+// docs/workload.md.
+const (
+	benchGridMaxData   = 15
+	benchGridMaxParity = 8
+	benchGridMaxShards = 16
+)
+
+// benchGridShapes are the 64 shapes of a MinIO erasure set: 1 to 15 data shards, 1 to 8 parity shards,
+// no more parity shards than data shards, and at most 16 shards in all.
+var benchGridShapes = benchMinIOShapes()
+
+// benchMinIOShapes answers [benchGridShapes]: the shapes of [benchGridMaxData] data shards down to one,
+// each with the parity shards a set of that many drives holds.
+func benchMinIOShapes() [][2]int {
+	var shapes [][2]int
+	for data := 1; data <= benchGridMaxData; data++ {
+		for parity := 1; parity <= min(benchGridMaxParity, min(data, benchGridMaxShards-data)); parity++ {
+			shapes = append(shapes, [2]int{data, parity})
+		}
+	}
+	return shapes
+}
+
+// benchShapeList answers the shapes a benchmark walks: the 64 shapes of [benchGridShapes] when -grid is
+// on, and the list the benchmark names when it is off.
+func benchShapeList(shapes [][2]int) [][2]int {
+	if *benchGrid {
+		return benchGridShapes
+	}
+	return shapes
+}
+
+// benchShapeName is the name of a shape below a benchmark: 8x4 for eight data shards and four parity
+// shards, which is what lets a benchmark filter pick one shape out.
+func benchShapeName(data, parity int) string {
+	return strconv.Itoa(data) + "x" + strconv.Itoa(parity)
+}
+
 // benchShardSize is the bytes one shard of a block holds, the block divided by its data shards and
 // rounded up, which is the length the two packages give every shard of the block.
 func benchShardSize(dataShards int) int {
@@ -74,15 +123,19 @@ func blockOf(buf []byte) []byte {
 
 // BenchmarkBlock times the write path of one block: Split of the block bytes and the Encode of its
 // parity. Each shape is timed on one goroutine and on the goroutines the tuning gives a shard of the
-// size the block leaves.
+// size the block leaves. With -grid the shapes are those of [benchGridShapes] and only the row of one
+// goroutine is timed.
 func BenchmarkBlock(b *testing.B) {
-	for _, sp := range benchBlockShapes {
+	for _, sp := range benchShapeList(benchBlockShapes) {
 		data, parity := sp[0], sp[1]
 		shardSize := benchShardSize(data)
-		b.Run(fmt.Sprintf("%dx%d", data, parity), func(b *testing.B) {
+		b.Run(benchShapeName(data, parity), func(b *testing.B) {
 			benchmarkBlockWith(b, data, parity, shardSize, WithMaxGoroutines(1))
 		})
-		b.Run(fmt.Sprintf("%dx%d_auto", data, parity), func(b *testing.B) {
+		if *benchGrid {
+			continue
+		}
+		b.Run(benchShapeName(data, parity)+"_auto", func(b *testing.B) {
 			benchmarkBlockWith(b, data, parity, shardSize, WithAutoGoroutines(shardSize))
 		})
 	}
@@ -293,10 +346,9 @@ func benchmarkBlockShared(b *testing.B, data, parity, shardSize int) {
 	})
 }
 
-// reconstructCases lists the four lost shard sets of BenchmarkReconstruct, each with the call that
-// rebuilds them. A case names the shard indices to drop for a shape, and names whether the call is
-// ReconstructData or Reconstruct.
-var reconstructCases = []struct {
+// benchRebuildCase is one lost shard set of [BenchmarkReconstruct]: the name its rows carry, the call
+// that rebuilds it, and the shard indices it drops for a shape.
+type benchRebuildCase struct {
 	// name is the case part of the sub-benchmark name.
 	name string
 	// lost is the shard indices to drop for a shape with the given count of data shards and
@@ -304,7 +356,12 @@ var reconstructCases = []struct {
 	lost func(data, parity int) []int
 	// dataOnly is true for ReconstructData and false for Reconstruct.
 	dataOnly bool
-}{
+}
+
+// reconstructCases lists the four lost shard sets of BenchmarkReconstruct, each with the call that
+// rebuilds them. A case names the shard indices to drop for a shape, and names whether the call is
+// ReconstructData or Reconstruct.
+var reconstructCases = []benchRebuildCase{
 	// data1 loses one data shard, dataP the data shards below the parity count, heal1 the first
 	// parity shard, and heal2 one data shard and that parity shard.
 	{"data1", func(data, parity int) []int { return []int{0} }, true},
@@ -319,6 +376,66 @@ var reconstructCases = []struct {
 	{"heal2", func(data, parity int) []int { return []int{0, data} }, false},
 }
 
+// benchRebuildCases answers the cases of reconstructCases that a shape codes. A case that loses more
+// shards than the shape has parity shards cannot be rebuilt from the shards that remain, and a case that
+// loses the same shards, with the same call, as a case kept before it is the same measurement twice: a
+// shape of one parity shard rebuilds the same shard for data1 and for dataP. Both are left out.
+func benchRebuildCases(data, parity int) []benchRebuildCase {
+	var cases []benchRebuildCase
+	for _, c := range reconstructCases {
+		lost := c.lost(data, parity)
+		if !benchRebuildFits(data, parity, lost, c.dataOnly) {
+			continue
+		}
+		if benchRebuildRepeat(cases, data, parity, lost, c) {
+			continue
+		}
+		cases = append(cases, c)
+	}
+	return cases
+}
+
+// benchRebuildFits reports whether a shape can rebuild the lost shards of a case: a reader may lose no
+// more shards than the shape has parity shards, every lost index must be a shard of the shape, and a
+// call that only wants the data of the block names no parity shard.
+func benchRebuildFits(data, parity int, lost []int, dataOnly bool) bool {
+	if len(lost) > parity {
+		return false
+	}
+	for _, index := range lost {
+		if index < 0 || index >= data+parity || (dataOnly && index >= data) {
+			return false
+		}
+	}
+	return true
+}
+
+// benchRebuildRepeat reports whether one of the cases already kept for the shape loses the same shards,
+// through the same call, as the case handed to it. cases holds the cases kept for the shape, in the order
+// of reconstructCases.
+func benchRebuildRepeat(cases []benchRebuildCase, data, parity int, lost []int, c benchRebuildCase) bool {
+	for _, kept := range cases {
+		if kept.dataOnly != c.dataOnly {
+			continue
+		}
+		other := kept.lost(data, parity)
+		if len(other) != len(lost) {
+			continue
+		}
+		same := true
+		for i, index := range lost {
+			if other[i] != index {
+				same = false
+				break
+			}
+		}
+		if same {
+			return true
+		}
+	}
+	return false
+}
+
 // BenchmarkReconstruct times the read path of one block, the inverse of BenchmarkBlock.
 //
 // A reader of a block whose data shards are partly lost rebuilds the missing data shards with
@@ -328,23 +445,31 @@ var reconstructCases = []struct {
 // of the two benchmarks count the same bytes: all the shards of the block.
 //
 // Each shape is timed on one goroutine and on the goroutines the tuning gives a shard of the size
-// the block leaves, under the same two row names that BenchmarkBlock uses.
+// the block leaves, under the same two row names that BenchmarkBlock uses. With -grid the shapes are
+// those of [benchGridShapes], only the row of one goroutine is timed, and [benchRebuildCases] answers
+// the cases of every shape.
 func BenchmarkReconstruct(b *testing.B) {
-	for _, sp := range benchShapes {
+	for _, sp := range benchShapeList(benchShapes) {
 		data, parity := sp[0], sp[1]
 		shardSize := benchShardSize(data)
-		b.Run(fmt.Sprintf("%dx%d", data, parity), func(b *testing.B) {
-			benchmarkReconstructWith(b, data, parity, shardSize, WithMaxGoroutines(1))
+		cases := benchRebuildCases(data, parity)
+		b.Run(benchShapeName(data, parity), func(b *testing.B) {
+			benchmarkReconstructWith(b, data, parity, shardSize, cases, WithMaxGoroutines(1))
 		})
-		b.Run(fmt.Sprintf("%dx%d_auto", data, parity), func(b *testing.B) {
-			benchmarkReconstructWith(b, data, parity, shardSize, WithAutoGoroutines(shardSize))
+		if *benchGrid {
+			continue
+		}
+		b.Run(benchShapeName(data, parity)+"_auto", func(b *testing.B) {
+			benchmarkReconstructWith(b, data, parity, shardSize, cases, WithAutoGoroutines(shardSize))
 		})
 	}
 }
 
 // benchmarkReconstructWith rebuilds one block per measurement and per case with a codec that the
-// options spread over goroutines as they ask, and counts the bytes of every shard of the block.
-func benchmarkReconstructWith(b *testing.B, data, parity, shardSize int, opts ...Option) {
+// options spread over goroutines as they ask, and counts the bytes of every shard of the block. cases
+// are the cases of the shape, as [benchRebuildCases] answers them.
+func benchmarkReconstructWith(b *testing.B, data, parity, shardSize int, cases []benchRebuildCase,
+	opts ...Option) {
 	rs, err := New(data, parity, opts...)
 	if err != nil {
 		b.Fatalf("the shape does not build: %v", err)
@@ -357,7 +482,7 @@ func benchmarkReconstructWith(b *testing.B, data, parity, shardSize int, opts ..
 	if err := rs.Encode(full); err != nil {
 		b.Fatalf("encode: %v", err)
 	}
-	for _, c := range reconstructCases {
+	for _, c := range cases {
 		b.Run(c.name, func(b *testing.B) {
 			lost := c.lost(data, parity)
 			shards := make([][]byte, data+parity)

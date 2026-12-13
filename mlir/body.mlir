@@ -45,8 +45,11 @@
 //   coefs             the block loop
 //   cB, cW            the bytes one iteration covers and the bytes one data vector holds
 //   cO                the outputs, as a value the index arithmetic of the coefficient reads uses
-//   cH                the H knob: 1 reads every coefficient before the block loop, 0 reads each
-//                     one inside the loop right before its use
+//   cK, forK          the H knob as a count: the number of coefficients the kernel reads before the
+//                     block loop, both as the constant that says which of them reach their use from
+//                     there and as the bound of the loop that reads them. The count of all of them
+//                     reads every coefficient before the loop, and that of none reads each one
+//                     inside the loop right before its use.
 //   cX                the X knob: 1 XORs what the kernel writes into the bytes the output already
 //                     holds, 0 overwrites them
 //   forI, forO, forU  the bound of a constant loop, from the shape and from the U knob
@@ -69,10 +72,13 @@ func.func @mulGFNI_4x4_64_mlir_u1h(%matrix: !p, %in: !p, %out: !p, %start: index
   %cW = arith.constant 64 : index // gf256:cW
   %cO = arith.constant 4 : index // gf256:cO
 
-  // The H knob. %hoistReads folds, and with it the arith.select of the coefficient below, so a
-  // kernel keeps one of the two ways a coefficient reaches its use.
-  %cH = arith.constant 1 : index // gf256:cH
-  %hoistReads = arith.cmpi ne, %cH, %c0 : index
+  // The H knob, as the count of coefficients the block loop holds. %fits folds, and with it the
+  // arith.select of the coefficient below, so a kernel keeps one of the two ways a coefficient
+  // reaches its use. A coefficient whose word lies below %cK is read by the loop that runs before
+  // the block loop; the rest are read inside the block loop, right before their use. The count of
+  // all of them is the setting that holds every coefficient, and that of none the one that holds no
+  // coefficient at all.
+  %cK = arith.constant 16 : index // gf256:cK
 
   // The X knob. At 1 the kernel adds into its outputs: what it stores at an output is its result
   // XORed into the bytes that stood there before the call. At 0 it overwrites them.
@@ -84,18 +90,17 @@ func.func @mulGFNI_4x4_64_mlir_u1h(%matrix: !p, %in: !p, %out: !p, %start: index
   %zeroData = arith.constant dense<0> : !data
   %zeroCoef = arith.constant dense<0> : !coefs
 
-  // The coefficient of every input and every output, read before the block loop. With the H knob
-  // at 0 its result reaches nothing, the loop is dead, and every coefficient is read by @coef
-  // inside the block loop instead.
-  %hoisted = affine.for %j = 0 to 4 iter_args(%ac = %zeroCoef) -> !coefs { // gf256:forI
-    %aj = affine.for %i = 0 to 4 iter_args(%ai = %ac) -> !coefs { // gf256:forO
-      %hw0 = arith.muli %j, %cO : index
-      %hw = arith.addi %hw0, %i : index
-      %hm = func.call @coef(%matrix, %hw) : (!p, index) -> !coef
-      %hr = vector.insert %hm, %ai [%j, %i] : !coef into !coefs
-      affine.yield %hr : !coefs
-    }
-    affine.yield %aj : !coefs
+  // The coefficients the block loop holds, each at the word of its input and its output, read in the
+  // order of those words. The loop runs over the count of the H knob and nothing else, so a
+  // coefficient the kernel leaves to the block loop is read by no loop at all: its place in
+  // %hoisted stays at zero, the extract of it below reaches nothing, and the read of it goes with
+  // the extract.
+  %hoisted = affine.for %hw = 0 to 16 iter_args(%ac = %zeroCoef) -> !coefs { // gf256:forK
+    %hm = func.call @coef(%matrix, %hw) : (!p, index) -> !coef
+    %hj = arith.divui %hw, %cO : index
+    %hk = arith.remui %hw, %cO : index
+    %hr = vector.insert %hm, %ac [%hj, %hk] : !coef into !coefs
+    affine.yield %hr : !coefs
   }
 
   // The blocks of B bytes of the shard, so that the tail the avo kernels leave to the caller goes
@@ -121,12 +126,14 @@ func.func @mulGFNI_4x4_64_mlir_u1h(%matrix: !p, %in: !p, %out: !p, %start: index
 
       %ai = affine.for %i = 0 to 4 iter_args(%ai0 = %aj) -> !acc { // gf256:forO
         // The coefficient of input j and output i, which is word j*O+i of the matrix: read before
-        // the block loop with the H knob at 1, and here right before its use with it at 0.
+        // the block loop while its word lies below the count of the H knob, and here right before
+        // its use with the count below the word.
         %w0 = arith.muli %j, %cO : index
         %w = arith.addi %w0, %i : index
         %inloop = func.call @coef(%matrix, %w) : (!p, index) -> !coef
         %before = vector.extract %hoisted[%j, %i] : !coef from !coefs
-        %cf = arith.select %hoistReads, %before, %inloop : !coef
+        %fits = arith.cmpi slt, %w, %cK : index
+        %cf = arith.select %fits, %before, %inloop : !coef
 
         %au = affine.for %u = 0 to 1 iter_args(%au0 = %ai0) -> !acc { // gf256:forU
           %d = vector.extract %data[%u] : !vec from !data

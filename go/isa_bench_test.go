@@ -1,7 +1,6 @@
 package reedsolomon
 
 import (
-	"fmt"
 	"testing"
 )
 
@@ -98,17 +97,39 @@ var isaBenchCalls = []isaBenchCall{
 	{name: "reconstructdata", mode: isaBenchReconstructData, lost: 4},
 }
 
+// isaBenchGoroutineRows are the goroutine settings of the rows: the two of a normal run, and the single
+// goroutine setting alone with -grid, because the run of a grid is pinned to one core and would put all
+// the goroutines of an automatic row on that core.
+func isaBenchGoroutineRows() []isaBenchGoroutine {
+	if *benchGrid {
+		return isaBenchGoroutines[:1]
+	}
+	return isaBenchGoroutines
+}
+
+// isaBenchFits reports whether a call has rows for a shape. A call that reports shards as unread rebuilds
+// as many shards as it names, which no shape does past the count of its parity shards, and it names no
+// shard the shape does not have.
+func isaBenchFits(call isaBenchCall, data, parity int) bool {
+	return call.lost == 0 || (call.lost <= parity && call.lost <= data)
+}
+
 // BenchmarkISA times the block calls of a storage server under each CPU of isaBenchSets, one
-// sub-benchmark per option set, call, shape and goroutine setting.
+// sub-benchmark per option set, call, shape and goroutine setting. With -grid the shapes are those of
+// [benchGridShapes], only the row of one goroutine is timed, and [isaBenchFits] answers the calls of
+// every shape.
 func BenchmarkISA(b *testing.B) {
 	for _, set := range isaBenchSets {
 		b.Run(set.name, func(b *testing.B) {
 			for _, call := range isaBenchCalls {
 				b.Run(call.name, func(b *testing.B) {
-					for _, sp := range benchShapes {
+					for _, sp := range benchShapeList(benchShapes) {
 						data, parity := sp[0], sp[1]
-						b.Run(fmt.Sprintf("%dx%d", data, parity), func(b *testing.B) {
-							for _, g := range isaBenchGoroutines {
+						if !isaBenchFits(call, data, parity) {
+							continue
+						}
+						b.Run(benchShapeName(data, parity), func(b *testing.B) {
+							for _, g := range isaBenchGoroutineRows() {
 								b.Run(g.name, func(b *testing.B) {
 									isaBenchRow(b, set, call, g, data, parity)
 								})

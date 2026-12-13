@@ -37,10 +37,12 @@ use regex::Regex;
 use crate::bench::{
     bench_stats, parse_bench_output, plural, print_rows, stat_cells, BenchRun, BenchStat,
 };
+use crate::cbit::{cbit_kernel, cbit_kernel_names, cbit_search_net, CbitNet, CBIT_FAMILIES};
 use crate::cli::Out;
 use crate::extract::{is_backward, label_definition, listing_function, trim_left, trim_right};
 use crate::kernels::{
-    knob, search_knobs, table_kernels, Kernel, Knob, Target, CORTEX_A725, KERNEL_TARGETS, ZNVER4,
+    knob_h, ranked_knobs, table_kernels, Hoist, Kernel, Knob, Target, CORTEX_A725, KERNEL_TARGETS,
+    ZNVER4,
 };
 use crate::lower::{
     default_root, file_head, par_each, tool_dir, Lowering, Paths, ASM_HEAD, BUILD_LINE, GO_HEAD,
@@ -57,6 +59,12 @@ const SEARCH_GENERATOR: &str = "xtask search gen of github.com/HJLebbink/reed-so
 
 /// The benchmark of the generated test file, which the run script of a machine filters on.
 const SEARCH_BENCHMARK: &str = "BenchmarkGF256Search";
+
+/// The benchmark of the generated test file that times the same variants at the short call and at the
+/// shard that the block of the shape's own layout gives every shard. Its lines name the same shape, the
+/// same variant and one byte count each, so pick reads them as it reads those of the benchmark above: a
+/// file of either of them, or of both, is a file of runs of the search.
+const SEARCH_BLOCK_BENCHMARK: &str = "BenchmarkGF256SearchBlock";
 
 /// The front of the name of every generated file of an architecture.
 const SEARCH_STEM: &str = "galois_gf256search_";
@@ -205,18 +213,20 @@ fn shape_text(sh: ShapeDim) -> String {
 }
 
 /// The setting of the two knobs of a name of the search, written behind the shape: u1h for one data
-/// vector of one input per pass of the block loop and the coefficients read before it, and u2l for two
-/// of them with the reads inside it. The text is the one that a variant of the search and a pinned
-/// kernel of the table carry.
+/// vector of one input per pass of the block loop and the coefficients read before it, u2p for two of
+/// them with the coefficients the registers reach read before the loop and the rest inside it, and u2l
+/// for two of them with every read inside it. The text is the one that a variant of the search and a
+/// pinned kernel of the table carry.
 fn parse_knob(text: &str) -> Option<Knob> {
     let vectors = text.strip_prefix('u')?;
     let hoist = match vectors.as_bytes().last()? {
-        b'h' => true,
-        b'l' => false,
+        b'h' => Hoist::All,
+        b'p' => Hoist::Fit,
+        b'l' => Hoist::None,
         _ => return None,
     };
     let vectors: i32 = vectors[..vectors.len() - 1].parse().ok()?;
-    let kn = knob(vectors, hoist);
+    let kn = knob_h(vectors, hoist);
     (kn.impl_() == text).then_some(kn)
 }
 
@@ -336,6 +346,38 @@ pub(crate) struct Variant {
     /// lowering wrote them.
     pub s: String,
     pub decl: String,
+    /// Whether the variant is of the coefficient-bit family, whose kernel reads no matrix argument
+    /// because the coefficients of the default encode matrix of its shape stand in its levels. The
+    /// name of such a variant names the beta beside the target, which is what tells the two families
+    /// apart in the table of the search.
+    pub cbit: bool,
+}
+
+/// Reports whether the name of a variant of the search is that of the coefficient-bit family: the
+/// setting of a variant of the table begins with the U knob, and that of a variant of the family with
+/// the beta its levels were built for.
+fn is_cbit_name(name: &str) -> bool {
+    name.split('_')
+        .nth(1)
+        .is_some_and(|part| part.starts_with("cbit"))
+}
+
+/// Reports whether the setting of the two knobs in the name of a variant of the search is the partial
+/// hold, the third setting of the H knob, as in `neon_u2p_x925`. The table that `pick` writes names the
+/// place a kernel reads its coefficients with a boolean, which holds the two settings of the pair and
+/// no third one, so a variant of the partial hold is reported beside the winner of the shape and never
+/// written into an entry of its own.
+fn is_partial_hoist_name(name: &str) -> bool {
+    name.split('_')
+        .nth(1)
+        .is_some_and(|part| part.starts_with('u') && part.ends_with('p'))
+}
+
+/// One grid of the search: the variants `enumerate` built, and the coefficient-bit shapes it could not
+/// build, each with the reason the gen part prints beside the table.
+pub(crate) struct Grid {
+    pub variants: Vec<Variant>,
+    pub skipped: Vec<String>,
 }
 
 /// Every variant of an architecture: every target file of it, every setting of the two knobs each of
@@ -344,12 +386,19 @@ pub(crate) struct Variant {
 /// the same variants in the same order. A shape whose name names one setting of the two knobs enumerates
 /// that setting alone, which is how the machine at hand times the setting a dispatch row runs over every
 /// scheduling model of the architecture.
+///
+/// The variants of the table of every shape are followed by those of the coefficient-bit family of the
+/// architecture: one kernel per scheduling model and per count of data vectors the target allows, of the
+/// beta the greedy builder of the network charges the fewest operations for. The kernel of such a variant
+/// reads no matrix argument, and the search times it beside the table of the same shape, which is what
+/// tells whether baking the coefficients of the default encode matrix into the code beats reading them.
 fn enumerate(
     targets: &[&'static Target],
     shapes: &[SearchShape],
     models: &'static [SearchModel],
-) -> Vec<Variant> {
+) -> Grid {
     let mut variants = Vec::new();
+    let mut skipped: Vec<String> = Vec::new();
     // The kernels the lower command already writes for the architecture. A variant of one of them is
     // left out: the package that holds the generated file of the search holds that kernel too, and the
     // file would declare its symbols a second time. The harness needs no variant of it either, because
@@ -357,10 +406,11 @@ fn enumerate(
     // base of the shape.
     let goarch = targets.first().map_or("", |t| t.goarch);
     let committed = committed_kernel_names(goarch);
+    let committed_cbit = committed_cbit_names(goarch);
     for sh in shapes {
         for t in targets {
             for m in models {
-                let knobs = search_knobs(t, sh.shape.inputs, sh.shape.outputs);
+                let knobs = ranked_knobs(t, sh.shape.inputs, sh.shape.outputs);
                 for kn in knobs
                     .into_iter()
                     .filter(|kn| sh.setting.is_none_or(|want| *kn == want))
@@ -391,12 +441,99 @@ fn enumerate(
                         k: Some(k),
                         model: m,
                         shape: sh.shape,
+                        cbit: false,
                     });
                 }
             }
         }
+        cbit_variants(
+            targets,
+            sh,
+            goarch,
+            models,
+            &committed_cbit,
+            &mut variants,
+            &mut skipped,
+        );
     }
-    variants
+    Grid { variants, skipped }
+}
+
+/// The committed coefficient-bit kernels of an architecture, which the generated file of the search must
+/// not declare a second time.
+fn committed_cbit_names(goarch: &str) -> HashSet<String> {
+    cbit_kernel_names(goarch).into_iter().collect()
+}
+
+/// Pushes the variants of the coefficient-bit family of one shape of one architecture: one kernel per
+/// target family of it, per scheduling model of the architecture, and per count of data vectors the
+/// target's own `vectors` list allows. The beta of every output of the shape is the one the greedy
+/// builder of the network charges the fewest operations for, which is the rule that chose the beta of
+/// the committed shapes, and 2 for a family whose multiply reads no operand and therefore knows no
+/// other beta. A family whose network the builder turns down is left out with its reason, and the run
+/// goes on with the other shapes and the table.
+fn cbit_variants(
+    targets: &[&'static Target],
+    sh: &SearchShape,
+    goarch: &str,
+    models: &'static [SearchModel],
+    committed: &HashSet<String>,
+    out: &mut Vec<Variant>,
+    skipped: &mut Vec<String>,
+) {
+    let shape = shape_text(sh.shape);
+    // The network of a beta of the shape is built once: two families of one architecture that fold
+    // with the same beta share it, and a binary target takes the ternary gates of the same network as
+    // two lines of the body each, the way the committed kernel of such a target does.
+    let mut nets: Vec<(u8, CbitNet)> = Vec::new();
+    for f in CBIT_FAMILIES {
+        if f.t.goarch != goarch || !targets.iter().any(|t| t.name == f.t.name) {
+            continue;
+        }
+        let (spec, net) = match cbit_search_net(sh.shape.inputs, sh.shape.outputs, f) {
+            Ok(made) => made,
+            Err(e) => {
+                skipped.push(format!("{shape} of {}: {e}", f.t.name));
+                continue;
+            }
+        };
+        let beta = net.beta[0];
+        if !nets.iter().any(|(b, _)| *b == beta) {
+            nets.push((beta, net));
+        }
+        let net = nets
+            .iter()
+            .find(|(b, _)| *b == beta)
+            .map(|(_, n)| n)
+            .expect("the network of the beta was built above");
+        for m in models {
+            for u in
+                f.t.vectors
+                    .iter()
+                    .copied()
+                    .filter(|&u| sh.setting.is_none_or(|kn| kn.vectors == u))
+            {
+                let k = cbit_kernel(f, &spec, u, false, net, Some(m));
+                if committed.contains(k.name.as_str()) {
+                    continue;
+                }
+                out.push(Variant {
+                    insns: 0,
+                    cycles: 0.0,
+                    kept: false,
+                    drop: String::new(),
+                    s: String::new(),
+                    decl: String::new(),
+                    name: format!("{}_cbit{beta}_u{}_{}", f.t.name, u, m.short),
+                    setting: format!("{}_cbit{beta}_u{}", f.t.name, u),
+                    k: Some(k),
+                    model: m,
+                    shape: sh.shape,
+                    cbit: true,
+                });
+            }
+        }
+    }
 }
 
 /// The names of the kernels that the lower command writes for an architecture: the kernels of the
@@ -415,19 +552,30 @@ fn shape_variants(variants: &[Variant], sh: ShapeDim) -> Vec<&Variant> {
     variants.iter().filter(|v| v.shape == sh).collect()
 }
 
-/// Marks which of the modeled variants of the shape `sh` the search keeps: the variant that the model
-/// of the shape gives the fewest cycles for among the variants of one setting of the two knobs of one
-/// target, and beside those the best `keep` of the variants whose modeled cycles per 64 bytes of each
-/// input stand within `margin` of the best of the shape. Everything else is marked dropped, with the
-/// reason that took it out. The variants of another shape are left as they are.
+/// Marks which of the modeled variants of the shape `sh` the search keeps, of both families the shape
+/// was enumerated in: the variants of the table and those of the coefficient-bit family are kept apart,
+/// so that the family the model happens to favor cannot take the whole of the margin and the keep of the
+/// shape away from the other. See [`keep_family`].
+fn keep_variants(vs: &mut [Variant], sh: ShapeDim, margin: f64, keep: usize) {
+    for cbit in [false, true] {
+        keep_family(vs, sh, margin, keep, cbit);
+    }
+}
+
+/// Marks which of the modeled variants of one family of the shape `sh` the search keeps: the variant that
+/// the model of the shape gives the fewest cycles for among the variants of one setting of the two knobs
+/// of one target, and beside those the best `keep` of the variants whose modeled cycles per 64 bytes of
+/// each input stand within `margin` of the best of the family. Everything else is marked dropped, with
+/// the reason that took it out. The variants of another shape or family are left as they are.
 ///
 /// The leader of a setting is kept whatever its modeled cycles say, because a measured setting of a
 /// shape can only be timed if the search wrote it, and the model ranks the settings of a shape on the
 /// scheduling model of one CPU while the machine that times the variants is the machine at hand. The
 /// margin and the keep of the command line decide the variants beside the leader of a setting.
-fn keep_variants(vs: &mut [Variant], sh: ShapeDim, margin: f64, keep: usize) {
+fn keep_family(vs: &mut [Variant], sh: ShapeDim, margin: f64, keep: usize, cbit: bool) {
     // A variant of no modeled cycles never reached the model, whatever its reason says.
-    let modeled = |v: &Variant| v.shape == sh && v.drop.is_empty() && v.cycles > 0.0;
+    let modeled =
+        |v: &Variant| v.shape == sh && v.cbit == cbit && v.drop.is_empty() && v.cycles > 0.0;
     let mut best: Option<usize> = None;
     for (i, v) in vs.iter().enumerate() {
         if modeled(v) && (best.is_none() || v.cycles < vs[best.unwrap()].cycles) {
@@ -436,8 +584,11 @@ fn keep_variants(vs: &mut [Variant], sh: ShapeDim, margin: f64, keep: usize) {
     }
     let Some(at) = best else {
         for v in vs.iter_mut() {
-            if v.shape == sh && v.drop.is_empty() {
-                v.drop = "no variant of the shape reached the model".to_string();
+            if v.shape == sh && v.cbit == cbit && v.drop.is_empty() {
+                v.drop = format!(
+                    "no {}variant of the shape reached the model",
+                    if cbit { "coefficient-bit " } else { "" }
+                );
             }
         }
         return;
@@ -488,10 +639,10 @@ fn keep_variants(vs: &mut [Variant], sh: ShapeDim, margin: f64, keep: usize) {
         if vs[i].kept {
             continue; // the leader of its setting, which the keep of the shape does not take away
         }
-        vs[i].drop = format!("within the margin, {rank} variants of the shape are modeled faster");
+        vs[i].drop = format!("within the margin, {rank} variants of the family are modeled faster");
     }
     for v in vs.iter_mut() {
-        if v.shape != sh || v.kept || !v.drop.is_empty() {
+        if v.shape != sh || v.cbit != cbit || v.kept || !v.drop.is_empty() {
             continue;
         }
         if !modeled(v) {
@@ -720,37 +871,37 @@ var searchShapes = []gf256SearchShape{
 /// search are those of the two layouts the search itself is written for; a dispatch row of a target is
 /// decided at the shard that the block of the shape's own layout gives every shard, which the harness
 /// names as the constants of the two layouts and no benchmark of it times a variant at. This benchmark
-/// times every variant of a shape at that size, which follows from the count of inputs of the shape.
+/// times the base of a shape and every variant kept for it at that size and at the short call, which is
+/// what the two families of a shape are compared on.
 const SEARCH_BLOCK_BENCH: &str = "
-// BenchmarkGF256SearchBlock times every variant of every searched shape at the shard that a block of
-// 1 MiB of the shape gives every shard of the block: the bytes of one block divided by the inputs of
-// the shape, rounded up, which is 131072 bytes for a shape of 8 inputs and 87382 for one of 12. That
-// is the size a storage server of the layout codes at a time, and the size a row of a dispatch table is
-// pinned for. BenchmarkGF256Search times the variants at the sizes of gf256SearchSizes, which are the
-// sizes of the search itself, and the code that a dispatch table runs for a shape at the sizes of the
-// two layouts is BenchmarkGF256SearchTableBase of the harness.
+// BenchmarkGF256SearchBlock times the base of every searched shape and every variant kept for it at the
+// two sizes of gf256SearchBlockSizes: the short call of 4096 bytes, and the shard that a block of 1 MiB
+// of the shape gives every shard of the block, which is 131072 bytes for a shape of 8 inputs and 87382
+// for one of 12. That shard is the size a storage server of the layout codes at a time and the size a
+// row of a dispatch table is pinned for, which neither of the sizes of gf256SearchSizes is. The run of a
+// variant of the coefficient-bit family stands beside those of the table variants of its shape, which is
+// what tells whether the coefficients baked into the code of a kernel pay at the size a server codes at.
+// BenchmarkGF256Search times the same codes at the sizes of the search itself, and the code that a
+// dispatch table runs for a shape at the sizes of the two layouts is BenchmarkGF256SearchTableBase of the
+// harness. A run is named BenchmarkGF256SearchBlock/<shape>/<variant>/<size>, where the code the dispatch
+// of this machine chose runs under the variant name base.
 func BenchmarkGF256SearchBlock(b *testing.B) {
 	for _, sh := range searchShapes {
-		size := (1<<20 + sh.inputs - 1) / sh.inputs
 		b.Run(sh.name, func(b *testing.B) {
 			base := gf256SearchBaseOf(b, sh)
 			block := gf256SearchBlock(b, sh, base)
-			for _, v := range sh.variants {
+			sizes := gf256SearchBlockSizes(sh)
+			b.Run(\"base\", func(b *testing.B) {
+				gf256SearchBenchBase(b, sh, block, sizes, base)
+			})
+			for i := range sh.variants {
+				v := sh.variants[i]
 				b.Run(v.name, func(b *testing.B) {
 					if v.ready != nil && !v.ready() {
 						b.Skipf(\"%s is built with a CPU feature this machine does not report\", v.name)
 					}
-					matrix := gf256SearchArgument(sh, &v, base.rows)
-					kernel := v.kernel
-					b.Run(strconv.Itoa(size), func(b *testing.B) {
-						in, out, n := gf256SearchCase(b, sh, size, block)
-						b.SetBytes(int64(size * (sh.inputs + sh.outputs)))
-						b.ReportAllocs()
-						b.ResetTimer()
-						for i := 0; i < b.N; i++ {
-							kernel(matrix, in, out, 0, n)
-						}
-					})
+					call := gf256SearchCallOf(sh, &v, base.rows)
+					gf256SearchBenchCall(b, sh, block, sizes, call)
 				})
 			}
 		})
@@ -763,7 +914,7 @@ func BenchmarkGF256SearchBlock(b *testing.B) {
 fn search_test_file(goarch: &str, kept: &[&Variant]) -> Result<Vec<u8>, String> {
     let mut b = String::new();
     b.push_str(&search_file_head());
-    b.push_str("package reedsolomon\n\nimport (\n\t\"strconv\"\n\t\"testing\"\n)\n");
+    b.push_str("package reedsolomon\n\nimport \"testing\"\n");
     b.push_str(SEARCH_TABLE_HEAD);
     // The variants of one shape follow one another, the order enumerate gave them.
     let mut i = 0;
@@ -792,23 +943,28 @@ fn search_test_file(goarch: &str, kept: &[&Variant]) -> Result<Vec<u8>, String> 
 
 /// One line of the table of the generated test file: the name of the variant beside the bytes one
 /// iteration of its block loop covers, the form of the coefficient argument its target reads, the gate
-/// of the CPU features of that target, and the kernel of the assembly gen wrote.
+/// of the CPU features of that target, and the kernel of the assembly gen wrote. A variant of the
+/// coefficient-bit family says so in place of the form of a coefficient argument it reads no kernel of
+/// the family takes.
 fn variant_of(v: &Variant) -> String {
     let k =
         v.k.as_ref()
             .expect("a kept variant names the kernel gen lowered");
     let target = k.target;
-    let mut line = format!(
-        "{{name: {}, bytes: {}, nibble: {}",
-        json_str(&v.name),
-        k.bytes(),
-        target.nibble,
-    );
-    if !target.ready.is_empty() {
-        line.push_str(&format!(", ready: {}", target.ready));
+    let mut parts: Vec<String> = vec![
+        format!("name: {}", json_str(&v.name)),
+        format!("bytes: {}", k.bytes()),
+    ];
+    if v.cbit {
+        parts.push("cbit: true".to_string());
+    } else {
+        parts.push(format!("nibble: {}", target.nibble));
     }
-    line.push_str(&format!(", kernel: {}}},", k.name));
-    line
+    if !target.ready.is_empty() {
+        parts.push(format!("ready: {}", target.ready));
+    }
+    parts.push(format!("kernel: {}", k.name));
+    format!("{{{}}},", parts.join(", "))
 }
 
 /// Asks `gofmt` to format a generated Go file, which writes the bytes that the go/format package of
@@ -859,8 +1015,9 @@ impl SearchGenCmd {
     pub(crate) fn detail() -> &'static str {
         "Every variant of the architecture is lowered with the steps of the lower command, its\n\
          block loop is modeled with llvm-mca, and those within 10 percent of the best modeled cycles\n\
-         per 64 bytes of each input are kept, at most --keep of them per shape. The fastest variant of\n\
-         every setting of the two knobs of every target of a shape is kept beside them whatever the\n\
+         per 64 bytes of each input are kept, at most --keep of the variants of each of the two\n\
+         families of a shape. The fastest variant of every setting of the two knobs of every target\n\
+         of a shape is kept beside them whatever the\n\
          model says, so that the machine that times the variants sees every setting of a shape. The\n\
          kept ones go into galois_gf256search_<arch>.s and .go of the go/ package, and the table of\n\
          them goes into galois_gf256search_<arch>_test.go, which the harness of the search of the\n\
@@ -869,12 +1026,22 @@ impl SearchGenCmd {
          only that setting of the shape is enumerated. Every scheduling model of such a setting is kept\n\
          beside them, because the model of the shape ranks the models of a setting on one pipeline and\n\
          the benchmark of the machine at hand is what decides between those models.\n\
+         Beside the variants of the table of a shape the command enumerates those of the\n\
+         coefficient-bit family of the architecture: one kernel per family of it, per scheduling model,\n\
+         and per count of data vectors the target allows, folded with the beta the greedy builder of the\n\
+         network charges the fewest operations for, or with 2 for a family whose multiply reads no\n\
+         operand and knows no other beta. The kernel of such a variant reads no matrix argument, and its\n\
+         name carries cbit and that beta, which is what tells the two families apart in every table of\n\
+         the search. A shape whose network the builder turns down is reported with its reason and left\n\
+         out, and the run goes on with the other shapes and the table.\n\
          TestGF256Search runs every variant against the portable kernel, and BenchmarkGF256Search\n\
          times every variant of a shape beside the base of that shape, under the name\n\
-         BenchmarkGF256Search/<shape>/<variant>/<size>. The base is the kernel that the dispatch of the\n\
-         package chose for the shape on the machine that runs the benchmark, or the portable kernel\n\
-         where no dispatch table holds a row of the shape. All three files carry the build tag\n\
-         gf256search, which a normal build of the package does not have."
+         BenchmarkGF256Search/<shape>/<variant>/<size>. BenchmarkGF256SearchBlock times the same codes\n\
+         at the short call of 4096 bytes and at the shard that a block of 1 MiB of the shape gives every\n\
+         shard of the block, which is the size a storage server codes at. The base is the kernel that the\n\
+         dispatch of the package chose for the shape on the machine that runs the benchmark, or the\n\
+         portable kernel where no dispatch table holds a row of the shape. All three files carry the\n\
+         build tag gf256search, which a normal build of the package does not have."
     }
 
     pub(crate) fn run(&self, x: &Out) -> Result<(), String> {
@@ -900,7 +1067,10 @@ impl SearchGenCmd {
         } else {
             self.mca_cpu.clone()
         };
-        let mut variants = enumerate(&targets, &shapes, models);
+        let Grid {
+            mut variants,
+            skipped,
+        } = enumerate(&targets, &shapes, models);
         x.plain(&format!(
             "{}: {} {} of {} {} over {} {}, {} scheduling {}",
             self.arch,
@@ -913,6 +1083,18 @@ impl SearchGenCmd {
             models.len(),
             plural(models.len() as i64, "model"),
         ));
+        let cbit = variants.iter().filter(|v| v.cbit).count();
+        if cbit > 0 {
+            x.plain(&format!(
+                "  {} {} of the coefficient-bit family read no matrix and fold the default parity \
+                 rows of their shape into their levels",
+                cbit,
+                plural(cbit as i64, "variant"),
+            ));
+        }
+        for why in &skipped {
+            x.plain(&x.yellow(&format!("  skip   {why}")));
+        }
         x.plain(&format!(
             "  llvm-mca -mtriple={} -mcpu={mca_cpu} -iterations={SEARCH_ITERATIONS}, keeping the {} \
              best per shape within {:.0} percent and the fastest of every setting of every target",
@@ -956,8 +1138,16 @@ impl SearchGenCmd {
                     ));
                 }
                 Err(ref e) => {
+                    let name = v.name.clone();
+                    let cbit = v.cbit;
                     v.drop = e.clone();
-                    x.fail(&format!("{}: {e}", v.name));
+                    if cbit {
+                        // A kernel of the family that lowers no loop the registers hold is a setting
+                        // the target does not offer, not a run that went wrong.
+                        x.plain(&x.yellow(&format!("  skip   {name}: {e}")));
+                    } else {
+                        x.fail(&format!("{name}: {e}"));
+                    }
                 }
             }
         }
@@ -1004,7 +1194,10 @@ pub(crate) struct Modeled {
 }
 
 /// Lowers one variant with the steps of the lower command and models its block loop, returning the
-/// generated text beside the instructions of the loop and its cycles per 64 bytes of each input.
+/// generated text beside the instructions of the loop and its cycles per 64 bytes of each input. A
+/// variant of the coefficient-bit family is left out when its loop reaches the stack of the call: the
+/// count of data vectors of its setting does not hold a register apiece, and the kernel of the next
+/// count down is the one that says what the family reaches on this machine.
 fn lower_and_model_one(
     d: &Lowering,
     llvm: &Llvm,
@@ -1016,6 +1209,13 @@ fn lower_and_model_one(
             .expect("an enumerated variant names its kernel");
     let gen = d.gen(k)?;
     let (loop_text, insns) = block_loop(&gen.listing, &k.name)?;
+    if v.cbit && spills_to_stack(&loop_text, k.target.intel) {
+        return Err(format!(
+            "the block loop reaches the stack of the call, so the {} data vectors of the setting do \
+             not each hold a register",
+            k.vectors
+        ));
+    }
     let cycles = mca_cycles(llvm, k.target, &loop_text, mca_cpu, SEARCH_ITERATIONS)?;
     Ok(Modeled {
         s: gen.s,
@@ -1023,6 +1223,18 @@ fn lower_and_model_one(
         insns,
         cycles: cycles * MEASURE_BYTES / k.bytes() as f64,
     })
+}
+
+/// Reports whether the block loop of a listing reads or writes through the stack of its call. The
+/// listings are those of the integrated assembler of the target, which names the stack pointer of an Arm
+/// function `sp` and that of an x86 function of the 64-bit ABI `rsp`, or `rbp` where the frame keeps a
+/// frame pointer. A word between two characters that name no register is the whole of the test: a label
+/// or a symbol that merely holds one of those letters in it names no register.
+fn spills_to_stack(loop_text: &str, intel: bool) -> bool {
+    let stack: &[&str] = if intel { &["rsp", "rbp"] } else { &["sp"] };
+    loop_text
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|word| stack.contains(&word))
 }
 
 /// The line the run script of a machine writes in front of the benchmarks of one of its cores.
@@ -1066,7 +1278,7 @@ pub(crate) fn parse_bench_sections(text: &str) -> Vec<PickSection> {
 fn flush_section(out: &mut Vec<PickSection>, core: &str, lines: &[&str]) {
     let kept: Vec<BenchRun> = parse_bench_output(&lines.join("\n"))
         .into_iter()
-        .filter(|r| r.name.starts_with(&format!("{SEARCH_BENCHMARK}/")))
+        .filter(|r| is_search_bench(&r.name))
         .collect();
     if !kept.is_empty() {
         out.push(PickSection {
@@ -1074,6 +1286,14 @@ fn flush_section(out: &mut Vec<PickSection>, core: &str, lines: &[&str]) {
             runs: kept,
         });
     }
+}
+
+/// Reports whether the name of a benchmark line of a file is that of one of the two benchmarks that
+/// time the variants of a shape beside the base of it.
+fn is_search_bench(name: &str) -> bool {
+    [SEARCH_BENCHMARK, SEARCH_BLOCK_BENCHMARK]
+        .iter()
+        .any(|b| name.starts_with(&format!("{b}/")))
 }
 
 /// Reports whether any section of the file came from a line naming a core.
@@ -1103,9 +1323,12 @@ impl SearchBench {
     }
 }
 
-/// The name a benchmark of the search printed: BenchmarkGF256Search/12x4/neon_u2l_x925/87360.
+/// The name a benchmark of the search printed: BenchmarkGF256Search/12x4/neon_u2l_x925/87360, or the
+/// same run of the benchmark that times the variants at the sizes of the block of the shape.
 fn parse_search_bench(name: &str) -> Option<SearchBench> {
-    let rest = name.strip_prefix(&format!("{SEARCH_BENCHMARK}/"))?;
+    let rest = [SEARCH_BENCHMARK, SEARCH_BLOCK_BENCHMARK]
+        .iter()
+        .find_map(|b| name.strip_prefix(&format!("{b}/")))?;
     let parts: Vec<&str> = rest.split('/').collect();
     if parts.len() != 3 || parts[1].is_empty() {
         return None;
@@ -1129,6 +1352,7 @@ fn parse_search_bench(name: &str) -> Option<SearchBench> {
 }
 
 /// The runs of one variant of one shape of one section, the MB/s of each shard size it was timed at.
+#[derive(Clone)]
 pub(crate) struct VariantRuns {
     pub variant: String,
     pub runs: BTreeMap<i32, Vec<f64>>,
@@ -1145,6 +1369,7 @@ impl VariantRuns {
 }
 
 /// The runs of every variant of one shape of one section.
+#[derive(Clone)]
 pub(crate) struct ShapeRuns {
     pub shape: ShapeDim,
     pub variants: Vec<VariantRuns>,
@@ -1648,6 +1873,85 @@ fn print_shape(x: &Out, sh: &ShapeRuns) {
     print_rows(x, &head, &rows);
 }
 
+/// The columns that set the fastest variant of the table of a shape beside the fastest of its
+/// coefficient-bit family at one shard size, with the MB/s of the one over those of the other.
+const FAMILY_HEAD: &[&str] = &[
+    "shape/size",
+    "table variant",
+    "table MB/s",
+    "cbit variant",
+    "cbit MB/s",
+    "cbit/table",
+];
+
+/// Writes the fastest variant of the table of one shape beside the fastest of its coefficient-bit
+/// family, at every shard size the file timed, and the median of the one over that of the other. The
+/// base of the shape stands in the table family, because it is the code this package runs for the shape
+/// today: a variant of the coefficient-bit family is only one of the codes that have to beat it. A
+/// family the file timed no variant of at that size is written as a dash.
+fn print_families(x: &Out, sh: &ShapeRuns) {
+    let cell = |best: &Option<(String, BenchStat)>, i: bool| match best {
+        Some((name, _)) if i => name.clone(),
+        Some((_, s)) => stat_cells(*s)[0].clone(),
+        None => "-".to_string(),
+    };
+    let mut rows: Vec<Vec<String>> = Vec::new();
+    for &size in &sh.sizes {
+        let table = best_of_family(sh, size, false);
+        let cbit = best_of_family(sh, size, true);
+        let ratio = match (&table, &cbit) {
+            (Some((_, t)), Some((_, c))) if t.median > 0.0 => {
+                format!("{:.2}", c.median / t.median)
+            }
+            _ => "-".to_string(),
+        };
+        rows.push(vec![
+            format!("{}/{}", shape_text(sh.shape), size),
+            cell(&table, true),
+            cell(&table, false),
+            cell(&cbit, true),
+            cell(&cbit, false),
+            ratio,
+        ]);
+    }
+    x.plain("");
+    let head: Vec<String> = FAMILY_HEAD.iter().map(|h| h.to_string()).collect();
+    print_rows(x, &head, &rows);
+}
+
+/// The variant of one family of the shape with the highest median at `size`, beside its statistics, and
+/// nothing for a family the file timed no variant of at that size. The name breaks a tie between two of
+/// them, so that the same file always names the same pair of variants.
+fn best_of_family(sh: &ShapeRuns, size: i32, cbit: bool) -> Option<(String, BenchStat)> {
+    let mut best: Option<(String, BenchStat)> = None;
+    for v in &sh.variants {
+        // The base of the shape is the code this package runs for it today, of whatever family that
+        // code is, and the table family is the one it belongs to for the comparison: the row of a
+        // coefficient-bit family stands in the table of the lower command no differently from a row of
+        // the table.
+        if v.variant == SEARCH_BASE && cbit {
+            continue;
+        }
+        if is_cbit_name(&v.variant) != cbit {
+            continue;
+        }
+        let s = bench_stats(v.at(size));
+        if s.runs == 0 {
+            continue;
+        }
+        let better = match &best {
+            None => true,
+            Some((bn, bstat)) => {
+                s.median > bstat.median || (s.median == bstat.median && v.variant < *bn)
+            }
+        };
+        if better {
+            best = Some((v.variant.clone(), s));
+        }
+    }
+    best
+}
+
 /// The median MB/s of the runs of a variant at each shard size of the shape, the size as the key of
 /// the table.
 fn medians(v: Option<&VariantRuns>, sizes: &[i32]) -> BTreeMap<String, f64> {
@@ -1910,12 +2214,17 @@ impl SearchPickCmd {
     }
 
     pub(crate) fn detail() -> &'static str {
-        "The file is the output of a run of BenchmarkGF256Search, of the shape\n\
-         \"go test -bench BenchmarkGF256Search .\" or of the run script of a machine. Every\n\
-         variant of a shape that ran is printed beside the base of it, with the median, the smallest\n\
-         and the largest of its runs at each shard size. A variant wins a shape only if its median at\n\
-         the largest size beats that of every other variant, the base among them, and the smallest of\n\
-         its runs beats the median of the base there; otherwise the entry records the base.\n\
+        "The file is the output of a run of BenchmarkGF256Search or of\n\
+         BenchmarkGF256SearchBlock, of the shape \"go test -bench BenchmarkGF256Search .\"\n\
+         or of the run script of a machine. Every variant of a shape that ran is printed beside\n\
+         the base of it, with the median, the smallest and the largest of its runs at each shard\n\
+         size, and the fastest variant of the table is printed beside the fastest of the\n\
+         coefficient-bit family, with the MB/s of the one over those of the other. A variant of\n\
+         the table wins a shape only if its median at the largest size beats that of every other\n\
+         variant of the table, the base among them, and the smallest of its runs beats the\n\
+         median of the base there; otherwise the entry records the base. An entry names the two\n\
+         knobs of a kernel that reads its coefficients, so no variant of the coefficient-bit\n\
+         family is ever one.\n\
          --cpu names the CPU the runs belong to, by its scheduling model, and takes the core number of\n\
          the file with it for a machine timed on more than one core."
     }
@@ -1956,7 +2265,26 @@ impl SearchPickCmd {
             }
             for sh in &shapes {
                 print_shape(x, sh);
-                let (entry, why) = pick_shape(sh).map_err(|e| format!("{}: {cpu}: {}", file, e))?;
+                print_families(x, sh);
+                // The table of the lower command holds rows that read their coefficients, where the
+                // two knobs name the setting of the kernel. A variant of the coefficient-bit family is
+                // reported beside the winner of the shape and never written into an entry of its own,
+                // so the entry keeps being decided among the variants of the table and the base. The
+                // same holds of a variant of the partial hold, whose third setting of the H knob the
+                // boolean of an entry has no way to name.
+                let table = ShapeRuns {
+                    shape: sh.shape,
+                    variants: sh
+                        .variants
+                        .iter()
+                        .filter(|v| !is_cbit_name(&v.variant))
+                        .filter(|v| !is_partial_hoist_name(&v.variant))
+                        .cloned()
+                        .collect(),
+                    sizes: sh.sizes.clone(),
+                };
+                let (entry, why) =
+                    pick_shape(&table).map_err(|e| format!("{}: {cpu}: {}", file, e))?;
                 x.step(&format!("{why} of {}: {cpu}", shape_text(sh.shape)));
                 tuned
                     .get_mut(&arch)
@@ -2026,7 +2354,8 @@ impl SearchCleanCmd {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernels::{Knob, GFNI512, NEON, NEON_NOSHA3};
+    use crate::cbit::cheapest_beta;
+    use crate::kernels::{knob, search_knobs, Knob, GFNI512, NEON, NEON_NOSHA3};
 
     /// The two shapes gen searches when `--shapes` names none: the 8 drive layout and the 16 drive
     /// layout of a store.
@@ -2036,6 +2365,11 @@ mod tests {
     };
     const SHAPE_12X4: ShapeDim = ShapeDim {
         inputs: 12,
+        outputs: 4,
+    };
+    /// The 8 drive layout of a store, whose block gives every shard of a 1 MiB block 131072 bytes.
+    const SHAPE_8X4: ShapeDim = ShapeDim {
+        inputs: 8,
         outputs: 4,
     };
     /// The same two shapes as the names of a `--shapes` list that names no setting of the two knobs.
@@ -2067,6 +2401,7 @@ mod tests {
             drop: String::new(),
             s: String::new(),
             decl: String::new(),
+            cbit: false,
         }
     }
 
@@ -2075,6 +2410,13 @@ mod tests {
     fn modeled_of(name: &str, setting: &str, cycles: f64, sh: ShapeDim) -> Variant {
         let mut v = modeled(name, cycles, sh);
         v.setting = setting.to_string();
+        v
+    }
+
+    /// A variant of the coefficient-bit family of a shape, of one target and one setting of the U knob.
+    fn modeled_cbit_of(name: &str, setting: &str, cycles: f64, sh: ShapeDim) -> Variant {
+        let mut v = modeled_of(name, setting, cycles, sh);
+        v.cbit = true;
         v
     }
 
@@ -2145,27 +2487,59 @@ mod tests {
     #[test]
     fn the_grid_holds_every_variant_of_the_architecture_in_its_order() {
         let models = search_models("arm64");
-        let variants = enumerate(&search_targets("arm64"), &[NAME_4X4], &models[..1]);
+        let grid = enumerate(&search_targets("arm64"), &[NAME_4X4], &models[..1]);
+        let variants = &grid.variants;
+        assert!(
+            grid.skipped.is_empty(),
+            "both families build a kernel of 4x4"
+        );
         // Both NEON targets of the architecture. The second has no SHA3, and its kernels carry their
-        // own prefix.
-        let want: [(&str, &str); 12] = [
+        // own prefix. Between the two settings of the H knob of a setting stands the partial hold,
+        // which the registers of the target reach at one and two data vectors of 4x4 and not at four,
+        // where every register is gone. The variants of the coefficient-bit family of the two targets
+        // follow those of the table, named with the beta 2 their arithmetic multiply knows.
+        let want: [(&str, &str); 22] = [
             ("neon_u1h_x925", "mulNeon_4x4_mlir_u1h_x925"),
+            ("neon_u1p_x925", "mulNeon_4x4_mlir_u1p_x925"),
             ("neon_u1l_x925", "mulNeon_4x4_mlir_u1l_x925"),
             ("neon_u2h_x925", "mulNeon_4x4_mlir_u2h_x925"),
+            ("neon_u2p_x925", "mulNeon_4x4_mlir_u2p_x925"),
             ("neon_u2l_x925", "mulNeon_4x4_mlir_u2l_x925"),
             ("neon_u4h_x925", "mulNeon_4x4_mlir_u4h_x925"),
             ("neon_u4l_x925", "mulNeon_4x4_mlir_u4l_x925"),
             ("neonnosha3_u1h_x925", "mulNeonNoSHA3_4x4_mlir_u1h_x925"),
+            ("neonnosha3_u1p_x925", "mulNeonNoSHA3_4x4_mlir_u1p_x925"),
             ("neonnosha3_u1l_x925", "mulNeonNoSHA3_4x4_mlir_u1l_x925"),
             ("neonnosha3_u2h_x925", "mulNeonNoSHA3_4x4_mlir_u2h_x925"),
+            ("neonnosha3_u2p_x925", "mulNeonNoSHA3_4x4_mlir_u2p_x925"),
             ("neonnosha3_u2l_x925", "mulNeonNoSHA3_4x4_mlir_u2l_x925"),
             ("neonnosha3_u4h_x925", "mulNeonNoSHA3_4x4_mlir_u4h_x925"),
             ("neonnosha3_u4l_x925", "mulNeonNoSHA3_4x4_mlir_u4l_x925"),
+            ("neon_cbit2_u1_x925", "mulNeon_4x4_cbit2_u1_x925"),
+            ("neon_cbit2_u2_x925", "mulNeon_4x4_cbit2_u2_x925"),
+            ("neon_cbit2_u4_x925", "mulNeon_4x4_cbit2_u4_x925"),
+            (
+                "neonnosha3_cbit2_u1_x925",
+                "mulNeonNoSHA3_4x4_cbit2_u1_x925",
+            ),
+            (
+                "neonnosha3_cbit2_u2_x925",
+                "mulNeonNoSHA3_4x4_cbit2_u2_x925",
+            ),
+            (
+                "neonnosha3_cbit2_u4_x925",
+                "mulNeonNoSHA3_4x4_cbit2_u4_x925",
+            ),
         ];
         assert_eq!(variants.len(), want.len(), "the size of the grid");
         for (i, (name, kernel)) in want.iter().enumerate() {
             let v = &variants[i];
             assert_eq!(v.name, *name, "variant {i}");
+            assert_eq!(
+                v.cbit,
+                name.contains("_cbit"),
+                "variant {i} is of no family the name does not name"
+            );
             let k =
                 v.k.as_ref()
                     .expect("a variant of the grid names its kernel");
@@ -2174,14 +2548,20 @@ mod tests {
             assert_eq!(v.model.mcpu, "cortex-x925", "{name} is modeled as X925");
         }
         assert_eq!(variants[0].k.as_ref().unwrap().bytes(), 16);
-        assert_eq!(variants[4].k.as_ref().unwrap().bytes(), 64);
+        assert_eq!(variants[6].k.as_ref().unwrap().bytes(), 64);
 
         // Both shapes and both GFNI models: the shapes first, so that the variants of one of them are
         // together in the table, and within a shape the models before the knobs of one model.
-        let variants = enumerate(&[&GFNI512], &[NAME_4X4, NAME_12X4], search_models("amd64"));
-        assert_eq!(variants.len(), 16, "the size of the grid");
+        let grid = enumerate(&[&GFNI512], &[NAME_4X4, NAME_12X4], search_models("amd64"));
+        let variants = &grid.variants;
+        assert!(
+            grid.skipped.is_empty(),
+            "both shapes build a kernel of the family"
+        );
+        let table: Vec<&Variant> = variants.iter().filter(|v| !v.cbit).collect();
+        assert_eq!(table.len(), 16, "the size of the grid");
         let knobs = search_knobs(&GFNI512, SHAPE_4X4.inputs, SHAPE_4X4.outputs);
-        for (i, v) in variants.iter().enumerate() {
+        for (i, v) in table.iter().enumerate() {
             let want_shape = if i >= 8 { SHAPE_12X4 } else { SHAPE_4X4 };
             let m = &search_models("amd64")[(i / knobs.len()) % search_models("amd64").len()];
             assert_eq!(v.shape, want_shape, "variant {i}");
@@ -2190,6 +2570,116 @@ mod tests {
                 v.name,
                 format!("gfni512_{}_{}", knobs[i % knobs.len()].impl_(), m.short),
                 "variant {i}"
+            );
+        }
+    }
+
+    /// The name and the kernel of a coefficient-bit variant of the search name the beta the greedy
+    /// builder of the network charges the fewest operations for, which is the rule the betas of the
+    /// committed shapes follow. A family whose multiply reads no operand knows no other beta than 2.
+    #[test]
+    fn the_beta_of_a_coefficient_bit_variant_is_the_cheap_one() {
+        // The two targets of the arithmetic multiply of the arm64 architecture.
+        let grid = enumerate(&[&NEON], &[NAME_4X4], &search_models("arm64")[..1]);
+        let names: Vec<&str> = grid
+            .variants
+            .iter()
+            .filter(|v| v.cbit)
+            .map(|v| v.name.as_str())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "neon_cbit2_u1_x925",
+                "neon_cbit2_u2_x925",
+                "neon_cbit2_u4_x925",
+            ],
+            "the arithmetic family folds with 2 alone",
+        );
+        // The affine target of the amd64 architecture, of a shape the generator holds no committed
+        // kernel of.
+        let grid = enumerate(&[&GFNI512], &[NAME_12X4], &search_models("amd64")[..1]);
+        let beta =
+            cheapest_beta(12, 4).expect("a beta whose eight powers are a basis of the field");
+        let names: Vec<&str> = grid
+            .variants
+            .iter()
+            .filter(|v| v.cbit)
+            .map(|v| v.name.as_str())
+            .collect();
+        for name in &names {
+            assert!(
+                name.starts_with(&format!("gfni512_cbit{beta}_u")),
+                "{name}: the search folded the shape with no cheapest beta",
+            );
+        }
+        assert_eq!(
+            names.len(),
+            GFNI512.vectors.len(),
+            "one kernel per U of the target"
+        );
+    }
+
+    /// The block loop that reaches the stack of its call is the one the search leaves out of a shape of
+    /// the coefficient-bit family: the loop that holds no stack holds every data vector of its setting in
+    /// a register. The words of a label or of a symbol are no register of the target.
+    #[test]
+    fn the_stack_of_a_block_loop_is_read_as_a_spill() {
+        let arm = [
+            ("    stp q8, q9, [sp, #-32]!", true),
+            ("    ldr q10, [sp, #16]", true),
+            ("    eor v8.16b, v9.16b, v10.16b", false),
+            ("    b .LBBspill_loop_1", false),
+        ];
+        for (line, want) in arm {
+            assert_eq!(
+                spills_to_stack(line, false),
+                want,
+                "the Arm loop {line:?} is no spill of the registers",
+            );
+        }
+        let intel = [
+            ("    vmovdqu64 (%rsp), %zmm1", true),
+            ("    vmovdqu64 %zmm1, -64(%rbp)", true),
+            ("    vp tern log q%zmm1, %zmm2, %zmm3", false),
+            ("    jmp .Lfunc_spill", false),
+        ];
+        for (line, want) in intel {
+            assert_eq!(
+                spills_to_stack(line, true),
+                want,
+                "the x86 loop {line:?} is no spill of the registers",
+            );
+        }
+    }
+
+    /// The two families of a shape are kept apart: the model of the shape may give every variant of the
+    /// coefficient-bit family fewer cycles than every variant of the table, and that leaves a variant of
+    /// the table that stands within the margin of its own family standing in the run all the same, because
+    /// the machine at hand is what decides between the two families.
+    #[test]
+    fn the_model_of_one_family_takes_nothing_from_the_other() {
+        let vs = vec![
+            modeled_cbit_of("neon_cbit2_u1_x925", "neon_cbit2_u1", 1.0, SHAPE_4X4),
+            modeled_of("neon_u1l_x925", "neon_u1l", 10.0, SHAPE_4X4),
+            modeled_of("neon_u1l_a725", "neon_u1l", 10.5, SHAPE_4X4),
+        ];
+        let mut vs = vs;
+        keep_variants(&mut vs, SHAPE_4X4, 0.10, 4);
+        // The second variant of the setting neon_u1l is no leader of it and no variant of the shape at
+        // all beside the coefficient-bit one: it stands in the run because the margin of the keep is
+        // that of its own family, whose best is 10.0 and not the 1.0 of the other family.
+        assert_eq!(
+            kept_names(&vs),
+            ["neon_cbit2_u1_x925", "neon_u1l_x925", "neon_u1l_a725"],
+            "the keep of a family takes nothing away from the other",
+        );
+        for v in &vs {
+            assert!(
+                v.drop.is_empty(),
+                "{} carries the reason {}",
+                v.name,
+                v.drop
             );
         }
     }
@@ -2620,12 +3110,22 @@ ok  	github.com/klauspost/reedsolomon	55.123s
             "BenchmarkGF256Search/4x4/base/0",
             "BenchmarkGF256Search/4x4/base/x",
             "BenchmarkGF256Search/4x4x4/base/4096",
+            "BenchmarkGF256SearchBench/4x4/base/4096",
         ] {
             assert!(
                 parse_search_bench(bad).is_none(),
                 "{bad:?}: read as a benchmark of the search"
             );
         }
+        // The benchmark that times the variants at the sizes of the block of the shape names the same
+        // runs, and pick reads them as it reads those of the benchmark above.
+        let block = parse_search_bench("BenchmarkGF256SearchBlock/8x4/neon_cbit2_u1_x925/131072")
+            .expect("the name of a benchmark of the block of the shape");
+        assert_eq!(block.shape, SHAPE_8X4);
+        assert_eq!(block.variant, "neon_cbit2_u1_x925");
+        assert_eq!(block.size, 131072);
+        assert!(is_search_bench("BenchmarkGF256SearchBlock/8x4/base/4096"));
+        assert!(!is_search_bench("BenchmarkGF256Kernel/4x4/mlir/4096"));
     }
 
     /// The benchmark lines of one section gathered into its shapes, its variants and the sizes of the
@@ -2708,6 +3208,111 @@ ok  	github.com/klauspost/reedsolomon	55.123s
             "the median MB/s of the base"
         );
         assert!(why.contains("wins"), "the line of the decision: {why}");
+    }
+
+    /// The winner of a shape is decided among the variants of the table and the base, and the fastest
+    /// variant of the coefficient-bit family is reported beside it at every size, with the median of the
+    /// one over that of the other. An entry of the table names the settings of a kernel that reads its
+    /// coefficients, which a kernel of the family has none of, so a variant of the family never wins.
+    #[test]
+    fn the_best_of_each_family_is_reported_beside_the_winner() {
+        let sh = ShapeRuns {
+            shape: SHAPE_12X4,
+            sizes: vec![4096, 131072],
+            variants: vec![
+                VariantRuns {
+                    variant: SEARCH_BASE.to_string(),
+                    runs: runs_at(&[
+                        (4096, &[202.0, 201.0, 200.0]),
+                        (131072, &[182.0, 181.0, 180.0]),
+                    ]),
+                },
+                VariantRuns {
+                    variant: "neon_u2l_x925".to_string(),
+                    runs: runs_at(&[
+                        (4096, &[122.0, 121.0, 120.0]),
+                        (131072, &[112.0, 111.0, 110.0]),
+                    ]),
+                },
+                VariantRuns {
+                    variant: "neon_cbit2_u1_x925".to_string(),
+                    runs: runs_at(&[
+                        (4096, &[152.0, 151.0, 150.0]),
+                        (131072, &[123.0, 122.0, 121.0]),
+                    ]),
+                },
+            ],
+        };
+        // The pool of the entry holds the base and the table alone, and no variant of the family stands
+        // in it: the base of the shape is the code the package runs today, whoever writes those bytes.
+        let table = ShapeRuns {
+            shape: sh.shape,
+            variants: sh
+                .variants
+                .iter()
+                .filter(|v| !is_cbit_name(&v.variant))
+                .cloned()
+                .collect(),
+            sizes: sh.sizes.clone(),
+        };
+        assert_eq!(
+            variant_names(&table),
+            [SEARCH_BASE, "neon_u2l_x925"],
+            "the pool an entry is decided in",
+        );
+        let (entry, why) = pick_shape(&table).expect("the runs above");
+        assert_eq!(entry.variant, SEARCH_BASE, "the winner: {why}");
+        // The pair the table of the two families prints: the base stands in the column of the table,
+        // because that is the family its coding belongs to for the comparison.
+        let table_of = |size| best_of_family(&sh, size, false).map(|(n, s)| (n, s.median));
+        let cbit_of = |size| best_of_family(&sh, size, true).map(|(n, s)| (n, s.median));
+        assert_eq!(
+            table_of(4096),
+            Some((SEARCH_BASE.to_string(), 201.0)),
+            "the table family of the short call",
+        );
+        assert_eq!(
+            cbit_of(4096),
+            Some(("neon_cbit2_u1_x925".to_string(), 151.0)),
+            "the family of the short call",
+        );
+        assert_eq!(
+            table_of(131072),
+            Some((SEARCH_BASE.to_string(), 181.0)),
+            "the table family of the shard",
+        );
+        assert_eq!(
+            cbit_of(131072),
+            Some(("neon_cbit2_u1_x925".to_string(), 122.0)),
+            "the family of the shard",
+        );
+        let mut vs = vec![
+            VariantRuns {
+                variant: "neon_cbit2_u2_x925".to_string(),
+                runs: runs_at(&[(131072, &[123.0, 122.0, 121.0])]),
+            },
+            VariantRuns {
+                variant: "neon_cbit2_u4_x925".to_string(),
+                runs: runs_at(&[(131072, &[123.0, 122.0, 121.0])]),
+            },
+        ];
+        // Two of them tie: the name decides, which is the same answer whichever order the file named
+        // them in.
+        vs.reverse();
+        let sh2 = ShapeRuns {
+            shape: SHAPE_12X4,
+            sizes: vec![131072],
+            variants: vs,
+        };
+        assert_eq!(
+            best_of_family(&sh2, 131072, true).map(|(n, _)| n),
+            Some("neon_cbit2_u2_x925".to_string()),
+            "the name of a tie breaks it",
+        );
+        assert!(
+            best_of_family(&sh2, 4096, true).is_none(),
+            "a size the file never timed names no variant",
+        );
     }
 
     /// The base where no variant of the search proved itself: where one of them ran as slowly as the
@@ -2794,6 +3399,36 @@ ok  	github.com/klauspost/reedsolomon	55.123s
             pick_shape(&no_size).is_err(),
             "a shape of no timed size was decided"
         );
+    }
+
+    /// The name of the third setting of the H knob, which the table of `pick` cannot name: the name
+    /// that carries it is recognised, and the names of the pair are not.
+    #[test]
+    fn the_partial_hold_is_named_out_of_an_entry() {
+        for name in [
+            "neon_u2p_x925",
+            "neonnosha3_u1p_n1",
+            "neon_u4p_a725",
+            "neon_u2p",
+        ] {
+            assert!(
+                is_partial_hoist_name(name),
+                "{name} names the third setting and was not read as it"
+            );
+        }
+        for name in [
+            "neon_u2h_x925",
+            "neon_u2l_x925",
+            "neonnosha3_u4l_n1",
+            "neon_cbit2_u2_x925",
+            "neon_xp_x925",
+            "neon",
+        ] {
+            assert!(
+                !is_partial_hoist_name(name),
+                "{name} names no third setting and was read as one"
+            );
+        }
     }
 
     /// The `--cpu` flags beside the core sections of the file they belong to, and the command lines
@@ -3043,6 +3678,48 @@ ok  	github.com/klauspost/reedsolomon	55.123s
         variant_of(&kept(SHAPE_4X4, "dump", k, model))
     }
 
+    /// The kernel and the line of the table the search builds of a shape the generator holds no committed
+    /// coefficient-bit kernel of: the beta of the arithmetic family is 2, the name of the kernel carries
+    /// that beta and the model it was lowered for, and the line of the table names the family in place of
+    /// the form of a coefficient argument the kernel reads no part of.
+    #[test]
+    fn the_line_of_a_coefficient_bit_variant_names_the_family() {
+        let f = CBIT_FAMILIES
+            .iter()
+            .find(|f| f.t.name == NEON.name)
+            .expect("the coefficient-bit family of the NEON target");
+        let (spec, net) =
+            cbit_search_net(4, 4, f).expect("the network of 4x4 of the arithmetic family");
+        assert_eq!(
+            spec.betas,
+            vec![2; 4],
+            "a family whose multiply reads no operand folds with 2 alone",
+        );
+        let k = cbit_kernel(f, &spec, 2, false, &net, Some(&search_models("arm64")[0]));
+        assert_eq!(
+            k.name, "mulNeon_4x4_cbit2_u2_x925",
+            "the kernel of the variant names its beta, its U and its model",
+        );
+        let doc = k.doc.join(" ");
+        assert!(
+            doc.contains("the default parity rows of the shape"),
+            "the comment of a shape the generator holds no table of names the rows it codes: {:?}",
+            k.doc,
+        );
+        let mut v = kept(
+            SHAPE_4X4,
+            "neon_cbit2_u2_x925",
+            k,
+            &search_models("arm64")[0],
+        );
+        v.cbit = true;
+        assert_eq!(
+            variant_of(&v),
+            "{name: \"neon_cbit2_u2_x925\", bytes: 32, cbit: true, ready: func() bool { return cpuSHA3 }, kernel: mulNeon_4x4_cbit2_u2_x925},",
+            "the line of the table of the search",
+        );
+    }
+
     /// A kept variant: its shape, the name of the table, the kernel gen lowered for it and the
     /// scheduling model its block loop was modeled in.
     fn kept(sh: ShapeDim, name: &str, k: Kernel, m: &'static SearchModel) -> Variant {
@@ -3059,6 +3736,7 @@ ok  	github.com/klauspost/reedsolomon	55.123s
             drop: String::new(),
             s: String::new(),
             decl: String::new(),
+            cbit: false,
         }
     }
 

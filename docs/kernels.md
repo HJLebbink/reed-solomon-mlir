@@ -57,7 +57,10 @@ The parts of a name:
 - `<U>` is the count of data vectors per input in one loop iteration: 1, 2 or 4. A vector is 64
   bytes on AVX-512, 32 bytes on 256-bit GFNI and AVX2, and 16 bytes on NEON.
 - `<P>` is `h` when the kernel loads the coefficients once before the loop. `<P>` is `l` when the
-  kernel loads the coefficients inside the loop.
+  kernel loads the coefficients inside the loop. `<P>` is `p` when the kernel loads the coefficients
+  whose tables fill its vector registers before the loop and the rest inside it, right before their
+  use. A committed kernel is never a `p` kernel: the search times that setting beside the two of the
+  pair, and a row of a dispatch table is the place to pin one that measures faster.
 - `<B>` is empty, except for `145` in the second 12x4 kernel. That kernel folds the outputs with beta
   145 instead of 2. [Beta](#beta) explains the choice.
 - `<M>` is the scheduling model that LLVM ordered the instructions for, when a row pins one: `spr`
@@ -308,6 +311,15 @@ shape therefore needs two entries when the two kinds of target want different be
 
 A cheapest greedy network is no proof that a beta is best. A smaller network for another beta can
 beat the listed beta.
+
+**The search builds the same kernel of a shape the generator does not hold.** `cargo xtask search gen`
+enumerates a coefficient-bit kernel of every shape it is asked for, of every target of the family of an
+architecture and every scheduling model of it, and times it beside the kernels of the table of that
+shape. Such a kernel folds every one of its outputs with one beta: 2 for a target whose multiply reads
+no operand, and elsewhere the cheapest beta the scan above finds, the least of those that cost the same.
+Its network is that greedy one, and no file of `nets/` holds it: the search of `search net` improves
+the networks of the committed shapes alone. The name of the kernel carries its beta and the model it was
+lowered for, as `mulNeon_8x4_cbit2_u1_x925`, where the committed kernel of a shape carries neither.
 
 ## The two methods compared
 

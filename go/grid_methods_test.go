@@ -1,0 +1,407 @@
+//go:build !appengine && !noasm && !nogen && !nopshufb && gc && (amd64 || arm64)
+
+package reedsolomon
+
+import (
+	"flag"
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+)
+
+// What the dispatch of this package runs for every shape of the MinIO grid, and the test flag that puts
+// the whole binary on the dispatch table without the ternary XOR of the SHA3 extension.
+//
+// The tool `cargo xtask bench --base upstream` copies the three benchmark files of go/ into its copy of
+// upstream, so those files call nothing but the API the two packages share. This file is no benchmark
+// file of that set: the tool never copies it, and it therefore reaches the internals of the package,
+// which is what lets it report the kernels a codec chose instead of a second statement of the rule that
+// chose them.
+//
+// TestGF256GridMethods walks the 64 shapes of [benchGridShapes] and, for every row name the grid of
+// [BenchmarkBlock], [BenchmarkReconstruct] and [BenchmarkISA] writes, prints what the dispatch runs for
+// the coding behind that row: a coefficient-bit row, a table row with the name of its kernel, the groups
+// of kernel pairs that cover a wider shape, or the portable kernel. It reads the answer out of the
+// kernels the codec of that row was built with, through the same functions a coding call uses. A row
+// whose shard is no whole count of iterations of its block loop carries the marker of the code that
+// writes the bytes that loop leaves behind: +masked where the row has a masked kernel for them and
+// +portable where the portable kernel writes them.
+//
+// The flag -no-sha3 has the name upstream gives the flag that takes its NEON kernels with the ternary
+// XOR out of the run; see the TestMain of reedsolomon_test.go of the upstream package. Here it pins the
+// choice of [New] to the dispatch table of the cores without SHA3, before the benchmark of a row builds
+// a codec, so every codec of the binary runs that table. The flag exists on both architectures and takes
+// a table away on arm64 only, because no table of amd64 is built with that extension.
+
+// gridNoSHA3 is the test flag that takes the ternary XOR of the SHA3 extension out of the run, which is
+// the name the test flag of the upstream package carries.
+var gridNoSHA3 = flag.Bool("no-sha3", false,
+	"run every codec on the dispatch table of the cores without the SHA3 extension")
+
+// gridMethods is the test flag that prints the listing of [TestGF256GridMethods]. The listing is for the
+// bench tool and for a person reading the table; a plain run of the test suite checks the listing without
+// writing it.
+var gridMethods = flag.Bool("grid-methods", false, "print the method of every row of the MinIO grid")
+
+// gridMethodPrefix heads the line [TestGF256GridMethods] writes for one row, so that the bench tool reads
+// its lines back out of the output of the test binary.
+const gridMethodPrefix = "xtask-method\t"
+
+// TestMain applies the flags that choose package-wide kernels before a benchmark builds a codec, which is
+// the state the run of a timing comparison needs: a codec holds the kernels it chose at [New].
+func TestMain(m *testing.M) {
+	flag.Parse()
+	if *gridNoSHA3 {
+		gf256Pinned = gridNoSHA3Pin()
+	}
+	os.Exit(m.Run())
+}
+
+// gridNoSHA3Pin is the pin of the dispatch table whose kernels hold no ternary XOR, which is the table the
+// cores without the SHA3 extension run, or [gf256PinAuto] where the architecture holds no such table. The
+// pin leaves the choice of [New] to that table alone.
+func gridNoSHA3Pin() int {
+	for i := range gf256Dispatches {
+		if gf256Dispatches[i].name == gridNoSHA3Table {
+			return gf256PinFirst + i
+		}
+	}
+	return gf256PinAuto
+}
+
+// gridNoSHA3Table is the name the dispatch file of arm64 gives the table of the cores without SHA3. No
+// table of amd64 carries it, because no kernel of that architecture is built with the ternary XOR.
+const gridNoSHA3Table = "nosha3"
+
+// gridMethodLine is one line of the listing: the name a row of the grid runs under and the method behind
+// it. gridMethodLines collects them before any is written, so that a shape that cannot build leaves the
+// run failing rather than the tool reading a half table.
+type gridMethodLine struct {
+	name   string
+	method string
+}
+
+// TestGF256GridMethods checks the listing of [gridMethodRows] and writes it when -grid-methods asks for
+// it. The listing covers every shape of [benchGridShapes], the encode and every rebuild case of every
+// shape, and the rows of every option set of [isaBenchSets].
+func TestGF256GridMethods(t *testing.T) {
+	if len(benchGridShapes) != gridShapeCount {
+		t.Errorf("the grid holds %d shapes, not %d", len(benchGridShapes), gridShapeCount)
+	}
+	// The rules of the grid and of the record file are written apart, because the shapes of the grid
+	// live in the benchmark file that travels to the copy of upstream, where the records of the shapes
+	// are not. Here the two meet, and a drift between them is a fault of one of them.
+	if want := minioShapeShapes(); len(want) == len(benchGridShapes) {
+		for i, got := range benchGridShapes {
+			if want[i] != got {
+				t.Errorf("shape %d of the grid is %dx%d, the records of the shapes hold %dx%d",
+					i, got[0], got[1], want[i][0], want[i][1])
+			}
+		}
+	} else {
+		t.Errorf("the records of the shapes hold %d shapes, the grid holds %d",
+			len(want), len(benchGridShapes))
+	}
+	rows := gridMethodRows(t)
+	seen := make(map[string]bool, len(rows))
+	for _, r := range rows {
+		if seen[r.name] {
+			t.Errorf("the row %s is listed twice", r.name)
+		}
+		seen[r.name] = true
+		if r.method == "" {
+			t.Errorf("the row %s names no method", r.name)
+		}
+	}
+	for _, sp := range benchGridShapes {
+		data, parity := sp[0], sp[1]
+		shape := benchShapeName(data, parity)
+		if !seen["BenchmarkBlock/"+shape] {
+			t.Errorf("the shape %s holds no encode row", shape)
+		}
+		if cases := benchRebuildCases(data, parity); len(cases) == 0 {
+			t.Errorf("the shape %s holds no rebuild case", shape)
+		} else if !seen["BenchmarkReconstruct/"+shape+"/"+cases[0].name] {
+			t.Errorf("the shape %s holds no row for its first rebuild case", shape)
+		}
+	}
+	if !*gridMethods {
+		return
+	}
+	// The tables the CPU of the run serves, which is what tells the tool of the bench command which
+	// instruction sets the machine has before it answers what upstream runs on it.
+	for i := range gf256Dispatches {
+		if d := &gf256Dispatches[i]; d.ready() {
+			fmt.Println(gridTablePrefix + d.name)
+		}
+	}
+	for _, r := range rows {
+		fmt.Println(gridMethodPrefix + r.name + "\t" + r.method)
+	}
+}
+
+// gridTablePrefix heads the line [TestGF256GridMethods] writes for one dispatch table that the CPU of
+// the run serves, named by the name the dispatch file of the architecture gives it.
+const gridTablePrefix = "xtask-table\t"
+
+// gridShapeCount is the count of shapes a MinIO erasure set gives the grid: 1 to 15 data shards, 1 to 8
+// parity shards, no more parity shards than data shards, and at most 16 shards in all.
+const gridShapeCount = 64
+
+// gridMethodRows answers one line per row of the grid: the encode of every shape under the name
+// [BenchmarkBlock] gives it, the rebuild cases of every shape under the names of [BenchmarkReconstruct],
+// and the calls of every option set of every shape under the names of [BenchmarkISA].
+func gridMethodRows(t *testing.T) []gridMethodLine {
+	var rows []gridMethodLine
+	add := func(name, method string) {
+		rows = append(rows, gridMethodLine{name: name, method: method})
+	}
+	for _, sp := range benchGridShapes {
+		data, parity := sp[0], sp[1]
+		shape := benchShapeName(data, parity)
+		shard := benchShardSize(data)
+		// The codec of the rows of BenchmarkBlock and BenchmarkReconstruct carries no instruction set
+		// option, which is the state of a codec built without any of them.
+		rs := gridCodec(t, nil, data, parity)
+		add("BenchmarkBlock/"+shape, gridEncodeMethod(rs, shard))
+		for _, c := range benchRebuildCases(data, parity) {
+			add("BenchmarkReconstruct/"+shape+"/"+c.name, gridRebuildMethod(rs, data, parity, c, shard))
+		}
+		for _, set := range isaBenchSets {
+			head := "BenchmarkISA/" + set.name + "/"
+			rs := gridCodec(t, set.opts, data, parity)
+			add(head+"split/"+shape+"/g1", gridNoCoding)
+			add(head+"encode/"+shape+"/g1", gridEncodeMethod(rs, shard))
+			for _, call := range isaBenchCalls {
+				if !isaBenchFits(call, data, parity) || call.lost == 0 {
+					continue
+				}
+				lost := make([]int, call.lost)
+				for i := range lost {
+					lost[i] = i
+				}
+				dataOnly := call.mode == isaBenchReconstructData
+				add(head+call.name+"/"+shape+"/g1",
+					gridRebuildCodingMethod(rs, data, parity, lost, dataOnly, shard))
+			}
+		}
+	}
+	return rows
+}
+
+// gridShapeOf is the shape a codec was built for.
+func gridShapeOf(rs *reedSolomon) (data, parity int) {
+	return rs.dataShards, rs.parityShards
+}
+
+// gridCodec builds the codec of a row: the shape with the goroutine option every grid row carries and the
+// instruction set options handed to it.
+func gridCodec(t *testing.T, opts []Option, data, parity int) *reedSolomon {
+	all := make([]Option, 0, len(opts)+1)
+	all = append(all, opts...)
+	all = append(all, WithMaxGoroutines(1))
+	rs, err := New(data, parity, all...)
+	if err != nil {
+		t.Fatalf("the shape %dx%d does not build: %v", data, parity, err)
+	}
+	codec, ok := rs.(*reedSolomon)
+	if !ok {
+		t.Fatalf("the codec of %dx%d is no *reedSolomon", data, parity)
+	}
+	return codec
+}
+
+// gridEncodeMethod is the method of an encode of the codec: the row [New] chose for the shape, the groups
+// of kernel pairs that cover the shape where no row serves it, the copy that a coding of nothing but ones
+// is, or the portable kernel where no dispatch table serves the CPU. shard is the bytes one shard of the
+// block of the row holds, which is the range a coding of a grid row covers in one call.
+func gridEncodeMethod(rs *reedSolomon, shard int) string {
+	data, parity := gridShapeOf(rs)
+	if onesCoding(rs.parityCoefs, make([][]byte, data), make([][]byte, parity), true) {
+		return gridOnesCoding
+	}
+	k, ok := rs.kern.(*gf256Kernel)
+	if !ok {
+		return gridPortable
+	}
+	if k.row != nil {
+		kind := "table"
+		if k.row.cbit {
+			kind = "cbit"
+		}
+		return gridRowMethod(gridTableNameOfRow(k.tables, k.row), kind, k.row.name, k.row.bytes,
+			k.row.tail != nil, shard)
+	}
+	return gridGroupedMethod(k.tables, matrix(rs.parity), data, parity, rs.parityCoefs, true, shard)
+}
+
+// gridRebuildMethod is the method of one rebuild case of the codec.
+func gridRebuildMethod(rs *reedSolomon, data, parity int, c benchRebuildCase, shard int) string {
+	return gridRebuildCodingMethod(rs, data, parity, c.lost(data, parity), c.dataOnly, shard)
+}
+
+// gridRebuildCodingMethod is the method of the coding a rebuild of the lost shards makes: the plan the
+// call of that matrix builds, or the portable kernel where no table holds the kernels that coding needs.
+func gridRebuildCodingMethod(rs *reedSolomon, data, parity int, lost []int, dataOnly bool,
+	shard int) string {
+	coefs, outputs, err := gridRebuildCoefs(rs, lost, dataOnly)
+	if err != nil {
+		return "unrebuildable"
+	}
+	if onesCoding(coefs, make([][]byte, data), make([][]byte, outputs), true) {
+		return gridOnesCoding
+	}
+	k, ok := rs.kern.(*gf256Kernel)
+	if !ok {
+		return gridPortable
+	}
+	return gridGroupedMethod(k.tables, gridCoefRows(coefs, data, outputs), data, outputs, coefs, true,
+		shard)
+}
+
+// gridGroupedMethod asks what the tables run for one coding of a matrix: the first table that holds the
+// kernels answers, with a row of the shape or the groups of kernel pairs that cover it. tables are the
+// tables of the codec that codes the call, which are the tables a coding call looks its plan up in.
+func gridGroupedMethod(tables []*gf256Dispatch, rows matrix, inputs, outputs int, coefs []byte,
+	clear bool, shard int) string {
+	for _, d := range tables {
+		p := gf256CallPlanOfTable(d, rows, inputs, outputs, coefs, clear)
+		if p == nil {
+			continue
+		}
+		if r := gf256PlanRow(d, inputs, outputs); r != nil && p.name == r.name {
+			return gridRowMethod(d.name, "table", p.name, p.bytes, p.tail != nil, shard)
+		}
+		return gridGroupsMethod(d.name, p, shard)
+	}
+	return gridPortable
+}
+
+// gridRowMethod is the method line of a coding that one row of a dispatch table codes.
+func gridRowMethod(table, kind, kernel string, block int, masked bool, shard int) string {
+	return table + " " + kind + " " + kernel + gridTail(shard, block, masked)
+}
+
+// gridTail is the marker of the bytes the block loop of a coding leaves below its last whole iteration of
+// a range of shard bytes. The masked kernel of the row writes those bytes where the row has one, and the
+// portable kernel writes them where the coding has none. A range of a whole count of iterations is left
+// unmarked, because then no byte is left behind. block is the bytes one iteration of the block loop
+// covers.
+func gridTail(shard, block int, masked bool) string {
+	if block == 0 || shard&(block-1) == 0 {
+		return ""
+	}
+	if masked {
+		return " +masked"
+	}
+	return " +portable"
+}
+
+// gridGroupsMethod is the method line of a coding that the kernel pairs of the grid code: the shape of
+// every part of the plan, with the corner of the coding each of them covers.
+func gridGroupsMethod(table string, p *gf256Plan, shard int) string {
+	corners := make([]string, 0, len(p.parts))
+	wide := false
+	for i := range p.parts {
+		part := &p.parts[i]
+		corners = append(corners, fmt.Sprintf("%dx%d", part.inputs, part.outputs))
+		if part.wideKernel != nil {
+			wide = true
+		}
+	}
+	if len(p.parts) == 0 {
+		return table + " adds nothing"
+	}
+	line := table + " groups " + strings.Join(corners, "+")
+	if wide {
+		line += " +wide"
+	}
+	return line + gridTail(shard, p.bytes, p.tail != nil)
+}
+
+// gridTableNameOfRow answers the table that holds a row of a dispatch table. The rows of a codec point
+// into the table they came from, which is what names the table without another walk of the rule.
+func gridTableNameOfRow(tables []*gf256Dispatch, row *gf256Row) string {
+	for _, d := range tables {
+		for i := range d.rows {
+			if &d.rows[i] == row {
+				return d.name
+			}
+		}
+	}
+	return "?"
+}
+
+// gridCoefRows cuts the flat coefficients of a coding into one row per output, which is the form the
+// planner of a coding call reads.
+func gridCoefRows(coefs []byte, inputs, outputs int) matrix {
+	rows := make(matrix, outputs)
+	for i := range rows {
+		rows[i] = coefs[i*inputs : (i+1)*inputs]
+	}
+	return rows
+}
+
+// gridRebuildCoefs lays out the coefficients of the coding a rebuild of the lost shards makes, the way
+// [reedSolomon.reconstruct] does: the row of the inverted data matrix for every lost data shard, and that
+// row folded into the parity row for every lost parity shard. It answers the flat coefficients and the
+// count of outputs the call writes.
+func gridRebuildCoefs(rs *reedSolomon, lost []int, dataOnly bool) ([]byte, int, error) {
+	data, _ := gridShapeOf(rs)
+	missing := make([]bool, rs.totalShards)
+	for _, index := range lost {
+		if index < 0 || index >= rs.totalShards || (dataOnly && index >= data) {
+			return nil, 0, fmt.Errorf("the shard %d is no shard to rebuild", index)
+		}
+		missing[index] = true
+	}
+	// The first data shards that hold bytes are the rows the decoder inverts, as in the call.
+	valid := make([]int, data)
+	filled := 0
+	for index := 0; index < rs.totalShards && filled < data; index++ {
+		if missing[index] {
+			continue
+		}
+		valid[filled] = index
+		filled++
+	}
+	if filled < data {
+		return nil, 0, fmt.Errorf("too few shards stand to rebuild %v", lost)
+	}
+	decode, err := rs.decodeMatrix(valid)
+	if err != nil {
+		return nil, 0, err
+	}
+	coefs := make([]byte, 0, len(lost)*data)
+	for index := 0; index < data; index++ {
+		if missing[index] {
+			coefs = append(coefs, decode[index]...)
+		}
+	}
+	if !dataOnly {
+		for index := data; index < rs.totalShards; index++ {
+			if !missing[index] {
+				continue
+			}
+			row := make([]byte, data)
+			multiplyRowWithMatrix(row, rs.parity[index-data], decode)
+			coefs = append(coefs, row...)
+		}
+	}
+	written := len(coefs) / data
+	if written == 0 || len(coefs)%data != 0 {
+		return nil, 0, fmt.Errorf("the rebuild of %v writes no shard", lost)
+	}
+	return coefs, written, nil
+}
+
+// The three methods that name no kernel of a dispatch table.
+const (
+	// gridPortable is the portable kernel of kernel.go, which codes what no generated kernel codes.
+	gridPortable = "portable"
+	// gridOnesCoding is the copy of the coding whose every coefficient is 1; see [onesCoding].
+	gridOnesCoding = "copies"
+	// gridNoCoding is a call that codes nothing, which is the Split of a block.
+	gridNoCoding = "no coding"
+)

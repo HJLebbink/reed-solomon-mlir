@@ -73,7 +73,7 @@ const VECTORS_MODULE: &str = "github.com/klauspost/reedsolomon";
 /// reconstruct code of that commit computed with the tables it multiplies with, so the file answers
 /// for one commit and for no other. The command asks the go command for this commit, which reports
 /// the directory of the download, and the copy it runs the writer in comes from that directory.
-const VECTORS_COMMIT: &str = "25e5c5227103dc948f3e1888a8c9d62be1bafd1e";
+const VECTORS_COMMIT: &str = "ebd05f389750fdcb289acb6ee22706b5a77842ed";
 
 /// The detail of the help of the vectors command, beside its summary.
 const VECTORS_DETAIL: &str = "\
@@ -126,7 +126,34 @@ call nothing but the API the two packages share, and builds the test binary of t
 copy. --package names a local copy of that package at the same commit, which is what
 a machine without network uses; the command copies that directory the same way and
 writes nothing into it. The table names the two columns upstream and go/ in this
-mode.";
+mode.
+
+--grid passes -grid to both test binaries, which makes BenchmarkBlock,
+BenchmarkReconstruct and BenchmarkISA walk the 64 shapes of a MinIO erasure set at one
+goroutine each, instead of the two shapes of a storage server. Such a shape has 1 to
+15 data shards, 1 to 8 parity shards, no more parity shards than data shards and at
+most 16 shards in all. A row of one shape is named after it, so BenchmarkBlock/8x4
+times the encode of 8 data shards and 4 parity shards, and the filter of a process
+picks shapes by that name. A rebuild case that loses more shards than the shape has
+parity is left out of the shape, as is a case that repeats another case of it. The
+rows of the goroutines that the tuning picks stay out of a grid, which one core runs.
+
+--no-sha3 passes -no-sha3 to both test binaries. Upstream defines a test flag of that
+name in its own test file, and that flag takes the NEON kernels with the ternary XOR
+of the SHA3 extension out of the run. The flag of go/ lives in a test file the tool
+never copies into upstream, so the two names never meet, and it pins the choice of
+New to the dispatch table of the cores without that extension, the table named nosha3.
+
+--report writes the table of the run to a Markdown file beside the median, the
+smallest and the largest run of each tree, the ratio of the two medians and the method
+each of the two trees ran. The test TestGF256GridMethods of the package of go/ names
+the method of go/, read out of the dispatch that the codec of the row built. The
+column of upstream is no measurement: it is one rule of this tool, upstream_method of
+bench.rs, which is codeSomeShards of reedsolomon.go of the package of Klaus Post read
+for one goroutine, answering on the architecture, the option set and the shape of the
+row. The file says so above the table. --print-rule amd64 and --print-rule arm64 print
+that rule for every row of the grid without building or timing anything, which needs no
+--base, on a machine where every kernel family of that architecture stands.";
 
 /// The detail of the help of the search command, beside its summary.
 const SEARCH_DETAIL: &str = "\
@@ -226,6 +253,10 @@ fn main() {
                 count: *m.get_one::<i64>("count").unwrap_or(&bench::DEFAULT_COUNT),
                 cpu: *m.get_one::<i32>("cpu").unwrap_or(&bench::DEFAULT_CPU),
                 tags: m.get_one("tags").cloned().unwrap_or_default(),
+                grid: m.get_flag("grid"),
+                no_sha3: m.get_flag("no-sha3"),
+                report: m.get_one("report").cloned().unwrap_or_default(),
+                print_rule: m.get_one("print-rule").cloned().unwrap_or_default(),
             };
             code_of(&x, "bench", cmd.run(&x))
         }
@@ -406,8 +437,8 @@ fn command(color: clap::ColorChoice) -> ClapCommand {
                     Arg::new("base")
                         .long("base")
                         .value_name("dir")
-                        .required(true)
-                        .help("the tree to time against, or \"upstream\" for the Go package of Klaus Post at the commit the tool pins (required)"),
+                        .required(false)
+                        .help("the tree to time against, or \"upstream\" for the Go package of Klaus Post at the commit the tool pins (required, unless --print-rule names an architecture)"),
                 )
                 .arg(
                     Arg::new("package")
@@ -447,6 +478,30 @@ fn command(color: clap::ColorChoice) -> ClapCommand {
                         .long("tags")
                         .value_name("list")
                         .help("the build tags of both trees, as go test -tags takes them (default: none)"),
+                )
+                .arg(
+                    Arg::new("grid")
+                        .long("grid")
+                        .action(ArgAction::SetTrue)
+                        .help("walk the 64 shapes of a MinIO erasure set at one goroutine, by passing -grid to both test binaries"),
+                )
+                .arg(
+                    Arg::new("no-sha3")
+                        .long("no-sha3")
+                        .action(ArgAction::SetTrue)
+                        .help("leave the kernels with the ternary XOR of the SHA3 extension out of both trees, by passing -no-sha3 to both test binaries"),
+                )
+                .arg(
+                    Arg::new("report")
+                        .long("report")
+                        .value_name("file")
+                        .help("write the Markdown report of the run to file, which holds the method of both trees beside the table (only --base upstream writes it)"),
+                )
+                .arg(
+                    Arg::new("print-rule")
+                        .long("print-rule")
+                        .value_name("arch")
+                        .help("print the rule of upstream for every row of the grid on amd64 or arm64 and end the run, without building or timing anything (this needs no --base)"),
                 )
                 .arg(work_arg()),
         )

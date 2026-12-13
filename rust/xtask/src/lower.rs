@@ -25,7 +25,8 @@ use std::sync::Mutex;
 
 use crate::asm;
 use crate::cbit::{
-    cbit_kernel, cbit_tables, masked_hook_call, MaskedHook, CBIT_FAMILIES, CBIT_SHAPES, CBIT_STEM,
+    cbit_kernel, cbit_tables, masked_hook_call, CbitSpec, MaskedHook, CBIT_FAMILIES, CBIT_SHAPES,
+    CBIT_STEM,
 };
 use crate::cli::Out;
 use crate::extract::extract;
@@ -609,7 +610,7 @@ impl LowerCmd {
                     let n = nets[i][f.xor as usize]
                         .as_ref()
                         .expect("a shape that needs a kernel needs a network");
-                    let k = cbit_kernel(f, sh, v.vectors, v.tail, n);
+                    let k = cbit_kernel(f, &CbitSpec::of(sh), v.vectors, v.tail, n, None);
                     if !self.check {
                         x.step(&format!(
                             "{} from the network of {}x{}: U={}, {} {} per data vector",
@@ -1149,7 +1150,8 @@ fn marked(name: &str, k: &Kernel, code: &str, mark: &str) -> Result<String, Stri
         "cB" => constant(k.bytes()),
         "cW" => constant(k.target.width),
         "cO" => constant(k.outputs),
-        "cH" => constant(i32::from(k.hoist)),
+        "cK" => constant(k.held()),
+        "forK" => count(k.held()),
         "cX" => constant(i32::from(k.add)),
         "forI" => count(k.inputs),
         "forO" => count(k.outputs),
@@ -1297,7 +1299,7 @@ fn check_straight_line(llvm: &[u8], name: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernels::{Kernel, GFNI512};
+    use crate::kernels::{Hoist, Kernel, GFNI512, NEON};
 
     /// Builds a kernel of the GFNI target without going through the table, so that a test can name one
     /// setting of the knobs.
@@ -1306,7 +1308,7 @@ mod tests {
         inputs: i32,
         outputs: i32,
         vectors: i32,
-        hoist: bool,
+        hoist: impl Into<Hoist>,
         add: bool,
     ) -> Kernel {
         let mut k = Kernel {
@@ -1315,7 +1317,7 @@ mod tests {
             inputs,
             outputs,
             vectors,
-            hoist,
+            hoist: hoist.into(),
             add,
             masked: false,
             doc: Vec::new(),
@@ -1350,7 +1352,9 @@ func.func @mulGFNI_0x0_64_mlir_u0l() { // gf256:name
   %cB = arith.constant 0 : index // gf256:cB
   %cW = arith.constant 0 : index // gf256:cW
   %cO = arith.constant 0 : index // gf256:cO
-  %cH = arith.constant 0 : index // gf256:cH
+  %cK = arith.constant 0 : index // gf256:cK
+  affine.for %hw = 0 to 0 { // gf256:forK
+  }
   %cX = arith.constant 0 : index // gf256:cX
   affine.for %i = 0 to 0 { // gf256:forI
     affine.for %o = 0 to 0 { // gf256:forO
@@ -1367,7 +1371,9 @@ func.func @mulGFNI_12x4_64_mlir_u2l() { // gf256:name
   %cB = arith.constant 128 : index // gf256:cB
   %cW = arith.constant 64 : index // gf256:cW
   %cO = arith.constant 4 : index // gf256:cO
-  %cH = arith.constant 0 : index // gf256:cH
+  %cK = arith.constant 0 : index // gf256:cK
+  affine.for %hw = 0 to 0 { // gf256:forK
+  }
   %cX = arith.constant 0 : index // gf256:cX
   affine.for %i = 0 to 12 { // gf256:forI
     affine.for %o = 0 to 4 { // gf256:forO
@@ -1381,6 +1387,27 @@ func.func @mulGFNI_12x4_64_mlir_u2l() { // gf256:name
 ";
         assert_eq!(
             substitute(&k.name, &k, body).expect("the markers name knobs"),
+            want
+        );
+    }
+
+    /// Writes the count of the partial hold into the two lines that name it: the constant that says
+    /// which coefficients reach their use from before the block loop, and the bound of the loop that
+    /// reads the coefficients the block loop holds.
+    #[test]
+    fn substitute_writes_the_count_of_the_partial_hold() {
+        let k = kernel(&NEON, 10, 2, 2, Hoist::Fit, false);
+        let body = "\
+%cK = arith.constant 0 : index // gf256:cK
+affine.for %hw = 0 to 0 { // gf256:forK
+";
+        let want = "\
+%cK = arith.constant 9 : index // gf256:cK
+affine.for %hw = 0 to 9 { // gf256:forK
+";
+        assert_eq!(
+            substitute("mulNeon_10x2_mlir_u2p", &k, body)
+                .expect("the markers name knobs of the partial hold"),
             want
         );
     }

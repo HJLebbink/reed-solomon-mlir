@@ -32,7 +32,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::gf::{cbit_coords, gf_affine, gf_encode_matrix};
-use crate::kernels::{Kernel, Target};
+use crate::kernels::{Kernel, Model, Target};
 
 /// The value of a row that holds no input at all, the constant zero. The signals at or above it number
 /// the inputs of the shape and then the operations of the network.
@@ -182,23 +182,154 @@ pub(crate) static CBIT_SHAPES: &[CbitShape] = &[
     },
 ];
 
-impl CbitShape {
-    /// Reports whether every output folds its levels with 2, which is the only multiply the
-    /// arithmetic form of the hook knows.
-    pub(crate) fn powers_of2(&self) -> bool {
-        !self.betas.is_empty() && self.betas.iter().all(|&b| b == 2)
+/// Reports whether every output of a shape folds its levels with 2, which is the only multiply the
+/// arithmetic form of the hook knows.
+pub(crate) fn betas_powers_of2(betas: &[u8]) -> bool {
+    !betas.is_empty() && betas.iter().all(|&b| b == 2)
+}
+
+/// The beta every output of a shape shares, when one beta serves the whole shape.
+pub(crate) fn betas_single(betas: &[u8]) -> Option<u8> {
+    if betas.is_empty() {
+        return None;
+    }
+    if betas[1..].iter().all(|&b| b == betas[0]) {
+        Some(betas[0])
+    } else {
+        None
+    }
+}
+
+/// The beta of every output as one line of the comment of a kernel.
+pub(crate) fn betas_line(betas: &[u8]) -> String {
+    betas
+        .iter()
+        .map(|b| b.to_string())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Names the eight XOR sums an output folds together, in the comment of a kernel.
+pub(crate) fn betas_levels(betas: &[u8]) -> String {
+    if betas_powers_of2(betas) {
+        return "bits of the eight Horner levels".to_string();
+    }
+    match betas_single(betas) {
+        Some(b) => format!("coordinates in the basis of beta {b} of the eight Horner levels"),
+        None => format!(
+            "coordinates in the bases of betas {} of the eight Horner levels",
+            betas_line(betas)
+        ),
+    }
+}
+
+/// Names one of the eight XOR sums of an output.
+pub(crate) fn betas_unit(betas: &[u8]) -> &'static str {
+    if betas_powers_of2(betas) {
+        "bit"
+    } else {
+        "coordinate"
+    }
+}
+
+/// The shape a coefficient-bit kernel is built for: the counts of the multiply, the beta every output
+/// folds its levels with, and the part of the kernel name that tells two representations of one shape
+/// apart. [`CbitShape`] holds the shapes of the committed kernels, whose betas and tags are constants of
+/// the generator; the search builds a kernel of a shape the generator does not hold, whose beta the
+/// search arrives at, so the spec of such a kernel owns its betas.
+pub(crate) struct CbitSpec {
+    pub inputs: i32,
+    pub outputs: i32,
+    /// The beta of every output, which is 2 for every output of a shape whose target multiplies
+    /// arithmetically.
+    pub betas: Vec<u8>,
+    /// `tag` stands behind cbit in the name of a kernel of the shape. The empty tag is the plain name.
+    pub tag: String,
+    /// The coefficients of the shape as the comment of a kernel names them: the table of the committed
+    /// shape, or the rows of a shape the generator holds no table of.
+    pub coef: String,
+}
+
+impl CbitSpec {
+    /// The spec of a committed shape, whose betas and tag the generator holds.
+    pub(crate) fn of(s: &CbitShape) -> CbitSpec {
+        CbitSpec {
+            inputs: s.inputs,
+            outputs: s.outputs,
+            betas: s.betas.to_vec(),
+            tag: s.tag.to_string(),
+            coef: format!("cbitMatrix{}x{}", s.inputs, s.outputs),
+        }
     }
 
+    /// The spec of a shape every output of which folds its levels with the same beta, as the search
+    /// builds them. The tag names that beta, which is what tells two kernels of one shape and one target
+    /// apart that differ in no other part of their setting.
+    pub(crate) fn beta(inputs: i32, outputs: i32, beta: u8) -> CbitSpec {
+        CbitSpec {
+            inputs,
+            outputs,
+            betas: vec![beta; outputs as usize],
+            tag: beta.to_string(),
+            coef: "the default parity rows of the shape".to_string(),
+        }
+    }
+}
+
+/// The cost of the greedy network of the shape with the beta `betas` of every output: the XORs of the row
+/// sums and of the Horner steps, the multiplies of the Horner steps, and the count of all of them.
+pub(crate) fn cbit_net_cost(
+    inputs: i32,
+    outputs: i32,
+    betas: &[u8],
+) -> Result<(usize, usize, usize), String> {
+    let matrix = gf_encode_matrix(inputs, outputs)?;
+    let net = build_cbit_net(matrix, betas.to_vec())?;
+    let xors = net.xors + net.horners;
+    Ok((xors, net.muls, xors + net.muls))
+}
+
+/// The beta a coefficient-bit kernel of the search folds every output of the shape with: the beta whose
+/// greedy network costs the fewest operations over every beta whose eight powers are independent, the
+/// least of those betas where two of them cost the same. This is the rule
+/// `cbit_beta_is_the_cheap_one` checks of the betas of `CBIT_SHAPES`, and `None` for a shape with no
+/// beta at all.
+pub(crate) fn cheapest_beta(inputs: i32, outputs: i32) -> Option<u8> {
+    let betas = |beta: u8| vec![beta; outputs as usize];
+    (2..=255u8)
+        .filter(|&b| cbit_coords(b).is_ok())
+        .filter_map(|b| Some((cbit_net_cost(inputs, outputs, &betas(b)).ok()?, b)))
+        .min()
+        .map(|(_, b)| b)
+}
+
+/// The network a coefficient-bit kernel of the search folds the shape with, beside the spec of the shape
+/// for the family `f` of the target that runs it. The greedy pass builds the network: a shape whose
+/// network the search of the networks improved has a file of its own in the directory of networks, and
+/// only the committed kernel of such a shape is lowered from that file. The beta of every output is 2 for
+/// a family whose multiply reads no operand, because such a multiply knows no other beta, and the beta
+/// of the shape that costs the fewest operations for a family that does.
+pub(crate) fn cbit_search_net(
+    inputs: i32,
+    outputs: i32,
+    f: &CbitFamily,
+) -> Result<(CbitSpec, CbitNet), String> {
+    let coef = gf_encode_matrix(inputs, outputs)?;
+    let beta = match f.mul_arg.is_empty() {
+        true => 2,
+        false => cheapest_beta(inputs, outputs).ok_or_else(|| {
+            format!("{inputs}x{outputs}: no beta of the outputs is a basis of GF(2^8)")
+        })?,
+    };
+    let spec = CbitSpec::beta(inputs, outputs, beta);
+    let net = build_cbit_net(coef, spec.betas.clone())?;
+    Ok((spec, net))
+}
+
+impl CbitShape {
     /// The beta every output shares, when one beta serves the whole shape.
     pub(crate) fn single_beta(&self) -> Option<u8> {
-        if self.betas.is_empty() {
-            return None;
-        }
-        if self.betas[1..].iter().all(|&b| b == self.betas[0]) {
-            Some(self.betas[0])
-        } else {
-            None
-        }
+        betas_single(self.betas)
     }
 
     /// The coefficients of the shape: the parity rows of its default encode matrix.
@@ -213,34 +344,7 @@ impl CbitShape {
 
     /// The beta of every output as one line of the comment of a kernel.
     pub(crate) fn betas_line(&self) -> String {
-        self.betas
-            .iter()
-            .map(|b| b.to_string())
-            .collect::<Vec<_>>()
-            .join(", ")
-    }
-
-    /// Names the eight XOR sums an output folds together, in the comment of a kernel.
-    fn levels(&self) -> String {
-        if self.powers_of2() {
-            return "bits of the eight Horner levels".to_string();
-        }
-        match self.single_beta() {
-            Some(b) => format!("coordinates in the basis of beta {b} of the eight Horner levels"),
-            None => format!(
-                "coordinates in the bases of betas {} of the eight Horner levels",
-                self.betas_line()
-            ),
-        }
-    }
-
-    /// Names one of the eight XOR sums of an output.
-    fn unit(&self) -> &'static str {
-        if self.powers_of2() {
-            "bit"
-        } else {
-            "coordinate"
-        }
+        betas_line(self.betas)
     }
 
     /// The settings of the U knob of the shape for the target, which is the empty list when the
@@ -308,24 +412,56 @@ impl CbitShape {
         }
         kinds
     }
+}
 
-    /// The name of the kernel of the shape on the target with `vectors` data vectors per iteration,
-    /// or, with `tail` set, of the masked kernel of the bytes a call leaves, which stands beside it
-    /// and writes one data vector at a time.
-    fn name(&self, f: &CbitFamily, vectors: i32, tail: bool) -> String {
-        let mut tag = "cbit".to_string();
-        if !self.tag.is_empty() {
-            tag.push_str(self.tag);
-        }
-        let mut knobs = format!("_u{vectors}");
-        if tail {
-            // A masked kernel writes the vectors of the target, so no setting of the U knob is left
-            // to tell its name apart from the name of the kernel whose tail it writes.
-            tag.push_str("_tail");
-            knobs = String::new();
-        }
-        Kernel::kernel_name(f.t, self.inputs, self.outputs, &format!("{tag}{knobs}"))
+/// The name of the coefficient-bit kernel of the target `f` and the shape of `inputs` inputs and
+/// `outputs` outputs, at `vectors` data vectors of one input per iteration of its block loop, or, with
+/// `tail` set, of the masked kernel of the bytes a call leaves, which stands beside that kernel and
+/// writes one data vector at a time. `tag` stands behind cbit in the name, and the short name of
+/// `model` behind the knobs, which is how a variant of the search tells the builds of one setting of a
+/// shape apart. The committed kernel of a shape names no tag but its own and no model.
+fn cbit_kernel_name(
+    f: &CbitFamily,
+    inputs: i32,
+    outputs: i32,
+    tag: &str,
+    vectors: i32,
+    tail: bool,
+    model: Option<&Model>,
+) -> String {
+    let mut tail_name = format!("cbit{tag}");
+    if tail {
+        // A masked kernel writes the vectors of the target, so no setting of the U knob is left
+        // to tell its name apart from the name of the kernel whose tail it writes.
+        tail_name.push_str("_tail");
+    } else {
+        tail_name.push_str(&format!("_u{vectors}"));
     }
+    if let Some(m) = model {
+        tail_name.push('_');
+        tail_name.push_str(m.short);
+    }
+    Kernel::kernel_name(f.t, inputs, outputs, &tail_name)
+}
+
+/// The names of the coefficient-bit kernels that the lower command writes for an architecture: the
+/// kernels of the committed files of the package, which the generated file of the search shares with the
+/// package and therefore must not declare a second time.
+pub(crate) fn cbit_kernel_names(goarch: &str) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for f in CBIT_FAMILIES {
+        if f.t.goarch != goarch {
+            continue;
+        }
+        for sh in CBIT_SHAPES {
+            for v in sh.variants(f) {
+                names.push(cbit_kernel_name(
+                    f, sh.inputs, sh.outputs, sh.tag, v.vectors, v.tail, None,
+                ));
+            }
+        }
+    }
+    names
 }
 
 /// One kernel of a shape of the coefficient-bit family: the setting of the U knob of the kernel, or
@@ -472,11 +608,11 @@ impl CbitFamily {
     }
 
     /// Names one multiply of Horner's rule in the comment of a kernel of the shape.
-    fn step_text(&self, s: &CbitShape) -> String {
-        if self.mul_arg.is_empty() || s.powers_of2() {
+    fn step_text(&self, betas: &[u8]) -> String {
+        if self.mul_arg.is_empty() || betas_powers_of2(betas) {
             return self.step.to_string();
         }
-        match s.single_beta() {
+        match betas_single(betas) {
             Some(b) => format!("an affine transform by beta {b}"),
             None => "an affine transform by the beta of the output".to_string(),
         }
@@ -1020,20 +1156,25 @@ impl CbitNet {
     }
 }
 
-/// The kernel of the coefficient-bit family of the target `f`, the shape `s` and the settings of the U
-/// knob, with the network `n` the shape is generated for. With `tail` set it returns the masked kernel
-/// of the bytes a call of the shape leaves below its last whole iteration, which writes one data
-/// vector at a time and masks the bytes the call does not reach.
+/// The kernel of the coefficient-bit family of the target `f` and the shape `s`, at `vectors` data
+/// vectors of one input per iteration of its block loop, built from the network `n`. With `tail` set it
+/// returns the masked kernel of the bytes a call of the shape leaves below its last whole iteration,
+/// which writes one data vector at a time and masks the bytes the call does not reach. With `model` set
+/// the kernel is lowered for that scheduling model and names it behind the knobs of its own name, which
+/// is what the variants of the search do; the committed kernel of a shape is lowered for the model of its
+/// target and names none.
 pub(crate) fn cbit_kernel(
     f: &CbitFamily,
-    s: &CbitShape,
+    s: &CbitSpec,
     vectors: i32,
     tail: bool,
     n: &CbitNet,
+    model: Option<&'static Model>,
 ) -> Kernel {
     let vectors = if tail { 1 } else { vectors };
-    let name = s.name(f, vectors, tail);
+    let name = cbit_kernel_name(f, s.inputs, s.outputs, &s.tag, vectors, tail, model);
     let mut k = Kernel::blank(f.t, s.inputs, s.outputs, vectors, tail, name.clone());
+    k.mcpu = model.map(|m| m.mcpu);
     let doc = cbit_doc_text(&k, n, f, s);
     k.declare(doc);
     k.body = Some(cbit_body(n, f, &name, vectors, tail));
@@ -1043,7 +1184,7 @@ pub(crate) fn cbit_kernel(
 /// The comment of the Go declaration of the glue of `k`. The coefficients are the ones the network was
 /// built for, so the text names the counts of the network in place of the matrix the kernel does not
 /// read.
-pub(crate) fn cbit_doc_text(k: &Kernel, n: &CbitNet, f: &CbitFamily, s: &CbitShape) -> String {
+pub(crate) fn cbit_doc_text(k: &Kernel, n: &CbitNet, f: &CbitFamily, s: &CbitSpec) -> String {
     let (of, left): (&str, String) = if k.masked {
         (
             crate::kernels::TAIL_BYTES_TEXT,
@@ -1052,9 +1193,10 @@ pub(crate) fn cbit_doc_text(k: &Kernel, n: &CbitNet, f: &CbitFamily, s: &CbitSha
     } else {
         ("the shape", crate::kernels::left_text(k))
     };
+    let betas = &s.betas;
     format!(
         "{} takes {} inputs and produces {} outputs of the default encode matrix of {}, {} bytes at \
-         a time, {}. The coefficients are those of cbitMatrix{}x{}, written as the {} of each output: \
+         a time, {}. The coefficients are those of {}, written as the {} of each output: \
          the XOR sum of the inputs of one {} goes through {}, and the levels fold into one another by \
          XOR, which is {} {} and {} XORs per data vector instead of {} {}. No kernel of the family \
          reads matrix, which is there because every kernel of the package takes it. {}",
@@ -1064,11 +1206,10 @@ pub(crate) fn cbit_doc_text(k: &Kernel, n: &CbitNet, f: &CbitFamily, s: &CbitSha
         of,
         k.bytes(),
         f.phrase,
-        k.inputs,
-        k.outputs,
-        s.levels(),
-        s.unit(),
-        f.step_text(s),
+        s.coef,
+        betas_levels(betas),
+        betas_unit(betas),
+        f.step_text(betas),
         n.muls,
         f.mul_noun,
         n.xors + n.horners,
@@ -1601,10 +1742,7 @@ mod tests {
     /// The greedy network of the shape folded with `betas`: the XORs of the row sums and of the
     /// Horner steps, the multiplies of the Horner steps, and the count of all of them.
     fn cost(inputs: i32, outputs: i32, betas: &[u8]) -> (usize, usize, usize) {
-        let matrix = gf_encode_matrix(inputs, outputs).expect("the matrix of a shape");
-        let net = build_cbit_net(matrix, betas.to_vec()).expect("the beta of a shape is a basis");
-        let xors = net.xors + net.horners;
-        (xors, net.muls, xors + net.muls)
+        cbit_net_cost(inputs, outputs, betas).expect("the beta of a shape is a basis")
     }
 
     /// Reports whether the target of the family writes kernels of the shape.
@@ -1613,13 +1751,14 @@ mod tests {
     }
 
     /// The least count of operations of a greedy network of the shape over every beta whose eight
-    /// powers are independent, which the scan hands to every output of the shape.
+    /// powers are independent, which the scan hands to every output of the shape. The count of the
+    /// beta `cheapest_beta` names, so that the check below holds of the beta the search picks.
     fn cheapest(inputs: i32, outputs: i32) -> usize {
-        (2..=255u8)
-            .filter(|&b| cbit_coords(b).is_ok())
-            .map(|b| cost(inputs, outputs, &vec![b; outputs as usize]).2)
-            .min()
+        let beta =
+            cheapest_beta(inputs, outputs).expect("a beta whose eight powers are independent");
+        cbit_net_cost(inputs, outputs, &vec![beta; outputs as usize])
             .expect("a beta whose eight powers are independent")
+            .2
     }
 
     /// What `docs/kernels.md` states of the betas of `CBIT_SHAPES`: an entry whose targets all have
@@ -1639,7 +1778,10 @@ mod tests {
                 .any(|f| !f.mul_arg.is_empty() && writes(s, f));
             assert!(plain || affine, "{shape} names no target");
             if plain {
-                assert!(s.powers_of2(), "{shape} needs a beta of powers of two");
+                assert!(
+                    betas_powers_of2(s.betas),
+                    "{shape} needs a beta of powers of two"
+                );
                 continue;
             }
             let (_, _, total) = cost(s.inputs, s.outputs, s.betas);
