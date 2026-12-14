@@ -35,11 +35,21 @@ The kernels come from the files of `mlir/`:
 2. **LLVM IR to machine code.** `opt -O3` and `llc` compile the kernel for the CPU model of the
    target. `xtask lower` also tells `llc` which feature flags the target may use. A kernel then
    cannot reach an instruction that the dispatch gate of the kernel does not promise.
+
+   Some targets give `llc` flags of their own, which keep more values in vector registers. The
+   NEON targets schedule instructions top-down before register allocation. The AVX2 and 256-bit
+   GFNI targets turn off the machine combiner, a pass that regroups chains of XOR operations. Each
+   of those two targets lists the kernels that run faster with the pass, and `llc` lowers those
+   kernels without the flag. The lists are in `rust/xtask/src/kernels.rs`.
+
 3. **Assembly.** `llvm-mc` assembles the code and the constant pool together. The code
    then reaches the pool without a relocation. `llvm-objdump` reads the bytes back out.
 4. **Go assembly.** `xtask lower` writes the bytes as `QUAD`, `LONG`, `WORD` and `BYTE` lines in a
    `NOSPLIT|NOFRAME` function. The first line of each instruction carries the instruction as a
-   comment.
+   comment. The function starts with `PCALIGN $64`. Go places amd64 functions at 32-byte
+   boundaries and arm64 functions at 16-byte boundaries only, so the speed of a kernel would depend
+   on the kernels before it. With the 64-byte start, each kernel loop falls on the same cache lines
+   in every build, as in the Rust crate.
 5. **Glue.** A glue function with the Go signature loads the Go arguments into the registers of the
    C calling convention and calls the bytes. The Go file beside the assembly file declares the glue
    function.

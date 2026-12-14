@@ -8,6 +8,7 @@
 // of constant pool, entered with the arguments in the registers of the System V
 // calling convention, and 0 bytes of stack below the pointer it is entered with.
 TEXT ·xorAvx512_to_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
+	PCALIGN	$64
 	WORD	$0x8949	// mov r8, rcx
 	BYTE	$0xc8
 	LONG	$0x06e8c149	// shr r8, 0x6
@@ -104,6 +105,7 @@ TEXT ·xorAvx512_to_64_u1(SB), $128-72
 // of constant pool, entered with the arguments in the registers of the System V
 // calling convention, and 0 bytes of stack below the pointer it is entered with.
 TEXT ·xorAvx512_into_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
+	PCALIGN	$64
 	WORD	$0x8949	// mov r8, rdx
 	BYTE	$0xd0
 	LONG	$0x06e8c149	// shr r8, 0x6
@@ -199,6 +201,7 @@ TEXT ·xorAvx512_into_64_u1(SB), $128-48
 // of constant pool, entered with the arguments in the registers of the System V
 // calling convention, and 0 bytes of stack below the pointer it is entered with.
 TEXT ·xorAvx2_to_32_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
+	PCALIGN	$64
 	LONG	$0x07e9c148	// shr rcx, 0x7
 	WORD	$0x5874	// je 0x5e <.text+0x5e>
 	LONG	$0x000060b8	// mov eax, 0x60
@@ -255,6 +258,7 @@ TEXT ·xorAvx2_to_32_u4(SB), $128-72
 // of constant pool, entered with the arguments in the registers of the System V
 // calling convention, and 0 bytes of stack below the pointer it is entered with.
 TEXT ·xorAvx2_into_32_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
+	PCALIGN	$64
 	LONG	$0x07eac148	// shr rdx, 0x7
 	WORD	$0x5874	// je 0x5e <.text+0x5e>
 	LONG	$0x000060b8	// mov eax, 0x60

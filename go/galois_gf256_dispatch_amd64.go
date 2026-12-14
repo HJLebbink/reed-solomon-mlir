@@ -56,9 +56,20 @@ var gf256Gfni512Rows = []gf256Row{
 	// data shards codes in one call, where the code of the package spends two kernels of ten inputs on
 	// them.
 	{name: "mulGFNI_14x2_64_cbit_u2", inputs: 14, outputs: 2, bytes: 128, cbit: true, kernel: mulGFNI_14x2_64_cbit_u2},
+	// The rebuild of two shards of a set of fourteen, which the shape covers in one call. The row runs
+	// beside the coefficient-bit row above it: that one holds the parity of the default matrix inside
+	// itself and answers the encoder, this one answers the matrices a rebuild carries. A coding that
+	// keeps what its outputs hold has no build of the row to run and goes to the grouped pairs.
+	{name: "mulGFNI_14x2_64_mlir_u2h", inputs: 14, outputs: 2, bytes: 128, kernel: mulGFNI_14x2_64_mlir_u2h},
 	{name: "mulGFNI_11x2_64_mlir_u2h", inputs: 11, outputs: 2, bytes: 128, kernel: mulGFNI_11x2_64_mlir_u2h},
 	{name: "mulGFNI_11x3_64_mlir_u2l", inputs: 11, outputs: 3, bytes: 128, kernel: mulGFNI_11x3_64_mlir_u2l},
 	{name: "mulGFNI_13x3_64_mlir_u2h", inputs: 13, outputs: 3, bytes: 128, kernel: mulGFNI_13x3_64_mlir_u2h},
+	// The rebuild of five shards of a set of eleven, in one call where the grid of ten inputs needs two
+	// grouped calls. The row is the build of the Zen 4 schedule, the build the search of the block
+	// measured fastest of the two at the shard that a block of 1 MiB gives eleven inputs; see
+	// MODELS_GFNI512 in the lowering.
+	{name: "mulGFNI_11x5_64_mlir_u2l_znver4", inputs: 11, outputs: 5, bytes: 128,
+		kernel: mulGFNI_11x5_64_mlir_u2l_znver4},
 	{name: "mulGFNI_11x1_64_mlir_u2h", inputs: 11, outputs: 1, bytes: 128, kernel: mulGFNI_11x1_64_mlir_u2h},
 	// The square and the wide sets of up to ten inputs.
 	{name: "mulGFNI_2x2_64_mlir_u1h", inputs: 2, outputs: 2, bytes: 64, kernel: mulGFNI_2x2_64_mlir_u1h},
@@ -105,6 +116,10 @@ var gf256Gfni512Rows = []gf256Row{
 	{name: "mulGFNI_7x5_64_mlir_u2l", inputs: 7, outputs: 5, bytes: 128, kernel: mulGFNI_7x5_64_mlir_u2l},
 	{name: "mulGFNI_8x5_64_mlir_u2l", inputs: 8, outputs: 5, bytes: 128, kernel: mulGFNI_8x5_64_mlir_u2l},
 	{name: "mulGFNI_9x5_64_mlir_u2l", inputs: 9, outputs: 5, bytes: 128, kernel: mulGFNI_9x5_64_mlir_u2l},
+	// The rebuild of five shards of a set of ten. The row reads its coefficients before the block loop,
+	// which is the setting the search of the block measured fastest at the shard that a block of 1 MiB
+	// gives ten inputs; see KNOBS_GFNI512 in the lowering.
+	{name: "mulGFNI_10x5_64_mlir_u2h", inputs: 10, outputs: 5, bytes: 128, kernel: mulGFNI_10x5_64_mlir_u2h},
 	{name: "mulGFNI_1x9_64_mlir_u1h", inputs: 1, outputs: 9, bytes: 64, kernel: mulGFNI_1x9_64_mlir_u1h},
 	{name: "mulGFNI_1x10_64_mlir_u1h", inputs: 1, outputs: 10, bytes: 64, kernel: mulGFNI_1x10_64_mlir_u1h},
 	{name: "mulGFNI_2x6_64_mlir_u1h", inputs: 2, outputs: 6, bytes: 64, kernel: mulGFNI_2x6_64_mlir_u1h},
@@ -128,6 +143,11 @@ var gf256Gfni512Rows = []gf256Row{
 	{name: "mulGFNI_8x9_64_mlir_u2l", inputs: 8, outputs: 9, bytes: 128, kernel: mulGFNI_8x9_64_mlir_u2l},
 	{name: "mulGFNI_8x10_64_mlir_u2l", inputs: 8, outputs: 10, bytes: 128, kernel: mulGFNI_8x10_64_mlir_u2l},
 	{name: "mulGFNI_9x6_64_mlir_u2l", inputs: 9, outputs: 6, bytes: 128, kernel: mulGFNI_9x6_64_mlir_u2l},
+	// The rebuild of seven shards of a set of nine. The row is the build of the Zen 4 schedule, the build
+	// the search of the block measured fastest of the two at the shard that a block of 1 MiB gives nine
+	// inputs; see MODELS_GFNI512 in the lowering.
+	{name: "mulGFNI_9x7_64_mlir_u2l_znver4", inputs: 9, outputs: 7, bytes: 128,
+		kernel: mulGFNI_9x7_64_mlir_u2l_znver4},
 	{name: "mulGFNI_10x7_64_mlir_u2l", inputs: 10, outputs: 7, bytes: 128, kernel: mulGFNI_10x7_64_mlir_u2l},
 	{name: "mulGFNI_10x8_64_mlir_u2l", inputs: 10, outputs: 8, bytes: 128, kernel: mulGFNI_10x8_64_mlir_u2l},
 	{name: "mulGFNI_10x9_64_mlir_u2l", inputs: 10, outputs: 9, bytes: 128, kernel: mulGFNI_10x9_64_mlir_u2l},
@@ -143,8 +163,9 @@ var gf256Gfni512Rows = []gf256Row{
 // in the 16 vector registers of the target, and measures below the one of two.
 //
 // A shape wider than the grid has no pair of the grid to fall back on, so the row of one carries the
-// build that binary XORs into its outputs itself. A coding that accumulates into its outputs needs that
-// build, and a row without it leaves the dispatch no answer for such a coding of that shape.
+// build that binary XORs into its outputs itself where the lowering generated that build for the shape:
+// 12x1 and 12x3 of this table. A row without it leaves a coding that keeps what its outputs hold to the
+// groups of pairs, which is how 11x4 runs such a coding; its row answers the codings that may overwrite.
 var gf256Gfni256Rows = []gf256Row{
 	{name: "mulGFNI256_4x4_32_mlir_u1l", inputs: 4, outputs: 4, bytes: 32, kernel: mulGFNI256_4x4_32_mlir_u1l},
 	{name: "mulGFNI256_12x4_32_cbit_u2", inputs: 12, outputs: 4, bytes: 64, cbit: true, kernel: mulGFNI256_12x4_32_cbit_u2},
@@ -163,6 +184,10 @@ var gf256Gfni256Rows = []gf256Row{
 	{name: "mulGFNI256_3x2_32_mlir_u2h", inputs: 3, outputs: 2, bytes: 64, kernel: mulGFNI256_3x2_32_mlir_u2h},
 	{name: "mulGFNI256_4x2_32_mlir_u2h", inputs: 4, outputs: 2, bytes: 64, kernel: mulGFNI256_4x2_32_mlir_u2h},
 	{name: "mulGFNI256_5x2_32_mlir_u2h", inputs: 5, outputs: 2, bytes: 64, kernel: mulGFNI256_5x2_32_mlir_u2h},
+	// The rebuild of two shards of a set of eight, on four data vectors per input. The row is the build of
+	// the Zen 4 schedule; see MODELS_GFNI256 in the lowering.
+	{name: "mulGFNI256_8x2_32_mlir_u4h_znver4", inputs: 8, outputs: 2, bytes: 128,
+		kernel: mulGFNI256_8x2_32_mlir_u4h_znver4},
 	{name: "mulGFNI256_9x2_32_mlir_u2h", inputs: 9, outputs: 2, bytes: 64, kernel: mulGFNI256_9x2_32_mlir_u2h},
 	{name: "mulGFNI256_1x3_32_mlir_u2h", inputs: 1, outputs: 3, bytes: 64, kernel: mulGFNI256_1x3_32_mlir_u2h},
 	{name: "mulGFNI256_2x3_32_mlir_u2h", inputs: 2, outputs: 3, bytes: 64, kernel: mulGFNI256_2x3_32_mlir_u2h},
@@ -176,14 +201,38 @@ var gf256Gfni256Rows = []gf256Row{
 	{name: "mulGFNI256_2x4_32_mlir_u2h", inputs: 2, outputs: 4, bytes: 64, kernel: mulGFNI256_2x4_32_mlir_u2h},
 	{name: "mulGFNI256_3x4_32_mlir_u2h", inputs: 3, outputs: 4, bytes: 64, kernel: mulGFNI256_3x4_32_mlir_u2h},
 	{name: "mulGFNI256_6x4_32_mlir_u2h", inputs: 6, outputs: 4, bytes: 64, kernel: mulGFNI256_6x4_32_mlir_u2h},
+	// The encode of eight data shards with four parity shards, and the rebuild of four shards of a set of
+	// nine, of ten, and of eleven. The four rows read their coefficients inside the block loop, and each
+	// is the build of the Sapphire Rapids schedule, which the search of the block measured fastest of the
+	// two at the shard that a block of 1 MiB gives its shape; see MODELS_GFNI256 in the lowering. The last
+	// of the four is wider than the grid, so it covers in one call what the grid covers in two grouped
+	// calls.
+	{name: "mulGFNI256_8x4_32_mlir_u2l_spr", inputs: 8, outputs: 4, bytes: 64,
+		kernel: mulGFNI256_8x4_32_mlir_u2l_spr},
+	{name: "mulGFNI256_9x4_32_mlir_u2l_spr", inputs: 9, outputs: 4, bytes: 64,
+		kernel: mulGFNI256_9x4_32_mlir_u2l_spr},
+	{name: "mulGFNI256_10x4_32_mlir_u2l_spr", inputs: 10, outputs: 4, bytes: 64,
+		kernel: mulGFNI256_10x4_32_mlir_u2l_spr},
+	{name: "mulGFNI256_11x4_32_mlir_u2l_spr", inputs: 11, outputs: 4, bytes: 64,
+		kernel: mulGFNI256_11x4_32_mlir_u2l_spr},
 	{name: "mulGFNI256_1x5_32_mlir_u2h", inputs: 1, outputs: 5, bytes: 64, kernel: mulGFNI256_1x5_32_mlir_u2h},
 	{name: "mulGFNI256_2x5_32_mlir_u2h", inputs: 2, outputs: 5, bytes: 64, kernel: mulGFNI256_2x5_32_mlir_u2h},
 	{name: "mulGFNI256_3x5_32_mlir_u2h", inputs: 3, outputs: 5, bytes: 64, kernel: mulGFNI256_3x5_32_mlir_u2h},
 	{name: "mulGFNI256_5x5_32_mlir_u2h", inputs: 5, outputs: 5, bytes: 64, kernel: mulGFNI256_5x5_32_mlir_u2h},
 	{name: "mulGFNI256_1x6_32_mlir_u2h", inputs: 1, outputs: 6, bytes: 64, kernel: mulGFNI256_1x6_32_mlir_u2h},
 	{name: "mulGFNI256_2x6_32_mlir_u2h", inputs: 2, outputs: 6, bytes: 64, kernel: mulGFNI256_2x6_32_mlir_u2h},
+	// The rebuild of six shards of a set of eight and of six shards of a set of ten, on two data vectors
+	// per input. Each is the build of the Zen 4 schedule; see MODELS_GFNI256 in the lowering.
+	{name: "mulGFNI256_8x6_32_mlir_u2l_znver4", inputs: 8, outputs: 6, bytes: 64,
+		kernel: mulGFNI256_8x6_32_mlir_u2l_znver4},
+	{name: "mulGFNI256_10x6_32_mlir_u2l_znver4", inputs: 10, outputs: 6, bytes: 64,
+		kernel: mulGFNI256_10x6_32_mlir_u2l_znver4},
 	{name: "mulGFNI256_1x7_32_mlir_u2h", inputs: 1, outputs: 7, bytes: 64, kernel: mulGFNI256_1x7_32_mlir_u2h},
 	{name: "mulGFNI256_1x8_32_mlir_u2h", inputs: 1, outputs: 8, bytes: 64, kernel: mulGFNI256_1x8_32_mlir_u2h},
+	// The square the encoder of 8+4 rebuilds, on one data vector per input and the build of the Zen 4
+	// schedule; see MODELS_GFNI256 in the lowering.
+	{name: "mulGFNI256_8x8_32_mlir_u1l_znver4", inputs: 8, outputs: 8, bytes: 32,
+		kernel: mulGFNI256_8x8_32_mlir_u1l_znver4},
 	{name: "mulGFNI256_1x9_32_mlir_u2h", inputs: 1, outputs: 9, bytes: 64, kernel: mulGFNI256_1x9_32_mlir_u2h},
 	{name: "mulGFNI256_1x10_32_mlir_u2h", inputs: 1, outputs: 10, bytes: 64, kernel: mulGFNI256_1x10_32_mlir_u2h},
 }
@@ -197,21 +246,23 @@ var gf256Gfni256Rows = []gf256Row{
 //
 // A row of this table was pinned for a shape when the kernel of the shape measured at least 2 percent
 // over the code the table ran for it before at the shard that a block of 1 MiB gives the shape, 131072
-// bytes for 8 inputs and 87382 for 12, and was not more than 1 percent under that code at 4096 bytes.
-// The code the table ran before is the pairs of the avx2 table, which an encoder of this CPU reaches
-// through the tail of gf256Tables, and the coefficient-bit row for the parity of the default matrix of
-// 12x4. The timings ran on core 2 of an i9-11900K, whose clock-down on a 512-bit instruction is smaller
-// than that of a Skylake-SP, and the setting of a shape is the one the search of the lowering measured
-// fastest there; see knobs_avx512bw and models_avx512bw in the lowering.
+// bytes for 8 inputs, 104858 for 10 and 87382 for 12, and was not more than 1 percent under that code at
+// 4096 bytes. The code the table ran before is the pairs of the avx2 table, which an encoder of this CPU
+// reaches through the tail of gf256Tables, and the coefficient-bit row for the parity of the default
+// matrix of 12x4. The timings ran on core 2 of an i9-11900K, whose clock-down on a 512-bit instruction
+// is smaller than that of a Skylake-SP, and the setting of a shape is the one the search of the lowering
+// measured fastest there; see knobs_avx512bw and models_avx512bw in the lowering.
 //
-// The eight rows are the shapes of the two storage layouts. Every other shape of this CPU has no row and
-// runs the pairs of the avx2 table. Each row names the build that binary XORs into the outputs beside the
-// one that writes them, so a coding call that keeps what its outputs hold runs a kernel of the target
-// too. The coefficient-bit row of 12x4 stands before the row of the same shape, because a row is taken in
-// the order of the table and the parity of the default matrix therefore keeps running the kernel that
-// holds its coefficients inside itself.
+// Thirty-four table rows answer the shapes that docs/dispatch.md lists, and one coefficient-bit row
+// answers the parity of the default matrix of 12x4. The shapes of the two storage layouts, 8x1 to 8x4
+// and 12x1 to 12x4, came first; the rest are the rebuild shapes whose kernel beat the pairs of the avx2
+// table at the shard of a 1 MiB block. A shape that no row answers runs those pairs. Each table row names
+// the build that binary XORs into the outputs beside the one that writes them, so a coding call that
+// keeps what its outputs hold runs a kernel of the target too. The coefficient-bit row of 12x4 stands
+// before the row of the same shape, because a row is taken in the order of the table and the parity of
+// the default matrix therefore keeps running the kernel that holds its coefficients inside itself.
 //
-// Each of the nine rows names a masked kernel as its tail. That kernel codes the bytes after the last
+// Each of the 35 rows names a masked kernel as its tail. That kernel codes the bytes after the last
 // whole loop iteration, one data vector at a time. The masked kernel of a table row has the setting and
 // the scheduling model of its row. The masked kernel of the coefficient-bit row is the plain build of
 // the shape, like every coefficient-bit kernel of this target. The shard of a 1 MiB block of 12 inputs
@@ -248,12 +299,155 @@ var gf256Avx512BWRows = []gf256Row{
 	{name: "mulAvx512BW_12x4_mlir_u2l_znver4", inputs: 12, outputs: 4, bytes: 128,
 		kernel: mulAvx512BW_12x4_mlir_u2l_znver4, addKernel: mulAvx512BW_12x4_mlir_u2l_znver4_xor,
 		tail: mulAvx512BW_12x4_tail_l_znver4},
+	// The rows below belong to the shapes beside the two sets a storage server encodes, which ran the
+	// pairs of the avx2 table before they had a row here. A ratio of a row is that of its kernel over
+	// those pairs at the shard that a block of 1 MiB gives the shape and at 4096 bytes, on core 2 of an
+	// i9-11900K; knobs_avx512bw and models_avx512bw in the lowering hold the setting and the build. Each
+	// row names the masked kernel that codes the bytes below its last whole loop iteration, one data
+	// vector at a time, in the setting and the build of the row.
+	//
+	// The rebuild of two shards of a set of four, on four data vectors per input with the coefficients
+	// read before the block loop: 1.285 times the pairs at the 262144-byte shard, 1.595 at 4096 bytes.
+	{name: "mulAvx512BW_4x2_mlir_u4h_znver4", inputs: 4, outputs: 2, bytes: 256,
+		kernel: mulAvx512BW_4x2_mlir_u4h_znver4, addKernel: mulAvx512BW_4x2_mlir_u4h_znver4_xor,
+		tail: mulAvx512BW_4x2_tail_h_znver4},
+	// Two vectors per input with the coefficients hoisted, where a third vector costs more in registers
+	// than the bytes it carries: 1.343 times the pairs at the 174763-byte shard, 1.617 at 4096 bytes.
+	{name: "mulAvx512BW_6x2_mlir_u2h_znver4", inputs: 6, outputs: 2, bytes: 128,
+		kernel: mulAvx512BW_6x2_mlir_u2h_znver4, addKernel: mulAvx512BW_6x2_mlir_u2h_znver4_xor,
+		tail: mulAvx512BW_6x2_tail_h_znver4},
+	// The same setting over seven inputs: 1.375 times the pairs at the 149797-byte shard, 1.617 at 4096
+	// bytes.
+	{name: "mulAvx512BW_7x2_mlir_u2h_znver4", inputs: 7, outputs: 2, bytes: 128,
+		kernel: mulAvx512BW_7x2_mlir_u2h_znver4, addKernel: mulAvx512BW_7x2_mlir_u2h_znver4_xor,
+		tail: mulAvx512BW_7x2_tail_h_znver4},
+	// The rebuild of two shards of a set of ten: 1.508 times the pairs at the 104858-byte shard, 1.680 at
+	// 4096 bytes.
+	{name: "mulAvx512BW_10x2_mlir_u2h_znver4", inputs: 10, outputs: 2, bytes: 128,
+		kernel: mulAvx512BW_10x2_mlir_u2h_znver4, addKernel: mulAvx512BW_10x2_mlir_u2h_znver4_xor,
+		tail: mulAvx512BW_10x2_tail_h_znver4},
+	// The widest row of the table, above the grid of the pairs: 1.549 times the two grouped calls of ten
+	// inputs at the 74899-byte shard of a 1 MiB block of fourteen inputs, 1.664 at 4096 bytes.
+	{name: "mulAvx512BW_14x2_mlir_u4h_znver4", inputs: 14, outputs: 2, bytes: 256,
+		kernel: mulAvx512BW_14x2_mlir_u4h_znver4, addKernel: mulAvx512BW_14x2_mlir_u4h_znver4_xor,
+		tail: mulAvx512BW_14x2_tail_h_znver4},
+	// The square of the encoder of 3+3, on one wide vector per input with the coefficients hoisted: 1.236
+	// times the pairs at the 349526-byte shard, 1.598 at 4096 bytes. This is the build of the Sapphire
+	// Rapids schedule.
+	{name: "mulAvx512BW_3x3_mlir_u1h_spr", inputs: 3, outputs: 3, bytes: 64,
+		kernel: mulAvx512BW_3x3_mlir_u1h_spr, addKernel: mulAvx512BW_3x3_mlir_u1h_spr_xor,
+		tail: mulAvx512BW_3x3_tail_h_spr},
+	// Four vectors per input with the coefficients read inside the block loop: 1.377 times the pairs at
+	// the 262144-byte shard, 1.666 at 4096 bytes.
+	{name: "mulAvx512BW_4x3_mlir_u4l_znver4", inputs: 4, outputs: 3, bytes: 256,
+		kernel: mulAvx512BW_4x3_mlir_u4l_znver4, addKernel: mulAvx512BW_4x3_mlir_u4l_znver4_xor,
+		tail: mulAvx512BW_4x3_tail_l_znver4},
+	// The same four vectors with the coefficients hoisted, which the 15 coefficients of the shape still
+	// leave room for: 1.582 times the pairs at the 209716-byte shard, 1.910 at 4096 bytes.
+	{name: "mulAvx512BW_5x3_mlir_u4h_znver4", inputs: 5, outputs: 3, bytes: 256,
+		kernel: mulAvx512BW_5x3_mlir_u4h_znver4, addKernel: mulAvx512BW_5x3_mlir_u4h_znver4_xor,
+		tail: mulAvx512BW_5x3_tail_h_znver4},
+	// Four hoisted vectors over six inputs: 1.527 times the pairs at the 174763-byte shard, 1.698 at 4096
+	// bytes.
+	{name: "mulAvx512BW_6x3_mlir_u4h_znver4", inputs: 6, outputs: 3, bytes: 256,
+		kernel: mulAvx512BW_6x3_mlir_u4h_znver4, addKernel: mulAvx512BW_6x3_mlir_u4h_znver4_xor,
+		tail: mulAvx512BW_6x3_tail_h_znver4},
+	// Four hoisted vectors over ten inputs: 1.709 times the pairs at the 104858-byte shard, 1.734 at 4096
+	// bytes.
+	{name: "mulAvx512BW_10x3_mlir_u4h_znver4", inputs: 10, outputs: 3, bytes: 256,
+		kernel: mulAvx512BW_10x3_mlir_u4h_znver4, addKernel: mulAvx512BW_10x3_mlir_u4h_znver4_xor,
+		tail: mulAvx512BW_10x3_tail_h_znver4},
+	// The rebuild of three shards of an eleven-shard set, above the grid of the pairs: 1.764 times those
+	// calls at the 95326-byte shard, 1.763 at 4096 bytes.
+	{name: "mulAvx512BW_11x3_mlir_u4l_znver4", inputs: 11, outputs: 3, bytes: 256,
+		kernel: mulAvx512BW_11x3_mlir_u4l_znver4, addKernel: mulAvx512BW_11x3_mlir_u4l_znver4_xor,
+		tail: mulAvx512BW_11x3_tail_l_znver4},
+	// The rebuild of three shards of a thirteen-shard set: 1.714 times the two grouped calls at the
+	// 80660-byte shard, 1.808 at 4096 bytes.
+	{name: "mulAvx512BW_13x3_mlir_u2l_znver4", inputs: 13, outputs: 3, bytes: 128,
+		kernel: mulAvx512BW_13x3_mlir_u2l_znver4, addKernel: mulAvx512BW_13x3_mlir_u2l_znver4_xor,
+		tail: mulAvx512BW_13x3_tail_l_znver4},
+	// Four vectors per input with the coefficients read inside the block loop, in the build of the
+	// Sapphire Rapids schedule: 1.576 times the pairs at the 174763-byte shard, 1.673 at 4096 bytes.
+	{name: "mulAvx512BW_6x4_mlir_u4l_spr", inputs: 6, outputs: 4, bytes: 256,
+		kernel: mulAvx512BW_6x4_mlir_u4l_spr, addKernel: mulAvx512BW_6x4_mlir_u4l_spr_xor,
+		tail: mulAvx512BW_6x4_tail_l_spr},
+	// Four hoisted vectors over seven inputs: 1.599 times the pairs at the 149797-byte shard, 1.647 at
+	// 4096 bytes.
+	{name: "mulAvx512BW_7x4_mlir_u4h_znver4", inputs: 7, outputs: 4, bytes: 256,
+		kernel: mulAvx512BW_7x4_mlir_u4h_znver4, addKernel: mulAvx512BW_7x4_mlir_u4h_znver4_xor,
+		tail: mulAvx512BW_7x4_tail_h_znver4},
+	// Four vectors inside the block loop, as 6x4 beside it, in the build of the Sapphire Rapids schedule:
+	// 1.694 times the pairs at the 116509-byte shard, 1.698 at 4096 bytes.
+	{name: "mulAvx512BW_9x4_mlir_u4l_spr", inputs: 9, outputs: 4, bytes: 256,
+		kernel: mulAvx512BW_9x4_mlir_u4l_spr, addKernel: mulAvx512BW_9x4_mlir_u4l_spr_xor,
+		tail: mulAvx512BW_9x4_tail_l_spr},
+	// The rebuild of four shards of an eleven-shard set: 1.866 times the two grouped calls at the
+	// 95326-byte shard, 1.808 at 4096 bytes.
+	{name: "mulAvx512BW_11x4_mlir_u2l_znver4", inputs: 11, outputs: 4, bytes: 128,
+		kernel: mulAvx512BW_11x4_mlir_u2l_znver4, addKernel: mulAvx512BW_11x4_mlir_u2l_znver4_xor,
+		tail: mulAvx512BW_11x4_tail_l_znver4},
+	// The encode of eight data shards with five parity shards, on four vectors per input with the 40
+	// coefficients read inside the block loop: 1.690 times the pairs at the 131072-byte shard, 1.671 at
+	// 4096 bytes.
+	{name: "mulAvx512BW_8x5_mlir_u4l_znver4", inputs: 8, outputs: 5, bytes: 256,
+		kernel: mulAvx512BW_8x5_mlir_u4l_znver4, addKernel: mulAvx512BW_8x5_mlir_u4l_znver4_xor,
+		tail: mulAvx512BW_8x5_tail_l_znver4},
+	// Five outputs over ten inputs, on two vectors per input: 1.791 times the pairs at the 104858-byte
+	// shard, 1.810 at 4096 bytes.
+	{name: "mulAvx512BW_10x5_mlir_u2l_znver4", inputs: 10, outputs: 5, bytes: 128,
+		kernel: mulAvx512BW_10x5_mlir_u2l_znver4, addKernel: mulAvx512BW_10x5_mlir_u2l_znver4_xor,
+		tail: mulAvx512BW_10x5_tail_l_znver4},
+	// The square of the encoder of 6+6, on two vectors per input: 1.733 times the pairs at the
+	// 174763-byte shard, 1.765 at 4096 bytes.
+	{name: "mulAvx512BW_6x6_mlir_u2l_znver4", inputs: 6, outputs: 6, bytes: 128,
+		kernel: mulAvx512BW_6x6_mlir_u2l_znver4, addKernel: mulAvx512BW_6x6_mlir_u2l_znver4_xor,
+		tail: mulAvx512BW_6x6_tail_l_znver4},
+	// The rebuild of six shards of a set of eight: 1.764 times the pairs at the 131072-byte shard, 1.756
+	// at 4096 bytes.
+	{name: "mulAvx512BW_8x6_mlir_u2l_znver4", inputs: 8, outputs: 6, bytes: 128,
+		kernel: mulAvx512BW_8x6_mlir_u2l_znver4, addKernel: mulAvx512BW_8x6_mlir_u2l_znver4_xor,
+		tail: mulAvx512BW_8x6_tail_l_znver4},
+	// The rebuild of six shards of a set of nine: 1.881 times the pairs at the 116509-byte shard, 1.872 at
+	// 4096 bytes.
+	{name: "mulAvx512BW_9x6_mlir_u2l_znver4", inputs: 9, outputs: 6, bytes: 128,
+		kernel: mulAvx512BW_9x6_mlir_u2l_znver4, addKernel: mulAvx512BW_9x6_mlir_u2l_znver4_xor,
+		tail: mulAvx512BW_9x6_tail_l_znver4},
+	// The rebuild of six shards of a set of ten: 1.964 times the pairs at the 104858-byte shard, 1.943 at
+	// 4096 bytes.
+	{name: "mulAvx512BW_10x6_mlir_u2l_znver4", inputs: 10, outputs: 6, bytes: 128,
+		kernel: mulAvx512BW_10x6_mlir_u2l_znver4, addKernel: mulAvx512BW_10x6_mlir_u2l_znver4_xor,
+		tail: mulAvx512BW_10x6_tail_l_znver4},
+	// The square of the encoder of 7+7: 1.851 times the pairs at the 149797-byte shard, 1.869 at 4096
+	// bytes.
+	{name: "mulAvx512BW_7x7_mlir_u2l_znver4", inputs: 7, outputs: 7, bytes: 128,
+		kernel: mulAvx512BW_7x7_mlir_u2l_znver4, addKernel: mulAvx512BW_7x7_mlir_u2l_znver4_xor,
+		tail: mulAvx512BW_7x7_tail_l_znver4},
+	// The rebuild of seven shards of a set of eight: 2.024 times the pairs at the 131072-byte shard, 2.031
+	// at 4096 bytes.
+	{name: "mulAvx512BW_8x7_mlir_u2l_znver4", inputs: 8, outputs: 7, bytes: 128,
+		kernel: mulAvx512BW_8x7_mlir_u2l_znver4, addKernel: mulAvx512BW_8x7_mlir_u2l_znver4_xor,
+		tail: mulAvx512BW_8x7_tail_l_znver4},
+	// The rebuild of seven shards of a set of nine: 2.044 times the pairs at the 116509-byte shard, 2.036
+	// at 4096 bytes.
+	{name: "mulAvx512BW_9x7_mlir_u2l_znver4", inputs: 9, outputs: 7, bytes: 128,
+		kernel: mulAvx512BW_9x7_mlir_u2l_znver4, addKernel: mulAvx512BW_9x7_mlir_u2l_znver4_xor,
+		tail: mulAvx512BW_9x7_tail_l_znver4},
+	// The square that the rebuild of a server of eight data shards and four parity shards runs when the
+	// eight data shards are the lost ones: 2.253 times the pairs at the 131072-byte shard, 2.246 at 4096
+	// bytes. This is the widest gain of the table.
+	{name: "mulAvx512BW_8x8_mlir_u2l_znver4", inputs: 8, outputs: 8, bytes: 128,
+		kernel: mulAvx512BW_8x8_mlir_u2l_znver4, addKernel: mulAvx512BW_8x8_mlir_u2l_znver4_xor,
+		tail: mulAvx512BW_8x8_tail_l_znver4},
 }
 
 // gf256Avx2Rows are the rows of the table of the encoders whose widest instruction set is AVX2. A
 // table row of this target runs the same two vpshufb lookups per input and output that the portable
-// kernel runs, over a wider block and with one store of each output per block. The coefficient-bit row
-// holds the coefficients of the default matrix of 12x4 inside itself.
+// kernel runs, over a wider block and with one store of each output per block. Six coefficient-bit
+// rows hold the coefficients of the default matrix of their shape inside themselves: 3x3, 5x3, 6x2,
+// 6x3, 7x2 and 12x4, the encoders whose parity rows the fixed parity matrix of [4] or [2, 3, 4, 5]
+// gives. Each of the six stands beside the table row of the same shape, which answers the matrices a
+// rebuild carries.
 var gf256Avx2Rows = []gf256Row{
 	{name: "mulAvx2_12x4_cbit_u4", inputs: 12, outputs: 4, bytes: 128, cbit: true, kernel: mulAvx2_12x4_cbit_u4},
 	{name: "mulAvx2_2x1_mlir_u4h", inputs: 2, outputs: 1, bytes: 128, kernel: mulAvx2_2x1_mlir_u4h},
@@ -277,10 +471,24 @@ var gf256Avx2Rows = []gf256Row{
 	{name: "mulAvx2_2x2_mlir_u2h", inputs: 2, outputs: 2, bytes: 64, kernel: mulAvx2_2x2_mlir_u2h},
 	{name: "mulAvx2_4x2_mlir_u1h", inputs: 4, outputs: 2, bytes: 32, kernel: mulAvx2_4x2_mlir_u1h},
 	{name: "mulAvx2_5x2_mlir_u1l", inputs: 5, outputs: 2, bytes: 32, kernel: mulAvx2_5x2_mlir_u1l},
+	// The encoder of 6+2 of the default matrix, answered by the coefficient-bit kernel that holds those
+	// coefficients inside itself: 1.386 times the grouped pairs at the 174763-byte shard of six inputs and
+	// 2.958 times them at 4096 bytes, on core 2 of an i9-11900K. The row stands beside the table row
+	// below, which answers the matrices a rebuild carries.
+	{name: "mulAvx2_6x2_cbit2_u2", inputs: 6, outputs: 2, bytes: 64, cbit: true,
+		kernel: mulAvx2_6x2_cbit2_u2},
 	{name: "mulAvx2_6x2_mlir_u2l", inputs: 6, outputs: 2, bytes: 64, kernel: mulAvx2_6x2_mlir_u2l},
+	// The encoder of 7+2 of the default matrix: 1.244 times the grouped pairs at the 149797-byte shard of
+	// seven inputs and 1.417 times them at 4096 bytes, on core 2 of an i9-11900K.
+	{name: "mulAvx2_7x2_cbit2_u4", inputs: 7, outputs: 2, bytes: 128, cbit: true,
+		kernel: mulAvx2_7x2_cbit2_u4},
 	{name: "mulAvx2_7x2_mlir_u2l", inputs: 7, outputs: 2, bytes: 64, kernel: mulAvx2_7x2_mlir_u2l},
 	{name: "mulAvx2_8x2_mlir_u2l", inputs: 8, outputs: 2, bytes: 64, kernel: mulAvx2_8x2_mlir_u2l},
-	// The shape is wider than the grid, so its coding runs in two grouped calls of the pairs unless a row
+	// The rebuild of two shards of a set of ten, on two data vectors per input and the build of the Zen 4
+	// schedule; see MODELS_AVX2 in the lowering. 1.058 times the grouped pairs at the 104858-byte shard of
+	// ten inputs, and the same 1.058 times them at 4096 bytes.
+	{name: "mulAvx2_10x2_mlir_u2l_znver4", inputs: 10, outputs: 2, bytes: 64,
+		kernel: mulAvx2_10x2_mlir_u2l_znver4},
 	// The shape is wider than the grid, so its coding runs in two grouped calls of the pairs unless a row
 	// answers it. The row kernel is the setting that the search of the lowering ranked first for 12x2: at
 	// the 87382-byte shard of 12 inputs it gave 10.3 percent more MB/s than those two grouped calls on
@@ -289,16 +497,60 @@ var gf256Avx2Rows = []gf256Row{
 	// percent at those three sizes; see MODELS_AVX2 in the lowering.
 	{name: "mulAvx2_12x2_mlir_u2l_znver4", inputs: 12, outputs: 2, bytes: 64,
 		kernel: mulAvx2_12x2_mlir_u2l_znver4, addKernel: mulAvx2_12x2_mlir_u2l_znver4_xor},
+	// The square of the encoder of 3+3 of the default matrix, answered by the coefficient-bit kernel that
+	// holds those coefficients inside itself: 1.080 times the grouped pairs at the 349526-byte shard of
+	// three inputs and 2.142 times them at 4096 bytes, on core 2 of an i9-11900K.
+	{name: "mulAvx2_3x3_cbit2_u4", inputs: 3, outputs: 3, bytes: 128, cbit: true,
+		kernel: mulAvx2_3x3_cbit2_u4},
+	// The encoder of 5+3 of the default matrix: 1.584 times the grouped pairs at the 209716-byte shard of
+	// five inputs and 2.313 times them at 4096 bytes, on core 2 of an i9-11900K.
+	{name: "mulAvx2_5x3_cbit2_u1", inputs: 5, outputs: 3, bytes: 32, cbit: true, kernel: mulAvx2_5x3_cbit2_u1},
+	// The encoder of 6+3 of the default matrix: 1.211 times the grouped pairs at the 174763-byte shard of
+	// six inputs and 1.367 times them at 4096 bytes, on core 2 of an i9-11900K.
+	{name: "mulAvx2_6x3_cbit2_u4", inputs: 6, outputs: 3, bytes: 128, cbit: true,
+		kernel: mulAvx2_6x3_cbit2_u4},
+	// The rebuild of three shards of a set of ten, on two data vectors per input and the build of the
+	// Sapphire Rapids schedule: 1.054 times the grouped pairs at the 104858-byte shard of ten inputs,
+	// 1.055 times them at 4096 bytes; see MODELS_AVX2 in the lowering.
+	{name: "mulAvx2_10x3_mlir_u2l_spr", inputs: 10, outputs: 3, bytes: 64, kernel: mulAvx2_10x3_mlir_u2l_spr},
+	// The shape is wider than the grid, so its coding runs in two grouped calls of the pairs unless a row
+	// answers it. The row kernel is the setting that the search of the lowering ranked first for 11x3, in
+	// the build of the Sapphire Rapids schedule: 1.102 times those two grouped calls at the 95326-byte
+	// shard of eleven inputs, 1.032 times them at 4096 bytes; see MODELS_AVX2 in the lowering.
+	{name: "mulAvx2_11x3_mlir_u2l_spr", inputs: 11, outputs: 3, bytes: 64, kernel: mulAvx2_11x3_mlir_u2l_spr},
 	{name: "mulAvx2_1x4_mlir_u2h", inputs: 1, outputs: 4, bytes: 64, kernel: mulAvx2_1x4_mlir_u2h},
 	{name: "mulAvx2_2x4_mlir_u1h", inputs: 2, outputs: 4, bytes: 32, kernel: mulAvx2_2x4_mlir_u1h},
 	{name: "mulAvx2_3x4_mlir_u1l", inputs: 3, outputs: 4, bytes: 32, kernel: mulAvx2_3x4_mlir_u1l},
 	{name: "mulAvx2_4x4_mlir_u1l", inputs: 4, outputs: 4, bytes: 32, kernel: mulAvx2_4x4_mlir_u1l},
 	{name: "mulAvx2_5x4_mlir_u1l", inputs: 5, outputs: 4, bytes: 32, kernel: mulAvx2_5x4_mlir_u1l},
+	// The build of the Sapphire Rapids schedule, in the setting that the search of the lowering ranked
+	// first for 6x4: 1.065 times the grouped pairs at the 174763-byte shard of six inputs and 1.020 times
+	// them at 4096 bytes, on core 2 of an i9-11900K; see MODELS_AVX2 in the lowering.
+	{name: "mulAvx2_6x4_mlir_u1l_spr", inputs: 6, outputs: 4, bytes: 32, kernel: mulAvx2_6x4_mlir_u1l_spr},
 	{name: "mulAvx2_1x5_mlir_u1h", inputs: 1, outputs: 5, bytes: 32, kernel: mulAvx2_1x5_mlir_u1h},
 	{name: "mulAvx2_2x5_mlir_u1l", inputs: 2, outputs: 5, bytes: 32, kernel: mulAvx2_2x5_mlir_u1l},
 	{name: "mulAvx2_5x5_mlir_u1l", inputs: 5, outputs: 5, bytes: 32, kernel: mulAvx2_5x5_mlir_u1l},
 	{name: "mulAvx2_1x6_mlir_u1h", inputs: 1, outputs: 6, bytes: 32, kernel: mulAvx2_1x6_mlir_u1h},
 	{name: "mulAvx2_3x6_mlir_u1l", inputs: 3, outputs: 6, bytes: 32, kernel: mulAvx2_3x6_mlir_u1l},
+	// The square of the encoder of 6+6, on one data vector per input; the Sapphire Rapids build of that
+	// setting gave 1.030 times the grouped pairs at the 174763-byte shard of six inputs and the same 1.030
+	// at 4096 bytes; see MODELS_AVX2 in the lowering.
+	{name: "mulAvx2_6x6_mlir_u1l_spr", inputs: 6, outputs: 6, bytes: 32, kernel: mulAvx2_6x6_mlir_u1l_spr},
+	// The rebuild of six shards of a set of ten, on one data vector per input: 1.045 times the grouped
+	// pairs at the 104858-byte shard and 1.043 times them at 4096 bytes, on core 2 of an i9-11900K.
+	{name: "mulAvx2_10x6_mlir_u1l_spr", inputs: 10, outputs: 6, bytes: 32, kernel: mulAvx2_10x6_mlir_u1l_spr},
+	// The rebuild of seven shards of a set of eight, on one data vector per input: 1.043 times the grouped
+	// pairs at the 131072-byte shard of eight inputs and 1.048 times them at 4096 bytes, on core 2 of an
+	// i9-11900K; see MODELS_AVX2 in the lowering.
+	{name: "mulAvx2_8x7_mlir_u1l_spr", inputs: 8, outputs: 7, bytes: 32, kernel: mulAvx2_8x7_mlir_u1l_spr},
+	// The square that the rebuild of a server of eight data shards and four parity shards runs when the
+	// eight data shards are the lost ones: 1.077 times the grouped pairs at the 131072-byte shard of eight
+	// inputs and 1.085 times them at 4096 bytes, on core 2 of an i9-11900K.
+	{name: "mulAvx2_8x8_mlir_u1l_spr", inputs: 8, outputs: 8, bytes: 32, kernel: mulAvx2_8x8_mlir_u1l_spr},
+	// The rebuild of seven shards of a set of nine, on one data vector per input: 1.050 times the grouped
+	// pairs at the 116509-byte shard of nine inputs and 1.041 times them at 4096 bytes, on core 2 of an
+	// i9-11900K.
+	{name: "mulAvx2_9x7_mlir_u1l_spr", inputs: 9, outputs: 7, bytes: 32, kernel: mulAvx2_9x7_mlir_u1l_spr},
 	{name: "mulAvx2_1x10_mlir_u1l", inputs: 1, outputs: 10, bytes: 32, kernel: mulAvx2_1x10_mlir_u1l},
 }
 

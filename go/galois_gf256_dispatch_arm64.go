@@ -34,6 +34,28 @@ const gf256NeonVector = 32
 // 12x2 carry _a725 in their names: LLVM ordered their instructions for the Cortex-A725, while the
 // other rows follow the Cortex-X925 that the target names.
 var gf256NeonRows = []gf256Row{
+	// The coefficient-bit rows of the shapes where such a kernel encodes at least 2% faster than the
+	// table kernel on both the Cortex-X925 and the Cortex-A725. An encoder whose matrix is not the
+	// default one skips them.
+	{name: "mulNeon_2x1_cbit2_u4", inputs: 2, outputs: 1, bytes: 64, cbit: true, kernel: mulNeon_2x1_cbit2_u4},
+	{name: "mulNeon_2x2_cbit2_u4", inputs: 2, outputs: 2, bytes: 64, cbit: true, kernel: mulNeon_2x2_cbit2_u4},
+	{name: "mulNeon_3x1_cbit2_u4", inputs: 3, outputs: 1, bytes: 64, cbit: true, kernel: mulNeon_3x1_cbit2_u4},
+	{name: "mulNeon_3x2_cbit2_u4", inputs: 3, outputs: 2, bytes: 64, cbit: true, kernel: mulNeon_3x2_cbit2_u4},
+	{name: "mulNeon_3x3_cbit2_u2", inputs: 3, outputs: 3, bytes: 32, cbit: true, kernel: mulNeon_3x3_cbit2_u2},
+	{name: "mulNeon_5x1_cbit2_u4", inputs: 5, outputs: 1, bytes: 64, cbit: true, kernel: mulNeon_5x1_cbit2_u4},
+	{name: "mulNeon_5x2_cbit2_u4", inputs: 5, outputs: 2, bytes: 64, cbit: true, kernel: mulNeon_5x2_cbit2_u4},
+	{name: "mulNeon_5x3_cbit2_u4", inputs: 5, outputs: 3, bytes: 64, cbit: true, kernel: mulNeon_5x3_cbit2_u4},
+	{name: "mulNeon_6x1_cbit2_u2", inputs: 6, outputs: 1, bytes: 32, cbit: true, kernel: mulNeon_6x1_cbit2_u2},
+	{name: "mulNeon_6x2_cbit2_u4", inputs: 6, outputs: 2, bytes: 64, cbit: true, kernel: mulNeon_6x2_cbit2_u4},
+	{name: "mulNeon_7x1_cbit2_u4", inputs: 7, outputs: 1, bytes: 64, cbit: true, kernel: mulNeon_7x1_cbit2_u4},
+	{name: "mulNeon_11x1_cbit2_u4", inputs: 11, outputs: 1, bytes: 64, cbit: true, kernel: mulNeon_11x1_cbit2_u4},
+	{name: "mulNeon_11x3_cbit2_u1", inputs: 11, outputs: 3, bytes: 16, cbit: true, kernel: mulNeon_11x3_cbit2_u1},
+	{name: "mulNeon_11x5_cbit2_u1", inputs: 11, outputs: 5, bytes: 16, cbit: true, kernel: mulNeon_11x5_cbit2_u1},
+	{name: "mulNeon_12x3_cbit2_u1", inputs: 12, outputs: 3, bytes: 16, cbit: true, kernel: mulNeon_12x3_cbit2_u1},
+	{name: "mulNeon_13x1_cbit2_u1", inputs: 13, outputs: 1, bytes: 16, cbit: true, kernel: mulNeon_13x1_cbit2_u1},
+	{name: "mulNeon_13x2_cbit2_u1", inputs: 13, outputs: 2, bytes: 16, cbit: true, kernel: mulNeon_13x2_cbit2_u1},
+	{name: "mulNeon_14x1_cbit2_u1", inputs: 14, outputs: 1, bytes: 16, cbit: true, kernel: mulNeon_14x1_cbit2_u1},
+	{name: "mulNeon_15x1_cbit2_u1", inputs: 15, outputs: 1, bytes: 16, cbit: true, kernel: mulNeon_15x1_cbit2_u1},
 	{name: "mulNeon_12x4_cbit_u1", inputs: 12, outputs: 4, bytes: 16, cbit: true, kernel: mulNeon_12x4_cbit_u1},
 	{name: "mulNeon_12x4_mlir_u1l", inputs: 12, outputs: 4, bytes: 16, kernel: mulNeon_12x4_mlir_u1l},
 	{name: "mulNeon_12x3_mlir_u1l", inputs: 12, outputs: 3, bytes: 16, kernel: mulNeon_12x3_mlir_u1l,
@@ -167,6 +189,28 @@ var gf256NeonRows = []gf256Row{
 // the kernel of the same shape, the same bytes and the same knobs as row i of gf256NeonRows, built for a
 // core that has no eor3.
 var gf256NeonNoSHA3Rows = []gf256Row{
+	// The coefficient-bit rows of the shapes where such a kernel encodes at least 2% faster than the
+	// table kernel on both the Cortex-X925 and the Cortex-A725. An encoder whose matrix is not the
+	// default one skips them.
+	{name: "mulNeonNoSHA3_2x1_cbit2_u4", inputs: 2, outputs: 1, bytes: 64, cbit: true, kernel: mulNeonNoSHA3_2x1_cbit2_u4},
+	{name: "mulNeonNoSHA3_2x2_cbit2_u4", inputs: 2, outputs: 2, bytes: 64, cbit: true, kernel: mulNeonNoSHA3_2x2_cbit2_u4},
+	{name: "mulNeonNoSHA3_3x1_cbit2_u4", inputs: 3, outputs: 1, bytes: 64, cbit: true, kernel: mulNeonNoSHA3_3x1_cbit2_u4},
+	{name: "mulNeonNoSHA3_3x2_cbit2_u4", inputs: 3, outputs: 2, bytes: 64, cbit: true, kernel: mulNeonNoSHA3_3x2_cbit2_u4},
+	{name: "mulNeonNoSHA3_3x3_cbit2_u2", inputs: 3, outputs: 3, bytes: 32, cbit: true, kernel: mulNeonNoSHA3_3x3_cbit2_u2},
+	{name: "mulNeonNoSHA3_5x1_cbit2_u4", inputs: 5, outputs: 1, bytes: 64, cbit: true, kernel: mulNeonNoSHA3_5x1_cbit2_u4},
+	{name: "mulNeonNoSHA3_5x2_cbit2_u4", inputs: 5, outputs: 2, bytes: 64, cbit: true, kernel: mulNeonNoSHA3_5x2_cbit2_u4},
+	{name: "mulNeonNoSHA3_5x3_cbit2_u4", inputs: 5, outputs: 3, bytes: 64, cbit: true, kernel: mulNeonNoSHA3_5x3_cbit2_u4},
+	{name: "mulNeonNoSHA3_6x1_cbit2_u2", inputs: 6, outputs: 1, bytes: 32, cbit: true, kernel: mulNeonNoSHA3_6x1_cbit2_u2},
+	{name: "mulNeonNoSHA3_6x2_cbit2_u4", inputs: 6, outputs: 2, bytes: 64, cbit: true, kernel: mulNeonNoSHA3_6x2_cbit2_u4},
+	{name: "mulNeonNoSHA3_7x1_cbit2_u4", inputs: 7, outputs: 1, bytes: 64, cbit: true, kernel: mulNeonNoSHA3_7x1_cbit2_u4},
+	{name: "mulNeonNoSHA3_11x1_cbit2_u4", inputs: 11, outputs: 1, bytes: 64, cbit: true, kernel: mulNeonNoSHA3_11x1_cbit2_u4},
+	{name: "mulNeonNoSHA3_11x3_cbit2_u1", inputs: 11, outputs: 3, bytes: 16, cbit: true, kernel: mulNeonNoSHA3_11x3_cbit2_u1},
+	{name: "mulNeonNoSHA3_11x5_cbit2_u1", inputs: 11, outputs: 5, bytes: 16, cbit: true, kernel: mulNeonNoSHA3_11x5_cbit2_u1},
+	{name: "mulNeonNoSHA3_12x3_cbit2_u1", inputs: 12, outputs: 3, bytes: 16, cbit: true, kernel: mulNeonNoSHA3_12x3_cbit2_u1},
+	{name: "mulNeonNoSHA3_13x1_cbit2_u1", inputs: 13, outputs: 1, bytes: 16, cbit: true, kernel: mulNeonNoSHA3_13x1_cbit2_u1},
+	{name: "mulNeonNoSHA3_13x2_cbit2_u1", inputs: 13, outputs: 2, bytes: 16, cbit: true, kernel: mulNeonNoSHA3_13x2_cbit2_u1},
+	{name: "mulNeonNoSHA3_14x1_cbit2_u1", inputs: 14, outputs: 1, bytes: 16, cbit: true, kernel: mulNeonNoSHA3_14x1_cbit2_u1},
+	{name: "mulNeonNoSHA3_15x1_cbit2_u1", inputs: 15, outputs: 1, bytes: 16, cbit: true, kernel: mulNeonNoSHA3_15x1_cbit2_u1},
 	{name: "mulNeonNoSHA3_12x4_cbit_u1", inputs: 12, outputs: 4, bytes: 16, cbit: true, kernel: mulNeonNoSHA3_12x4_cbit_u1},
 	{name: "mulNeonNoSHA3_12x4_mlir_u1l", inputs: 12, outputs: 4, bytes: 16, kernel: mulNeonNoSHA3_12x4_mlir_u1l},
 	{name: "mulNeonNoSHA3_12x3_mlir_u1l", inputs: 12, outputs: 3, bytes: 16, kernel: mulNeonNoSHA3_12x3_mlir_u1l,

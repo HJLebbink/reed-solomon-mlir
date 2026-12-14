@@ -31,6 +31,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use crate::bench::plural;
 use crate::gf::{cbit_coords, gf_affine, gf_encode_matrix};
 use crate::kernels::{Kernel, Model, Target};
 
@@ -179,6 +180,121 @@ pub(crate) static CBIT_SHAPES: &[CbitShape] = &[
     CbitShape {
         u_neon: Some(&[1, 2]),
         ..cbit_shape(13, 3, &[2, 2, 2])
+    },
+    // The rows that the search of the block left standing on the targets whose multiply is arithmetic,
+    // which know no beta but 2. Every output folds its levels with the beta that
+    // `cbit_beta_is_the_cheap_one` checks against the scan of the builder. All timings are at the shard
+    // a block of 1 MiB gives the shape. The AVX2 setting of the U knob is the one the search measured
+    // fastest. The NEON setting is the one with the best mean of the Cortex-X925 and the Cortex-A725,
+    // among the settings that encode at least 2% faster than the table kernel on both cores. NEON has
+    // no row of 1x1, because the codec copies the data shard there.
+    CbitShape {
+        tag: "2",
+        u_neon: Some(&[4]),
+        ..cbit_shape(2, 1, &[2])
+    },
+    CbitShape {
+        tag: "2",
+        u_neon: Some(&[4]),
+        ..cbit_shape(2, 2, &[2, 2])
+    },
+    CbitShape {
+        tag: "2",
+        u_neon: Some(&[4]),
+        ..cbit_shape(3, 1, &[2])
+    },
+    CbitShape {
+        tag: "2",
+        u_neon: Some(&[4]),
+        ..cbit_shape(3, 2, &[2, 2])
+    },
+    CbitShape {
+        tag: "2",
+        u_avx2: Some(&[4]),
+        u_neon: Some(&[2]),
+        ..cbit_shape(3, 3, &[2, 2, 2])
+    },
+    CbitShape {
+        tag: "2",
+        u_neon: Some(&[4]),
+        ..cbit_shape(5, 1, &[2])
+    },
+    CbitShape {
+        tag: "2",
+        u_neon: Some(&[4]),
+        ..cbit_shape(5, 2, &[2, 2])
+    },
+    CbitShape {
+        tag: "2",
+        u_avx2: Some(&[1]),
+        u_neon: Some(&[4]),
+        ..cbit_shape(5, 3, &[2, 2, 2])
+    },
+    CbitShape {
+        tag: "2",
+        u_neon: Some(&[2]),
+        ..cbit_shape(6, 1, &[2])
+    },
+    CbitShape {
+        tag: "2",
+        u_avx2: Some(&[2]),
+        u_neon: Some(&[4]),
+        ..cbit_shape(6, 2, &[2, 2])
+    },
+    CbitShape {
+        tag: "2",
+        u_avx2: Some(&[4]),
+        ..cbit_shape(6, 3, &[2, 2, 2])
+    },
+    CbitShape {
+        tag: "2",
+        u_neon: Some(&[4]),
+        ..cbit_shape(7, 1, &[2])
+    },
+    CbitShape {
+        tag: "2",
+        u_avx2: Some(&[4]),
+        ..cbit_shape(7, 2, &[2, 2])
+    },
+    CbitShape {
+        tag: "2",
+        u_neon: Some(&[4]),
+        ..cbit_shape(11, 1, &[2])
+    },
+    CbitShape {
+        tag: "2",
+        u_neon: Some(&[1]),
+        ..cbit_shape(11, 3, &[2, 2, 2])
+    },
+    CbitShape {
+        tag: "2",
+        u_neon: Some(&[1]),
+        ..cbit_shape(11, 5, &[2, 2, 2, 2, 2])
+    },
+    CbitShape {
+        tag: "2",
+        u_neon: Some(&[1]),
+        ..cbit_shape(12, 3, &[2, 2, 2])
+    },
+    CbitShape {
+        tag: "2",
+        u_neon: Some(&[1]),
+        ..cbit_shape(13, 1, &[2])
+    },
+    CbitShape {
+        tag: "2",
+        u_neon: Some(&[1]),
+        ..cbit_shape(13, 2, &[2, 2])
+    },
+    CbitShape {
+        tag: "2",
+        u_neon: Some(&[1]),
+        ..cbit_shape(14, 1, &[2])
+    },
+    CbitShape {
+        tag: "2",
+        u_neon: Some(&[1]),
+        ..cbit_shape(15, 1, &[2])
     },
 ];
 
@@ -1195,7 +1311,7 @@ pub(crate) fn cbit_doc_text(k: &Kernel, n: &CbitNet, f: &CbitFamily, s: &CbitSpe
     };
     let betas = &s.betas;
     format!(
-        "{} takes {} inputs and produces {} outputs of the default encode matrix of {}, {} bytes at \
+        "{} takes {} inputs and produces {} {} of the default encode matrix of {}, {} bytes at \
          a time, {}. The coefficients are those of {}, written as the {} of each output: \
          the XOR sum of the inputs of one {} goes through {}, and the levels fold into one another by \
          XOR, which is {} {} and {} XORs per data vector instead of {} {}. No kernel of the family \
@@ -1203,6 +1319,7 @@ pub(crate) fn cbit_doc_text(k: &Kernel, n: &CbitNet, f: &CbitFamily, s: &CbitSpe
         k.name,
         k.inputs,
         k.outputs,
+        plural(k.outputs as i64, "output"),
         of,
         k.bytes(),
         f.phrase,
@@ -1225,10 +1342,11 @@ fn cbit_table(coef: &[Vec<u8>]) -> String {
     let outputs = coef.len();
     let inputs = coef[0].len();
     let name = format!("cbitMatrix{inputs}x{outputs}");
+    let noun = plural(outputs as i64, "output");
     let mut b = format!(
         "// {name} holds the parity rows of the default encode matrix of {inputs} inputs and \
          {outputs}\n\
-         // outputs: {name}[i][j] is the coefficient of input j of output i. The kernels of the\n\
+         // {noun}: {name}[i][j] is the coefficient of input j of output i. The kernels of the\n\
          // coefficient-bit family were built for these coefficients and no others.\n\
          var {name} = [{outputs}][{inputs}]byte{{\n"
     );

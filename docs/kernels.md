@@ -30,14 +30,22 @@ has one matrix built into the code and reads no array.
 
 Each target writes these kernels:
 
-| Target               | Table kernels                        | Coefficient-bit kernels           | Coefficient-bit shapes |
-| -------------------- | ------------------------------------ | --------------------------------- | ---------------------- |
-| AVX-512 with GFNI    | `mulGFNI_<I>x<O>_64_mlir_u<U><P>`    | `mulGFNI_<I>x<O>_64_cbit<B>_u<U>` | 5x4 to 12x4 and 14x2   |
-| 256-bit GFNI         | `mulGFNI256_<I>x<O>_32_mlir_u<U><P>` | `mulGFNI256_<I>x4_32_cbit_u<U>`   | 10x4 and 12x4          |
-| AVX-512 without GFNI | `mulAvx512BW_<I>x<O>_mlir_u<U><P>`   | `mulAvx512BW_12x4_cbit_u<U>`      | 12x4                   |
-| AVX2                 | `mulAvx2_<I>x<O>_mlir_u<U><P>`       | `mulAvx2_12x4_cbit_u<U>`          | 12x4                   |
-| NEON with SHA3       | `mulNeon_<I>x<O>_mlir_u<U><P>`       | `mulNeon_<I>x<O>_cbit_u<U>`       | 12x4, 13x3 and 14x2    |
-| NEON without SHA3    | `mulNeonNoSHA3_<I>x<O>_mlir_u<U><P>` | `mulNeonNoSHA3_<I>x<O>_cbit_u<U>` | 12x4, 13x3 and 14x2    |
+| Target               | Table kernels                        | Coefficient-bit kernels              | Coefficient-bit shapes        |
+| -------------------- | ------------------------------------ | ------------------------------------ | ----------------------------- |
+| AVX-512 with GFNI    | `mulGFNI_<I>x<O>_64_mlir_u<U><P>`    | `mulGFNI_<I>x<O>_64_cbit<B>_u<U>`    | 5x4 to 12x4 and 14x2          |
+| 256-bit GFNI         | `mulGFNI256_<I>x<O>_32_mlir_u<U><P>` | `mulGFNI256_<I>x4_32_cbit_u<U>`      | 10x4 and 12x4                 |
+| AVX-512 without GFNI | `mulAvx512BW_<I>x<O>_mlir_u<U><P>`   | `mulAvx512BW_12x4_cbit_u<U>`         | 12x4                          |
+| AVX2                 | `mulAvx2_<I>x<O>_mlir_u<U><P>`       | `mulAvx2_<I>x<O>_cbit<B>_u<U>`       | 3x3, 5x3, 6x2, 6x3, 7x2, 12x4 |
+| NEON with SHA3       | `mulNeon_<I>x<O>_mlir_u<U><P>`       | `mulNeon_<I>x<O>_cbit<B>_u<U>`       | 22 shapes, listed below       |
+| NEON without SHA3    | `mulNeonNoSHA3_<I>x<O>_mlir_u<U><P>` | `mulNeonNoSHA3_<I>x<O>_cbit<B>_u<U>` | 22 shapes, listed below       |
+
+The two NEON targets write coefficient-bit kernels of the same 22 shapes:
+
+- one parity shard: 2, 3, 5, 6, 7, 11, 13, 14 and 15 data shards;
+- two parity shards: 2, 3, 5, 6, 13 and 14 data shards;
+- three parity shards: 3, 5, 11, 12 and 13 data shards;
+- four parity shards: 12 data shards;
+- five parity shards: 11 data shards.
 
 One arm64 binary holds the kernels of both NEON targets. The dispatch gives each core the table that
 the core can run.
@@ -61,8 +69,10 @@ The parts of a name:
   whose tables fill its vector registers before the loop and the rest inside it, right before their
   use. A committed kernel is never a `p` kernel: the search times that setting beside the two of the
   pair, and a row of a dispatch table is the place to pin one that measures faster.
-- `<B>` is empty, except for `145` in the second 12x4 kernel. That kernel folds the outputs with beta
-  145 instead of 2. [Beta](#beta) explains the choice.
+- `<B>` tells two kernels of one shape apart. It is empty in most names. It is `2` in the AVX2 and
+  NEON kernels that the timing of each shape added, which fold the outputs with beta 2. It is `145`
+  in the second 12x4 kernel, which folds the outputs with beta 145 instead of 2. [Beta](#beta)
+  explains the choice.
 - `<M>` is the scheduling model that LLVM ordered the instructions for, when a row pins one: `spr`
   (Sapphire Rapids), `znver4` (Zen 4) or `a725` (Cortex-A725). It follows `<P>`, as in
   `mulAvx512BW_8x4_mlir_u4l_spr`. A kernel without `<M>` is ordered for the model of its target.

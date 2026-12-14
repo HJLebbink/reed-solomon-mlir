@@ -81,6 +81,13 @@ pub(crate) const ZNVER4: Model = Model {
     short: "znver4",
 };
 
+/// The scheduling model of the Sapphire Rapids cores. The search of amd64 times it, the 512-bit GFNI
+/// target lowers on it, and the table of the AVX-512 target without GFNI pins it for some of its rows.
+pub(crate) const SPR: Model = Model {
+    mcpu: "sapphirerapids",
+    short: "spr",
+};
+
 /// The scheduling model of the Cortex-A725 cores. The search of arm64 times it, and the table of the
 /// NEON target that asks for SHA3 pins it for some of its rows.
 pub(crate) const CORTEX_A725: Model = Model {
@@ -120,6 +127,11 @@ pub(crate) struct Target {
     pub mc: &'static [&'static str],
     /// Whether the listing of the target is in Intel syntax, as every x86-64 one is.
     pub intel: bool,
+    /// The flags only `llc` is given, after the shared ones of `tool_flags`.
+    pub llc: &'static [&'static str],
+    /// The kernels `llc` lowers without the flags of `llc`, each named by its overwrite form. The form
+    /// that XORs into its outputs follows the overwrite form of its kernel.
+    pub llc_skip: &'static [&'static str],
     /// The registers of the calling convention the glue loads the Go arguments into, in the order of
     /// `KERNEL_ARGS`.
     pub regs: &'static [&'static str],
@@ -225,6 +237,8 @@ pub(crate) static GFNI512: Target = Target {
     attrs: &["+avx512f", "+avx512bw", "+avx512vl", "+gfni"],
     mc: &["+avx512f", "+avx512bw", "+avx512vl", "+gfni"],
     intel: true,
+    llc: &[],
+    llc_skip: &[],
     regs: &["DI", "SI", "DX", "CX", "R8"],
     entry: "entered with the arguments in the registers of the System V\n// calling convention,",
     coef_shape: "64 x i8",
@@ -238,7 +252,7 @@ pub(crate) static GFNI512: Target = Target {
     knobs: KNOBS_GFNI512,
     add_knobs: ADD_KNOBS_GFNI512,
     tail_rows: TAIL_ROWS_GFNI512,
-    models: &[],
+    models: MODELS_GFNI512,
     small_knobs: SMALL_KNOBS_GFNI512,
     wide_pairs: false,
     small: "gf256Gfni512Small",
@@ -247,6 +261,12 @@ pub(crate) static GFNI512: Target = Target {
     nibble: "0",
     ready: "func() bool { return cpuGfni512 }",
 };
+
+/// The `llc` flag of the x86 targets with 16 vector registers. The machine combiner regroups the
+/// XOR chain of each output to shorten it, which keeps the products of early inputs alive across the
+/// later inputs. With 16 vector registers the sums then spill to the stack in every pass of the block
+/// loop.
+const MACHINE_COMBINER_OFF: &[&str] = &["-x86-machine-combiner=false"];
 
 /// The 256-bit GFNI target: one data vector holds 32 bytes, and one coefficient is one affine
 /// transform of those 32 bytes. The CPU model is Alder Lake, which has GFNI and no AVX-512. The
@@ -267,6 +287,14 @@ pub(crate) static GFNI256: Target = Target {
     attrs: &["+avx2", "+gfni", "-avx512f"],
     mc: &["+avx2", "+gfni"],
     intel: true,
+    llc: MACHINE_COMBINER_OFF,
+    // On an Intel Core i9-11900K, with every kernel at a 64-byte boundary, the flag slowed rows
+    // these kernels run by 2.5 to 6% and sped up none of them by more than 2.5%.
+    llc_skip: &[
+        "mulGFNI256_5x5_32_mlir_u2h",
+        "mulGFNI256_6x4_32_mlir_u2h",
+        "mulGFNI256_12x4_32_cbit_u2",
+    ],
     regs: &["DI", "SI", "DX", "CX", "R8"],
     entry: "entered with the arguments in the registers of the System V\n// calling convention,",
     coef_shape: "32 x i8",
@@ -318,6 +346,15 @@ pub(crate) static AVX2: Target = Target {
     attrs: &["+avx2", "-avx512f", "-gfni"],
     mc: &["+avx2"],
     intel: true,
+    llc: MACHINE_COMBINER_OFF,
+    // On an Intel Core i9-11900K, with every kernel at a 64-byte boundary, the flag slowed rows
+    // these kernels run by 2.5 to 6% and sped up none of them by more than 2.5%.
+    llc_skip: &[
+        "mulAvx2_9x4_mlir_u1l",
+        "mulAvx2_10x5_mlir_u1l",
+        "mulAvx2_6x3_cbit2_u4",
+        "mulAvx2_7x2_cbit2_u4",
+    ],
     regs: &["DI", "SI", "DX", "CX", "R8"],
     entry: "entered with the arguments in the registers of the System V\n// calling convention,",
     coef_shape: "2 x 32 x i8",
@@ -369,6 +406,8 @@ pub(crate) static AVX512BW: Target = Target {
     attrs: &["+avx512f", "+avx512bw", "+avx512vl", "-avx512dq", "-gfni"],
     mc: &["+avx512f", "+avx512bw", "+avx512vl"],
     intel: true,
+    llc: &[],
+    llc_skip: &[],
     regs: &["DI", "SI", "DX", "CX", "R8"],
     entry: "entered with the arguments in the registers of the System V\n// calling convention,",
     coef_shape: "2 x 64 x i8",
@@ -515,6 +554,11 @@ const fn neon_target(
         attrs,
         mc,
         intel: false,
+        // The pre-RA scheduler, run top-down, keeps each table load near the multiply that uses it.
+        // Its default order loads the tables of many inputs at the head of the loop, which leaves
+        // too few of the 32 vector registers and spills vectors to the stack in every pass.
+        llc: &["--misched-prera-direction=topdown"],
+        llc_skip: &[],
         regs: &["R0", "R1", "R2", "R3", "R4"],
         entry: "entered with the arguments in R0 to R4 of the Arm procedure call\n// standard,",
         coef_shape: "2 x 16 x i8",
@@ -567,6 +611,9 @@ static SHAPES_GFNI512: &[Shape] = &[
     shape(14, 2),
     shape(11, 3),
     shape(13, 3),
+    // The shape of five outputs over eleven inputs, which is wider than the grid and would otherwise
+    // run as a group of ten inputs and a group of one.
+    shape(11, 5),
     // Small and square sets.
     shape(2, 2),
     shape(3, 3),
@@ -614,7 +661,7 @@ static SHAPES_GFNI512: &[Shape] = &[
     // The sets of up to 10 inputs and 6 to 10 outputs that the shapes above leave out. Fifteen
     // shapes of that set are left out, because no setting of theirs reached 0.98 of the kernel of
     // the code generation at both 4096 and 87360 bytes on an i9-11900K: 1x6 to 1x8, 2x7, 3x7 to
-    // 3x10, 4x9, 4x10, 5x9, 5x10, 6x9, 6x10 and 7x8. The other six, 7x9, 7x10 and 9x7 to 9x10,
+    // 3x10, 4x9, 4x10, 5x9, 5x10, 6x9, 6x10 and 7x8. The other five, 7x9, 7x10 and 9x8 to 9x10,
     // are left out because their encode of one 1 MiB block measured 4% to 7% faster on the kernel
     // of the code generation, which is what BenchmarkGF256Block times.
     shape(1, 9),
@@ -640,6 +687,9 @@ static SHAPES_GFNI512: &[Shape] = &[
     shape(8, 9),
     shape(8, 10),
     shape(9, 6),
+    // Seven outputs over nine inputs. The search of the table measured the row of this shape above
+    // the one group of pairs that covers it.
+    shape(9, 7),
     shape(10, 7),
     shape(10, 8),
     shape(10, 9),
@@ -693,6 +743,16 @@ static SHAPES_GFNI256: &[Shape] = &[
     shape(1, 8),
     shape(1, 9),
     shape(1, 10),
+    // The shapes below are those beside the sets a storage server encodes, each of which the table of
+    // the target holds a row for. They stand at the end so that a kernel of the grid keeps its place in
+    // the generated files.
+    shape(8, 2),
+    shape(8, 4),
+    shape(9, 4),
+    shape(11, 4),
+    shape(8, 6),
+    shape(10, 6),
+    shape(8, 8),
 ];
 
 /// The shapes of the AVX2 target: the shapes up to 10 inputs and 10 outputs whose kernel measured
@@ -734,6 +794,17 @@ static SHAPES_AVX2: &[Shape] = &[
     shape(5, 5),
     shape(1, 6),
     shape(3, 6),
+    // The shapes below are those beside the sets a storage server encodes, each of which the table of
+    // the target holds a row for. They are by the count of outputs, as the rest of the list is.
+    shape(10, 2),
+    shape(10, 3),
+    shape(11, 3),
+    shape(6, 4),
+    shape(6, 6),
+    shape(10, 6),
+    shape(8, 7),
+    shape(9, 7),
+    shape(8, 8),
     shape(1, 10),
     shape(12, 1),
     shape(12, 2),
@@ -873,9 +944,10 @@ static ADD_SHAPES_GFNI256: &[Shape] = &[shape(12, 1), shape(12, 3)];
 static ADD_SHAPES_AVX2: &[Shape] = &[shape(12, 1), shape(12, 2)];
 
 /// The shapes the kernel table holds for the AVX-512 target of the servers with no GFNI: the two sets a
-/// storage server of that target encodes, 8 and 12 data shards with four parity shards, and the rebuild
-/// of one to three shards of each of them. Every shape of the target has a row of its dispatch table, and
-/// the target holds no kernel of the grid beside them.
+/// storage server of that target encodes, 8 and 12 data shards with four parity shards, the rebuild of one
+/// to three shards of each of them, and the shapes the search of the block measured above the code the
+/// dispatch runs for them on such a CPU today. Every shape of the target has a row of its dispatch table,
+/// and the target holds no kernel of the grid beside them.
 const fn shapes_avx512bw() -> &'static [Shape] {
     /// The shapes of the AVX-512 target with no GFNI. No call of the dispatch reaches 1x1, because a
     /// multiply of two shards is below codeGenMinShards, and a shape the search of the target measured
@@ -889,6 +961,36 @@ const fn shapes_avx512bw() -> &'static [Shape] {
         shape(12, 2),
         shape(12, 3),
         shape(12, 4),
+        // The shapes beside the two sets above, which ran the kernel pairs of the AVX2 table before the
+        // row of the shape was measured. A CPU with GFNI reaches them through one of the GFNI tables
+        // first, so a row of this group serves a server whose CPU has no GFNI and whose codec names the
+        // shape: a rebuild of two or three shards, or an encode of a geometry the sets above do not cover.
+        shape(4, 2),
+        shape(6, 2),
+        shape(7, 2),
+        shape(10, 2),
+        shape(14, 2),
+        shape(3, 3),
+        shape(4, 3),
+        shape(5, 3),
+        shape(6, 3),
+        shape(10, 3),
+        shape(11, 3),
+        shape(13, 3),
+        shape(6, 4),
+        shape(7, 4),
+        shape(9, 4),
+        shape(11, 4),
+        shape(8, 5),
+        shape(10, 5),
+        shape(6, 6),
+        shape(8, 6),
+        shape(9, 6),
+        shape(10, 6),
+        shape(7, 7),
+        shape(8, 7),
+        shape(9, 7),
+        shape(8, 8),
     ];
     SHAPES_AVX512BW
 }
@@ -949,6 +1051,91 @@ const fn knobs_avx512bw() -> &'static [(Shape, &'static [Knob])] {
         // at all. The pinned setting of two vectors that reads its coefficients inside the block loop
         // is 1.6 percent over the setting of four vectors at 87382 bytes.
         (shape(12, 4), &[knob(2, false)]),
+        // The rows below belong to the shapes beside the two sets a storage server encodes. A ratio
+        // of them is that of the setting over the kernel pairs that covered the shape before it had a
+        // row, measured on core 2 of an i9-11900K at the shard a block of 1 MiB gives the shape and at
+        // 4096 bytes. [`models_avx512bw`] names the build of the setting.
+        // One vector that reads its coefficients before the block loop: 1.236 times the pairs at the
+        // 349526-byte shard, 1.598 times them at 4096 bytes.
+        (shape(3, 3), &[knob(1, true)]),
+        // Four vectors that read their coefficients before the block loop: 1.285 times the pairs at the
+        // 262144-byte shard, 1.595 times them at 4096 bytes.
+        (shape(4, 2), &[knob(4, true)]),
+        // Four vectors inside the block loop, as 4x2 beside it: 1.377 times the pairs at the
+        // 262144-byte shard, 1.666 times them at 4096 bytes.
+        (shape(4, 3), &[knob(4, false)]),
+        // Four vectors before the block loop: 1.582 times the pairs at the 209716-byte shard, 1.910
+        // times them at 4096 bytes.
+        (shape(5, 3), &[knob(4, true)]),
+        // Two vectors before the block loop, where a third vector costs more in registers than the
+        // bytes it carries: 1.343 times the pairs at the 174763-byte shard, 1.617 times them at 4096
+        // bytes.
+        (shape(6, 2), &[knob(2, true)]),
+        // Four vectors before the block loop, as 5x3 beside it: 1.527 times the pairs at the
+        // 174763-byte shard, 1.698 times them at 4096 bytes.
+        (shape(6, 3), &[knob(4, true)]),
+        // Four vectors inside the block loop: 1.576 times the pairs at the 174763-byte shard, 1.673
+        // times them at 4096 bytes.
+        (shape(6, 4), &[knob(4, false)]),
+        // Two vectors inside the block loop, the widest setting of the shape that keeps its
+        // coefficients out of the registers the data needs: 1.733 times the pairs at the
+        // 174763-byte shard, 1.765 times them at 4096 bytes.
+        (shape(6, 6), &[knob(2, false)]),
+        // Two vectors before the block loop, as 6x2 beside it: 1.375 times the pairs at the
+        // 149797-byte shard, 1.617 times them at 4096 bytes.
+        (shape(7, 2), &[knob(2, true)]),
+        // Four vectors before the block loop: 1.599 times the pairs at the 149797-byte shard, 1.647
+        // times them at 4096 bytes.
+        (shape(7, 4), &[knob(4, true)]),
+        // Two vectors inside the block loop: 1.851 times the pairs at the 149797-byte shard, 1.869
+        // times them at 4096 bytes.
+        (shape(7, 7), &[knob(2, false)]),
+        // Four vectors inside the block loop, the only setting of the 40 coefficients of the shape
+        // wide enough to pay for itself: 1.690 times the pairs at the 131072-byte shard, 1.671 times
+        // them at 4096 bytes.
+        (shape(8, 5), &[knob(4, false)]),
+        // Two vectors inside the block loop: 1.764 times the pairs at the 131072-byte shard, 1.756
+        // times them at 4096 bytes.
+        (shape(8, 6), &[knob(2, false)]),
+        // Two vectors inside the block loop, as 8x6 beside it: 2.024 times the pairs at the
+        // 131072-byte shard, 2.031 times them at 4096 bytes.
+        (shape(8, 7), &[knob(2, false)]),
+        // Two vectors inside the block loop, as 8x6 beside it: 2.253 times the pairs at the
+        // 131072-byte shard, 2.246 times them at 4096 bytes. This is the widest gain of the table.
+        (shape(8, 8), &[knob(2, false)]),
+        // Four vectors inside the block loop, as 6x4 and 11x3 beside it: 1.694 times the pairs at
+        // the 116509-byte shard, 1.698 times them at 4096 bytes.
+        (shape(9, 4), &[knob(4, false)]),
+        // Two vectors inside the block loop: 1.881 times the pairs at the 116509-byte shard, 1.872
+        // times them at 4096 bytes.
+        (shape(9, 6), &[knob(2, false)]),
+        // Seven outputs over nine inputs, at 2.044 times the MB/s of the pairs at the 116509-byte shard
+        // and 2.036 times them at 4096 bytes.
+        (shape(9, 7), &[knob(2, false)]),
+        // Two vectors before the block loop: 1.508 times the pairs at the 104858-byte shard, 1.680
+        // times them at 4096 bytes.
+        (shape(10, 2), &[knob(2, true)]),
+        // Four vectors before the loop: 1.709 times the pairs at the 104858-byte shard, 1.734 times
+        // them at 4096 bytes.
+        (shape(10, 3), &[knob(4, true)]),
+        // Five outputs over ten inputs: 1.791 times the pairs at the 104858-byte shard, 1.810 times
+        // them at 4096 bytes.
+        (shape(10, 5), &[knob(2, false)]),
+        // Two vectors inside the block loop, as 10x5 beside it: 1.964 times the pairs at the
+        // 104858-byte shard, 1.943 times them at 4096 bytes.
+        (shape(10, 6), &[knob(2, false)]),
+        // The rebuild of three shards of an eleven-shard set: 1.764 times the pairs at the 95326-byte
+        // shard, 1.763 times them at 4096 bytes.
+        (shape(11, 3), &[knob(4, false)]),
+        // Two vectors inside the block loop: 1.866 times the pairs at the 95326-byte shard, 1.808
+        // times them at 4096 bytes.
+        (shape(11, 4), &[knob(2, false)]),
+        // The rebuild of three shards of a thirteen-shard set: 1.714 times the pairs at the
+        // 80660-byte shard, 1.808 times them at 4096 bytes.
+        (shape(13, 3), &[knob(2, false)]),
+        // The widest row of the table: 1.549 times the pairs at the 74899-byte shard of a 1 MiB block
+        // of fourteen inputs, 1.664 times them at 4096 bytes.
+        (shape(14, 2), &[knob(4, true)]),
     ];
     KNOBS_AVX512BW
 }
@@ -1019,6 +1206,36 @@ const fn models_avx512bw() -> &'static [(Shape, &'static Model)] {
                 short: "znver4",
             },
         ),
+        // The rows below belong to the shapes beside the two sets a storage server encodes. The build of
+        // the Sapphire Rapids schedule measured more MB/s at the shard that a block of 1 MiB gives 3x3,
+        // 6x4 and 9x4, and the build of the Zen 4 schedule of the same setting measured more at every
+        // other shape of the list, which is the rule of [`knobs_avx512bw`].
+        (shape(3, 3), &SPR),
+        (shape(4, 2), &ZNVER4),
+        (shape(4, 3), &ZNVER4),
+        (shape(5, 3), &ZNVER4),
+        (shape(6, 2), &ZNVER4),
+        (shape(6, 3), &ZNVER4),
+        (shape(6, 4), &SPR),
+        (shape(6, 6), &ZNVER4),
+        (shape(7, 2), &ZNVER4),
+        (shape(7, 4), &ZNVER4),
+        (shape(7, 7), &ZNVER4),
+        (shape(8, 5), &ZNVER4),
+        (shape(8, 6), &ZNVER4),
+        (shape(8, 7), &ZNVER4),
+        (shape(8, 8), &ZNVER4),
+        (shape(9, 4), &SPR),
+        (shape(9, 6), &ZNVER4),
+        (shape(9, 7), &ZNVER4),
+        (shape(10, 2), &ZNVER4),
+        (shape(10, 3), &ZNVER4),
+        (shape(10, 5), &ZNVER4),
+        (shape(10, 6), &ZNVER4),
+        (shape(11, 3), &ZNVER4),
+        (shape(11, 4), &ZNVER4),
+        (shape(13, 3), &ZNVER4),
+        (shape(14, 2), &ZNVER4),
     ];
     MODEL_AVX512BW
 }
@@ -1041,6 +1258,35 @@ const fn tail_rows_avx512bw() -> &'static [(Shape, Knob)] {
         (shape(12, 2), knob(2, true)),
         (shape(12, 3), knob(2, false)),
         (shape(12, 4), knob(2, false)),
+        // The rows below belong to the shapes beside the two sets a storage server encodes. Each of them
+        // is the setting that [`knobs_avx512bw`] pins for its shape, so the masked kernel of a row and
+        // the kernel of that row read the same number of data vectors per input.
+        (shape(3, 3), knob(1, true)),
+        (shape(4, 2), knob(4, true)),
+        (shape(4, 3), knob(4, false)),
+        (shape(5, 3), knob(4, true)),
+        (shape(6, 2), knob(2, true)),
+        (shape(6, 3), knob(4, true)),
+        (shape(6, 4), knob(4, false)),
+        (shape(6, 6), knob(2, false)),
+        (shape(7, 2), knob(2, true)),
+        (shape(7, 4), knob(4, true)),
+        (shape(7, 7), knob(2, false)),
+        (shape(8, 5), knob(4, false)),
+        (shape(8, 6), knob(2, false)),
+        (shape(8, 7), knob(2, false)),
+        (shape(8, 8), knob(2, false)),
+        (shape(9, 4), knob(4, false)),
+        (shape(9, 6), knob(2, false)),
+        (shape(9, 7), knob(2, false)),
+        (shape(10, 2), knob(2, true)),
+        (shape(10, 3), knob(4, true)),
+        (shape(10, 5), knob(2, false)),
+        (shape(10, 6), knob(2, false)),
+        (shape(11, 3), knob(4, false)),
+        (shape(11, 4), knob(2, false)),
+        (shape(13, 3), knob(2, false)),
+        (shape(14, 2), knob(4, true)),
     ];
     TAIL_ROWS_AVX512BW
 }
@@ -1093,6 +1339,12 @@ static KNOBS_GFNI512: &[(Shape, &[Knob])] = &[
     (shape(14, 2), &[knob(2, true), knob(2, false)]),
     (shape(11, 3), &[knob(2, true), knob(2, false)]),
     (shape(13, 3), &[knob(2, true), knob(2, false)]),
+    // The row of 11x5 reads its coefficients inside the block loop. On core 2 of an i9-11900K it ran
+    // 1.451 times the MB/s of the groups that cover the shape at the 95326-byte shard that a 1 MiB
+    // block of eleven inputs gives every shard, and 1.254 times them at 4096 bytes. [`MODELS_GFNI512`]
+    // names the Zen 4 build of that setting, which the search measured ahead of the build of the
+    // target.
+    (shape(11, 5), &[knob(2, false)]),
     (shape(2, 2), &[knob(1, true), knob(1, false)]),
     (shape(3, 3), &[knob(1, true), knob(2, true)]),
     (shape(4, 2), &[knob(2, false), knob(1, true)]),
@@ -1136,7 +1388,11 @@ static KNOBS_GFNI512: &[(Shape, &[Knob])] = &[
     (shape(7, 5), &[knob(2, false)]),
     (shape(8, 5), &[knob(2, false)]),
     (shape(9, 5), &[knob(2, false)]),
-    (shape(10, 5), &[knob(2, false)]),
+    // The row of 10x5 hoists its coefficients out of the block loop. On core 2 of an i9-11900K it ran
+    // 1.076 times the MB/s of the groups that cover the shape at the 104858-byte shard that a 1 MiB
+    // block of ten inputs gives every shard, and 1.020 times them at 4096 bytes. The second setting is
+    // the one the row ran before.
+    (shape(10, 5), &[knob(2, true), knob(2, false)]),
     // The sets of up to 10 inputs and 6 to 10 outputs. The narrow iteration with the coefficients
     // read before the block loop won for 1x9, 1x10, 2x6, 2x10 and 3x6. The wide iteration with the
     // reads inside the loop won for 2x8, 2x9 and every shape of four or more inputs.
@@ -1163,9 +1419,28 @@ static KNOBS_GFNI512: &[(Shape, &[Knob])] = &[
     (shape(8, 9), &[knob(2, false)]),
     (shape(8, 10), &[knob(2, false)]),
     (shape(9, 6), &[knob(2, false)]),
+    // Seven outputs over nine inputs. The row reads its coefficients inside the block loop and is
+    // built for the Zen 4 model, as [`MODELS_GFNI512`] says. On core 2 of an i9-11900K it ran 1.141
+    // times the MB/s of the group of pairs that covers the shape at the 116509-byte shard that a 1 MiB
+    // block of nine inputs gives every shard, and 1.241 times it at 4096 bytes.
+    (shape(9, 7), &[knob(2, false)]),
     (shape(10, 7), &[knob(2, false)]),
     (shape(10, 8), &[knob(2, false)]),
     (shape(10, 9), &[knob(2, false)]),
+];
+
+/// The scheduling models the kernel table pins for a shape of the 512-bit GFNI target. The target itself
+/// lowers on `sapphirerapids`, so the build a shape keeps here is the one its name tells: a shape pinned
+/// to that model needs no entry, because its kernel is the kernel of the target. The search of the block
+/// timed the two models at the shard a block of 1 MiB gives the shape and at 4096 bytes, on core 2 of an
+/// i9-11900K.
+static MODELS_GFNI512: &[(Shape, &Model)] = &[
+    // The Zen 4 build of the row of 9x7 measured ahead of the build of the target at the
+    // 116509-byte shard and at 4096 bytes, which are the two sizes the row is pinned on.
+    (shape(9, 7), &ZNVER4),
+    // The Zen 4 build of the row of 11x5 measured ahead of the build of the target at the
+    // 95326-byte shard and at 4096 bytes.
+    (shape(11, 5), &ZNVER4),
 ];
 
 /// The pinned settings of the 256-bit GFNI target. A coefficient of this target is one 32-byte
@@ -1177,6 +1452,12 @@ static KNOBS_GFNI256: &[(Shape, &[Knob])] = &[
         shape(4, 4),
         &[knob(1, true), knob(1, false), knob(2, false)],
     ),
+    // The encode of ten data drives with four parity shards. The pair of the shape already ran the
+    // setting of two data vectors that reads its coefficients inside the block loop, and the row is that
+    // setting in the build of the Sapphire Rapids schedule that [`MODELS_GFNI256`] names: on core 2 of an
+    // i9-11900K it ran 1.043 times the MB/s of the pair at the 104858-byte shard that a 1 MiB block of ten
+    // inputs gives every shard, and 1.054 times it at 4096 bytes. The setting of four vectors stands
+    // second, so that the search of the block can time it.
     (shape(10, 4), &[knob(2, false), knob(4, false)]),
     (shape(12, 4), &[knob(2, false), knob(4, false)]),
     (shape(2, 1), &[knob(2, true)]),
@@ -1218,9 +1499,12 @@ static KNOBS_GFNI256: &[(Shape, &[Knob])] = &[
     (shape(2, 4), &[knob(2, true)]),
     (shape(3, 4), &[knob(2, true)]),
     (shape(6, 4), &[knob(2, true)]),
-    // The encode of a set of 8 data drives. Two data vectors per input gave 4.0, 5.6 and 4.9
-    // percent more MB/s than one at 131072, 4096 and 1048576 bytes, on core 2 of an i9-11900K.
-    (shape(8, 4), &[knob(2, true)]),
+    // The encode of a set of 8 data drives with four parity shards. The row reads its coefficients
+    // inside the block loop, where the pair of the shape read them before the loop; see MODELS_GFNI256
+    // for the build. On core 2 of an i9-11900K the row ran 1.078 times the MB/s of that pair at the
+    // 131072-byte shard that a 1 MiB block of eight inputs gives every shard, and 1.193 times it at 4096
+    // bytes. The setting of the pair stands second, so that the search of the block can time it.
+    (shape(8, 4), &[knob(2, false), knob(2, true)]),
     (shape(1, 5), &[knob(2, true)]),
     (shape(2, 5), &[knob(2, true)]),
     (shape(3, 5), &[knob(2, true)]),
@@ -1231,6 +1515,31 @@ static KNOBS_GFNI256: &[(Shape, &[Knob])] = &[
     (shape(1, 8), &[knob(2, true)]),
     (shape(1, 9), &[knob(2, true)]),
     (shape(1, 10), &[knob(2, true)]),
+    // The rows below belong to the shapes beside the sets a storage server encodes. A ratio of each is
+    // that of the row over the pair that covered the shape before it had a row, measured on core 2 of an
+    // i9-11900K at the shard a block of 1 MiB gives the shape and at 4096 bytes. [`MODELS_GFNI256`] names
+    // the build of the setting.
+    //
+    // The rebuild of two shards of a set of eight, on four data vectors per input: 1.032 times the pair
+    // at the 131072-byte shard, 1.002 times it at 4096 bytes.
+    (shape(8, 2), &[knob(4, true)]),
+    // Four vectors per input over nine inputs, which is the widest the 36 coefficients of the shape
+    // leave room for: 1.083 times the pair at the 116509-byte shard, 1.107 times it at 4096 bytes.
+    (shape(9, 4), &[knob(2, false)]),
+    // The rebuild of four shards of a set of eleven, above the grid of the pairs: 1.173 times the two
+    // grouped calls at the 95326-byte shard, 1.084 times them at 4096 bytes. The shape has no add form,
+    // so a coding that keeps what its outputs hold has no build of the row to run.
+    (shape(11, 4), &[knob(2, false)]),
+    // The rebuild of six shards of a set of eight: 1.035 times the pair at the 131072-byte shard, 0.990
+    // times it at 4096 bytes.
+    (shape(8, 6), &[knob(2, false)]),
+    // The rebuild of six shards of a set of ten: 1.034 times the pair at the 104858-byte shard, 1.026
+    // times it at 4096 bytes.
+    (shape(10, 6), &[knob(2, false)]),
+    // The square that the rebuild of a server of eight data shards and four parity shards runs when the
+    // eight data shards are the lost ones, on one data vector per input: 1.039 times the pair at the
+    // 131072-byte shard, 1.051 times it at 4096 bytes.
+    (shape(8, 8), &[knob(1, false)]),
 ];
 
 /// The pinned settings of the AVX2 target: the setting of each shape that its pilot measured
@@ -1275,6 +1584,40 @@ static KNOBS_AVX2: &[(Shape, &[Knob])] = &[
     // `MODELS_AVX2` says.
     (shape(12, 1), &[knob(4, false)]),
     (shape(12, 2), &[knob(2, false)]),
+    // The rows below belong to the shapes beside the sets a storage server encodes. A ratio of each is
+    // that of the row over the pair or the two grouped calls that covered the shape before it had a row,
+    // measured on core 2 of an i9-11900K at the shard a block of 1 MiB gives the shape and at 4096 bytes.
+    // [`MODELS_AVX2`] names the build of the setting. Each row reads its coefficients inside the block
+    // loop, which is all the 16 vector registers of the target leave once the data is held.
+    //
+    // The rebuild of two shards of a set of ten, on two data vectors per input: 1.058 times the pairs at
+    // the 104858-byte shard, the same 1.058 times them at 4096 bytes.
+    (shape(10, 2), &[knob(2, false)]),
+    // The rebuild of three shards of a set of ten, on two vectors per input: 1.054 times the pairs at the
+    // 104858-byte shard, 1.055 times them at 4096 bytes.
+    (shape(10, 3), &[knob(2, false)]),
+    // The rebuild of three shards of an eleven-shard set, above the grid of the pairs: 1.102 times the
+    // two grouped calls at the 95326-byte shard, 1.032 times them at 4096 bytes.
+    (shape(11, 3), &[knob(2, false)]),
+    // The encode of six data drives with four parity shards, on one data vector per input: 1.065 times
+    // the pair at the 174763-byte shard, 1.020 times it at 4096 bytes.
+    (shape(6, 4), &[knob(1, false)]),
+    // The square of the encoder of 6+6, on one vector per input: 1.030 times the pair at the
+    // 174763-byte shard and the same 1.030 times it at 4096 bytes.
+    (shape(6, 6), &[knob(1, false)]),
+    // The rebuild of six shards of a set of ten: 1.045 times the pair at the 104858-byte shard, 1.043
+    // times it at 4096 bytes.
+    (shape(10, 6), &[knob(1, false)]),
+    // The rebuild of seven shards of a set of eight: 1.043 times the pair at the 131072-byte shard, 1.048
+    // times it at 4096 bytes.
+    (shape(8, 7), &[knob(1, false)]),
+    // The rebuild of seven shards of a set of nine: 1.050 times the pair at the 116509-byte shard, 1.041
+    // times it at 4096 bytes.
+    (shape(9, 7), &[knob(1, false)]),
+    // The square that the rebuild of a server of eight data shards and four parity shards runs when the
+    // eight data shards are the lost ones: 1.077 times the pair at the 131072-byte shard, 1.085 times it
+    // at 4096 bytes.
+    (shape(8, 8), &[knob(1, false)]),
 ];
 
 /// The pinned settings of the two NEON targets, which lower the same shapes: the setting of each shape
@@ -1493,15 +1836,53 @@ static MODELS_AVX2: &[(Shape, &Model)] = &[
     // At 87382, 4096 and 1048576 bytes the Zen 4 build gave 10.3, 6.2 and 9.4 percent more MB/s than
     // the two grouped calls of the grid, and the Haswell build 6.2, 3.8 and 6.8 percent.
     (shape(12, 2), &ZNVER4),
+    // The rows below are the shapes beside the two sets a storage server encodes, whose settings
+    // [`KNOBS_AVX2`] pins. The search of the block timed the two models of the architecture at the shard
+    // a block of 1 MiB gives the shape and at 4096 bytes, on core 2 of an i9-11900K. The Zen 4 build of
+    // the setting of 10x2 measured ahead at that shard, and the Sapphire Rapids build of every other
+    // setting below measured ahead at its own.
+    (shape(10, 2), &ZNVER4),
+    (shape(10, 3), &SPR),
+    (shape(11, 3), &SPR),
+    (shape(6, 4), &SPR),
+    (shape(6, 6), &SPR),
+    (shape(10, 6), &SPR),
+    (shape(8, 7), &SPR),
+    (shape(9, 7), &SPR),
+    (shape(8, 8), &SPR),
 ];
 
 /// The scheduling models the kernel table pins for a shape of the GFNI 256-bit target, by the rule of
-/// [`MODELS_AVX2`].
+/// [`MODELS_AVX2`]. The target itself lowers on `alderlake`, so a shape whose entry is that model needs
+/// no entry at all: its kernel is the kernel of the target. The search of the block timed the two models
+/// of the architecture at the shard a block of 1 MiB gives the shape and at 4096 bytes, on core 2 of an
+/// i9-11900K, and kept the build of the setting that measured most MB/s at the shard.
 static MODELS_GFNI256: &[(Shape, &Model)] = &[
-    // The kernel pair of 8x4. On core 2 of an i9-11900K, the Zen 4 build gave 5.8 percent more MB/s
-    // than the Alder Lake build at the encode of 8x4, and 2.7 percent more at reconstructdata of
-    // 8x4. The two builds hold the same instructions in another order.
-    (shape(8, 4), &ZNVER4),
+    // The rebuild of two shards of a set of eight, on four data vectors per input: the Zen 4 build of
+    // that setting measured ahead of the Alder Lake build at the 131072-byte shard, which is where the
+    // row is pinned.
+    (shape(8, 2), &ZNVER4),
+    // The encode of eight data drives with four parity shards. The Alder Lake and Zen 4 builds of the
+    // setting the pair of the shape used to run order the same instructions differently, and the Zen 4
+    // build of that setting measured ahead at the encode; the row runs the wider read, and of that read
+    // the Sapphire Rapids build measured most MB/s at the 131072-byte shard and at 4096 bytes.
+    (shape(8, 4), &SPR),
+    // The rebuild of four shards of a set of nine: the Sapphire Rapids build of the row setting measured
+    // ahead at the 116509-byte shard.
+    (shape(9, 4), &SPR),
+    // The encode of ten data drives with four parity shards, and the rebuild of four shards of a set of
+    // eleven, which is the same read over one input more: the Sapphire Rapids build of the row setting
+    // measured ahead at the 104858-byte and the 95326-byte shard.
+    (shape(10, 4), &SPR),
+    (shape(11, 4), &SPR),
+    // The rebuild of six shards of a set of eight, and of six shards of a set of ten: the Zen 4 build of
+    // the row setting measured ahead at the 131072-byte and the 104858-byte shard.
+    (shape(8, 6), &ZNVER4),
+    (shape(10, 6), &ZNVER4),
+    // The square that the rebuild of a server of eight data shards and four parity shards runs when the
+    // eight data shards are the lost ones: the Zen 4 build of the row setting measured ahead at the
+    // 131072-byte shard.
+    (shape(8, 8), &ZNVER4),
 ];
 
 /// The rows of the NEON target that `opt` and `llc` order for another core than the Cortex-X925
@@ -2610,6 +2991,17 @@ pub(crate) fn align_up(n: i64, unit: i64) -> i64 {
 }
 
 impl Target {
+    /// The flags only `llc` lowers the kernel named `name` with: those of `llc`, unless `llc_skip`
+    /// names the kernel or its overwrite form.
+    pub(crate) fn llc_flags(&self, name: &str) -> &'static [&'static str] {
+        let overwrite = name.strip_suffix("_xor").unwrap_or(name);
+        if self.llc_skip.contains(&overwrite) {
+            &[]
+        } else {
+            self.llc
+        }
+    }
+
     /// Reports whether the target is a 64-bit Arm one, whose kernel bytes hold the machine code of
     /// the Arm procedure call standard and whose glue follows it.
     pub(crate) fn arm(&self) -> bool {
@@ -2674,6 +3066,42 @@ mod tests {
     /// Reports whether the table of kernels `ks` holds a kernel named `name`.
     fn holds(ks: &[Kernel], name: &str) -> bool {
         named(ks, name).is_some()
+    }
+
+    /// Every kernel an `llc_skip` list names is one the lower command writes for its target, so a
+    /// renamed kernel cannot drop out of the list unseen.
+    #[test]
+    fn every_kernel_of_an_llc_skip_list_is_written_for_its_target() {
+        let ks = table_kernels();
+        for t in KERNEL_TARGETS {
+            let cbit = crate::cbit::cbit_kernel_names(t.goarch);
+            for name in t.llc_skip {
+                let of_target = name.starts_with(&format!("{}_", t.prefix));
+                let written = holds(&ks, name) || cbit.iter().any(|n| n == name);
+                assert!(
+                    of_target && written,
+                    "{} skips {name}, which it does not write",
+                    t.name
+                );
+            }
+        }
+    }
+
+    /// A kernel of an `llc_skip` list takes none of the flags of `llc`, in both of its forms, and
+    /// every other kernel of the target takes all of them.
+    #[test]
+    fn the_llc_flags_of_a_kernel_follow_the_skip_list() {
+        let none: &[&str] = &[];
+        assert_eq!(AVX2.llc_flags("mulAvx2_9x4_mlir_u1l"), none);
+        assert_eq!(AVX2.llc_flags("mulAvx2_9x4_mlir_u1l_xor"), none);
+        assert_eq!(
+            AVX2.llc_flags("mulAvx2_10x4_mlir_u1l"),
+            MACHINE_COMBINER_OFF
+        );
+        assert_eq!(
+            AVX2.llc_flags("mulAvx2_10x4_mlir_u1l_xor"),
+            MACHINE_COMBINER_OFF
+        );
     }
 
     /// The settings of the two knobs as the names of the variants of the search that run them.

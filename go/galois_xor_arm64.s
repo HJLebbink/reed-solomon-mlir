@@ -8,6 +8,7 @@
 // of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
 // standard, and 0 bytes of stack below the pointer it is entered with.
 TEXT ·xorNeon_to_16_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
+	PCALIGN	$64
 	WORD	$0xd346fc68	// lsr x8, x3, #6
 	WORD	$0xb4000388	// cbz x8, 0x74 <.text+0x74>
 	WORD	$0x91008009	// add x9, x0, #0x20
@@ -54,6 +55,7 @@ TEXT ·xorNeon_to_16_u4(SB), $128-72
 // of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
 // standard, and 0 bytes of stack below the pointer it is entered with.
 TEXT ·xorNeon_into_16_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
+	PCALIGN	$64
 	WORD	$0xd346fc48	// lsr x8, x2, #6
 	WORD	$0xb4000328	// cbz x8, 0x68 <.text+0x68>
 	WORD	$0x91008029	// add x9, x1, #0x20
@@ -62,13 +64,13 @@ TEXT ·xorNeon_into_16_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd503201f	// nop
 	WORD	$0xd503201f	// nop
 	WORD	$0xd503201f	// nop
-	WORD	$0x3cde0120	// ldur q0, [x9, #-0x20]
-	WORD	$0xad7f0941	// ldp q1, q2, [x10, #-0x20]
+	WORD	$0xad7f0540	// ldp q0, q1, [x10, #-0x20]
+	WORD	$0x3cde0122	// ldur q2, [x9, #-0x20]
 	WORD	$0xf1000508	// subs x8, x8, #0x1
-	WORD	$0x6e211c00	// eor v0.16b, v0.16b, v1.16b
+	WORD	$0x6e201c40	// eor v0.16b, v2.16b, v0.16b
 	WORD	$0x3c9e0140	// stur q0, [x10, #-0x20]
 	WORD	$0x3cdf0120	// ldur q0, [x9, #-0x10]
-	WORD	$0x6e221c00	// eor v0.16b, v0.16b, v2.16b
+	WORD	$0x6e211c00	// eor v0.16b, v0.16b, v1.16b
 	WORD	$0xad400941	// ldp q1, q2, [x10]
 	WORD	$0x3c9f0140	// stur q0, [x10, #-0x10]
 	WORD	$0x3dc00120	// ldr q0, [x9]

@@ -844,6 +844,7 @@ impl Lowering {
             .map_err(|e| format!("opt: {e}"))?;
         let mut args: Vec<String> = vec!["-O3".into(), "-asm-verbose=false".into()];
         args.extend(tool_flags(k));
+        args.extend(k.target.llc_flags(&k.name).iter().map(|f| f.to_string()));
         let llc_args: Vec<&str> = args
             .iter()
             .map(String::as_str)
@@ -890,6 +891,11 @@ impl Lowering {
             "TEXT ·{}Kernel(SB), NOSPLIT|NOFRAME, $0-0\n",
             k.name
         ));
+        // Go starts an amd64 function at a 32-byte boundary and an arm64 function at a 16-byte
+        // boundary. The kernel starts at a 64-byte boundary, as in the Rust crate, so the bytes of
+        // its loop always fall on the same cache lines. The speed of a kernel then does not depend
+        // on the kernels before it.
+        s.push_str("\tPCALIGN\t$64\n");
         asm::emit_bytes(&mut s, &full[..code_len], &obj, k.target);
         if full.len() > code_len {
             s.push_str("\n// The constant pool the kernel reads by loads relative to the instruction pointer.\n");
