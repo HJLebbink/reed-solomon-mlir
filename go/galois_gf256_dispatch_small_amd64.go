@@ -4,22 +4,23 @@
 
 package reedsolomon
 
-// The kernel pairs of the grid that a grouped coding runs on the amd64 tables: one pair per shape of 1
-// to gf256GroupMax inputs and 1 to gf256GroupMax outputs, for each of the three targets that hold
-// kernel pairs of the table family. The rows of those shapes, the ones that measured fastest over the
-// whole shape, stand in galois_gf256_dispatch_amd64.go and are tried first; a pair here serves a shape
-// with no row of its own and the corner of a matrix that no row of a wider shape covers.
+// These are the kernel pairs of the grid that a grouped coding runs on the amd64 tables. One pair
+// stands per shape of 1 to gf256GroupMax inputs and 1 to gf256GroupMax outputs, for each of the three
+// targets that hold kernel pairs of the table family. The rows of those shapes stand in
+// galois_gf256_dispatch_amd64.go and are tried first. Each row holds the setting of its shape that
+// measured fastest over the whole shape. A pair here covers two cases: a shape with no row of the
+// table, and the corner of a matrix that no row of a wider shape covers.
 //
 // A pair names two kernels that code at most 64 bytes in one pass. Upstream gives a kernel the bytes of
-// one piece of its work, a multiple of 64. A pair of the avx2 table also names two wide kernels where
-// the setting of its shape codes more than 64 bytes in one pass. A coding of such a pair runs the wide
+// one piece of work, a multiple of 64. A pair of the avx2 table also names two wide kernels where the
+// setting of its shape codes more than 64 bytes in one pass. A coding of such a pair runs the wide
 // kernels over the largest multiple of their pass, then the narrow kernels over the rest. The rest is 0
 // or 64 bytes, so the block of every table stays 64. Where the table has no row of the shape, the pair
-// names the setting that the search of the lowering ranks best for it. That setting is narrowed to the
-// same count.
+// names the setting that the search of the lowering ranks best for it. The generator narrows that
+// setting to the same count.
 //
-// The avx512bw target names no kernel pair table, so it has no pairs here and an encoder of that CPU
-// groups with the pairs of the avx2 table; see the comment of gf256Dispatches.
+// The avx512bw target names no kernel pair table, so it has no pairs here. An encoder of that CPU
+// groups with the pairs of the avx2 table. The comment of gf256Dispatches says the same.
 
 // gf256Gfni512Small are the kernel pairs of the grid of the AVX-512 GFNI table, in the order of the
 // count of outputs and then of the count of inputs.
@@ -136,8 +137,8 @@ var gf256Gfni512Small = []gf256Small{
 	{10, 10, 64, mulGFNI_10x10_64_mlir_u1l, mulGFNI_10x10_64_mlir_u1l_xor, 0, nil, nil},
 }
 
-// gf256Gfni256Small are the kernel pairs of the grid of the GFNI table of the 256-bit registers, in the
-// order of the count of outputs and then of the count of inputs.
+// gf256Gfni256Small are the kernel pairs of the grid of the GFNI table of the 256-bit registers. The
+// rows stand in the order of the count of outputs and then of the count of inputs.
 var gf256Gfni256Small = []gf256Small{
 	// The shapes of 1 outputs.
 	{1, 1, 32, mulGFNI256_1x1_32_mlir_u1h, mulGFNI256_1x1_32_mlir_u1h_xor, 0, nil, nil},

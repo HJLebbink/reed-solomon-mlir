@@ -4,25 +4,26 @@
 
 package reedsolomon
 
-// The kernel pairs of the grid that a grouped coding runs on the NEON tables: one pair per shape of 1
-// to gf256GroupMax inputs and 1 to gf256GroupMax outputs, for each of the two NEON targets. The rows of
-// those shapes, the ones that measured fastest over the whole shape, stand in
-// galois_gf256_dispatch_arm64.go and are tried first; a pair here serves a shape with no row of its own
-// and the corner of a matrix that no row of a wider shape covers.
+// These are the kernel pairs of the grid that a grouped coding runs on the NEON tables. One pair stands
+// per shape of 1 to gf256GroupMax inputs and 1 to gf256GroupMax outputs, for each of the two NEON
+// targets. The rows of those shapes stand in galois_gf256_dispatch_arm64.go and are tried first. Each
+// row holds the setting of its shape that measured fastest over the whole shape. A pair here covers two
+// cases: a shape with no row of the table, and the corner of a matrix that no row of a wider shape
+// covers.
 //
-// A pair names two kernels that code at most 64 bytes in one pass, and two wide kernels where the
-// setting of its shape codes more than that. A NEON pass holds four data vectors at most, which is 64
-// bytes, so no pair of these tables names a wide kernel. The overwrite kernel of a pair is the kernel
-// that the row of its shape names and the add kernel is the build of that same kernel that binary XORs
-// into its outputs. Where the table has no row of the shape, the pair names the setting that the search
-// of the lowering ranks best for it.
+// A pair names two kernels that code at most 64 bytes in one pass. A pair also names two wide kernels
+// where the setting of its shape codes more than that. A NEON pass holds four data vectors at most,
+// which is 64 bytes. No pair of these tables names a wide kernel. The overwrite kernel of a pair is the
+// kernel that the row of its shape names. The add kernel is the build of that same kernel that binary
+// XORs into its outputs. Where the table has no row of the shape, the pair names the setting that the
+// search of the lowering ranks best for it.
 //
 // The pairs of the two tables have the same shape, bytes and knobs row by row, as the rows of the two
-// tables do, because the pair of the second is the pair of the first built for a core that has no
-// ternary XOR of SHA3.
+// tables do. The pairs of the second table are the pairs of the first table built for a core that has
+// no ternary XOR of SHA3.
 
-// gf256NeonSmall are the kernel pairs of the grid of the table of a CPU with SHA3, in the order of the
-// count of outputs and then of the count of inputs.
+// gf256NeonSmall are the kernel pairs of the grid of the table of a CPU with SHA3. The rows stand in
+// the order of the count of outputs and then of the count of inputs.
 var gf256NeonSmall = []gf256Small{
 	// The shapes of 1 outputs.
 	{1, 1, 32, mulNeon_1x1_mlir_u2h, mulNeon_1x1_mlir_u2h_xor, 0, nil, nil},
@@ -137,8 +138,8 @@ var gf256NeonSmall = []gf256Small{
 }
 
 // gf256NeonNoSHA3Small are the kernel pairs of the grid of the table of a core without the ternary XOR
-// of SHA3, in the order of the count of outputs and then of the count of inputs. Row for row the shape,
-// the bytes and the knobs match gf256NeonSmall.
+// of SHA3. The rows stand in the order of the count of outputs and then of the count of inputs. Row for
+// row the shape, the bytes and the knobs match gf256NeonSmall.
 var gf256NeonNoSHA3Small = []gf256Small{
 	// The shapes of 1 outputs.
 	{1, 1, 32, mulNeonNoSHA3_1x1_mlir_u2h, mulNeonNoSHA3_1x1_mlir_u2h_xor, 0, nil, nil},

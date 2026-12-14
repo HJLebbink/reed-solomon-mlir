@@ -1,9 +1,12 @@
-// The AVX-512 GFNI target of the kernel body: a data vector holds 64 bytes and one coefficient
-// is one affine transform, so one multiply of a data vector by a coefficient is one instruction.
+// The AVX-512 GFNI target of the kernel body. A data vector holds 64 bytes, and one coefficient is
+// one affine transform. One multiply of a data vector by a coefficient is therefore one
+// instruction.
 //
-// The body of body.mlir names the hooks of a target, @loadv, @storev, @coef and @mul, and the type
-// of one data vector, which for this target is vector<64xi8>. The affine transform of a byte by the
-// 8x8 bit matrix of a coefficient is the GF(2^8) multiply by that coefficient.
+// The body of body.mlir names the hooks of a target: @loadv, @storev, @coef and @mul. It also names
+// the type of one data vector. For this target, one data vector is vector<64xi8>.
+//
+// The affine transform of a byte by the 8x8 bit matrix of a coefficient is the GF(2^8) multiply by
+// that coefficient.
 
 // loadv returns the 64 bytes of the data vector at p + o.
 func.func private @loadv(%p: !p, %o: index) -> vector<64xi8> {
@@ -19,13 +22,13 @@ func.func private @storev(%p: !p, %o: index, %v: vector<64xi8>) {
   return
 }
 
-// coef returns word w of the matrix a as a vector that holds the 8x8 bit matrix in each of the
-// eight 64-bit elements the affine transform reads. The matrix of input j and output i is word
-// j*O+i of the array, as genGFNIMatrix fills it.
+// coef returns word w of the matrix a as a vector. The vector holds the 8x8 bit matrix in each of
+// the eight 64-bit elements the affine transform reads. The matrix of input j and output i is word
+// j*O+i of the array, as genGFNIMatrix fills the array.
 //
-// The load of the word is a plain one and not an invariant one: the bytes the kernel writes to
-// the outputs may alias the matrix as far as LLVM knows, so a coefficient read inside the block
-// loop stays in the loop instead of being hoisted to its preheader.
+// The load of the word is a plain one and not an invariant one. As far as LLVM knows, the bytes the
+// kernel writes to the outputs may alias the matrix. A coefficient read inside the block loop stays
+// in the loop instead of being hoisted to its preheader.
 func.func private @coef(%a: !p, %w: index) -> vector<64xi8> {
   %q = func.call @at8(%a, %w) : (!p, index) -> !p
   %x = ptr.load %q alignment = 8 : !p -> i64
@@ -35,10 +38,11 @@ func.func private @coef(%a: !p, %w: index) -> vector<64xi8> {
 }
 
 // maskv returns the mask of the bytes of a data vector that a call of n bytes reaches from the
-// offset o: the bytes below n - o, with none of them set when n - o reaches nothing and all of them
-// set when it reaches the whole vector. The mask is the low bits of a 64-bit word, one bit per byte
-// of the vector, which is the form a masked access of a data vector takes on this target; the word
-// is built from the count with a shift and no constant, so the kernel reads no vector constant.
+// offset o. Those bytes are the bytes below n - o. The mask sets no bit when n - o reaches nothing,
+// and the mask sets every bit when n - o reaches the whole vector. The mask is the low bits of a
+// 64-bit word, one bit per byte of the vector. That is the form a masked access of a data vector
+// takes on this target. A shift of the count gives the word, and no vector constant builds it, so
+// the kernel reads no vector constant.
 func.func private @maskv(%n: index, %o: index) -> vector<64xi1> {
   %c0 = arith.constant 0 : index
   %c63 = arith.constant 63 : index
@@ -58,9 +62,9 @@ func.func private @maskv(%n: index, %o: index) -> vector<64xi1> {
   return %m : vector<64xi1>
 }
 
-// loadvm returns the data vector at p + o of the call of n bytes, whose first n - o bytes are the
-// bytes of the vector that belong to the call. The load is masked by those bytes: no byte at or
-// above the end of the call is read, and every byte the mask leaves off reads as zero.
+// loadvm returns the data vector at p + o of the call of n bytes. The first n - o bytes of that
+// vector are the bytes that belong to the call. The load is masked by those bytes, so no byte at or
+// above the end of the call is read. Every byte the mask leaves off reads as zero.
 func.func private @loadvm(%p: !p, %o: index, %n: index) -> vector<64xi8> {
   %q = func.call @at(%p, %o) : (!p, index) -> !p
   %m = func.call @maskv(%n, %o) : (index, index) -> vector<64xi1>
@@ -70,9 +74,9 @@ func.func private @loadvm(%p: !p, %o: index, %n: index) -> vector<64xi8> {
   return %v : vector<64xi8>
 }
 
-// storevm writes to p + o the bytes of the data vector v of which the first n - o belong to the
-// call of n bytes, and leaves every other byte of memory as it was, so no byte at or above the end
-// of the call is written.
+// storevm writes to p + o the bytes of the data vector v that belong to the call of n bytes. Those
+// bytes are the first n - o of the vector. storevm leaves every other byte of memory as it was, so
+// no byte at or above the end of the call is written.
 func.func private @storevm(%p: !p, %o: index, %v: vector<64xi8>, %n: index) {
   %q = func.call @at(%p, %o) : (!p, index) -> !p
   %m = func.call @maskv(%n, %o) : (index, index) -> vector<64xi1>
@@ -81,9 +85,9 @@ func.func private @storevm(%p: !p, %o: index, %v: vector<64xi8>, %n: index) {
   return
 }
 
-// tailblocks returns the data vectors a call of n bytes needs when each of them holds w bytes and
-// the last of them holds only the bytes the call leaves. With n at zero it returns zero, so a call
-// of no bytes runs no iteration.
+// tailblocks returns the data vectors a call of n bytes needs. Each of those vectors holds w bytes,
+// and the last of them holds only the bytes the call leaves. With n at zero, tailblocks returns
+// zero, so a call of no bytes runs no iteration.
 func.func private @tailblocks(%n: index, %w: index) -> index {
   %c1 = arith.constant 1 : index
   %last = arith.subi %w, %c1 : index

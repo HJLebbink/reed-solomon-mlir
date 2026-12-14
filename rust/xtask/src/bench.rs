@@ -3,10 +3,11 @@
 //! median of the runs of every benchmark with its smallest and its largest run.
 //!
 //! `--base upstream` times the package of `--out` against the upstream package of Klaus Post,
-//! instead of against another tree. The command copies that package at the commit it pins into
-//! the work directory, adds the benchmark files of `go/`, which call nothing but the API the two
-//! packages share, and builds the test binary of the copy. The copy goes away with the files of
-//! the run, and nothing is written into the copy that `--package` names.
+//! instead of against another tree. The command copies that package at the commit it pins into the
+//! work directory. The benchmark files of `go/` call nothing but the API that the two packages share,
+//! and the command adds those files to the copy. The command builds the test binary of the copy. The
+//! copy goes away with the files of the run, and nothing is written into the copy that `--package`
+//! names.
 
 use regex::Regex;
 use std::cmp::max;
@@ -24,7 +25,8 @@ use crate::tools::split_lines;
 use crate::work::WorkDir;
 
 /// The benchmark family the command times when `--filter` names none: `BenchmarkBlock` of the package
-/// in go/, which codes a block of an object with the kernels that the dispatch of the machine runs.
+/// in go/. `BenchmarkBlock` codes a block of an object with the kernels that the dispatch of the
+/// machine runs.
 pub(crate) const DEFAULT_FILTER: &str = "BenchmarkBlock";
 
 /// The default of `--count`, the runs of each tree.
@@ -33,10 +35,10 @@ pub(crate) const DEFAULT_COUNT: i64 = 5;
 /// The default of `--cpu`, which leaves every run on whatever core the system gives it.
 pub(crate) const DEFAULT_CPU: i32 = -1;
 
-/// The name `--base` takes for the upstream package of Klaus Post, which the command copies at the
-/// commit it pins, adds the benchmark file of `go/` to that copy, and times it beside the
-/// package of `--out`. The copy, its test binary and the label of its column of the table carry
-/// the same name.
+/// The name `--base` takes for the upstream package of Klaus Post. The command copies that package at
+/// the commit it pins and adds the benchmark file of `go/` to the copy. The command times the copy
+/// beside the package of `--out`. The copy, the test binary of the copy and the label of the column of
+/// the copy in the table carry the same name.
 pub(crate) const UPSTREAM: &str = "upstream";
 
 /// The label of the package of `--out` when the other tree is upstream: the `go` directory of this
@@ -44,8 +46,8 @@ pub(crate) const UPSTREAM: &str = "upstream";
 const CURRENT_LABEL: &str = "go/";
 
 /// The benchmark files of `go/` that join the copy of upstream, so that the two trees run the same
-/// benchmarks under the same names: the block benchmarks of `block_test.go`, the public call
-/// benchmarks of `api_bench_test.go`, and the instruction set benchmarks of `isa_bench_test.go`.
+/// benchmarks under the same names. The files hold the block benchmarks of `block_test.go`, the public
+/// call benchmarks of `api_bench_test.go`, and the instruction set benchmarks of `isa_bench_test.go`.
 const BENCHMARK_FILES: [&str; 3] = ["block_test.go", "api_bench_test.go", "isa_bench_test.go"];
 
 /// The argument of `-test.run` that matches no test of the package. It holds no character the Windows
@@ -54,8 +56,8 @@ const NO_TEST: &str = "xtask_no_test";
 
 /// The test of the package that writes the listing of the method every row of the grid runs, and the
 /// flag that asks that listing for its lines. The test lives in `go/grid_methods_test.go`, which is no
-/// benchmark file: the tool never copies it into the copy of upstream, and it therefore reads the
-/// dispatch of its own package instead of stating a rule beside it.
+/// benchmark file. The tool never copies that file into the copy of upstream, so the test reads the
+/// dispatch of its own package instead of stating a rule beside the copy.
 const METHOD_TEST: &str = "TestGF256GridMethods";
 const METHOD_FLAG: &str = "-grid-methods";
 
@@ -93,9 +95,9 @@ pub(crate) struct BenchCmd {
     /// The work directory the two test binaries and the output of every run are written into, as
     /// `--work` names it.
     pub work: String,
-    /// The grid mode of `--grid`: both test binaries are run with `-grid`, which makes
+    /// The grid mode of `--grid`: both test binaries are run with `-grid`. The flag makes
     /// `BenchmarkBlock`, `BenchmarkReconstruct` and `BenchmarkISA` walk the 64 shapes a MinIO erasure
-    /// set gives at one goroutine, instead of the two shapes of a storage server.
+    /// set gives at one goroutine. Without the flag the three walk the two shapes of a storage server.
     pub grid: bool,
     /// `--no-sha3`: both test binaries are run with `-no-sha3`, which puts every codec of both trees
     /// on the kernels of the cores that have no ternary XOR of the SHA3 extension.
@@ -119,9 +121,9 @@ struct Tree {
     dir: String,
     bin: PathBuf,
     values: BTreeMap<String, Vec<f64>>,
-    /// The line that named the instruction sets the binary of this tree runs, which the `TestMain` of
-    /// the package of Klaus Post prints ahead of its first benchmark and no run of this repository
-    /// prints. The rule of upstream reads the machine out of it.
+    /// The line that named the instruction sets the binary of this tree runs. The `TestMain` of the
+    /// package of Klaus Post prints that line ahead of its first benchmark, and no run of this
+    /// repository prints such a line. The rule of upstream reads the machine out of the line.
     using: Option<String>,
 }
 
@@ -140,8 +142,8 @@ impl Tree {
     }
 }
 
-/// A run of a test binary that failed: the line the tool prints in red, the text that ends the run,
-/// and the output of the binary to echo beside them.
+/// A run of a test binary that failed. The struct holds the line the tool prints in red, the text
+/// that ends the run, and the output of the binary to echo beside those two.
 struct Failure {
     line: String,
     message: String,
@@ -204,8 +206,8 @@ impl BenchCmd {
         for t in &mut trees {
             self.build(x, t, &tmp)?;
         }
-        // The listing of the method every row runs is read once, before anything is timed, so that a
-        // tree whose package lost the test of the listing ends the run instead of a table of dashes.
+        // The listing of the method every row runs is read once, before anything is timed. A tree whose
+        // package lost the test of the listing ends the run instead of a table of dashes.
         let listing = if self.report.is_empty() {
             Listing::default()
         } else {
@@ -355,19 +357,19 @@ impl BenchCmd {
     }
 
     /// The arguments of one run of a test binary: the benchmarks of the filter with the flags of the
-    /// grid mode, which both trees get so that the two walk the same rows under the same names.
+    /// grid mode. Both trees get the same arguments, so the two walk the same rows under the same names.
     fn run_args(&self) -> Vec<String> {
         let mut args = bench_args(&self.filter);
         args.extend(self.flag_args().iter().map(|flag| (*flag).to_string()));
         args
     }
 
-    /// The flags of the grid mode: `-grid`, which walks the 64 shapes of a MinIO erasure set at one
-    /// goroutine, and `-no-sha3`, which leaves the kernels with the ternary XOR of the SHA3 extension
-    /// out of every codec of the binary. Both packages know both flags: the tool copies the benchmark
-    /// file that defines the first into the copy of upstream itself, and the second is the flag of the
-    /// test file of upstream, which `go/grid_methods_test.go` of this repository carries under the same
-    /// name for its own dispatch tables.
+    /// The flags of the grid mode: `-grid` and `-no-sha3`. The `-grid` flag walks the 64 shapes of a
+    /// MinIO erasure set at one goroutine. The `-no-sha3` flag leaves the kernels with the ternary XOR
+    /// of the SHA3 extension out of every codec of the binary. Both packages know both flags. The tool
+    /// copies the benchmark file that defines `-grid` into the copy of upstream itself. The `-no-sha3`
+    /// flag is the flag of the test file of upstream, which `go/grid_methods_test.go` of this
+    /// repository carries under the same name for its own dispatch tables.
     fn flag_args(&self) -> Vec<&'static str> {
         let mut flags = Vec::new();
         if self.grid {
@@ -380,7 +382,7 @@ impl BenchCmd {
     }
 
     /// The listing of the method every row runs, which the test of the listing of the tree of `--out`
-    /// writes: no benchmark of either tree runs here, and nothing is timed.
+    /// writes. No benchmark of either tree runs here, and nothing is timed.
     fn read_listing(&self, t: &Tree) -> Result<Listing, String> {
         let mut argv = vec![format!("-test.run={METHOD_TEST}"), METHOD_FLAG.to_string()];
         argv.extend(self.flag_args().iter().map(|flag| (*flag).to_string()));
@@ -410,7 +412,7 @@ impl BenchCmd {
     }
 
     /// The Markdown file of `--report`: the rows of the table of the run with the method each of the
-    /// two trees ran beside them, so that a difference in MB/s can be read as a difference of kernels
+    /// two trees ran beside them. A difference in MB/s can then be read as a difference of kernels
     /// rather than left as a number.
     fn write_report(
         &self,
@@ -567,15 +569,14 @@ pub(crate) struct BenchRun {
 }
 
 /// The MB/s of every benchmark line of `out`, the output one run of a test binary of
-/// `go test -bench` wrote. A line is
+/// `go test -bench` wrote. The name of a line is padded to the width of the widest name of the run. The
+/// words of a line are its fields whatever the padding between them. The name loses the parallelism go
+/// test puts behind it. A benchmark that reports no MB/s is left out, because the table times MB/s. The
+/// shape of a line of that output:
 ///
 /// ```text
 /// BenchmarkGF256Kernel/4x4/mlir/4096-8    573148    1802 ns/op    8934.55 MB/s    0 B/op    0 allocs/op
 /// ```
-///
-/// with the name padded to the width of the widest name of the run, so that the words of a line are
-/// its fields whatever the padding between them. The name loses the parallelism go test puts behind
-/// it. A benchmark that reports no MB/s is left out, because the table times MB/s.
 pub(crate) fn parse_bench_output(out: &str) -> Vec<BenchRun> {
     let mut runs = Vec::new();
     for line in split_lines(out) {
@@ -769,8 +770,8 @@ fn mbps(v: f64, runs: usize) -> String {
     format!("{v:.2}")
 }
 
-/// The listing that the test of the listing of the package of `--out` wrote for the run: the method of
-/// every row of the grid, and the dispatch tables that the CPU of the run served.
+/// The listing that the test of the listing of the package of `--out` wrote for the run. The struct
+/// holds the method of every row of the grid and the dispatch tables that the CPU of the run served.
 #[derive(Clone, Default)]
 pub(crate) struct Listing {
     /// The method of a row, by the name that row runs under.
@@ -779,8 +780,9 @@ pub(crate) struct Listing {
     pub tables: Vec<String>,
 }
 
-/// The lines of the listing of [`Listing`], read out of the output of the test binary: a method line
-/// names a row and what the dispatch runs for it, and a table line names one table the CPU serves.
+/// The lines of the listing of [`Listing`], read out of the output of the test binary. A method line
+/// names a row and the method the dispatch runs for that row. A table line names one table the CPU
+/// serves.
 pub(crate) fn parse_listing(out: &str) -> Listing {
     let mut listing = Listing::default();
     for line in split_lines(out) {
@@ -824,8 +826,8 @@ pub(crate) enum Arch {
     /// same transform on the 256-bit ones, and the nibble shuffles of AVX2.
     Amd64,
     /// arm64, where upstream picks between the scalable vector extension and the nibble shuffles of
-    /// Advanced SIMD, the kernels of those shuffles with the ternary XOR of SHA3 beside the ones
-    /// without it.
+    /// Advanced SIMD. The nibble shuffles of upstream stand in two kinds: the kernels with the ternary
+    /// XOR of SHA3 and the kernels without that XOR.
     Arm64,
 }
 
@@ -878,10 +880,10 @@ impl Arch {
 
 /// The instruction sets a codec of the run may run, which is what the rule of upstream gates the kernel
 /// families of the machine on. Both halves of it come out of the binaries of the run rather than out of
-/// a second statement of the choice: the fields of the machine are the line that the `TestMain` of
-/// upstream prints for the very binary of the timing run, which names the option state the CPU left
-/// upstream in, and the ternary XOR of SHA3 is the dispatch table that the binary of go/ reported
-/// ready, because that table is the one whose kernels hold the ternary XOR.
+/// a second statement of the choice. The fields of the machine are the line that the `TestMain` of
+/// upstream prints for the very binary of the timing run. That line names the option state the CPU left
+/// upstream in. The ternary XOR of SHA3 is the dispatch table that the binary of go/ reported ready,
+/// because that table is the one whose kernels hold the ternary XOR.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub(crate) struct Isa {
     /// `useAVX2` of upstream: the nibble shuffles of AVX2.
@@ -894,8 +896,8 @@ pub(crate) struct Isa {
     pub avx_gfni: bool,
     /// `useNEON` of upstream: the vector registers of Advanced SIMD.
     pub neon: bool,
-    /// `useSVE` of upstream, which the `init` of its arm64 file takes away again from a core whose
-    /// vectors are 128 bits wide, because on such a core the same kernels run faster on NEON.
+    /// `useSVE` of upstream. The `init` of its arm64 file takes that option away again from a core whose
+    /// vectors are 128 bits wide. On such a core the same kernels run faster on NEON.
     pub sve: bool,
     /// The ternary XOR of the SHA3 extension, which is what `neonEOR3` of the arm64 file of upstream
     /// stands for, and which `-no-sha3` takes away from both trees.
@@ -903,12 +905,12 @@ pub(crate) struct Isa {
 }
 
 impl Isa {
-    /// The machine of the run: the option state of upstream in the words that the binary of that tree
-    /// printed for itself, which is the state the column of upstream is about, and the ternary XOR of
-    /// the SHA3 extension of the dispatch tables that the binary of go/ served, because that table is
-    /// the one whose kernels hold the ternary XOR. A run whose binary printed no line leaves the tables
-    /// of this package to name the machine, since they ask the CPU for the same features; a run that
-    /// named neither answers nothing, which the tool reports rather than guesses past.
+    /// The machine of the run. The option state of upstream comes from the line the binary of that tree
+    /// printed for itself, and that state is what the column of upstream is about. The ternary XOR of the
+    /// SHA3 extension comes from the dispatch tables that the binary of go/ served, because the kernels
+    /// of that table hold it. A run whose binary printed no line leaves the tables of this package to
+    /// name the machine, since those tables ask the CPU for the same features. A run that named neither
+    /// answers nothing, which the tool reports rather than guesses past.
     fn of_machine(
         arch: Arch,
         using: Option<&str>,
@@ -959,9 +961,9 @@ impl Isa {
                 "AVX512" => isa.avx512 = true,
                 "AVX512+GFNI" => isa.gfni512 = true,
                 "AVX+GFNI" => isa.avx_gfni = true,
-                // cpuOptions names the scalable vector extension or Advanced SIMD, never both, and
-                // the option of NEON takes the extension away with it, so the extension on the line
-                // means that both of the fields of upstream stand.
+                // cpuOptions names the scalable vector extension or Advanced SIMD, never both. The
+                // option of NEON takes that extension away with it, so the extension on the line means
+                // that both of the fields of upstream stand.
                 "ARM+SVE" => {
                     isa.sve = true;
                     isa.neon = true;
@@ -975,9 +977,10 @@ impl Isa {
 
     /// The machine that the dispatch tables of this package saw, from the lines the test of the listing
     /// wrote for the tables the CPU served. The table of the cores with the ternary XOR is ready only
-    /// where the CPU reports that extension, and the table below it is ready whatever the CPU reports;
-    /// every table of amd64 multiplies on the register file that AVX2 brings, and the two of GFNI ask
-    /// the CPU for that extension beside it, which is what the rule of upstream gates its families on.
+    /// where the CPU reports that extension. The table below it is ready whatever the CPU reports.
+    /// Every table of amd64 multiplies on the register file that AVX2 brings, and the two of GFNI ask
+    /// the CPU for that extension beside it. That extension is what the rule of upstream gates its
+    /// families on.
     fn of_ready_tables(arch: Arch, tables: &[String]) -> Self {
         let known = arch.tables();
         let mut isa = Isa::default();
@@ -1010,12 +1013,12 @@ impl Isa {
         isa
     }
 
-    /// Every kernel family of the architecture standing, which is what `--print-rule` reads the rule
-    /// on: the print states the rule, and the rule of a machine that lacks a family is that rule with
-    /// the answers of that family replaced by the ones below it. The scalable vector extension stays
-    /// out, because the `init` of the arm64 file of upstream takes it away from the cores whose vectors
-    /// are 128 bits wide, which are the cores this package writes its NEON kernels for, and no row of
-    /// the grid asks for it with the option of that extension.
+    /// Every kernel family of the architecture standing. `--print-rule` reads the rule on this machine.
+    /// The print states the rule. The rule of a machine that lacks a family is that rule with the
+    /// answers of that family replaced by the ones below it. The scalable vector extension stays out.
+    /// The `init` of the arm64 file of upstream takes that extension away from the cores whose vectors
+    /// are 128 bits wide. Those are the cores this package writes its NEON kernels for, and no row of
+    /// the grid asks for the scalable vector extension.
     fn all_available(arch: Arch) -> Self {
         match arch {
             Arch::Amd64 => Isa {
@@ -1062,17 +1065,18 @@ impl Isa {
         names
     }
 
-    /// The state of a codec of one option set of the rows: the state of the machine with the options of
-    /// the set applied, in the order the rows hand them to `New`. An option of upstream decides more
-    /// fields than the option of this package that shares its name does. `WithGFNI` of upstream names the
-    /// 512-bit transform and nothing else, and `WithAVX512` takes that transform away beside its own
-    /// registers, which is why the state of a set is not the table of go/ of the same name read back.
+    /// The state of a codec of one option set of the rows. That is the state of the machine with the
+    /// options of the set applied, in the order the rows hand them to `New`. An option of upstream
+    /// decides more fields than the option of this package that shares its name does. `WithGFNI` of
+    /// upstream names the 512-bit transform and nothing else. `WithAVX512` takes that transform away
+    /// beside its own registers. That is why the state of a set is not the table of go/ of the same
+    /// name read back.
     fn of_set(&self, set: &str) -> Result<Self, String> {
         let mut isa = *self;
         match set {
-            // The rows of BenchmarkBlock and of BenchmarkReconstruct, which carry no instruction set
-            // option at all, and the widest set of BenchmarkISA, which leaves every option at the
-            // state the CPU of the run left it in.
+            // The rows of BenchmarkBlock and of BenchmarkReconstruct carry no instruction set option at
+            // all. This is also the widest set of BenchmarkISA, which leaves every option at the state
+            // the CPU of the run left it in.
             "" | "gfni512" => {}
             // WithGFNI(false), WithAVXGFNI(false).
             "avx512bw" => {
@@ -1117,9 +1121,9 @@ const ISA_SETS: [&str; 4] = ["gfni512", "avx512bw", "avx2", "gfni256"];
 /// of the shape for the shard size of every row of the grid.
 const BENCH_BLOCK: usize = 1 << 20;
 
-/// The gates that every generated kernel of upstream stands behind: the shard size at least 64 bytes,
-/// the coding at least three shards in all, and at most ten inputs and ten outputs, because the
-/// generated switches hold kernels for no wider coding.
+/// The gates that every generated kernel of upstream stands behind. The shard size is at least 64
+/// bytes, and the coding is at least three shards in all. The coding holds at most ten inputs and ten
+/// outputs, because the generated switches hold kernels for no wider coding.
 fn code_gen_limits(bytes: usize, inputs: usize, outputs: usize) -> bool {
     bytes >= CODE_GEN_MIN_SIZE
         && inputs + outputs >= CODE_GEN_MIN_SHARDS
@@ -1128,8 +1132,8 @@ fn code_gen_limits(bytes: usize, inputs: usize, outputs: usize) -> bool {
 }
 
 /// The kernel of the affine transform that upstream runs for a coding of the shape, and nothing where
-/// it runs none. This is `canGFNI` of `galois_gen_switch_amd64.go`: the widest kernels stand behind
-/// `useAvx512GFNI` alone, the narrower ones behind `useAvxGNFI`, and the switch of arm64 answers
+/// it runs none. This is `canGFNI` of `galois_gen_switch_amd64.go`. The widest kernels stand behind
+/// `useAvx512GFNI` alone, and the narrower ones stand behind `useAvxGNFI`. The switch of arm64 answers
 /// nothing, because that architecture holds no kernel of the affine transform.
 fn gfni_kernel(
     arch: Arch,
@@ -1152,10 +1156,11 @@ fn gfni_kernel(
 
 /// The generated kernel of the shape that upstream runs where no kernel of the affine transform serves
 /// it, and nothing where it runs none. This is `hasCodeGen` of the generated switch of each
-/// architecture: on amd64 the nibble shuffles of AVX2, because `useAVX2` is the whole of the choice of
-/// that switch, which holds no kernel of the 512-bit registers; and on arm64 the scalable vector
-/// extension where the option of it stands, and the nibble shuffles of Advanced SIMD otherwise, whose
-/// kernels take the ternary XOR of SHA3 from the CPU and never from an option.
+/// architecture. On amd64 the answer is the nibble shuffles of AVX2, because `useAVX2` is the whole of
+/// the choice of that switch. The switch of amd64 holds no kernel of the 512-bit registers. On arm64 the
+/// answer is the scalable vector extension where the option of that extension stands, and the nibble
+/// shuffles of Advanced SIMD otherwise. The kernels of those shuffles take the ternary XOR of SHA3 from
+/// the CPU and never from an option.
 fn code_gen_kernel(
     arch: Arch,
     isa: Isa,
@@ -1187,17 +1192,19 @@ fn code_gen_kernel(
 }
 
 /// The rule of upstream: the kernels its package runs for a coding of `inputs` by `outputs` at `bytes`
-/// bytes to the shard, on a machine of `arch` whose options stand as the set `set` leaves them.
+/// bytes to the shard. The machine of that run is of `arch`, whose options stand as the set `set` leaves
+/// them.
 ///
 /// This is `codeSomeShards` of `reedsolomon.go` of the commit the tool pins, read for one goroutine,
 /// which is what every row of the grid is. It answers the kernel of the affine transform where `canGFNI`
-/// of `galois_gen_switch_amd64.go` serves the shape, the generated kernel of the shape where
-/// `hasCodeGen` of the switch file of the architecture serves it, and the groups of those kernels of the
-/// wider coding where neither serves it and the coding is wide enough to split into shapes that are.
-/// Otherwise it answers the multiply per shard of `galMulSlice`, which is all that a coding below the
-/// limits of the generated kernels runs, the 1 by 1 of a shape of one data shard and one parity shard
-/// among them. A coding whose shard is no whole count of the 64 byte passes of its kernel runs that
-/// multiply over the rest of the shard beside its kernels, which is what `upstream_tail` marks.
+/// of `galois_gen_switch_amd64.go` serves the shape. It answers the generated kernel of the shape where
+/// `hasCodeGen` of the switch file of the architecture serves it. Where neither serves the coding and
+/// the coding is wide enough to split, it answers the groups of those kernels for the parts of that
+/// split. Otherwise it answers the multiply per shard of `galMulSlice`. That multiply is all that a
+/// coding below the limits of the generated kernels runs. The 1 by 1 of a shape of one data shard and
+/// one parity shard is such a coding. A coding whose shard is no whole count of the 64 byte passes of
+/// its kernel runs that multiply over the rest of the shard beside its kernels. `upstream_tail` marks
+/// that rest.
 pub(crate) fn upstream_method(
     arch: Arch,
     machine: Isa,
@@ -1232,10 +1239,10 @@ pub(crate) fn upstream_method(
 
 /// The marker of the bytes a generated kernel of upstream leaves below its last whole pass. Every
 /// generated kernel of either architecture returns the count it coded rounded down to a multiple of
-/// `codeGenMinSize`, and `codeSomeShards` codes that rest with the multiply of one shard at a time, so a
+/// `codeGenMinSize`. `codeSomeShards` codes that rest with the multiply of one shard at a time. A
 /// coding of a shard that is no whole count of such passes runs both the kernel and that multiply. A
-/// coding of a whole count is left unmarked, and a coding below the limits of the kernels needs no
-/// marker, because it runs nothing but that multiply.
+/// coding of a whole count is left unmarked. A coding below the limits of the kernels needs no marker,
+/// because it runs nothing but that multiply.
 fn upstream_tail(bytes: usize) -> &'static str {
     if bytes % CODE_GEN_MIN_SIZE == 0 {
         ""
@@ -1244,9 +1251,9 @@ fn upstream_tail(bytes: usize) -> &'static str {
     }
 }
 
-/// The shape of every part that the splitting of a coding wider than the generated kernels covers: the
-/// inputs in sets of at most ten, each of them against the outputs in sets of at most ten, which is the
-/// order of the two loops of `codeSomeShards`.
+/// The shape of every part that the splitting of a coding wider than the generated kernels covers. The
+/// inputs stand in sets of at most ten, each of them against the outputs in sets of at most ten. That
+/// is the order of the two loops of `codeSomeShards`.
 fn group_shapes(inputs: usize, outputs: usize) -> String {
     let mut parts = Vec::new();
     for input in (0..inputs).step_by(CODE_GEN_MAX_INPUTS) {
@@ -1259,8 +1266,9 @@ fn group_shapes(inputs: usize, outputs: usize) -> String {
     parts.join("+")
 }
 
-/// The shapes of the grid: 1 to 15 data shards, 1 to 8 parity shards, no more parity shards than data
-/// shards and at most 16 shards in all, in the order of `benchMinIOShapes` of go/block_test.go.
+/// The shapes of the grid, in the order of `benchMinIOShapes` of go/block_test.go. A shape has 1 to 15
+/// data shards and 1 to 8 parity shards. A shape has no more parity shards than data shards and at most
+/// 16 shards in all.
 pub(crate) fn grid_shapes() -> Vec<(usize, usize)> {
     let mut shapes = Vec::new();
     for data in 1..=15usize {
@@ -1274,16 +1282,16 @@ pub(crate) fn grid_shapes() -> Vec<(usize, usize)> {
     shapes
 }
 
-/// The bytes to the shard of the block of a row: the block divided by the data shards and rounded up,
-/// which is the size `benchShardSize` of go/block_test.go gives every row and the last size
-/// `minioShapeSizes` of the records of the shapes gives a shape.
+/// The bytes to the shard of the block of a row. That is the block divided by the data shards and
+/// rounded up. `benchShardSize` of go/block_test.go gives that size to every row, and `minioShapeSizes`
+/// of the records of the shapes gives it as the last size of a shape.
 fn bench_shard_size(data: usize) -> usize {
     BENCH_BLOCK.div_ceil(data)
 }
 
 /// The rebuild cases of a shape, in the order of `reconstructCases` of go/block_test.go and with the
-/// count of shards each writes: the cases that lose more shards than the shape has parity are left out,
-/// as is a case that loses the same shards, through the same call, as a case kept before it. The dataP
+/// count of shards each writes. The cases that lose more shards than the shape has parity are left out.
+/// So is a case that loses the same shards, through the same call, as a case kept before it. The dataP
 /// of a shape of one parity shard loses the shard that its data1 loses.
 fn grid_rebuild_cases(data: usize, parity: usize) -> Vec<(&'static str, usize)> {
     let mut cases: Vec<(&'static str, usize)> = Vec::new();
@@ -1305,9 +1313,9 @@ fn grid_rebuild_cases(data: usize, parity: usize) -> Vec<(&'static str, usize)> 
     cases
 }
 
-/// The four lost shard sets of `reconstructCases`, as a shape of the grid sees them: the name of the
-/// case, the shard indices it drops, and whether the call is ReconstructData, which names no parity
-/// shard, or Reconstruct.
+/// The four lost shard sets of `reconstructCases`, as a shape of the grid sees them. An entry holds the
+/// name of the case, the shard indices it drops, and whether the call is ReconstructData or Reconstruct.
+/// The call of ReconstructData names no parity shard.
 fn grid_rebuild_prototypes(data: usize, parity: usize) -> Vec<(&'static str, Vec<usize>, bool)> {
     vec![
         ("data1", vec![0], true),
@@ -1318,8 +1326,8 @@ fn grid_rebuild_prototypes(data: usize, parity: usize) -> Vec<(&'static str, Vec
 }
 
 /// Whether a shape can rebuild the lost shards of a case, which is `benchRebuildFits` of
-/// go/block_test.go: no more shards than the shape has parity, every index a shard of the shape, and no
-/// parity shard for a call that only wants the data of the block.
+/// go/block_test.go. The case loses no more shards than the shape has parity. Every lost index is a
+/// shard of the shape. A call that only wants the data of the block loses no parity shard.
 fn bench_rebuild_fits(data: usize, parity: usize, lost: &[usize], data_only: bool) -> bool {
     lost.len() <= parity
         && lost
@@ -1337,15 +1345,17 @@ const ISA_CALLS: [(&str, usize); 4] = [
 ];
 
 /// Whether a call of `ISA_CALLS` has a row for a shape, which is `isaBenchFits` of
-/// go/isa_bench_test.go: a call that reports shards as unread rebuilds as many shards as it names, which
-/// no shape does past the count of its parity shards, and names no shard the shape does not have.
+/// go/isa_bench_test.go. A call that reports shards as unread rebuilds as many shards as it names. No
+/// shape rebuilds past the count of its parity shards, and such a call names no shard the shape does not
+/// have.
 fn isa_call_fits(lost: usize, data: usize, parity: usize) -> bool {
     lost == 0 || (lost <= parity && lost <= data)
 }
 
-/// The row of the grid a benchmark name states, as the rule of upstream reads it: the option set the
-/// rows of the name carry, the bytes to the shard of its block, and the coding the call behind them
-/// makes. The coding is nothing where the call codes no shard, which is the Split of a block.
+/// The row of the grid a benchmark name states, as the rule of upstream reads it. The struct holds the
+/// option set the rows of the name carry, the bytes to the shard of its block, and the coding the call
+/// behind them makes. That coding is nothing where the call codes no shard, which is the Split of a
+/// block.
 #[derive(Debug)]
 struct Row<'a> {
     set: &'a str,
@@ -1353,9 +1363,10 @@ struct Row<'a> {
     coding: Option<(usize, usize)>,
 }
 
-/// The row behind a benchmark name, and nothing for a name that is no row of the grid: the rule is a
-/// rule of one goroutine over the whole of a shard, so a row of the goroutines that the tuning picks, a
-/// row of `BenchmarkAPI`, or a row of a kernel table of one shard size, has no answer from it.
+/// The row behind a benchmark name, and nothing for a name that is no row of the grid. The rule is a
+/// rule of one goroutine over the whole of a shard. A row of the goroutines that the tuning picks has no
+/// answer from the rule. The same holds for a row of `BenchmarkAPI` and for a row of a kernel table of
+/// one shard size.
 fn rule_row(name: &str) -> Option<Row<'static>> {
     let mut parts = name.split('/');
     match parts.next()? {
@@ -1382,8 +1393,8 @@ fn rule_row(name: &str) -> Option<Row<'static>> {
             })
         }
         "BenchmarkISA" => {
-            // The set of a row names one of the four CPUs of the table, and the name of the list is the
-            // name the row carries, which keeps the Row of the rule free of the caller's string.
+            // The set of a row names one of the four CPUs of the table. The name of the list is the name
+            // the row carries. That keeps the Row of the rule free of the caller's string.
             let name = parts.next()?;
             let set = *ISA_SETS.iter().find(|set| **set == name)?;
             let call = parts.next()?;
@@ -1421,8 +1432,9 @@ fn shape_of(name: &str) -> Option<(usize, usize)> {
     Some((data.parse().ok()?, parity.parse().ok()?))
 }
 
-/// The rows of the grid in the order of the listing of the package, which is what `--print-rule` walks:
-/// the encode of the shape, its rebuild cases, and the calls of every option set at one goroutine.
+/// The rows of the grid in the order of the listing of the package. That is the order `--print-rule`
+/// walks. The rows of a shape are the encode of the shape, its rebuild cases, and the calls of every
+/// option set at one goroutine.
 fn grid_rows() -> Vec<(String, Row<'static>)> {
     let mut rows = Vec::new();
     for (data, parity) in grid_shapes() {
@@ -1471,9 +1483,9 @@ fn grid_rows() -> Vec<(String, Row<'static>)> {
     rows
 }
 
-/// What `--print-rule` writes: the rule of upstream for every shape of the grid and every option set of
-/// the rows, in the same lines the test of the listing writes for the method of the package of go/, so
-/// that the two columns of the comparison read side by side.
+/// What `--print-rule` writes. The print states the rule of upstream for every shape of the grid and
+/// every option set of the rows. The print uses the lines the test of the listing writes for the method
+/// of the package of go/. The two columns of the comparison read side by side.
 fn print_rule(arch: &str, x: &Out) -> Result<(), String> {
     let arch = Arch::of_name(arch)?;
     let machine = Isa::all_available(arch);
@@ -1509,8 +1521,8 @@ fn report_head(base: &Tree, current: &Tree) -> Vec<String> {
     head
 }
 
-/// The rows of the report: the cells of the table of the run with the two methods of the row beside
-/// them, and a dash in a column that has nothing to say about the row.
+/// The rows of the report. A row holds the cells of the table of the run with the two methods of the row
+/// beside them. A column that has nothing to say about the row holds a dash.
 fn report_rows(
     names: &[String],
     base: &Tree,
@@ -1541,8 +1553,8 @@ fn report_rows(
     Ok(rows)
 }
 
-/// The method of upstream of a row: the rule of the architecture read on the coding behind the name,
-/// and a dash for a row the rule is no rule of.
+/// The method of upstream of a row. That is the rule of the architecture read on the coding behind the
+/// name. A row the rule is no rule of holds a dash.
 fn rule_method(name: &str, arch: Arch, machine: Isa) -> Result<String, String> {
     let Some(row) = rule_row(name) else {
         return Ok(NO_CELL.to_string());
@@ -1564,8 +1576,8 @@ fn ratio(base: BenchStat, current: BenchStat) -> String {
     format!("{:.3}", current.median / base.median)
 }
 
-/// The lines above the table of the report: what the run did and what the two columns of methods rest
-/// on, so that the table is readable without the source of the tool beside it.
+/// The lines above the table of the report. Those lines state what the run did and what the two columns
+/// of methods rest on. The table is then readable without the source of the tool beside it.
 fn report_intro(
     cmd: &BenchCmd,
     arch: Arch,
@@ -1659,10 +1671,11 @@ mod tests {
     use super::*;
     use crate::cli::Color;
 
-    /// What one run of a test binary of `go test -bench` writes: three benchmarks with their MB/s, one
-    /// that reports no bytes and no MB/s, one that is skipped, the parallelism behind the names, the
-    /// padding of every name to the width of the widest one, and the lines around the benchmarking
-    /// itself. The shape of the lines is that of the real binary of the package.
+    /// What one run of a test binary of `go test -bench` writes. The output holds three benchmarks with
+    /// their MB/s, one benchmark that reports no bytes and no MB/s, and one benchmark that is skipped.
+    /// The names carry the parallelism behind them, and every name is padded to the width of the widest
+    /// one. The lines around the benchmarking itself stand too. The shape of the lines is that of the
+    /// real binary of the package.
     const BENCH_OUTPUT: &str = "goos: windows\r\n\
         goarch: amd64\r\n\
         pkg: github.com/klauspost/reedsolomon\r\n\
@@ -1675,8 +1688,8 @@ mod tests {
         PASS\r\n\
         ok  \tgithub.com/klauspost/reedsolomon\t5.021s\r\n";
 
-    /// Reads the fixed output above and checks the names and the numbers of the benchmarks it holds:
-    /// the parallelism and the padding of a name are gone, and the numbers are those of the line.
+    /// Reads the fixed output above and checks the names and the numbers of the benchmarks it holds. The
+    /// parallelism and the padding of a name are gone. The numbers are those of the line.
     #[test]
     fn the_output_of_a_run_gives_the_name_and_the_megabytes_of_each_benchmark() {
         let got = parse_bench_output(BENCH_OUTPUT);
@@ -1757,7 +1770,7 @@ mod tests {
     }
 
     /// Says that the flags of the grid mode reach the run of a test binary behind the arguments of the
-    /// filter, and that a run without the mode is the run it always was.
+    /// filter. A run without the mode is the run it always was.
     #[test]
     fn the_flags_of_the_grid_mode_join_the_arguments_of_a_run() {
         assert_eq!(
@@ -1774,17 +1787,18 @@ mod tests {
         );
     }
 
-    /// The machine of every rule test: every kernel family of the architecture standing, which is what
-    /// `--print-rule` reads, because the rule of a machine that lacks a family is that rule with the
-    /// answers of that family gone.
+    /// The machine of every rule test. That machine has every kernel family of the architecture standing,
+    /// which is what `--print-rule` reads. The rule of a machine that lacks a family is that rule with
+    /// the answers of that family gone.
     fn machine(arch: Arch) -> Isa {
         Isa::all_available(arch)
     }
 
     /// Says what the rule of amd64 answers for the shapes of the grid under the option set that names no
-    /// instruction set: the widest kernel of the affine transform for a coding the generated kernels
-    /// serve, the groups of those kernels for a coding wider than ten inputs, and the multiply of the
-    /// whole coding where it stands below the limits of them.
+    /// instruction set. The rule answers the widest kernel of the affine transform for a coding the
+    /// generated kernels serve. It answers the groups of those kernels for a coding wider than ten
+    /// inputs. Where a coding stands below the limits of them, the rule answers the multiply of the whole
+    /// coding.
     #[test]
     fn the_rule_of_amd64_names_the_kernel_of_a_coding() {
         let a = Arch::Amd64;
@@ -1802,9 +1816,9 @@ mod tests {
     }
 
     /// Says that the four option sets of the rows of `BenchmarkISA` leave upstream what their options of
-    /// the same names leave it: the sets that take GFNI away reach the nibble shuffles of AVX2, which
-    /// are the only generated kernels that the switch of amd64 holds, and the set that keeps the
-    /// narrower GFNI reaches its kernels.
+    /// the same names leave it. The sets that take GFNI away reach the nibble shuffles of AVX2. Those
+    /// shuffles are the only generated kernels that the switch of amd64 holds. The set that keeps the
+    /// narrower GFNI reaches the kernels of that family.
     #[test]
     fn the_option_sets_of_the_rows_walk_down_the_kernels_of_amd64() {
         let a = Arch::Amd64;
@@ -1827,10 +1841,10 @@ mod tests {
         );
     }
 
-    /// Says that the rule of arm64 names the ternary XOR of the SHA3 extension when the machine has it
-    /// and leaves it out when the run took it away, which is what `-no-sha3` does to both trees; and
-    /// that the option of the scalable vector extension, which no row of the grid asks for, is the only
-    /// way to that family of kernels.
+    /// Says that the rule of arm64 names the ternary XOR of the SHA3 extension when the machine has that
+    /// XOR. The rule leaves the XOR out when the run took it away, which is what `-no-sha3` does to both
+    /// trees. The option of the scalable vector extension is the only way to that family of kernels. No
+    /// row of the grid asks for that option.
     #[test]
     fn the_rule_of_arm64_names_the_kernels_of_advanced_simd() {
         let a = Arch::Arm64;
@@ -1841,8 +1855,8 @@ mod tests {
             isa.sve = sve;
             upstream_method(a, isa, "avx2", i, o, bytes).expect("the rule answers the shape")
         };
-        // The four option sets of the rows name amd64 instruction sets alone, so on arm64 they leave the
-        // machine as it stands, which is what the row of the set "avx2" above states.
+        // The four option sets of the rows name amd64 instruction sets alone. On arm64 they leave the
+        // machine as it stands. The row of the set "avx2" above states that.
         assert_eq!(with(true, false, 8, 4), "neon3 8x4");
         assert_eq!(with(false, false, 8, 4), "neon 8x4");
         assert_eq!(with(true, true, 8, 4), "sve 8x4");
@@ -1851,8 +1865,9 @@ mod tests {
     }
 
     /// Says that a coding below the limits of the generated kernels of upstream runs the multiply per
-    /// shard that its switch leaves behind, whatever the architecture, the option set or the shard size:
-    /// a coding of two shards in all, and a shard too small for the kernels at all.
+    /// shard that its switch leaves behind. That holds whatever the architecture, the option set or the
+    /// shard size. The test covers a coding of two shards in all and a shard too small for the kernels at
+    /// all.
     #[test]
     fn a_coding_below_the_limits_of_the_kernels_multiplies() {
         for arch in [Arch::Amd64, Arch::Arm64] {
@@ -1876,9 +1891,9 @@ mod tests {
     }
 
     /// Says that a coding whose shard is no whole count of the 64 byte passes of a generated kernel of
-    /// upstream carries the marker of the multiply that codes the bytes that kernel leaves behind, and
-    /// that a coding of whole passes carries none. The shard of a block of 1 MiB over 12 data shards
-    /// holds 87382 bytes, which is no whole count of such a pass.
+    /// upstream carries the marker of the multiply. That multiply codes the bytes the kernel leaves
+    /// behind. A coding of whole passes carries no marker. The shard of a block of 1 MiB over 12 data
+    /// shards holds 87382 bytes, which is no whole count of such a pass.
     #[test]
     fn the_bytes_a_kernel_leaves_behind_run_the_multiply_per_shard_too() {
         assert_eq!(
@@ -1915,7 +1930,8 @@ mod tests {
     }
 
     /// Says that the splitting of a coding wider than the generated kernels covers the inputs and the
-    /// outputs in sets of ten, the outputs inside each of them, as the two loops of upstream do.
+    /// outputs in sets of ten. The outputs stand inside each set of inputs, as the two loops of upstream
+    /// do.
     #[test]
     fn the_groups_of_a_wide_coding_split_at_ten() {
         assert_eq!(group_shapes(12, 4), "10x4+2x4");
@@ -1926,8 +1942,8 @@ mod tests {
     }
 
     /// Says that the grid of the tool holds the 64 shapes of a MinIO erasure set in the order of the
-    /// shared benchmark file, and that the shard of the block of a row is the block divided by the data
-    /// shards and rounded up.
+    /// shared benchmark file. The test also reads the shard of the block of a row, which is the block
+    /// divided by the data shards and rounded up.
     #[test]
     fn the_grid_holds_the_shapes_of_a_minio_erasure_set() {
         let shapes = grid_shapes();
@@ -1947,9 +1963,10 @@ mod tests {
         assert_eq!(bench_shard_size(15), (1 << 20) / 15 + 1);
     }
 
-    /// Says that the rebuild cases of a shape hold the four of the shared benchmark file, with the case
-    /// that repeats another case of the shape left out: the dataP of a shape of one parity shard loses
-    /// the shard that its data1 loses, and a case that loses two shards is no case of a shape with one.
+    /// Says that the rebuild cases of a shape hold the four of the shared benchmark file. The case that
+    /// repeats another case of the shape is left out. The dataP of a shape of one parity shard loses the
+    /// shard that its data1 loses. A case that loses two shards is no case of a shape with one parity
+    /// shard.
     #[test]
     fn the_rebuild_cases_of_a_shape_leave_the_duplicates_out() {
         assert_eq!(
@@ -1968,9 +1985,9 @@ mod tests {
         );
     }
 
-    /// Says that the name of a row of the grid states the coding that the rule reads, and that a name
-    /// outside the grid states nothing at all, which is the case of a row of the goroutines that the
-    /// tuning picks and of a row of another benchmark.
+    /// Says that the name of a row of the grid states the coding that the rule reads. A name outside the
+    /// grid states nothing at all. That is the case of a row of the goroutines that the tuning picks, and
+    /// of a row of another benchmark.
     #[test]
     fn a_row_of_the_grid_names_the_coding_behind_it() {
         let row = rule_row("BenchmarkBlock/8x4").expect("a row of the encode");
@@ -2040,8 +2057,8 @@ mod tests {
     }
 
     /// Says that the machine of the rule comes out of the line that the `TestMain` of upstream prints for
-    /// its own binary, and that the SHA3 extension of that machine comes out of the dispatch tables the
-    /// binary of go/ served. That extension is gone when the run took it away with `-no-sha3`.
+    /// its own binary. The SHA3 extension of that machine comes out of the dispatch tables the binary of
+    /// go/ served. That extension is gone when the run took it away with `-no-sha3`.
     #[test]
     fn the_machine_of_the_rule_comes_out_of_the_two_binaries() {
         let arm = ["neon".to_string(), "nosha3".to_string()];
@@ -2089,8 +2106,9 @@ mod tests {
         );
     }
 
-    /// Says that the report hands every row of the grid the cells of both trees, the quotient of their
-    /// medians, the method of go/ out of the listing, and the method of upstream out of the rule.
+    /// Says that the report hands every row of the grid the cells of both trees and the quotient of their
+    /// medians. The row also carries the method of go/ out of the listing and the method of upstream out
+    /// of the rule.
     #[test]
     fn the_report_holds_a_row_of_each_kind() {
         let base = Tree {
@@ -2162,7 +2180,7 @@ mod tests {
                 "neon3 8x4",
             ]
         );
-        // The names of the run reach the rows in their sorted order, which puts the row of the
+        // The names of the run reach the rows in their sorted order. That order puts the row of the
         // goroutines the tuning picks second, ahead of the two rows that the two columns read.
         assert_eq!(
             rows[1],
@@ -2255,8 +2273,8 @@ mod tests {
     }
 
     /// Says that the rule of `--print-rule` walks the rows of the grid under the names the benchmarks of
-    /// the run carry, so that the lines of the print and the lines of the listing of the package read
-    /// side by side.
+    /// the run carry. The lines of the print and the lines of the listing of the package read side by
+    /// side.
     #[test]
     fn the_rows_of_the_print_are_the_rows_of_the_grid() {
         let rows = grid_rows();
@@ -2313,8 +2331,8 @@ mod tests {
         );
     }
 
-    /// Says that the filter of a pinned Windows run cannot hold a character cmd reads as its own, and
-    /// that the same filter is fine wherever the runs are not pinned.
+    /// Says that the filter of a pinned Windows run cannot hold a character cmd reads as its own. The
+    /// same filter is fine wherever the runs are not pinned.
     #[test]
     fn a_pinned_filter_stays_out_of_the_shell_syntax() {
         assert!(check_filter(-1, "BenchmarkGF256|Kernel").is_ok());
@@ -2325,8 +2343,8 @@ mod tests {
         }
     }
 
-    /// Says that the columns of the table hold the median of a tree beside its smallest and largest
-    /// run, and that a benchmark either tree did not run is a line of dashes.
+    /// Says that the columns of the table hold the median of a tree beside its smallest and largest run.
+    /// A benchmark either tree did not run is a line of dashes.
     #[test]
     fn the_table_holds_the_median_of_each_tree() {
         let trees = vec![
@@ -2416,8 +2434,8 @@ mod tests {
         }
     }
 
-    /// Says that the head of the table names the two trees of the run: the upstream mode names the
-    /// columns `upstream` and `go/`, and the mode of two trees names them `base` and `this`.
+    /// Says that the head of the table names the two trees of the run. The upstream mode names the
+    /// columns `upstream` and `go/`. The mode of two trees names them `base` and `this`.
     #[test]
     fn the_head_of_the_table_names_each_tree_of_the_run() {
         let upstream = vec![
@@ -2454,8 +2472,8 @@ mod tests {
         );
     }
 
-    /// Says that the name of the `go/` tree reaches the head of the table with its slash and
-    /// reaches the file names of the run without it, which the running system would take for a
+    /// Says that the name of the `go/` tree reaches the head of the table with its slash. That name
+    /// reaches the file names of the run without the slash. The running system would take the slash for a
     /// directory.
     #[test]
     fn the_files_of_a_tree_are_named_after_its_label_without_a_separator() {
@@ -2479,9 +2497,9 @@ mod tests {
         assert!(!is_upstream("upstream-base"));
     }
 
-    /// Says that the upstream tree of a run is a copy of the package that `--package` names,
-    /// with every benchmark file of `go/` beside the files of that package, and that the directory
-    /// `--package` names keeps every file it had and gets no file of the run.
+    /// Says that the upstream tree of a run is a copy of the package that `--package` names, with every
+    /// benchmark file of `go/` beside the files of that package. The directory `--package` names keeps
+    /// every file it had and gets no file of the run.
     #[test]
     fn the_upstream_tree_is_a_copy_with_the_benchmark_files_added() {
         let work = WorkDir::of_test();

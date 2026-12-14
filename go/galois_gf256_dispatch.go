@@ -7,19 +7,20 @@ import (
 )
 
 // The dispatch of the GF(2^8) matrix kernels that the MLIR lowering writes into this package. A
-// dispatch table names one kernel per shape; an encoder runs the first table of its architecture
-// whose features the CPU has, and within a table the first row of its shape. A call that finds no row
-// runs the portable kernel of kernel.go. galois_gf256_none.go stands in for this file where the
+// dispatch table names one kernel per shape. An encoder runs the first table of its architecture
+// whose features the CPU has, and within that table the first row of its shape. A call that finds no
+// row runs the portable kernel of kernel.go. galois_gf256_none.go stands in for this file where the
 // generated kernels are not built.
 //
 // The table of an encoder is chosen once, at New, together with the coefficient argument its kernel
 // reads, so that a coding call builds nothing.
 //
 // This file holds what the architectures share: the row and table types, the kernel that runs a row,
-// and the choice of the row. The tables themselves, the order in which they are preferred, the
-// features that gate them, the element type of the coefficient argument, and the builder of that
-// argument live in galois_gf256_dispatch_amd64.go and galois_gf256_dispatch_arm64.go, because the
-// kernels of one architecture read their coefficients in the form their own target gives them.
+// and the choice of the row. The tables themselves live in galois_gf256_dispatch_amd64.go and
+// galois_gf256_dispatch_arm64.go, with the order in which they are preferred. The same two files hold
+// the features that gate the tables, the element type of the coefficient argument, and the builder of
+// that argument. The kernels of one architecture read their coefficients in the form their own target
+// gives them.
 
 // gf256Row is one row of a dispatch table: one shape and the kernel that codes it.
 type gf256Row struct {
@@ -27,10 +28,10 @@ type gf256Row struct {
 	name string
 	// inputs and outputs is the shape of the multiply the row covers.
 	inputs, outputs int
-	// bytes is the bytes one iteration of the block loop of the kernel covers: the vector size of
-	// the target times the data vectors per input of the kernel, which the name of the kernel spells
-	// u1, u2 or u4. A call writes the bytes of its range with the low bits of this count dropped, and
-	// the tail kernel of the row, where the row has one, writes what that leaves.
+	// bytes is the bytes one iteration of the block loop of the kernel covers. The count is the
+	// vector size of the target times the data vectors per input of the kernel, which the name of the
+	// kernel spells u1, u2 or u4. A call writes the bytes of its range with the low bits of this count
+	// dropped. The tail kernel of the row, where the row has one, writes what that leaves.
 	bytes int
 	// cbit marks the kernel that holds the parity coefficients of the default matrix of its shape
 	// inside itself, which is what lets it read no coefficient argument. Such a kernel codes the
@@ -44,12 +45,12 @@ type gf256Row struct {
 	// gf256Matrix names, belongs to the architecture of the table.
 	kernel func(matrix []gf256Matrix, in, out [][]byte, start, n int)
 	// tail is the masked kernel of the row: the same shape over the bytes the kernel of the row
-	// leaves below its last whole iteration, reading and writing no byte at or above start+n. nil is
+	// leaves below its last whole iteration. It reads and writes no byte at or above start+n. nil is
 	// the common case, where those bytes go to the portable kernel.
 	tail func(matrix []gf256Matrix, in, out [][]byte, start, n int)
 	// addKernel is the build of the kernel of the row that reads each of its outputs and binary XORs
-	// what it computes into the bytes that stood there, which is what a coding call that keeps what its
-	// outputs hold runs in place of kernel. nil where the lowering holds no such build of this shape.
+	// what it computes into the bytes that stood there. A coding call that keeps what its outputs hold
+	// runs addKernel in place of kernel. nil where the lowering holds no such build of this shape.
 	addKernel func(matrix []gf256Matrix, in, out [][]byte, start, n int)
 }
 
@@ -61,45 +62,47 @@ type gf256Dispatch struct {
 	ready func() bool
 	// isa is the set of instruction sets that the kernels of the table are built with, as the options
 	// of [WithAVX2] name them. A codec whose [isaMask] takes any one of them away does not run this
-	// table, so [New] moves on to the next table of the architecture, down to the portable kernel. The
-	// bit list of a table is the bit list of its ready function seen from the side of the options: the
-	// readiness asks the CPU for the same sets.
+	// table. [New] then moves on to the next table of the architecture, down to the portable kernel.
+	// The bit list of a table is the bit list of its ready function seen from the side of the options:
+	// the readiness asks the CPU for the same sets.
 	isa isaMask
 	// rows are the rows of the table, in the order of preference. The rows of a shape stand in that
 	// order, so a coefficient-bit row comes before the table row of its shape.
 	rows []gf256Row
 	// nibble is the vector length in bytes that the table kernels of the table build their nibble
-	// blocks at, or 0 where the table kernels read the GFNI word of a coefficient instead. The
-	// builder of the argument of a table reads this field; see gf256Argument of the architecture.
+	// blocks at. 0 is the value of a table whose kernels read the GFNI word of a coefficient
+	// instead. The builder of the argument of a table reads this field; see gf256Argument of the
+	// architecture.
 	nibble int
 
 	// goroutineLimit is the largest count of goroutines one coding call of the kernels of this table
 	// may start, which the tuning of [New] asks the kernel for; see kernelSpread.
 	goroutineLimit int
 	// small are the kernel pairs of the grid of 1 to gf256GroupMax inputs and 1 to gf256GroupMax
-	// outputs that a grouped coding of a wider shape runs, one pair per shape of the grid. nil is the
-	// table of a target that holds no kernel of the table family at all, which no coding of the grid
-	// can be built from.
+	// outputs. A grouped coding of a wider shape runs these pairs, one pair per shape of the grid.
+	// nil is the table of a target that holds no kernel of the table family at all. No grouped coding
+	// can be built from such a table.
 	small []gf256Small
 }
 
 // gf256Small is the kernel pair of one shape of the grid of 1 to gf256GroupMax inputs and 1 to
-// gf256GroupMax outputs: the kernel that writes the outputs of the shape and the kernel of the same
-// shape, the same knobs and the same block that reads each of its outputs and binary XORs what it
-// computes into the bytes that stood there. A grouped coding writes the outputs of a group with the
-// first and adds into them with the second.
+// gf256GroupMax outputs. The first of the pair writes the outputs of the shape. The second has the
+// same knobs and the same block, reads each of its outputs, and binary XORs what it computes into the
+// bytes that stood there. A grouped coding writes the outputs of a group with the first and adds into
+// them with the second.
 //
-// The pair of a shape whose setting codes more than gf256PairBlock bytes per pass holds a second, wider
-// build of both kernels. A coding of such a pair runs the wide kernel over the largest multiple of its
-// pass that the count holds and the narrow kernel over the rest, which is 0 or gf256PairBlock bytes.
+// The pair of a shape whose setting codes more than gf256PairBlock bytes per pass holds a second,
+// wider build of both kernels. A coding of such a pair runs the wide kernel over the largest multiple
+// of its pass that the count holds. The narrow kernel covers the rest, which is 0 or gf256PairBlock
+// bytes.
 type gf256Small struct {
 	// inputs and outputs is the shape of the multiply the pair does.
 	inputs, outputs int
 	// bytes is the bytes one iteration of the block loop of the narrow kernels covers, as in gf256Row.
 	bytes int
-	// kernel writes the outputs of its shape and never reads them, and addKernel reads them and
-	// binary XORs into them. Both take the coefficient argument of their own shape, in the form the
-	// table names.
+	// kernel writes the outputs of its shape and never reads them. addKernel reads them and binary
+	// XORs into them. Both take the coefficient argument of their own shape, in the form the table
+	// names.
 	kernel    func(matrix []gf256Matrix, in, out [][]byte, start, n int)
 	addKernel func(matrix []gf256Matrix, in, out [][]byte, start, n int)
 	// wideBytes is the bytes one iteration of the block loop of the wide kernels covers, or 0 where the
@@ -115,8 +118,9 @@ type gf256Small struct {
 const gf256PairBlock = 64
 
 // gf256Kernel is the kernel of one encoder: a row of a dispatch table with the coefficient argument
-// of that encoder built for it, or the plan of the grouped coding that covers its shape when the table
-// holds no row of it. The encoder holds it as its kernel.
+// of that encoder built for it. Where the table holds no row of the shape of the encoder, the kernel
+// is the plan of the grouped coding that covers that shape. An encoder holds one value of this type
+// as its kernel.
 type gf256Kernel struct {
 	// row is the row the encoder runs, which points into the dispatch table, or nil for the grouped
 	// coding below.
@@ -134,8 +138,8 @@ type gf256Kernel struct {
 	// grouped coding is built once, for the coding that writes its outputs, and its parts are the
 	// kernel calls that cover the shape.
 	plan *gf256Plan
-	// bytes is the bytes one iteration of the block loop covers, which a coding call rounds the range
-	// of its own call down to: that of the row, or the widest of the parts of the plan.
+	// bytes is the bytes one iteration of the block loop covers. A coding call rounds the range of its
+	// own call down to this count: that of the row, or the widest of the parts of the plan.
 	bytes int
 	// tables are the dispatch tables the encoder of this kernel may run, in the order of preference. A
 	// coding call of another matrix looks the row of its own shape up in them; see galois_gf256_call.go.
@@ -149,10 +153,10 @@ type gf256Kernel struct {
 	limit int
 }
 
-// spread is the sharing out of a coding call of a generated kernel: a range reaches a whole count of
-// iterations of the widest block loop of the coding, one multiply of the family codes [gf256GroupMax]
-// inputs and that count of outputs, and the kernels of the table the kernel came from cap a call at
-// their own count of goroutines.
+// spread is the sharing out of a coding call of a generated kernel. The range of one piece reaches a
+// whole count of iterations of the widest block loop of the coding. One multiply of the family codes
+// [gf256GroupMax] inputs and the same count of outputs. The kernels of the table the kernel came from
+// cap a call at their own count of goroutines.
 func (k *gf256Kernel) spread() kernelSpread {
 	return kernelSpread{
 		roundBytes:     max(k.bytes, cacheLine),
@@ -161,9 +165,9 @@ func (k *gf256Kernel) spread() kernelSpread {
 	}
 }
 
-// name is the name of the generated kernels the encoder runs: that of the row it chose, or, for a
-// grouped coding, the name of its plan, which names the shape those groups code together. The tests of
-// the dispatch name the kernel of every group of the grid on its own.
+// name is the name of the generated kernels the encoder runs. A coding of one row reports the name of
+// its row. A grouped coding reports the name of its plan, which names the shape those groups code
+// together. The tests of the dispatch name the kernel of every group of the grid on its own.
 func (k *gf256Kernel) name() string {
 	if k.row != nil {
 		return k.row.name
@@ -171,17 +175,18 @@ func (k *gf256Kernel) name() string {
 	return k.plan.name
 }
 
-// code multiplies coefs with inputs into outputs over the bytes [start, stop) of every shard, with
-// the kernel of the row the encoder chose, or with the parts of the plan that code its shape.
+// code multiplies coefs with inputs into outputs over the bytes [start, stop) of every shard. A
+// coding of one row runs the kernel of the row the encoder chose. A grouped coding runs the parts of
+// the plan that code the shape of the encoder.
 //
 // A call of another matrix, of another shape, or of shards too short for the range codes through the
-// portable kernel instead, and so does a grouped call of the other form of the outputs: the plan holds
-// the kernels of the one form it was built for, and the portable kernel writes or adds into the outputs
-// the way the call asks. The kernel of the row covers the bytes of the range rounded down to one of its
-// iterations; the masked kernel of the row covers what is left where the row has one, and the portable
-// kernel covers it otherwise. A grouped coding rounds the range down to one iteration of the widest of
-// its parts and leaves what that gives back to the portable kernel, because the parts do not share a
-// masked kernel.
+// portable kernel instead. So does a grouped call of the other form of the outputs. A plan holds the
+// kernels of the one form the plan was built for, and the portable kernel writes or adds into the
+// outputs the way the call asks. The kernel of the row covers the bytes of the range rounded down to
+// one of its iterations. The masked kernel of the row covers what is left where the row has one, and
+// the portable kernel covers those bytes otherwise. A grouped coding rounds the range down to one
+// iteration of the widest of its parts. The parts do not share a masked kernel, so what that leaves
+// goes to the portable kernel.
 func (k *gf256Kernel) code(coefs []byte, inputs [][]byte, outputs [][]byte, start, stop int, clear bool) {
 	if k.plan != nil {
 		if clear == k.plan.clear && bytes.Equal(coefs, k.coefs) &&
@@ -233,22 +238,24 @@ func gf256ShardsReach(inputs, outputs [][]byte, start, stop int) bool {
 	return true
 }
 
-// gf256KernelOf returns the kernel that codes the blocks of an encoder: the generated kernel of the
-// shape where a dispatch table the CPU runs holds a row for it, the groups of the kernel pairs of that
-// table where it holds no row of the shape, and the portable kernel where no table serves the CPU at
-// all. rows are the parity rows of the encoder, one per output shard, coefs the same rows flat and
-// row-major as a kernel takes them, and inputs and outputs the counts of the shape. off is the set of
-// instruction sets that the options of the codec took away, which keeps every table built with one of
-// them out of the running.
+// gf256KernelOf returns the kernel that codes the blocks of an encoder. Where a dispatch table the CPU
+// runs holds a row of the shape, the answer is the generated kernel of that row. Where the table holds
+// no row of the shape, the answer is the groups of the kernel pairs of that table. Where no table
+// serves the CPU at all, the answer is the portable kernel.
 //
-// The tables are tried in the order of preference, and a table behind the chosen one is tried too,
-// because a CPU that has the instructions of one of these tables has those of every table behind it.
-// A target that holds no kernel of the table family therefore reaches the kernels of the target behind
-// it rather than the portable kernel.
+// rows are the parity rows of the encoder, one per output shard. coefs are the same rows flat and
+// row-major as a kernel takes them, and inputs and outputs are the counts of the shape. off is the
+// set of instruction sets that the options of the codec took away, which keeps every table built with
+// one of them out of the running.
+//
+// The tables are tried in the order of preference. A table behind the chosen one is tried too, because
+// a CPU that has the instructions of one of these tables has those of every table behind it. A target
+// that holds no kernel of the table family therefore reaches the kernels of the target behind it
+// rather than the portable kernel.
 //
 // The row of a shape that has a coefficient-bit row is that row, where the parity coefficients are
-// those the kernel holds, because it folds the whole multiply of the shape with fewer multiplies than
-// a table kernel spends on it. The table row of the shape serves every other matrix.
+// those the kernel holds. The coefficient-bit kernel folds the whole multiply of the shape with fewer
+// multiplies than a table kernel spends on it. The table row of the shape serves every other matrix.
 func gf256KernelOf(rows matrix, coefs []byte, inputs, outputs int, off isaMask) kernel {
 	tables := gf256Tables(off)
 	for _, d := range tables {
@@ -261,14 +268,16 @@ func gf256KernelOf(rows matrix, coefs []byte, inputs, outputs int, off isaMask) 
 	return tableKernel{}
 }
 
-// gf256KernelOfTable returns the kernel of the shape within one dispatch table, or nil where the table
-// holds neither a row of the shape nor the kernel pairs a grouped coding of the shape needs.
+// gf256KernelOfTable returns the kernel of the shape within one dispatch table. The answer is nil
+// where the table holds neither a row of the shape nor the kernel pairs a grouped coding of the shape
+// needs.
 //
-// A row of the shape is the answer where the table has one that the matrix of the encoder allows,
-// because a row names the setting of the shape that measured fastest on a machine of the table. A row
-// of the shape is also the answer where it is wider than the groups of the grid, which is why a shape
-// of 12 inputs and 4 outputs runs the row of 12x4 of the tables that hold one rather than two groups
-// of ten inputs. Where no row serves the shape, gf256PlanOfGroups cuts it into the groups of the grid.
+// A row of the shape is the answer where the table has one that the matrix of the encoder allows. The
+// row names the setting of the shape that measured fastest on a machine of the table. A row of the
+// shape is also the answer where the row is wider than the groups of the grid. That is why a shape of
+// 12 inputs and 4 outputs runs the row of 12x4 of the tables that hold one, rather than two groups of
+// ten inputs. Where no row serves the shape, gf256PlanOfGroups cuts the shape into the groups of the
+// grid.
 func gf256KernelOfTable(d *gf256Dispatch, rows matrix, coefs []byte, inputs, outputs int) kernel {
 	fixed := gf256FixedParity(coefs, inputs, outputs)
 	for i := range d.rows {
@@ -289,8 +298,8 @@ func gf256KernelOfTable(d *gf256Dispatch, rows matrix, coefs []byte, inputs, out
 		bytes: plan.bytes, limit: d.goroutineLimit}
 }
 
-// gf256GroupMax is the count of inputs and the count of outputs of one group of a grouped coding,
-// which is the width of the grid of shapes the tables of the architecture hold a kernel pair for.
+// gf256GroupMax is the count of inputs and the count of outputs of one group of a grouped coding. The
+// count is the width of the grid of shapes the tables of the architecture hold a kernel pair for.
 const gf256GroupMax = 10
 
 // gf256SmallOf returns the kernel pair of the shape within a dispatch table, or nil where the table
@@ -304,16 +313,17 @@ func gf256SmallOf(d *gf256Dispatch, inputs, outputs int) *gf256Small {
 	return nil
 }
 
-// gf256Block is the size of one coefficient block of the nibble form, in bytes: the two table vectors
-// of one coefficient, which is the widest data vector of the targets that read a nibble block.
+// gf256Block is the size of one coefficient block of the nibble form, in bytes. A block holds the two
+// table vectors of one coefficient. The size is the widest data vector of the targets that read a
+// nibble block.
 const gf256Block = 64
 
 // gf256NibbleBlock fills block with the two nibble tables of the multiply by coef, the way a table
-// kernel of a nibble target reads them: the 16-byte table of the low nibble at the head of the block
-// and that of the high nibble 32 bytes into it, each repeated as far as the vector length of the
-// target reaches, because the shuffle a nibble target looks up with works on the two 16-byte halves of
-// its operand on their own. The bytes that vectorLen does not reach are left as they were, and the
-// caller hands a block that is clear.
+// kernel of a nibble target reads them. The 16-byte table of the low nibble stands at the head of the
+// block, and that of the high nibble 32 bytes into it. Each table is repeated as far as the vector
+// length of the target reaches. A nibble target looks up with a shuffle that works on the two 16-byte
+// halves of its operand on their own. gf256NibbleBlock leaves the bytes that vectorLen does not reach
+// as they were, and the caller hands a block that is clear.
 func gf256NibbleBlock(coef byte, vectorLen int, block *[gf256Block]byte) {
 	gf256NibbleBlockOfRow(&mulTable[coef], vectorLen, block)
 }
@@ -365,15 +375,15 @@ func gf256Standing(d *gf256Dispatch, off isaMask) bool {
 // the CPU has stands at the head, followed by every later table whose features the CPU also has.
 //
 // The architectures differ in why a later table is still usable. The four tables of amd64 run from
-// the widest instruction set to the narrowest, so a CPU that has the sets of one table has those of
+// the widest instruction set to the narrowest. So a CPU that has the sets of one table has those of
 // every table behind it. The two tables of arm64 differ only in the ternary XOR of the SHA3
 // extension, and a core with that XOR also runs the kernels built without it.
 //
 // A pin names one entry of gf256Dispatches. Subtracting gf256PinFirst, which the dispatch file of the
 // architecture defines, turns a pin into an index of that array. A test that pins one table puts that
-// table at the head and keeps the same tail, so that the pinned table is the one an encoder of the
-// test runs wherever it can. A table built with an instruction set that off took away is left out, a
-// pinned one included.
+// table at the head and keeps the same tail. The pinned table is then the one an encoder of the test
+// runs wherever it can. gf256TablesTo leaves out a table built with an instruction set that off took
+// away, a pinned one included.
 //
 // A shape the table at the head serves with a row of its own never reaches a later table. A shape it
 // cannot serve runs the kernels of a later table rather than the portable kernel.
@@ -400,8 +410,9 @@ func gf256Tables(off isaMask) []*gf256Dispatch {
 }
 
 // gf256Chosen returns the dispatch table that the encoders of this program run with the instruction
-// sets of off taken away, or nil where no table serves the CPU and every call runs the portable kernel.
-// It is the table at the head of the order of preference, which is what gf256TablesTo builds.
+// sets of off taken away. The answer is nil where no table serves the CPU, and every call then runs
+// the portable kernel. The answer is the table at the head of the order of preference that
+// gf256TablesTo builds.
 func gf256Chosen(off isaMask) *gf256Dispatch {
 	// The list lives on the stack of this call, so the walk of the tables allocates nothing.
 	var list [len(gf256Dispatches)]*gf256Dispatch
@@ -411,8 +422,7 @@ func gf256Chosen(off isaMask) *gf256Dispatch {
 	return nil
 }
 
-// gf256PinAuto is the value gf256Pinned holds when no test has pinned the choice of table, which is
-// when New takes the first table of the architecture whose features the CPU has and whose instruction
-// sets the options of the codec left allowed. A test pins one table by the constant of that table's own
-// file.
+// gf256PinAuto is the value gf256Pinned holds when no test has pinned the choice of table. Then New
+// runs the tables of the architecture in order and takes the first one the CPU supports and the
+// options of the codec left allowed. A test pins one table by the constant of that table's own file.
 const gf256PinAuto = 0

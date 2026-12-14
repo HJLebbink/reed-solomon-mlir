@@ -1,26 +1,30 @@
-// The body of the Leopard kernels of two shards, written once for the four forms of the family.
+// The body of the Leopard kernels, written once for every form of the family. The file holds the
+// butterfly of two buffers and the butterfly of four buffers, and those two make up the family.
 //
-// A Leopard codec runs a radix-4 FFT over GF(2^16), and the butterfly of that FFT needs the two-way
-// butterfly and the multiply by one field constant. A shard holds its elements split rather than
-// interleaved: in a block of 64 bytes the bytes at 0 to 31 are the low bytes of 32 elements and the
-// bytes at 32 to 63 are the high bytes of those same elements. One data vector therefore holds the
-// low bytes or the high bytes of W elements, and the multiply of one element reads the four nibbles
-// of both of its bytes, so the hooks of a target take and give the pair of vectors together.
+// A Leopard codec runs a radix-4 FFT over GF(2^16). The butterfly of that FFT needs the two-way
+// butterfly and the multiply by one field constant.
 //
-// With the XOR of the field standing for both sums, the butterfly of the shards x and y with the
-// constant c turns the pair (x, y) into (x + c*y, x + (c+1)*y). The four forms the body writes, with
-// the value each one multiplies and the value each one gives y:
+// A shard holds its elements split rather than interleaved. In a block of 64 bytes, the bytes at 0
+// to 31 hold the low bytes of 32 elements. The bytes at 32 to 63 hold the high bytes of those same
+// elements. One data vector therefore holds the low bytes or the high bytes of W elements. The
+// multiply of one element reads the four nibbles of both of its bytes. The hooks of a target
+// therefore take and give the pair of vectors together.
 //
-//   fftDIT2      multiplies the y that was read,    x = x + c*y,     y takes the new x above the old
-//   ifftDIT2     multiplies x + y,                  x = x + c*(x+y), y takes x + y of the old pair
-//   mulgf16Xor   multiplies the y that was read,    x = x + c*y,     no second shard
-//   mulgf16      multiplies the y that was read,    x = c*y,         no second shard
+// In the field, a sum is an XOR. The butterfly of the shards x and y with the constant c turns the
+// pair (x, y) into (x + c*y, x + (c+1)*y).
 //
-// The store of the new x before the value of y is settled is what makes these a butterfly: at the
-// forward form y takes the new x, so it holds the product too.
+// The four rows below name the forms the body writes. Each row gives the value the form multiplies,
+// the new x of the form, and the value the form gives y.
 //
-// The file holds the butterfly of two buffers and the butterfly of four buffers, which together make
-// up the family. The four-buffer butterfly and its knobs are written down above its own function.
+//   fftDIT2      multiplies the y that was read,    x = x + c*y,     y = old y + new x.
+//   ifftDIT2     multiplies x + y,                  x = x + c*(x+y), y takes x + y of the old pair.
+//   mulgf16Xor   multiplies the y that was read,    x = x + c*y,     no second shard.
+//   mulgf16      multiplies the y that was read,    x = c*y,         no second shard.
+//
+// The kernel stores the new x before the kernel settles the value of y. That store order is what
+// makes these forms a butterfly. At the forward form y takes the new x, so y holds the product too.
+//
+// The comment above the four-buffer function writes down the four-buffer butterfly and its knobs.
 //
 // The loops, from the outside in:
 //
@@ -30,34 +34,39 @@
 //       multiply one of them by the constant        (@mulpair, of the pair)
 //       store the new x, and the new y where there is one
 //
-// The table set of the constant is read once, before the block loop, by @coefset. The kernel writes
-// the shards and reads nothing but them and that table, which is why the load of a table is an
-// invariant one and its four vectors stay in registers through the loop.
+// @coefset reads the table set of the constant once, before the block loop. The kernel writes the
+// shards and reads nothing but the shards and that table. The load of a table is an invariant one
+// for that reason, and the four vectors of a table stay in registers through the loop.
 //
-// The lower command writes the name, the widths and the knobs into this file, kernel by kernel: a
-// line whose last comment is leo: and the name of a marker, as leo:cB, is one it rewrites, and the
-// file is whole MLIR as it stands, holding the form of fftDIT2 on the 256-bit GFNI target it is
-// written against. The markers:
+// The lower command writes the name, the widths and the knobs into this file, kernel by kernel. A
+// line whose last comment is leo: and the name of a marker, as leo:cB, is a line the command
+// rewrites. The file is whole MLIR as it stands, holding the form of fftDIT2 on the 256-bit GFNI
+// target the file is written against. The markers are:
 //
-//   name, name4     the name of the kernel function of the two-buffer butterfly and of the
-//                   four-buffer one: the lower command gives the function whose knob does not name
-//                   the kernel a name no caller reaches, and the one it does this kernel's name
-//   vec, coef         the type of one data vector and of the table set of one coefficient
-//   cB                the bytes one iteration of the U loop covers in each shard: the two sides of
-//                     the elements one pair of data vectors holds, which is one block of a shard for
-//                     a target the width of one side and two blocks for one twice as wide
-//   cG                the bytes one iteration of the block loop covers: U blocks
-//   cC2, cC3          the 64-bit words before the second and the third constant inside the argument
-//                     the four-buffer butterfly reads
-//   cX                the X knob: 0 is the forward butterfly of fftDIT2, 1 the inverse butterfly of
-//                     ifftDIT2, 2 no butterfly at all, which is what the two multiply forms are. The
-//                     four-buffer function takes 0 or 1, for its two forms.
-//   cA                the A knob: 1 writes the product above the bytes x holds, 0 writes it alone
-//   m1, m2, m3        the mask knobs of the four-buffer butterfly: 0 multiplies with the constant of
-//                     the slot and 1 leaves the multiply of that constant out
-//   forT, forU        the bound of a constant loop, of the table set and of the blocks of a group
-//   blocks            the count of iterations: the bytes of the call divided by the bytes of one
-//                     iteration
+//   name, name4     the name of the kernel function of the two-buffer butterfly, and of the
+//                   four-buffer one. The lower command gives the function of this kernel the name of
+//                   the kernel. The other function gets a name no caller reaches.
+//   vec, coef       the type of one data vector and of the table set of one coefficient.
+//   cB              the bytes one iteration of the U loop covers in each shard. Those bytes are the
+//                   two sides of the elements one pair of data vectors holds. For a target the width
+//                   of one side, cB is one block of a shard. For a target twice as wide, cB is two
+//                   blocks.
+//   cG              the bytes one iteration of the block loop covers: U blocks.
+//   cC2, cC3        the 64-bit words before the second and the third constant inside the argument
+//                   the four-buffer butterfly reads.
+//   cX              the X knob. At 0 the kernel runs the forward butterfly of fftDIT2, at 1 the
+//                   inverse butterfly of ifftDIT2, and at 2 no butterfly at all. The two multiply
+//                   forms are the ones with no butterfly. The four-buffer function takes 0 or 1, for
+//                   the two forms of that function.
+//   cA              the A knob. At 1 the kernel writes the product above the bytes x holds, and at 0
+//                   the kernel writes the product alone.
+//   m1, m2, m3      the mask knobs of the four-buffer butterfly. At 0 the kernel multiplies with the
+//                   constant of the slot, and at 1 the kernel leaves the multiply of that constant
+//                   out.
+//   forT, forU      the bound of a constant loop: forT is the bound of the table set and forU is the
+//                   bound of the blocks of a group.
+//   blocks          the count of iterations: the bytes of the call divided by the bytes of one
+//                   iteration.
 
 !vec = vector<32 x i8> // leo:vec
 !coef = vector<4 x 32 x i8> // leo:coef
@@ -67,23 +76,23 @@ func.func @leoGFNI256_fftDIT2_32_u1(%x: !p, %y: !p, %table: !p, %n: index) { // 
   %c1 = arith.constant 1 : index
   %c2 = arith.constant 2 : index
 
-  // One block of a shard holds the low bytes and the high bytes of the elements of the block, one
-  // data vector of the target holds one side of as many of those blocks as it is wide, and one
+  // One block of a shard holds the low bytes and the high bytes of the elements of that block. One
+  // data vector of the target holds one side of as many of those blocks as the vector is wide. One
   // iteration of the block loop holds U data vectors of each shard.
   %cB = arith.constant 64 : index // leo:cB
   %cG = arith.constant 64 : index // leo:cG
 
-  // The X knob. At 0 the multiply takes the y that was read and y takes the new x above the old y.
-  // At 1 the multiply takes x XOR y, which is the value y takes. At 2 there is no second shard: the
-  // multiply takes the y that was read and only x is written.
+  // The X knob. At 0 the multiply takes the y that was read, and y becomes the old y plus the new x.
+  // At 1 the multiply takes x XOR y, and y takes the same sum. At 2 the kernel has no second shard.
+  // The multiply then takes the y that was read, and the kernel writes only x.
   %cX = arith.constant 0 : index // leo:cX
 
-  // The A knob. At 1 the product goes above the bytes x already holds. At 0 the product is written
-  // alone, and the reads of x reach nothing.
+  // The A knob. At 1 the product goes above the bytes x already holds. At 0 the kernel writes the
+  // product alone, and the reads of x reach nothing.
   %cA = arith.constant 1 : index // leo:cA
 
-  // The three conditions the knobs decide. Every one of them is constant, so every arith.select
-  // below folds and the arm it leaves out goes with its operations.
+  // The three conditions the knobs decide. Each condition is constant, so every arith.select below
+  // folds. The arm a select leaves out goes with its operations.
   %butterfly = arith.cmpi slt, %cX, %c2 : index
   %forward = arith.cmpi eq, %cX, %c0 : index
   %inverse = arith.cmpi eq, %cX, %c1 : index
@@ -92,9 +101,10 @@ func.func @leoGFNI256_fftDIT2_32_u1(%x: !p, %y: !p, %table: !p, %n: index) { // 
   %zeroVec = arith.constant dense<0> : !vec
   %zeroTabs = arith.constant dense<0> : !coef
 
-  // The table set of the one constant of the call, read before the block loop. @coefset of the hooks
-  // of the target says what entry k of it is: the affine transform of one 64-bit matrix word, or one
-  // 16-byte nibble table spread over both halves of the data-vector register.
+  // The table set of the one constant of the call, read before the block loop. @coefset of the
+  // hooks of the target says what entry k of the set is. Entry k is the affine transform of one
+  // 64-bit matrix word, or one 16-byte nibble table spread over both halves of the data-vector
+  // register.
   %tabs = affine.for %k = 0 to 4 iter_args(%at = %zeroTabs) -> !coef { // leo:forT
     %t = func.call @coefset(%table, %k) : (!p, index) -> !vec
     %r = vector.insert %t, %at [%k] : !vec into !coef
@@ -111,15 +121,15 @@ func.func @leoGFNI256_fftDIT2_32_u1(%x: !p, %y: !p, %table: !p, %n: index) { // 
       %py = func.call @at(%y, %o) : (!p, index) -> !p
 
       // The two vectors of x and the two of y that this block holds. @shardload of the hooks puts a
-      // data vector together of the side of each block it spans, which is what the split layout of
-      // the shard asks for: the low bytes of the elements of a block and their high bytes stand 32
-      // bytes apart, and a vector wider than that holds the sides of two blocks.
+      // data vector together of the side of each block the vector spans, which is what the split
+      // layout of the shard asks for. The low bytes of the elements of a block and their high bytes
+      // stand 32 bytes apart. A vector wider than one side holds the sides of two blocks.
       %xLo = func.call @shardload(%px, %c0) : (!p, index) -> !vec
       %xHi = func.call @shardload(%px, %c1) : (!p, index) -> !vec
       %yLo = func.call @shardload(%py, %c0) : (!p, index) -> !vec
       %yHi = func.call @shardload(%py, %c1) : (!p, index) -> !vec
 
-      // The sum the inverse butterfly multiplies and the value it gives y.
+      // The sum the inverse butterfly multiplies, and the same sum as the value y takes.
       %sumLo = arith.xori %xLo, %yLo : !vec
       %sumHi = arith.xori %xHi, %yHi : !vec
 
@@ -129,8 +139,8 @@ func.func @leoGFNI256_fftDIT2_32_u1(%x: !p, %y: !p, %table: !p, %n: index) { // 
       %mHi = arith.select %inverse, %sumHi, %yHi : !vec
       %pLo, %pHi = func.call @mulpair(%mLo, %mHi, %tabs) : (!vec, !vec, !coef) -> (!vec, !vec)
 
-      // The new x: the product, with the bytes x held above it where the A knob is on. Where it is
-      // off, the read of x above reaches nothing and goes.
+      // The new x: the product, with the bytes x held above the product where the A knob is on.
+      // Where the A knob is off, the read of x above reaches nothing and goes.
       %intoLo = arith.select %keepX, %xLo, %zeroVec : !vec
       %intoHi = arith.select %keepX, %xHi, %zeroVec : !vec
       %newXLo = arith.xori %pLo, %intoLo : !vec
@@ -138,10 +148,10 @@ func.func @leoGFNI256_fftDIT2_32_u1(%x: !p, %y: !p, %table: !p, %n: index) { // 
       func.call @shardstore(%px, %c0, %newXLo) : (!p, index, !vec) -> ()
       func.call @shardstore(%px, %c1, %newXHi) : (!p, index, !vec) -> ()
 
-      // The new y: the sum at the inverse butterfly, and the new x with the old y above it at the
-      // forward one. Where the X knob says the kernel has no second shard, the value of y is the new
-      // x and its address is the address of x, so the store below writes bytes the store above
-      // already wrote and no store of the pair survives.
+      // The new y: the sum at the inverse butterfly, and at the forward butterfly the new x with
+      // the old y above that new x. Where the X knob says the kernel has no second shard, the value
+      // of y is the new x and the address of y is the address of x. The store below then writes
+      // bytes the store above already wrote, and no store of that pair survives.
       %upLo = arith.select %forward, %yLo, %zeroVec : !vec
       %upHi = arith.select %forward, %yHi, %zeroVec : !vec
       %newYLo = arith.xori %newXLo, %upLo : !vec
@@ -156,33 +166,36 @@ func.func @leoGFNI256_fftDIT2_32_u1(%x: !p, %y: !p, %table: !p, %n: index) { // 
   func.return
 }
 
-// The radix-4 butterfly of the same codec: the layer of stride d and the layer of stride twice d of
-// one group of four buffers, in one pass over those four buffers.
+// The radix-4 butterfly of the same codec runs the layer of stride d and the layer of stride twice
+// d of one group of four buffers. The kernel does both layers in one pass over those four buffers.
 //
-// The transform of leopard16_fft.go runs the two layers as four butterflies of two buffers each, and
-// every one of them reads its two buffers and writes them back. This kernel reads the four buffers
-// once and writes them once, which leaves the pair of layers one read and one write of a buffer
-// instead of two of each. The three field constants of the group are the constants the four
-// butterflies use: c1 of the pair above the pair below at the stride of d, c3 of the second pair at
-// the same stride, and c2 of both pairs at the stride of twice d. The constant c2 therefore reaches
-// two multiplies.
+// The transform of leopard16_fft.go runs the two layers as four butterflies of two buffers each.
+// Each of those butterflies reads its two buffers and writes them back. This kernel reads the four
+// buffers once and writes them once, so the pair of layers costs one read and one write of a buffer
+// instead of two of each.
 //
-// The caller hands the four buffers as the slice headers of a Go [][]byte, which @slice reads, and
-// the count of bytes of each that the call covers as n. The kernel writes whole blocks and leaves
-// the bytes of a block count that is not whole to the caller, as the radix-2 forms do. consts holds
-// the blocks of the three constants laid end to end, the block of c1 first, that of c2 above it and
-// that of c3 above that, each of them as @coefset of the target hands it out.
+// The three field constants of the group are the constants the four butterflies use. At the stride
+// of d, c1 multiplies the pair of the first two buffers and c3 multiplies the pair of the last two.
+// At the stride of twice d, c2 multiplies the results of both pairs, so c2 reaches two multiplies.
+//
+// The caller hands the four buffers as the slice headers of a Go [][]byte, and @slice reads those
+// headers. n is the count of bytes of each buffer that the call covers. The kernel writes whole
+// blocks and leaves the bytes of a block count that is not whole to the caller, as the radix-2
+// forms do. consts holds the blocks of the three constants laid end to end: the block of c1 first,
+// the block of c2 above it and the block of c3 above that. @coefset of the target hands out each
+// block.
 //
 // The three mask knobs say which of the three constants the kernel multiplies with. A skew entry of
-// the zero element leaves its multiply out of the butterfly, because the product of the zero element
-// adds nothing, and the kernel of that case reads no table for that constant. The two butterflies of
-// the stride of twice d share the second constant, so one mask covers both of their multiplies.
+// the zero element leaves its multiply out of the butterfly, because the product of the zero
+// element adds nothing. The kernel of such a call reads no table for that constant. The two
+// butterflies of the stride of twice d share the second constant, so one mask covers the two
+// multiplies of that constant.
 //
-// With the X knob at 1 the kernel runs the inverse butterfly of ifftDIT4, which multiplies the sum of
-// the pair and gives that sum to the lower buffer of each pair, and at 0 the forward butterfly of
-// fftDIT4, which multiplies the buffer that was read and gives the new value of the upper buffer to
-// the lower one. Every condition below is constant, so the path the knob does not choose goes with
-// its operations and the kernel holds one butterfly.
+// At 1 the X knob picks the inverse butterfly of ifftDIT4. That butterfly multiplies the sum of a
+// pair and gives that sum to the second buffer of the pair. At 0 the X knob picks the forward
+// butterfly of fftDIT4. That butterfly multiplies a buffer that was read and gives the new value of
+// the first buffer of a pair to the second buffer of that pair. Every condition below is constant,
+// so the path the knob does not choose goes with its operations and the kernel holds one butterfly.
 func.func @leoGFNI256_ifftDIT4_32_u1(%shards: !p, %consts: !p, %n: index) { // leo:name4
   %c0 = arith.constant 0 : index
   %c1 = arith.constant 1 : index
@@ -190,7 +203,7 @@ func.func @leoGFNI256_ifftDIT4_32_u1(%shards: !p, %consts: !p, %n: index) { // l
   %c3 = arith.constant 3 : index
 
   // One iteration of the block loop covers the same count of bytes of each buffer as the radix-2
-  // body does, so the two kernels of a family leave the same tail to the caller.
+  // body does. The two kernels of one family leave the same tail to the caller.
   %cB = arith.constant 64 : index // leo:cB
   %cG = arith.constant 64 : index // leo:cG
 
@@ -202,7 +215,8 @@ func.func @leoGFNI256_ifftDIT4_32_u1(%shards: !p, %consts: !p, %n: index) { // l
   %cX = arith.constant 1 : index // leo:cX
   %inverse = arith.cmpi eq, %cX, %c1 : index
 
-  // The three mask knobs: 0 multiplies with the constant, 1 leaves its multiply out.
+  // The three mask knobs. At 0 the kernel multiplies with the constant, and at 1 the kernel leaves
+  // the multiply of that constant out.
   %cM1 = arith.constant 0 : index // leo:m1
   %cM2 = arith.constant 0 : index // leo:m2
   %cM3 = arith.constant 0 : index // leo:m3
@@ -259,8 +273,9 @@ func.func @leoGFNI256_ifftDIT4_32_u1(%shards: !p, %consts: !p, %n: index) { // l
       %r3l = func.call @shardload(%a3, %c0) : (!p, index) -> !vec
       %r3h = func.call @shardload(%a3, %c1) : (!p, index) -> !vec
 
-      // The inverse butterfly: the sum of each pair, the sum of the two upper results and the sum
-      // of the two lower ones, and the three multiplies the two layers run.
+      // The inverse butterfly. The kernel first takes the sum of each pair of buffers. The kernel
+      // then joins the two results of the first layer, and joins the two pair sums of the buffers.
+      // The three multiplies of the two layers follow.
       %i01l = arith.xori %r0l, %r1l : !vec
       %i01h = arith.xori %r0h, %r1h : !vec
       %i23l = arith.xori %r2l, %r3l : !vec
@@ -290,8 +305,9 @@ func.func @leoGFNI256_ifftDIT4_32_u1(%shards: !p, %consts: !p, %n: index) { // l
       %iO1l = arith.xori %i01l, %im2ul : !vec
       %iO1h = arith.xori %i01h, %im2uh : !vec
 
-      // The forward butterfly: the two products of the second constant, the two results of the
-      // first layer, and the products of the first and the third constant above them.
+      // The forward butterfly. The first items are the two products of the second constant. The
+      // next items are the two results of the first layer, and above them the products of the first
+      // and the third constant.
       %fm2al, %fm2ah = func.call @mulpair(%r2l, %r2h, %tabs2) : (!vec, !vec, !coef) -> (!vec, !vec)
       %fm2asl = arith.select %use2, %fm2al, %zeroVec : !vec
       %fm2ash = arith.select %use2, %fm2ah, %zeroVec : !vec

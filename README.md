@@ -121,22 +121,24 @@ committed bytes. Run these commands from `rust/`:
 shape.
 
 One rule holds for all code here: no program reads or sets an environment variable. A flag, a file
-or an argument carries every setting. [docs/xtask.md](docs/xtask.md) lists the exceptions.
+or an argument carries every setting. [docs/xtask.md](docs/xtask.md) lists the exceptions, and
+[docs/code-style.md](docs/code-style.md) holds the other rules for the code.
 
 ## Documents
 
-| Document                             | Explains                                                        |
-| ------------------------------------ | --------------------------------------------------------------- |
-| [docs/terms.md](docs/terms.md)       | the terms that the documents use                                |
-| [docs/workload.md](docs/workload.md) | the MinIO block path that the kernels are tuned for             |
-| [docs/kernels.md](docs/kernels.md)   | what a kernel computes, the two GF(2^8) families, kernel names  |
-| [docs/lowering.md](docs/lowering.md) | the MLIR sources, and how `lower` turns them into Go assembly   |
-| [docs/dispatch.md](docs/dispatch.md) | which kernel a call runs, and what still runs the portable code |
-| [docs/nets.md](docs/nets.md)         | the XOR networks in `nets/` and the search that finds them      |
-| [docs/leopard.md](docs/leopard.md)   | the Leopard codecs and their kernels                            |
-| [docs/testing.md](docs/testing.md)   | the checks, and the record files that the tests replay          |
-| [docs/xtask.md](docs/xtask.md)       | the commands of the tool, and how to change a kernel            |
-| [COMPARISON.md](COMPARISON.md)       | the kernels of `go/` against those of upstream, with speed      |
+| Document                                 | Explains                                                        |
+| ---------------------------------------- | --------------------------------------------------------------- |
+| [docs/terms.md](docs/terms.md)           | the terms that the documents use                                |
+| [docs/workload.md](docs/workload.md)     | the MinIO block path that the kernels are tuned for             |
+| [docs/kernels.md](docs/kernels.md)       | what a kernel computes, the two GF(2^8) families, kernel names  |
+| [docs/lowering.md](docs/lowering.md)     | the MLIR sources, and how `lower` turns them into Go assembly   |
+| [docs/dispatch.md](docs/dispatch.md)     | which kernel a call runs, and what still runs the portable code |
+| [docs/nets.md](docs/nets.md)             | the XOR networks in `nets/` and the search that finds them      |
+| [docs/leopard.md](docs/leopard.md)       | the Leopard codecs and their kernels                            |
+| [docs/testing.md](docs/testing.md)       | the checks, and the record files that the tests replay          |
+| [docs/xtask.md](docs/xtask.md)           | the commands of the tool, and how to change a kernel            |
+| [docs/code-style.md](docs/code-style.md) | the rules for the code, and the checks that hold them           |
+| [COMPARISON.md](COMPARISON.md)           | the kernels of `go/` against those of upstream, with speed      |
 
 ## License
 

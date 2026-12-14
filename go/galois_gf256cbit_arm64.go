@@ -284,7 +284,7 @@ func gf256CbitTable(inputs, outputs int) [][]byte {
 // levels fold into one another by XOR, which is 20 multiplies by 2 and 66 XORs
 // per data vector instead of 48 multiplies by a coefficient. No kernel of the
 // family reads matrix, which is there because every kernel of the package takes
-// it. The bytes of out from start+(n>>4)<<4 on are left as they were.
+// it. The kernel leaves the bytes of out from start+(n>>4)<<4 on unchanged.
 //
 //go:noescape
 func mulNeon_12x4_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -297,7 +297,7 @@ func mulNeon_12x4_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start int, n
 // levels fold into one another by XOR, which is 20 multiplies by 2 and 66 XORs
 // per data vector instead of 48 multiplies by a coefficient. No kernel of the
 // family reads matrix, which is there because every kernel of the package takes
-// it. The bytes of out from start+(n>>5)<<5 on are left as they were.
+// it. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulNeon_12x4_cbit_u2(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -310,7 +310,7 @@ func mulNeon_12x4_cbit_u2(matrix []byte, in [][]byte, out [][]byte, start int, n
 // levels fold into one another by XOR, which is 20 multiplies by 2 and 66 XORs
 // per data vector instead of 48 multiplies by a coefficient. No kernel of the
 // family reads matrix, which is there because every kernel of the package takes
-// it. The bytes of out from start+(n>>6)<<6 on are left as they were.
+// it. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulNeon_12x4_cbit_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -323,7 +323,7 @@ func mulNeon_12x4_cbit_u4(matrix []byte, in [][]byte, out [][]byte, start int, n
 // levels fold into one another by XOR, which is 3 multiplies by 2 and 15 XORs
 // per data vector instead of 28 multiplies by a coefficient. No kernel of the
 // family reads matrix, which is there because every kernel of the package takes
-// it. The bytes of out from start+(n>>4)<<4 on are left as they were.
+// it. The kernel leaves the bytes of out from start+(n>>4)<<4 on unchanged.
 //
 //go:noescape
 func mulNeon_14x2_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -336,7 +336,7 @@ func mulNeon_14x2_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start int, n
 // levels fold into one another by XOR, which is 3 multiplies by 2 and 15 XORs
 // per data vector instead of 28 multiplies by a coefficient. No kernel of the
 // family reads matrix, which is there because every kernel of the package takes
-// it. The bytes of out from start+(n>>5)<<5 on are left as they were.
+// it. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulNeon_14x2_cbit_u2(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -349,7 +349,7 @@ func mulNeon_14x2_cbit_u2(matrix []byte, in [][]byte, out [][]byte, start int, n
 // levels fold into one another by XOR, which is 11 multiplies by 2 and 36 XORs
 // per data vector instead of 39 multiplies by a coefficient. No kernel of the
 // family reads matrix, which is there because every kernel of the package takes
-// it. The bytes of out from start+(n>>4)<<4 on are left as they were.
+// it. The kernel leaves the bytes of out from start+(n>>4)<<4 on unchanged.
 //
 //go:noescape
 func mulNeon_13x3_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -362,7 +362,7 @@ func mulNeon_13x3_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start int, n
 // levels fold into one another by XOR, which is 11 multiplies by 2 and 36 XORs
 // per data vector instead of 39 multiplies by a coefficient. No kernel of the
 // family reads matrix, which is there because every kernel of the package takes
-// it. The bytes of out from start+(n>>5)<<5 on are left as they were.
+// it. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulNeon_13x3_cbit_u2(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -375,7 +375,7 @@ func mulNeon_13x3_cbit_u2(matrix []byte, in [][]byte, out [][]byte, start int, n
 // levels fold into one another by XOR, which is 1 multiplies by 2 and 2 XORs per
 // data vector instead of 2 multiplies by a coefficient. No kernel of the family
 // reads matrix, which is there because every kernel of the package takes it. The
-// bytes of out from start+(n>>6)<<6 on are left as they were.
+// kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulNeon_2x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -388,7 +388,7 @@ func mulNeon_2x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n
 // levels fold into one another by XOR, which is 1 multiplies by 2 and 3 XORs per
 // data vector instead of 4 multiplies by a coefficient. No kernel of the family
 // reads matrix, which is there because every kernel of the package takes it. The
-// bytes of out from start+(n>>6)<<6 on are left as they were.
+// kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulNeon_2x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -401,7 +401,7 @@ func mulNeon_2x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n
 // levels fold into one another by XOR, which is 0 multiplies by 2 and 2 XORs per
 // data vector instead of 3 multiplies by a coefficient. No kernel of the family
 // reads matrix, which is there because every kernel of the package takes it. The
-// bytes of out from start+(n>>6)<<6 on are left as they were.
+// kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulNeon_3x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -414,7 +414,7 @@ func mulNeon_3x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n
 // levels fold into one another by XOR, which is 3 multiplies by 2 and 6 XORs per
 // data vector instead of 6 multiplies by a coefficient. No kernel of the family
 // reads matrix, which is there because every kernel of the package takes it. The
-// bytes of out from start+(n>>6)<<6 on are left as they were.
+// kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulNeon_3x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -427,7 +427,7 @@ func mulNeon_3x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n
 // levels fold into one another by XOR, which is 3 multiplies by 2 and 7 XORs per
 // data vector instead of 9 multiplies by a coefficient. No kernel of the family
 // reads matrix, which is there because every kernel of the package takes it. The
-// bytes of out from start+(n>>5)<<5 on are left as they were.
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulNeon_3x3_cbit2_u2(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -440,7 +440,7 @@ func mulNeon_3x3_cbit2_u2(matrix []byte, in [][]byte, out [][]byte, start int, n
 // levels fold into one another by XOR, which is 2 multiplies by 2 and 6 XORs per
 // data vector instead of 5 multiplies by a coefficient. No kernel of the family
 // reads matrix, which is there because every kernel of the package takes it. The
-// bytes of out from start+(n>>6)<<6 on are left as they were.
+// kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulNeon_5x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -453,7 +453,7 @@ func mulNeon_5x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n
 // levels fold into one another by XOR, which is 4 multiplies by 2 and 9 XORs per
 // data vector instead of 10 multiplies by a coefficient. No kernel of the family
 // reads matrix, which is there because every kernel of the package takes it. The
-// bytes of out from start+(n>>6)<<6 on are left as they were.
+// kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulNeon_5x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -466,7 +466,7 @@ func mulNeon_5x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n
 // levels fold into one another by XOR, which is 5 multiplies by 2 and 12 XORs
 // per data vector instead of 15 multiplies by a coefficient. No kernel of the
 // family reads matrix, which is there because every kernel of the package takes
-// it. The bytes of out from start+(n>>6)<<6 on are left as they were.
+// it. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulNeon_5x3_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -479,7 +479,7 @@ func mulNeon_5x3_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n
 // levels fold into one another by XOR, which is 2 multiplies by 2 and 9 XORs per
 // data vector instead of 6 multiplies by a coefficient. No kernel of the family
 // reads matrix, which is there because every kernel of the package takes it. The
-// bytes of out from start+(n>>5)<<5 on are left as they were.
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulNeon_6x1_cbit2_u2(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -492,7 +492,7 @@ func mulNeon_6x1_cbit2_u2(matrix []byte, in [][]byte, out [][]byte, start int, n
 // levels fold into one another by XOR, which is 2 multiplies by 2 and 12 XORs
 // per data vector instead of 12 multiplies by a coefficient. No kernel of the
 // family reads matrix, which is there because every kernel of the package takes
-// it. The bytes of out from start+(n>>6)<<6 on are left as they were.
+// it. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulNeon_6x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -505,7 +505,7 @@ func mulNeon_6x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n
 // levels fold into one another by XOR, which is 0 multiplies by 2 and 6 XORs per
 // data vector instead of 7 multiplies by a coefficient. No kernel of the family
 // reads matrix, which is there because every kernel of the package takes it. The
-// bytes of out from start+(n>>6)<<6 on are left as they were.
+// kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulNeon_7x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -518,7 +518,7 @@ func mulNeon_7x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n
 // levels fold into one another by XOR, which is 4 multiplies by 2 and 13 XORs
 // per data vector instead of 11 multiplies by a coefficient. No kernel of the
 // family reads matrix, which is there because every kernel of the package takes
-// it. The bytes of out from start+(n>>6)<<6 on are left as they were.
+// it. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulNeon_11x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -531,7 +531,7 @@ func mulNeon_11x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, 
 // levels fold into one another by XOR, which is 16 multiplies by 2 and 49 XORs
 // per data vector instead of 33 multiplies by a coefficient. No kernel of the
 // family reads matrix, which is there because every kernel of the package takes
-// it. The bytes of out from start+(n>>4)<<4 on are left as they were.
+// it. The kernel leaves the bytes of out from start+(n>>4)<<4 on unchanged.
 //
 //go:noescape
 func mulNeon_11x3_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -544,7 +544,7 @@ func mulNeon_11x3_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, 
 // levels fold into one another by XOR, which is 28 multiplies by 2 and 71 XORs
 // per data vector instead of 55 multiplies by a coefficient. No kernel of the
 // family reads matrix, which is there because every kernel of the package takes
-// it. The bytes of out from start+(n>>4)<<4 on are left as they were.
+// it. The kernel leaves the bytes of out from start+(n>>4)<<4 on unchanged.
 //
 //go:noescape
 func mulNeon_11x5_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -557,7 +557,7 @@ func mulNeon_11x5_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, 
 // levels fold into one another by XOR, which is 16 multiplies by 2 and 58 XORs
 // per data vector instead of 36 multiplies by a coefficient. No kernel of the
 // family reads matrix, which is there because every kernel of the package takes
-// it. The bytes of out from start+(n>>4)<<4 on are left as they were.
+// it. The kernel leaves the bytes of out from start+(n>>4)<<4 on unchanged.
 //
 //go:noescape
 func mulNeon_12x3_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -570,7 +570,7 @@ func mulNeon_12x3_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, 
 // levels fold into one another by XOR, which is 4 multiplies by 2 and 20 XORs
 // per data vector instead of 13 multiplies by a coefficient. No kernel of the
 // family reads matrix, which is there because every kernel of the package takes
-// it. The bytes of out from start+(n>>4)<<4 on are left as they were.
+// it. The kernel leaves the bytes of out from start+(n>>4)<<4 on unchanged.
 //
 //go:noescape
 func mulNeon_13x1_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -583,7 +583,7 @@ func mulNeon_13x1_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, 
 // levels fold into one another by XOR, which is 7 multiplies by 2 and 28 XORs
 // per data vector instead of 26 multiplies by a coefficient. No kernel of the
 // family reads matrix, which is there because every kernel of the package takes
-// it. The bytes of out from start+(n>>4)<<4 on are left as they were.
+// it. The kernel leaves the bytes of out from start+(n>>4)<<4 on unchanged.
 //
 //go:noescape
 func mulNeon_13x2_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -596,7 +596,7 @@ func mulNeon_13x2_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, 
 // levels fold into one another by XOR, which is 3 multiplies by 2 and 24 XORs
 // per data vector instead of 14 multiplies by a coefficient. No kernel of the
 // family reads matrix, which is there because every kernel of the package takes
-// it. The bytes of out from start+(n>>4)<<4 on are left as they were.
+// it. The kernel leaves the bytes of out from start+(n>>4)<<4 on unchanged.
 //
 //go:noescape
 func mulNeon_14x1_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -609,7 +609,7 @@ func mulNeon_14x1_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, 
 // levels fold into one another by XOR, which is 0 multiplies by 2 and 14 XORs
 // per data vector instead of 15 multiplies by a coefficient. No kernel of the
 // family reads matrix, which is there because every kernel of the package takes
-// it. The bytes of out from start+(n>>4)<<4 on are left as they were.
+// it. The kernel leaves the bytes of out from start+(n>>4)<<4 on unchanged.
 //
 //go:noescape
 func mulNeon_15x1_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -622,7 +622,8 @@ func mulNeon_15x1_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, 
 // and the levels fold into one another by XOR, which is 20 multiplies by 2 and
 // 66 XORs per data vector instead of 48 multiplies by a coefficient. No kernel
 // of the family reads matrix, which is there because every kernel of the package
-// takes it. The bytes of out from start+(n>>4)<<4 on are left as they were.
+// takes it. The kernel leaves the bytes of out from start+(n>>4)<<4 on
+// unchanged.
 //
 //go:noescape
 func mulNeonNoSHA3_12x4_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -635,7 +636,8 @@ func mulNeonNoSHA3_12x4_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start 
 // and the levels fold into one another by XOR, which is 20 multiplies by 2 and
 // 66 XORs per data vector instead of 48 multiplies by a coefficient. No kernel
 // of the family reads matrix, which is there because every kernel of the package
-// takes it. The bytes of out from start+(n>>5)<<5 on are left as they were.
+// takes it. The kernel leaves the bytes of out from start+(n>>5)<<5 on
+// unchanged.
 //
 //go:noescape
 func mulNeonNoSHA3_12x4_cbit_u2(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -648,7 +650,8 @@ func mulNeonNoSHA3_12x4_cbit_u2(matrix []byte, in [][]byte, out [][]byte, start 
 // and the levels fold into one another by XOR, which is 20 multiplies by 2 and
 // 66 XORs per data vector instead of 48 multiplies by a coefficient. No kernel
 // of the family reads matrix, which is there because every kernel of the package
-// takes it. The bytes of out from start+(n>>6)<<6 on are left as they were.
+// takes it. The kernel leaves the bytes of out from start+(n>>6)<<6 on
+// unchanged.
 //
 //go:noescape
 func mulNeonNoSHA3_12x4_cbit_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -661,7 +664,8 @@ func mulNeonNoSHA3_12x4_cbit_u4(matrix []byte, in [][]byte, out [][]byte, start 
 // and the levels fold into one another by XOR, which is 3 multiplies by 2 and 27
 // XORs per data vector instead of 28 multiplies by a coefficient. No kernel of
 // the family reads matrix, which is there because every kernel of the package
-// takes it. The bytes of out from start+(n>>4)<<4 on are left as they were.
+// takes it. The kernel leaves the bytes of out from start+(n>>4)<<4 on
+// unchanged.
 //
 //go:noescape
 func mulNeonNoSHA3_14x2_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -674,7 +678,8 @@ func mulNeonNoSHA3_14x2_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start 
 // and the levels fold into one another by XOR, which is 3 multiplies by 2 and 27
 // XORs per data vector instead of 28 multiplies by a coefficient. No kernel of
 // the family reads matrix, which is there because every kernel of the package
-// takes it. The bytes of out from start+(n>>5)<<5 on are left as they were.
+// takes it. The kernel leaves the bytes of out from start+(n>>5)<<5 on
+// unchanged.
 //
 //go:noescape
 func mulNeonNoSHA3_14x2_cbit_u2(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -687,7 +692,8 @@ func mulNeonNoSHA3_14x2_cbit_u2(matrix []byte, in [][]byte, out [][]byte, start 
 // and the levels fold into one another by XOR, which is 11 multiplies by 2 and
 // 36 XORs per data vector instead of 39 multiplies by a coefficient. No kernel
 // of the family reads matrix, which is there because every kernel of the package
-// takes it. The bytes of out from start+(n>>4)<<4 on are left as they were.
+// takes it. The kernel leaves the bytes of out from start+(n>>4)<<4 on
+// unchanged.
 //
 //go:noescape
 func mulNeonNoSHA3_13x3_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -700,7 +706,8 @@ func mulNeonNoSHA3_13x3_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start 
 // and the levels fold into one another by XOR, which is 11 multiplies by 2 and
 // 36 XORs per data vector instead of 39 multiplies by a coefficient. No kernel
 // of the family reads matrix, which is there because every kernel of the package
-// takes it. The bytes of out from start+(n>>5)<<5 on are left as they were.
+// takes it. The kernel leaves the bytes of out from start+(n>>5)<<5 on
+// unchanged.
 //
 //go:noescape
 func mulNeonNoSHA3_13x3_cbit_u2(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -713,7 +720,7 @@ func mulNeonNoSHA3_13x3_cbit_u2(matrix []byte, in [][]byte, out [][]byte, start 
 // levels fold into one another by XOR, which is 1 multiplies by 2 and 2 XORs per
 // data vector instead of 2 multiplies by a coefficient. No kernel of the family
 // reads matrix, which is there because every kernel of the package takes it. The
-// bytes of out from start+(n>>6)<<6 on are left as they were.
+// kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulNeonNoSHA3_2x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -726,7 +733,8 @@ func mulNeonNoSHA3_2x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start 
 // and the levels fold into one another by XOR, which is 1 multiplies by 2 and 3
 // XORs per data vector instead of 4 multiplies by a coefficient. No kernel of
 // the family reads matrix, which is there because every kernel of the package
-// takes it. The bytes of out from start+(n>>6)<<6 on are left as they were.
+// takes it. The kernel leaves the bytes of out from start+(n>>6)<<6 on
+// unchanged.
 //
 //go:noescape
 func mulNeonNoSHA3_2x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -739,7 +747,7 @@ func mulNeonNoSHA3_2x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start 
 // levels fold into one another by XOR, which is 0 multiplies by 2 and 2 XORs per
 // data vector instead of 3 multiplies by a coefficient. No kernel of the family
 // reads matrix, which is there because every kernel of the package takes it. The
-// bytes of out from start+(n>>6)<<6 on are left as they were.
+// kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulNeonNoSHA3_3x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -752,7 +760,8 @@ func mulNeonNoSHA3_3x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start 
 // and the levels fold into one another by XOR, which is 3 multiplies by 2 and 6
 // XORs per data vector instead of 6 multiplies by a coefficient. No kernel of
 // the family reads matrix, which is there because every kernel of the package
-// takes it. The bytes of out from start+(n>>6)<<6 on are left as they were.
+// takes it. The kernel leaves the bytes of out from start+(n>>6)<<6 on
+// unchanged.
 //
 //go:noescape
 func mulNeonNoSHA3_3x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -765,7 +774,8 @@ func mulNeonNoSHA3_3x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start 
 // and the levels fold into one another by XOR, which is 3 multiplies by 2 and 7
 // XORs per data vector instead of 9 multiplies by a coefficient. No kernel of
 // the family reads matrix, which is there because every kernel of the package
-// takes it. The bytes of out from start+(n>>5)<<5 on are left as they were.
+// takes it. The kernel leaves the bytes of out from start+(n>>5)<<5 on
+// unchanged.
 //
 //go:noescape
 func mulNeonNoSHA3_3x3_cbit2_u2(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -778,7 +788,7 @@ func mulNeonNoSHA3_3x3_cbit2_u2(matrix []byte, in [][]byte, out [][]byte, start 
 // levels fold into one another by XOR, which is 2 multiplies by 2 and 6 XORs per
 // data vector instead of 5 multiplies by a coefficient. No kernel of the family
 // reads matrix, which is there because every kernel of the package takes it. The
-// bytes of out from start+(n>>6)<<6 on are left as they were.
+// kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulNeonNoSHA3_5x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -791,7 +801,8 @@ func mulNeonNoSHA3_5x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start 
 // and the levels fold into one another by XOR, which is 4 multiplies by 2 and 9
 // XORs per data vector instead of 10 multiplies by a coefficient. No kernel of
 // the family reads matrix, which is there because every kernel of the package
-// takes it. The bytes of out from start+(n>>6)<<6 on are left as they were.
+// takes it. The kernel leaves the bytes of out from start+(n>>6)<<6 on
+// unchanged.
 //
 //go:noescape
 func mulNeonNoSHA3_5x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -804,7 +815,8 @@ func mulNeonNoSHA3_5x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start 
 // and the levels fold into one another by XOR, which is 5 multiplies by 2 and 12
 // XORs per data vector instead of 15 multiplies by a coefficient. No kernel of
 // the family reads matrix, which is there because every kernel of the package
-// takes it. The bytes of out from start+(n>>6)<<6 on are left as they were.
+// takes it. The kernel leaves the bytes of out from start+(n>>6)<<6 on
+// unchanged.
 //
 //go:noescape
 func mulNeonNoSHA3_5x3_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -817,7 +829,7 @@ func mulNeonNoSHA3_5x3_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start 
 // levels fold into one another by XOR, which is 2 multiplies by 2 and 9 XORs per
 // data vector instead of 6 multiplies by a coefficient. No kernel of the family
 // reads matrix, which is there because every kernel of the package takes it. The
-// bytes of out from start+(n>>5)<<5 on are left as they were.
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulNeonNoSHA3_6x1_cbit2_u2(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -830,7 +842,8 @@ func mulNeonNoSHA3_6x1_cbit2_u2(matrix []byte, in [][]byte, out [][]byte, start 
 // and the levels fold into one another by XOR, which is 2 multiplies by 2 and 12
 // XORs per data vector instead of 12 multiplies by a coefficient. No kernel of
 // the family reads matrix, which is there because every kernel of the package
-// takes it. The bytes of out from start+(n>>6)<<6 on are left as they were.
+// takes it. The kernel leaves the bytes of out from start+(n>>6)<<6 on
+// unchanged.
 //
 //go:noescape
 func mulNeonNoSHA3_6x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -843,7 +856,7 @@ func mulNeonNoSHA3_6x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start 
 // levels fold into one another by XOR, which is 0 multiplies by 2 and 6 XORs per
 // data vector instead of 7 multiplies by a coefficient. No kernel of the family
 // reads matrix, which is there because every kernel of the package takes it. The
-// bytes of out from start+(n>>6)<<6 on are left as they were.
+// kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulNeonNoSHA3_7x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -856,7 +869,8 @@ func mulNeonNoSHA3_7x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start 
 // and the levels fold into one another by XOR, which is 4 multiplies by 2 and 13
 // XORs per data vector instead of 11 multiplies by a coefficient. No kernel of
 // the family reads matrix, which is there because every kernel of the package
-// takes it. The bytes of out from start+(n>>6)<<6 on are left as they were.
+// takes it. The kernel leaves the bytes of out from start+(n>>6)<<6 on
+// unchanged.
 //
 //go:noescape
 func mulNeonNoSHA3_11x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -869,7 +883,8 @@ func mulNeonNoSHA3_11x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start
 // and the levels fold into one another by XOR, which is 16 multiplies by 2 and
 // 49 XORs per data vector instead of 33 multiplies by a coefficient. No kernel
 // of the family reads matrix, which is there because every kernel of the package
-// takes it. The bytes of out from start+(n>>4)<<4 on are left as they were.
+// takes it. The kernel leaves the bytes of out from start+(n>>4)<<4 on
+// unchanged.
 //
 //go:noescape
 func mulNeonNoSHA3_11x3_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -882,7 +897,8 @@ func mulNeonNoSHA3_11x3_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start
 // and the levels fold into one another by XOR, which is 28 multiplies by 2 and
 // 71 XORs per data vector instead of 55 multiplies by a coefficient. No kernel
 // of the family reads matrix, which is there because every kernel of the package
-// takes it. The bytes of out from start+(n>>4)<<4 on are left as they were.
+// takes it. The kernel leaves the bytes of out from start+(n>>4)<<4 on
+// unchanged.
 //
 //go:noescape
 func mulNeonNoSHA3_11x5_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -895,7 +911,8 @@ func mulNeonNoSHA3_11x5_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start
 // and the levels fold into one another by XOR, which is 16 multiplies by 2 and
 // 58 XORs per data vector instead of 36 multiplies by a coefficient. No kernel
 // of the family reads matrix, which is there because every kernel of the package
-// takes it. The bytes of out from start+(n>>4)<<4 on are left as they were.
+// takes it. The kernel leaves the bytes of out from start+(n>>4)<<4 on
+// unchanged.
 //
 //go:noescape
 func mulNeonNoSHA3_12x3_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -908,7 +925,8 @@ func mulNeonNoSHA3_12x3_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start
 // and the levels fold into one another by XOR, which is 4 multiplies by 2 and 20
 // XORs per data vector instead of 13 multiplies by a coefficient. No kernel of
 // the family reads matrix, which is there because every kernel of the package
-// takes it. The bytes of out from start+(n>>4)<<4 on are left as they were.
+// takes it. The kernel leaves the bytes of out from start+(n>>4)<<4 on
+// unchanged.
 //
 //go:noescape
 func mulNeonNoSHA3_13x1_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -921,7 +939,8 @@ func mulNeonNoSHA3_13x1_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start
 // and the levels fold into one another by XOR, which is 7 multiplies by 2 and 28
 // XORs per data vector instead of 26 multiplies by a coefficient. No kernel of
 // the family reads matrix, which is there because every kernel of the package
-// takes it. The bytes of out from start+(n>>4)<<4 on are left as they were.
+// takes it. The kernel leaves the bytes of out from start+(n>>4)<<4 on
+// unchanged.
 //
 //go:noescape
 func mulNeonNoSHA3_13x2_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -934,7 +953,8 @@ func mulNeonNoSHA3_13x2_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start
 // and the levels fold into one another by XOR, which is 3 multiplies by 2 and 24
 // XORs per data vector instead of 14 multiplies by a coefficient. No kernel of
 // the family reads matrix, which is there because every kernel of the package
-// takes it. The bytes of out from start+(n>>4)<<4 on are left as they were.
+// takes it. The kernel leaves the bytes of out from start+(n>>4)<<4 on
+// unchanged.
 //
 //go:noescape
 func mulNeonNoSHA3_14x1_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
@@ -947,7 +967,8 @@ func mulNeonNoSHA3_14x1_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start
 // and the levels fold into one another by XOR, which is 0 multiplies by 2 and 14
 // XORs per data vector instead of 15 multiplies by a coefficient. No kernel of
 // the family reads matrix, which is there because every kernel of the package
-// takes it. The bytes of out from start+(n>>4)<<4 on are left as they were.
+// takes it. The kernel leaves the bytes of out from start+(n>>4)<<4 on
+// unchanged.
 //
 //go:noescape
 func mulNeonNoSHA3_15x1_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)

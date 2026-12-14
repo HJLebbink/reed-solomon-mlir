@@ -214,8 +214,8 @@ func gf256CbitTable(inputs, outputs int) [][]byte {
 // affine transform by the beta of the output, and the levels fold into one
 // another by XOR, which is 8 affine transforms and 17 XORs per data vector
 // instead of 20 affine transforms. No kernel of the family reads matrix, which
-// is there because every kernel of the package takes it. The bytes of out from
-// start+(n>>7)<<7 on are left as they were.
+// is there because every kernel of the package takes it. The kernel leaves the
+// bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulGFNI_5x4_64_cbit_u2(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -228,8 +228,8 @@ func mulGFNI_5x4_64_cbit_u2(matrix []uint64, in [][]byte, out [][]byte, start in
 // affine transform by the beta of the output, and the levels fold into one
 // another by XOR, which is 16 affine transforms and 27 XORs per data vector
 // instead of 24 affine transforms. No kernel of the family reads matrix, which
-// is there because every kernel of the package takes it. The bytes of out from
-// start+(n>>7)<<7 on are left as they were.
+// is there because every kernel of the package takes it. The kernel leaves the
+// bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulGFNI_6x4_64_cbit_u2(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -242,8 +242,8 @@ func mulGFNI_6x4_64_cbit_u2(matrix []uint64, in [][]byte, out [][]byte, start in
 // transform by beta 216, and the levels fold into one another by XOR, which is
 // 16 affine transforms and 38 XORs per data vector instead of 28 affine
 // transforms. No kernel of the family reads matrix, which is there because every
-// kernel of the package takes it. The bytes of out from start+(n>>7)<<7 on are
-// left as they were.
+// kernel of the package takes it. The kernel leaves the bytes of out from
+// start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulGFNI_7x4_64_cbit_u2(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -256,8 +256,8 @@ func mulGFNI_7x4_64_cbit_u2(matrix []uint64, in [][]byte, out [][]byte, start in
 // by beta 38, and the levels fold into one another by XOR, which is 23 affine
 // transforms and 57 XORs per data vector instead of 32 affine transforms. No
 // kernel of the family reads matrix, which is there because every kernel of the
-// package takes it. The bytes of out from start+(n>>7)<<7 on are left as they
-// were.
+// package takes it. The kernel leaves the bytes of out from start+(n>>7)<<7 on
+// unchanged.
 //
 //go:noescape
 func mulGFNI_8x4_64_cbit_u2(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -270,8 +270,8 @@ func mulGFNI_8x4_64_cbit_u2(matrix []uint64, in [][]byte, out [][]byte, start in
 // affine transform by the beta of the output, and the levels fold into one
 // another by XOR, which is 24 affine transforms and 44 XORs per data vector
 // instead of 36 affine transforms. No kernel of the family reads matrix, which
-// is there because every kernel of the package takes it. The bytes of out from
-// start+(n>>7)<<7 on are left as they were.
+// is there because every kernel of the package takes it. The kernel leaves the
+// bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulGFNI_9x4_64_cbit_u2(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -284,8 +284,8 @@ func mulGFNI_9x4_64_cbit_u2(matrix []uint64, in [][]byte, out [][]byte, start in
 // transform by beta 130, and the levels fold into one another by XOR, which is
 // 20 affine transforms and 54 XORs per data vector instead of 40 affine
 // transforms. No kernel of the family reads matrix, which is there because every
-// kernel of the package takes it. The bytes of out from start+(n>>7)<<7 on are
-// left as they were.
+// kernel of the package takes it. The kernel leaves the bytes of out from
+// start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulGFNI_10x4_64_cbit_u2(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -298,8 +298,8 @@ func mulGFNI_10x4_64_cbit_u2(matrix []uint64, in [][]byte, out [][]byte, start i
 // transform by beta 242, and the levels fold into one another by XOR, which is
 // 19 affine transforms and 53 XORs per data vector instead of 44 affine
 // transforms. No kernel of the family reads matrix, which is there because every
-// kernel of the package takes it. The bytes of out from start+(n>>7)<<7 on are
-// left as they were.
+// kernel of the package takes it. The kernel leaves the bytes of out from
+// start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulGFNI_11x4_64_cbit_u2(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -313,9 +313,9 @@ func mulGFNI_11x4_64_cbit_u2(matrix []uint64, in [][]byte, out [][]byte, start i
 // transform by beta 242, and the levels fold into one another by XOR, which is
 // 19 affine transforms and 53 XORs per data vector instead of 44 affine
 // transforms. No kernel of the family reads matrix, which is there because every
-// kernel of the package takes it. Every data vector is loaded and stored through
-// a mask built from n, so the kernel reads and writes no byte at or above
-// start+n.
+// kernel of the package takes it. The kernel loads and stores every data vector
+// through a mask built from n. The kernel reads and writes no byte below start
+// and no byte at or above start+n.
 //
 //go:noescape
 func mulGFNI_11x4_64_cbit_tail(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -327,8 +327,8 @@ func mulGFNI_11x4_64_cbit_tail(matrix []uint64, in [][]byte, out [][]byte, start
 // bit goes through an affine transform by 2, and the levels fold into one
 // another by XOR, which is 20 affine transforms and 66 XORs per data vector
 // instead of 48 affine transforms. No kernel of the family reads matrix, which
-// is there because every kernel of the package takes it. The bytes of out from
-// start+(n>>6)<<6 on are left as they were.
+// is there because every kernel of the package takes it. The kernel leaves the
+// bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulGFNI_12x4_64_cbit_u1(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -340,8 +340,8 @@ func mulGFNI_12x4_64_cbit_u1(matrix []uint64, in [][]byte, out [][]byte, start i
 // bit goes through an affine transform by 2, and the levels fold into one
 // another by XOR, which is 20 affine transforms and 66 XORs per data vector
 // instead of 48 affine transforms. No kernel of the family reads matrix, which
-// is there because every kernel of the package takes it. The bytes of out from
-// start+(n>>7)<<7 on are left as they were.
+// is there because every kernel of the package takes it. The kernel leaves the
+// bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulGFNI_12x4_64_cbit_u2(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -354,8 +354,8 @@ func mulGFNI_12x4_64_cbit_u2(matrix []uint64, in [][]byte, out [][]byte, start i
 // transform by beta 145, and the levels fold into one another by XOR, which is
 // 20 affine transforms and 39 XORs per data vector instead of 48 affine
 // transforms. No kernel of the family reads matrix, which is there because every
-// kernel of the package takes it. The bytes of out from start+(n>>7)<<7 on are
-// left as they were.
+// kernel of the package takes it. The kernel leaves the bytes of out from
+// start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulGFNI_12x4_64_cbit145_u2(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -369,9 +369,9 @@ func mulGFNI_12x4_64_cbit145_u2(matrix []uint64, in [][]byte, out [][]byte, star
 // transform by beta 145, and the levels fold into one another by XOR, which is
 // 20 affine transforms and 39 XORs per data vector instead of 48 affine
 // transforms. No kernel of the family reads matrix, which is there because every
-// kernel of the package takes it. Every data vector is loaded and stored through
-// a mask built from n, so the kernel reads and writes no byte at or above
-// start+n.
+// kernel of the package takes it. The kernel loads and stores every data vector
+// through a mask built from n. The kernel reads and writes no byte below start
+// and no byte at or above start+n.
 //
 //go:noescape
 func mulGFNI_12x4_64_cbit145_tail(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -384,8 +384,8 @@ func mulGFNI_12x4_64_cbit145_tail(matrix []uint64, in [][]byte, out [][]byte, st
 // by beta 3, and the levels fold into one another by XOR, which is 3 affine
 // transforms and 28 XORs per data vector instead of 28 affine transforms. No
 // kernel of the family reads matrix, which is there because every kernel of the
-// package takes it. The bytes of out from start+(n>>7)<<7 on are left as they
-// were.
+// package takes it. The kernel leaves the bytes of out from start+(n>>7)<<7 on
+// unchanged.
 //
 //go:noescape
 func mulGFNI_14x2_64_cbit_u2(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -398,8 +398,8 @@ func mulGFNI_14x2_64_cbit_u2(matrix []uint64, in [][]byte, out [][]byte, start i
 // affine transform by beta 130, and the levels fold into one another by XOR,
 // which is 20 affine transforms and 52 XORs per data vector instead of 40 affine
 // transforms. No kernel of the family reads matrix, which is there because every
-// kernel of the package takes it. The bytes of out from start+(n>>6)<<6 on are
-// left as they were.
+// kernel of the package takes it. The kernel leaves the bytes of out from
+// start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulGFNI256_10x4_32_cbit_u2(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -412,8 +412,8 @@ func mulGFNI256_10x4_32_cbit_u2(matrix []uint64, in [][]byte, out [][]byte, star
 // affine transform by beta 130, and the levels fold into one another by XOR,
 // which is 20 affine transforms and 52 XORs per data vector instead of 40 affine
 // transforms. No kernel of the family reads matrix, which is there because every
-// kernel of the package takes it. The bytes of out from start+(n>>7)<<7 on are
-// left as they were.
+// kernel of the package takes it. The kernel leaves the bytes of out from
+// start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulGFNI256_10x4_32_cbit_u4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -425,8 +425,8 @@ func mulGFNI256_10x4_32_cbit_u4(matrix []uint64, in [][]byte, out [][]byte, star
 // the inputs of one bit goes through an affine transform by 2, and the levels
 // fold into one another by XOR, which is 20 affine transforms and 66 XORs per
 // data vector instead of 48 affine transforms. No kernel of the family reads
-// matrix, which is there because every kernel of the package takes it. The bytes
-// of out from start+(n>>5)<<5 on are left as they were.
+// matrix, which is there because every kernel of the package takes it. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulGFNI256_12x4_32_cbit_u1(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -438,8 +438,8 @@ func mulGFNI256_12x4_32_cbit_u1(matrix []uint64, in [][]byte, out [][]byte, star
 // the inputs of one bit goes through an affine transform by 2, and the levels
 // fold into one another by XOR, which is 20 affine transforms and 66 XORs per
 // data vector instead of 48 affine transforms. No kernel of the family reads
-// matrix, which is there because every kernel of the package takes it. The bytes
-// of out from start+(n>>6)<<6 on are left as they were.
+// matrix, which is there because every kernel of the package takes it. The
+// kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulGFNI256_12x4_32_cbit_u2(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -451,8 +451,8 @@ func mulGFNI256_12x4_32_cbit_u2(matrix []uint64, in [][]byte, out [][]byte, star
 // the inputs of one bit goes through an affine transform by 2, and the levels
 // fold into one another by XOR, which is 20 affine transforms and 66 XORs per
 // data vector instead of 48 affine transforms. No kernel of the family reads
-// matrix, which is there because every kernel of the package takes it. The bytes
-// of out from start+(n>>7)<<7 on are left as they were.
+// matrix, which is there because every kernel of the package takes it. The
+// kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulGFNI256_12x4_32_cbit_u4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -465,7 +465,7 @@ func mulGFNI256_12x4_32_cbit_u4(matrix []uint64, in [][]byte, out [][]byte, star
 // levels fold into one another by XOR, which is 20 multiplies by 2 and 66 XORs
 // per data vector instead of 48 pairs of vpshufb lookups. No kernel of the
 // family reads matrix, which is there because every kernel of the package takes
-// it. The bytes of out from start+(n>>5)<<5 on are left as they were.
+// it. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_12x4_cbit_u1(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -478,7 +478,7 @@ func mulAvx2_12x4_cbit_u1(matrix []uint64, in [][]byte, out [][]byte, start int,
 // levels fold into one another by XOR, which is 20 multiplies by 2 and 66 XORs
 // per data vector instead of 48 pairs of vpshufb lookups. No kernel of the
 // family reads matrix, which is there because every kernel of the package takes
-// it. The bytes of out from start+(n>>6)<<6 on are left as they were.
+// it. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_12x4_cbit_u2(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -491,7 +491,7 @@ func mulAvx2_12x4_cbit_u2(matrix []uint64, in [][]byte, out [][]byte, start int,
 // levels fold into one another by XOR, which is 20 multiplies by 2 and 66 XORs
 // per data vector instead of 48 pairs of vpshufb lookups. No kernel of the
 // family reads matrix, which is there because every kernel of the package takes
-// it. The bytes of out from start+(n>>7)<<7 on are left as they were.
+// it. The kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx2_12x4_cbit_u4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -504,7 +504,7 @@ func mulAvx2_12x4_cbit_u4(matrix []uint64, in [][]byte, out [][]byte, start int,
 // levels fold into one another by XOR, which is 3 multiplies by 2 and 7 XORs per
 // data vector instead of 9 pairs of vpshufb lookups. No kernel of the family
 // reads matrix, which is there because every kernel of the package takes it. The
-// bytes of out from start+(n>>7)<<7 on are left as they were.
+// kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx2_3x3_cbit2_u4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -517,7 +517,7 @@ func mulAvx2_3x3_cbit2_u4(matrix []uint64, in [][]byte, out [][]byte, start int,
 // levels fold into one another by XOR, which is 5 multiplies by 2 and 12 XORs
 // per data vector instead of 15 pairs of vpshufb lookups. No kernel of the
 // family reads matrix, which is there because every kernel of the package takes
-// it. The bytes of out from start+(n>>5)<<5 on are left as they were.
+// it. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_5x3_cbit2_u1(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -530,7 +530,7 @@ func mulAvx2_5x3_cbit2_u1(matrix []uint64, in [][]byte, out [][]byte, start int,
 // levels fold into one another by XOR, which is 2 multiplies by 2 and 12 XORs
 // per data vector instead of 12 pairs of vpshufb lookups. No kernel of the
 // family reads matrix, which is there because every kernel of the package takes
-// it. The bytes of out from start+(n>>6)<<6 on are left as they were.
+// it. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_6x2_cbit2_u2(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -543,7 +543,7 @@ func mulAvx2_6x2_cbit2_u2(matrix []uint64, in [][]byte, out [][]byte, start int,
 // levels fold into one another by XOR, which is 9 multiplies by 2 and 24 XORs
 // per data vector instead of 18 pairs of vpshufb lookups. No kernel of the
 // family reads matrix, which is there because every kernel of the package takes
-// it. The bytes of out from start+(n>>7)<<7 on are left as they were.
+// it. The kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx2_6x3_cbit2_u4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -556,7 +556,7 @@ func mulAvx2_6x3_cbit2_u4(matrix []uint64, in [][]byte, out [][]byte, start int,
 // levels fold into one another by XOR, which is 7 multiplies by 2 and 19 XORs
 // per data vector instead of 14 pairs of vpshufb lookups. No kernel of the
 // family reads matrix, which is there because every kernel of the package takes
-// it. The bytes of out from start+(n>>7)<<7 on are left as they were.
+// it. The kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx2_7x2_cbit2_u4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -570,8 +570,8 @@ func mulAvx2_7x2_cbit2_u4(matrix []uint64, in [][]byte, out [][]byte, start int,
 // reduction, and the levels fold into one another by XOR, which is 20 multiplies
 // by 2 and 66 XORs per data vector instead of 48 pairs of vpshufb lookups. No
 // kernel of the family reads matrix, which is there because every kernel of the
-// package takes it. The bytes of out from start+(n>>6)<<6 on are left as they
-// were.
+// package takes it. The kernel leaves the bytes of out from start+(n>>6)<<6 on
+// unchanged.
 //
 //go:noescape
 func mulAvx512BW_12x4_cbit_u1(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -585,8 +585,8 @@ func mulAvx512BW_12x4_cbit_u1(matrix []uint64, in [][]byte, out [][]byte, start 
 // reduction, and the levels fold into one another by XOR, which is 20 multiplies
 // by 2 and 66 XORs per data vector instead of 48 pairs of vpshufb lookups. No
 // kernel of the family reads matrix, which is there because every kernel of the
-// package takes it. The bytes of out from start+(n>>7)<<7 on are left as they
-// were.
+// package takes it. The kernel leaves the bytes of out from start+(n>>7)<<7 on
+// unchanged.
 //
 //go:noescape
 func mulAvx512BW_12x4_cbit_u2(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -600,8 +600,8 @@ func mulAvx512BW_12x4_cbit_u2(matrix []uint64, in [][]byte, out [][]byte, start 
 // reduction, and the levels fold into one another by XOR, which is 20 multiplies
 // by 2 and 66 XORs per data vector instead of 48 pairs of vpshufb lookups. No
 // kernel of the family reads matrix, which is there because every kernel of the
-// package takes it. The bytes of out from start+(n>>8)<<8 on are left as they
-// were.
+// package takes it. The kernel leaves the bytes of out from start+(n>>8)<<8 on
+// unchanged.
 //
 //go:noescape
 func mulAvx512BW_12x4_cbit_u4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -616,8 +616,9 @@ func mulAvx512BW_12x4_cbit_u4(matrix []uint64, in [][]byte, out [][]byte, start 
 // the levels fold into one another by XOR, which is 20 multiplies by 2 and 66
 // XORs per data vector instead of 48 pairs of vpshufb lookups. No kernel of the
 // family reads matrix, which is there because every kernel of the package takes
-// it. Every data vector is loaded and stored through a mask built from n, so the
-// kernel reads and writes no byte at or above start+n.
+// it. The kernel loads and stores every data vector through a mask built from n.
+// The kernel reads and writes no byte below start and no byte at or above
+// start+n.
 //
 //go:noescape
 func mulAvx512BW_12x4_cbit_tail(matrix []uint64, in [][]byte, out [][]byte, start int, n int)

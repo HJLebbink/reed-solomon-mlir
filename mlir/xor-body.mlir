@@ -1,15 +1,16 @@
 // The body of the kernels of the binary XOR of two buffers, written once for the two forms of the
 // family.
 //
-// One form adds a buffer into the buffer of the same length that it is added to, which is what a
-// codec does when it merges a difference into a shard: the two sources are the destination and the
-// buffer beside it, and the destination is read where it is written. The other form writes the
-// binary XOR of two sources into a third buffer, which is what a butterfly needs when the two inputs
-// stand where neither output may be built: the destination is read nowhere.
+// One form adds a buffer into the buffer of the same length that receives the sum. A codec does
+// that when the codec merges a difference into a shard. The two sources of that form are the
+// destination and the buffer beside it, and the kernel reads the destination where the kernel
+// writes it. The other form writes the binary XOR of two sources into a third buffer. A butterfly
+// needs that form when the two inputs stand where neither output may be built, and the kernel reads
+// the destination of that form nowhere.
 //
-// Both forms are two loads, one XOR and one store of a data vector, and the two sources of a form
-// are the two buffers its loads reach. The destination of both forms is the first buffer of the
-// call, which is the only one of the three that a call writes.
+// Both forms are two loads, one XOR and one store of a data vector. The two sources of a form are
+// the two buffers that the loads of the form reach. The destination of both forms is the first
+// buffer of the call. A call writes only that one of the three buffers.
 //
 // The loops, from the outside in:
 //
@@ -19,23 +20,24 @@
 //       XOR the two
 //       store the sum into the destination          (@storev, of the target)
 //
-// The hooks @loadv and @storev come from the file of the target, where one access is alignment 1, so
-// a call reaches buffers that stand at any offset in a shard, and @at comes from common.mlir. Bytes
-// from cG*(n/cG) on stay untouched, as the other families of this tool leave them, and the caller of
-// a kernel finishes such a tail.
+// The hooks @loadv and @storev come from the file of the target. One access there has alignment 1,
+// so a call reaches buffers that stand at any offset in a shard. @at comes from common.mlir. Bytes
+// from cG*(n/cG) on stay untouched, as the other families of this tool leave them. The caller of a
+// kernel finishes such a tail.
 //
-// The lower command writes the name, the widths and the knobs into this file, kernel by kernel: a
-// line whose last comment is xor: and the name of a marker, as xor:cG, is one it rewrites, and the
-// file is whole MLIR as it stands, holding the form that writes into a third buffer on the 256-bit
-// target it is written against. The markers:
+// The lower command writes the name, the widths and the knobs into this file, kernel by kernel. A
+// line whose last comment is xor: and the name of a marker, as xor:cG, is a line the command
+// rewrites. The file is whole MLIR as it stands, holding the form that writes into a third buffer,
+// on the 256-bit target the file is written against. The markers are:
 //
-//   name              the name of the kernel function
-//   vec               the type of one data vector
-//   cG                the bytes one iteration of the block loop covers: U data vectors
-//   cW                the bytes one data vector of the target holds
-//   forU              the bound of the loop over the data vectors of a group
-//   srcA, srcB        the source of the first load and of the second one, which is the destination
-//                     itself for the form that adds a buffer into what it writes
+//   name              the name of the kernel function.
+//   vec               the type of one data vector.
+//   cG                the bytes one iteration of the block loop covers: U data vectors.
+//   cW                the bytes one data vector of the target holds.
+//   forU              the bound of the loop over the data vectors of a group.
+//   srcA, srcB        the source of the first load and of the second one. For the form that adds a
+//                     buffer into the buffer that receives the sum, the first source is the
+//                     destination itself.
 
 !vec = vector<32 x i8> // xor:vec
 

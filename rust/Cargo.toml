@@ -9,6 +9,11 @@ rust-version = "1.85"
 license = "MIT"
 description = "Reed-Solomon erasure codec that matches the Go package github.com/klauspost/reedsolomon byte for byte."
 
+# Every `unsafe` block must carry a `// SAFETY:` comment that names the invariant its call rests on.
+# Section 5 of docs/code-style.md holds the rule.
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "deny"
+
 # The profile that the block benchmark of rust/reedsolomon/benches measures.
 [profile.bench]
 lto = true

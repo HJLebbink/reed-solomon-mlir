@@ -1,18 +1,19 @@
 //! The committed XOR networks of the coefficient-bit family.
 //!
 //! The network of a shape normally follows from the greedy pass of `cbit.rs`. It can also be written
-//! down in a text file, which lets a search spend its time on the network instead of on the
-//! generator: the file of a shape lives in the `nets` directory, `cargo xtask lower` reads it and
-//! checks it against the matrix product of the shape before it writes a kernel from it, and `xtask
-//! search net` writes these files.
+//! down in a text file, which lets a search spend its time on the network instead of on the generator.
+//! The file of a shape lives in the `nets` directory. `cargo xtask lower` reads it and checks it against
+//! the matrix product of the shape before it writes a kernel from it. `xtask search net` writes these
+//! files.
 //!
 //! A shape has up to two files, one per kind of XOR its targets have. A binary network holds only
 //! binary XORs, for the targets that XOR two registers per instruction. A ternary network also holds
 //! ternary XORs, for the targets that XOR three registers in one instruction. The kind ends the name
 //! of the file, as in 12x4-2-binary.txt and 12x4-2-ternary.txt.
 //!
-//! The format: blank lines and lines that start with a `#` are ignored, the first two lines that are
-//! not give the shape and the beta of every output, and every later line names one signal:
+//! The format has blank lines and lines that start with a `#` ignored. The first two lines that are not
+//! give the shape and the beta of every output. Every later line names one signal. The shape of such a
+//! line:
 //!
 //! ```text
 //! shape 12x4                  the counts of inputs and outputs of the network
@@ -29,13 +30,13 @@
 //! An operand is `zero`, the constant zero, `in<j>` for the input register j, or a name that an
 //! earlier line defined. A gate holds one to three operands: one names a signal that is already there,
 //! two are a binary XOR and three a ternary XOR. A binary network holds no ternary XOR. The line of a
-//! multiply names its signal `m<i>_<k>`, which is the multiply by the beta of output i of the Horner
-//! value of output i and level k, so the constant comes from the beta and a file cannot name another
-//! one. The line of a Horner value names its signal `h<i>_<k>`: the XOR sum of the inputs whose
-//! coefficient in output i holds the coordinate bit k, XORed with the multiply of the value one level
-//! above. `out<i>` must name the same signal as `h<i>_0`.
+//! multiply names its signal `m<i>_<k>`. That signal is the multiply by the beta of output i of the
+//! Horner value of output i and level k. The constant therefore comes from the beta, and a file cannot
+//! name another one. The line of a Horner value names its signal `h<i>_<k>`. That value is the XOR sum
+//! of the inputs whose coefficient in output i holds the coordinate bit k, XORed with the multiply of
+//! the value one level above. `out<i>` must name the same signal as `h<i>_0`.
 //!
-//! A file that fails a check is an error of the lowering, not a fallback to the greedy pass: the
+//! A file that fails a check is an error of the lowering, not a fallback to the greedy pass. The
 //! coefficients a kernel was built from would then be unknown, which is worse than a slower kernel.
 
 use std::collections::HashMap;
@@ -45,9 +46,9 @@ use crate::cbit::{build_cbit_net, CbitGroup, CbitNet, CbitShape, CbitXor, ZERO_S
 use crate::gf::naive_word;
 use crate::tools::split_lines;
 
-/// The name of the committed network of the shape for a kind of XOR: the shape, the basis its outputs
-/// fold their levels with, which is the shared beta of the shape or the betas of its outputs separated
-/// by dots, and the kind.
+/// The name of the committed network of the shape for a kind of XOR. The name holds the shape, the
+/// basis its outputs fold their levels with, and the kind. That basis is the shared beta of the shape,
+/// or the betas of its outputs separated by dots.
 pub(crate) fn cbit_net_file_name(s: &CbitShape, kind: CbitXor) -> String {
     match s.single_beta() {
         Some(b) => format!("{}x{}-{b}-{}.txt", s.inputs, s.outputs, kind.as_str()),
@@ -61,8 +62,9 @@ pub(crate) fn cbit_net_file_name(s: &CbitShape, kind: CbitXor) -> String {
     }
 }
 
-/// Writes the beta of every output the way the beta line of a file of the nets directory holds them,
-/// one number per output separated by a space, which is what the reader of that line splits on.
+/// Writes the beta of every output the way the beta line of a file of the nets directory holds them.
+/// The line holds one number per output separated by a space, which is what the reader of that line
+/// splits on.
 pub(crate) fn cbit_beta_text(betas: &[u8]) -> String {
     betas
         .iter()
@@ -91,8 +93,8 @@ pub(crate) struct CbitNetEntry {
     name: String,
     /// Names the operands of an XOR gate, or the one signal a multiply or a copy reads.
     rhs: Vec<String>,
-    /// Tells a multiply from an XOR gate, and `xor` tells a gate from a line that copies a signal an
-    /// earlier line already produced, which is how two outputs say that they share a value.
+    /// Tells a multiply from an XOR gate. `xor` tells a gate from a line that copies a signal an earlier
+    /// line already produced. That copy is how two outputs say that they share a value.
     mul: bool,
     xor: bool,
     /// The line of the file the entry came from, for the error that names it.
@@ -221,10 +223,10 @@ pub(crate) fn parse_cbit_net_text(name: &str, text: &str) -> Result<CbitNetFile,
             ));
             continue;
         }
-        // The name of a multiply says which output and level it multiplies, so that no file can call
-        // an XOR gate by the name of a multiply and have the reader agree with it. A line of that name
-        // is either the multiply itself or the signal of the multiply another line already wrote, which
-        // is how two outputs say that one instruction serves them both.
+        // The name of a multiply says which output and level it multiplies. No file can call an XOR gate
+        // by the name of a multiply and have the reader agree with it. A line of that name is either the
+        // multiply itself or the signal of the multiply another line already wrote. That is how two
+        // outputs say that one instruction serves them both.
         if let Some((i, k)) = cbit_slot_name(&e.name, 'm') {
             if e.xor {
                 bad.push(format!(
@@ -317,8 +319,8 @@ impl CbitNetFile {
 }
 
 /// The network the parsed file describes for the coefficients and the betas of a shape. Every gate of
-/// the file becomes an operation of the network, the Horner values of every level become its groups,
-/// and its counts are those of the operations an output reaches.
+/// the file becomes an operation of the network. The Horner values of every level become its groups.
+/// The counts of the network are those of the operations an output reaches.
 pub(crate) fn cbit_net_from_file(
     nf: &CbitNetFile,
     coef: &[Vec<u8>],
@@ -383,7 +385,7 @@ pub(crate) fn cbit_net_from_file(
     }
 
     // The Horner steps. Two outputs share the step of a level when the value of that level and the
-    // multiply that feeds it are both the same signal, which is what one group records.
+    // multiply that feeds it are both the same signal. One group records that sharing.
     for k in (0..8).rev() {
         let mut here: HashMap<(i32, i32), Rc<CbitGroup>> = HashMap::new();
         for i in 0..n.outputs as usize {
@@ -454,9 +456,9 @@ fn cbit_slot_name(name: &str, prefix: char) -> Option<(usize, i32)> {
 /// Reports whether the network writes what the matrix of the shape says it should.
 ///
 /// Every operation of a network is linear over GF(2), so a network is a linear map from the input bits
-/// to the output bits, and two linear maps that agree on every basis vector agree everywhere. The check
+/// to the output bits. Two linear maps that agree on every basis vector agree everywhere. The check
 /// therefore runs the network on every single bit of every input register, which settles the map
-/// instead of sampling it, and adds random words on top, which read the inputs together the way a
+/// instead of sampling it. The check adds random words on top, which read the inputs together the way a
 /// kernel does.
 pub(crate) fn check_cbit_net(n: &CbitNet) -> Result<(), String> {
     if n.out.len() != n.outputs as usize || n.coef.len() != n.outputs as usize {
@@ -504,8 +506,8 @@ pub(crate) fn check_cbit_net(n: &CbitNet) -> Result<(), String> {
 }
 
 /// The random source of a check, which is the same for the same seed on every machine. It is only ever
-/// asked for words to multiply and XOR, so any fixed deterministic generator of good quality serves:
-/// this one is the 64-bit multiply-with-carry of one state word, seeded from the two mixtures of the
+/// asked for words to multiply and XOR, so any fixed deterministic generator of good quality serves.
+/// This source is the 64-bit multiply-with-carry of one state word, seeded from the two mixtures of the
 /// seed that the Go tool uses.
 struct CbitRand {
     state: u64,
@@ -533,10 +535,10 @@ impl CbitRand {
     }
 }
 
-/// The network that the text of a file of the nets directory describes for a shape and a kind of XOR,
-/// checked the way the lowering checks a file before it builds a kernel from it: a binary network holds
-/// no ternary XOR, and the gates of the network write the matrix of the shape. `path` names the file the
-/// text came from in the errors the checks report, and `coef` is the matrix of the shape.
+/// The network that the text of a file of the nets directory describes for a shape and a kind of XOR.
+/// The check is the one the lowering runs on a file before it builds a kernel from it. A binary network
+/// holds no ternary XOR, and the gates of the network write the matrix of the shape. `path` names the
+/// file the text came from in the errors the checks report. `coef` is the matrix of the shape.
 pub(crate) fn cbit_net_of_text(
     path: &str,
     s: &CbitShape,
@@ -580,9 +582,9 @@ fn load_cbit_net(
     Ok((Some(n), true))
 }
 
-/// The network a kernel of the shape is generated from on the targets of a kind of XOR: the committed
-/// file when the directory of networks holds one for the shape and kind, the greedy pass otherwise. The
-/// greedy pass builds binary XORs only, so it serves both kinds.
+/// The network a kernel of the shape is generated from on the targets of a kind of XOR. That is the
+/// committed file when the directory of networks holds one for the shape and kind, and the greedy pass
+/// otherwise. The greedy pass builds binary XORs only, so it serves both kinds.
 pub(crate) fn cbit_net_of_shape(
     dir: &str,
     s: &CbitShape,
@@ -604,19 +606,19 @@ pub(crate) fn base_name(path: &str) -> String {
 }
 
 /// Renders a network in the format of a file of the nets directory. The lowering reads that format
-/// back, and the round trip through it is what shows that the reader and the writer of a network
-/// agree. The gates come in the order of the operations that produced them, every Horner value and
-/// every multiply of every level follows from the top down, and the outputs come last. The kind of XOR
-/// only names the targets in the comment.
+/// back, and the round trip through it is what shows that the reader and the writer of a network agree.
+/// The gates come in the order of the operations that produced them. Every Horner value and every
+/// multiply of every level follows from the top down. The outputs come last. The kind of XOR only names
+/// the targets in the comment.
 pub(crate) fn cbit_net_text(s: &CbitShape, kind: CbitXor, n: &mut CbitNet) -> String {
     if n.live.is_empty() {
         n.count_live();
     }
-    // The name of a signal: an input register by its number, a multiply by the output and the level
-    // whose value it multiplies, a Horner value by its output and level, and anything else by the
-    // number of a gate. A signal that several slots share keeps the first name it was given, and the
-    // slots that come after it name that name instead, which is how a file says that two outputs take
-    // the same step of a level.
+    // The name of a signal names an input register by its number or a multiply by the output and the
+    // level whose value it multiplies. A Horner value takes its output and level as its name, and
+    // anything else takes the number of a gate. A signal that several slots share keeps the first name
+    // it was given. The slots that come after it name that name instead. That is how a file says that
+    // two outputs take the same step of a level.
     let mut name: Vec<String> = (0..n.inputs as usize).map(|j| format!("in{j}")).collect();
     name.resize(n.inputs as usize + n.ops.len(), String::new());
     let mut defined: Vec<i32> = Vec::new();
@@ -690,9 +692,9 @@ pub(crate) fn cbit_net_text(s: &CbitShape, kind: CbitXor, n: &mut CbitNet) -> St
         }
         b.push_str(&format!("{} = xor {}\n", name[at], ops.join(" ")));
     }
-    // The lines that name a signal some other line already produced: a Horner value that is a row of
-    // one input or the multiply of the level above, and every value or multiply a second output takes
-    // from the first.
+    // The lines that name a signal some other line already produced. Such a line holds a Horner value
+    // that is a row of one input or the multiply of the level above. It holds every value or multiply a
+    // second output takes from the first output.
     for k in (0..8).rev() {
         for (i, groups) in n.group.iter().enumerate() {
             let g = &groups[k];
@@ -773,9 +775,10 @@ mod tests {
         format!("{}x{} of beta {}", s.inputs, s.outputs, s.betas_line())
     }
 
-    /// The network of every shape computes the encode matrix of that shape, whether it is the one a
-    /// committed file holds or the one the greedy pass builds: a probe of one bit of one input fixes
-    /// the column of the linear map it stands for, and the random rounds reach sums of many inputs.
+    /// The network of every shape computes the encode matrix of that shape. That holds whether the
+    /// network is the one a committed file holds or the one the greedy pass builds. A probe of one bit of
+    /// one input fixes the column of the linear map the network stands for. The random rounds reach sums
+    /// of many inputs.
     #[test]
     fn network_of_every_shape_computes_its_matrix() {
         for s in CBIT_SHAPES {

@@ -7,6 +7,9 @@ license.workspace = true
 description = "Developer commands of the reedsolomon workspace, run as cargo xtask <command>."
 publish = false
 
+[lints]
+workspace = true
+
 [[bin]]
 name = "xtask"
 path = "src/main.rs"
