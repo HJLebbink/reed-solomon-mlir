@@ -7,9 +7,10 @@ import (
 
 // The benchmark of the two low level calls on one buffer.
 //
-// The sizes are the three a storage server meets: a buffer that lives in the first level cache of
-// a core, one that lives in its second level, and one shard of the 1 MiB block of MinIO with eight
-// data shards. The bytes that a call multiplies are its len(in), as SetBytes counts them.
+// The sizes are the three a storage server meets. The first is a buffer that lives in the first
+// level cache of a core, and the second is one that lives in its second level. The third is one
+// shard of the 1 MiB block of MinIO with eight data shards. The bytes that a call multiplies are
+// its len(in), as SetBytes counts them.
 
 // benchLowLevelSizes are the input lengths of the two benchmarks, in bytes.
 var benchLowLevelSizes = []int{4 * 1024, 64 * 1024, 1024 * 1024}

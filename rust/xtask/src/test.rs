@@ -1,10 +1,12 @@
 //! The test command: the checks of the Go package, in the order that gives an answer soonest, and
 //! stopping at the first failure.
 //!
-//! The steps cover the formatting of the tracked Go files of the package root and of its `_gen`
-//! directory, the build of the package for both architectures, the tests of the package in the
-//! modes default, noasm and nopshufb, and the check that the generated files of the package are
-//! what the lowering writes.
+//! The steps of the command cover:
+//!
+//! - the formatting of the tracked Go files of the package root and of its `_gen` directory.
+//! - the build of the package for both architectures.
+//! - the tests of the package in the modes default, noasm and nopshufb.
+//! - the check that the generated files of the package are what the lowering writes.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -212,8 +214,9 @@ impl Step {
     }
 }
 
-/// Runs one program of the Go tool chain and returns the line that says it passed: the last line of
-/// its output that starts with ok, which is empty when it wrote no such line.
+/// Runs one program of the Go tool chain and returns the line that says the program passed. That
+/// line is the last line of the output that starts with ok, and it is empty when the output holds no
+/// such line.
 fn run_program(args: &[&'static str], dir: &Path, arch: Option<&str>) -> Ran {
     let mut cmd = Command::new(args[0]);
     cmd.args(&args[1..])
@@ -240,8 +243,8 @@ fn run_program(args: &[&'static str], dir: &Path, arch: Option<&str>) -> Ran {
     Ran::Done(last_done(&text))
 }
 
-/// The last line of the output of a step that starts with ok, the line go test ends a package with,
-/// and an empty string when the step wrote no such line.
+/// The last line of the output of a step that starts with ok. That is the line go test ends a package
+/// with. The answer is an empty string when the step wrote no such line.
 fn last_done(out: &str) -> String {
     let mut line = String::new();
     for l in split_lines(out) {
@@ -253,9 +256,9 @@ fn last_done(out: &str) -> String {
     line
 }
 
-/// Checks the tracked Go files of the package root and of its `_gen` directory with gofmt, and
-/// returns the files that are not formatted with the number of files it looked at. The copies of the
-/// files go in a directory of the run that this call removes again.
+/// Checks the tracked Go files of the package root and of its `_gen` directory with gofmt. The answer
+/// holds the files that are not formatted and the number of files the step looked at. The copies of
+/// the files go in a directory of the run that this call removes again.
 fn gofmt(dir: &Path, work: &WorkDir) -> Result<(Vec<String>, usize), (String, String)> {
     let run = work.dir("gofmt");
     gofmt_tree(dir, &run)
@@ -324,7 +327,7 @@ fn gofmt_tree(dir: &Path, run: &Path) -> Result<(Vec<String>, usize), (String, S
         if !out.status.success() && named == 0 {
             // None of the lines gofmt wrote named one of the files it was given, so the run itself
             // went wrong. The line that ends the run says the exit code, the way a step that runs a
-            // program of the Go tool chain says it, and the echo carries what gofmt complained about.
+            // program of the Go tool chain says it. The echo carries what gofmt complained about.
             let code = out.status.code().unwrap_or(1);
             return Err((format!("gofmt: exit status {code}"), errors.into_owned()));
         }
@@ -359,8 +362,8 @@ fn git_ls_files(dir: &Path) -> Result<Vec<String>, (String, String)> {
         .output()
         .map_err(|e| (format!("git: {e}"), String::new()))?;
     if !out.status.success() {
-        // The text of the run is what git complained about, which the line that ends the run leaves
-        // for the echo, the way a step that runs a program leaves its output.
+        // The text of the run is what git complained about. The line that ends the run leaves that
+        // text for the echo, the way a step that runs a program leaves its output.
         let code = out.status.code().unwrap_or(1);
         return Err((
             format!("git ls-files in {}: exit status {code}", dir.display()),

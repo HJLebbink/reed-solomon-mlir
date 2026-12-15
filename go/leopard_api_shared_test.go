@@ -57,8 +57,8 @@ const (
 )
 
 // leoAPIField is one answer of a record: a number, or the run of bytes that isBytes names. The file
-// stores the tag of a field above it, so that a record says what its fields are and a reader never has
-// to guess the layout from the kind.
+// stores the tag of a field above the field. A record therefore says what its fields are, and a reader
+// never has to guess the layout from the kind.
 type leoAPIField struct {
 	num     uint64
 	bytes   []byte
@@ -110,10 +110,10 @@ func leoAPIErrCode(err error) int {
 	return leoAPIErrOther
 }
 
-// leoAPIErrText is the message of an error, which is what pins a call that joins its own words to a
-// sentinel of the package: no code of the table alone says which contract a [WorkAllocator] broke, nor
-// which matrix of a shape that cannot be inverted the call gave up on. A record carries the message of
-// every error, and an empty run where the call answered none.
+// leoAPIErrText is the message of an error. The message pins a call that joins its own words to a
+// sentinel of the package. No single code of the table says which contract a [WorkAllocator] broke,
+// nor which matrix of a shape that cannot be inverted the call gave up on. A record carries the
+// message of every error, and an empty run where the call answered none.
 func leoAPIErrText(err error) []byte {
 	if err == nil {
 		return nil
@@ -130,8 +130,9 @@ const (
 )
 
 // leoAPIScripts are the option scripts of the records: the empty script, one script per op, and one
-// script per ordered pair of two ops, which is how the file pins down which of the two Leopard options
-// decides when a caller hands both, and what an option that turns one of them off answers for.
+// script per ordered pair of two ops. The scripts pin down which of the two Leopard options decides
+// when a caller hands both. The scripts pin down what an option that turns one of them off answers
+// for.
 var leoAPIScripts = func() [][]byte {
 	ops := []byte{leoOptGF16On, leoOptGF16Off, leoOptGF8On, leoOptGF8Off}
 	scripts := [][]byte{{}}
@@ -146,9 +147,9 @@ var leoAPIScripts = func() [][]byte {
 	return scripts
 }()
 
-// leoAPIRouteShapes are the shard counts of the route records: the counts of the two fields of the two
-// Leopard codecs, the counts on both sides of 256, the shapes without a parity shard, and the counts
-// that no codec takes. The shapes of leoAPIWideShapes come last.
+// leoAPIRouteShapes are the shard counts of the route records. The list holds the counts of the two
+// fields of the two Leopard codecs and the counts on both sides of 256. The list holds the shapes
+// without a parity shard and the counts that no codec takes. The shapes of leoAPIWideShapes come last.
 var leoAPIRouteShapes = append([][2]int{
 	{0, 1}, {-1, 1}, {1, -1}, {1, 1}, {1, 0}, {12, 0}, {12, 4},
 	{255, 1}, {256, 0}, {256, 1}, {257, 0}, {257, 1}, {128, 128},
@@ -174,8 +175,8 @@ type leoAPIBlockCase struct {
 }
 
 // leoAPIBlockCases are the blocks of the Encode and Reconstruct records. The sizes are a whole count of
-// the units both Leopard codecs deal in, except for the three that name a shard length that is not,
-// which only the matrix codec accepts.
+// the units both Leopard codecs deal in. Four cases name a shard length that is not such a count, and
+// only the matrix codec codes those.
 var leoAPIBlockCases = []leoAPIBlockCase{
 	{data: 5, parity: 3, size: 4096},
 	{data: 12, parity: 4, size: 4096},
@@ -207,8 +208,8 @@ type leoAPIWorkCase struct {
 }
 
 // leoAPIWorkCases are the calls of the work allocator records. The two breaks that show up as a list of
-// the wrong count are taken from a Reconstruct, whose transform is as deep in both packages, so that
-// the count a message names is one the two packages asked for alike.
+// the wrong count are taken from a Reconstruct. The transform of a Reconstruct is as deep in both
+// packages, so the count a message names is one the two packages asked for alike.
 var leoAPIWorkCases = []leoAPIWorkCase{
 	{data: 12, parity: 4, size: 4096, script: []byte{leoOptGF16On}},
 	{data: 12, parity: 4, size: 4096, script: []byte{leoOptGF16On}, rebuild: true},
@@ -246,9 +247,10 @@ type leoAPISliceCase struct {
 	outLen int
 }
 
-// leoAPISliceCases are the calls of the GF16MulSliceXor records: the scalars that answer for
-// themselves, a spread of the field, the two lengths the contract refuses, and the arguments that are
-// answered before any length is looked at. A case whose outLen is 0 hands an out as long as its in.
+// leoAPISliceCases are the calls of the GF16MulSliceXor records. The cases hold the scalars that answer
+// for themselves and a spread of the field. The cases hold the two lengths the contract refuses and the
+// arguments that are answered before any length is looked at. A case whose outLen is 0 hands an out as
+// long as its in.
 var leoAPISliceCases = func() []leoAPISliceCase {
 	cases := []leoAPISliceCase{
 		{scalar: 0, size: 64},
@@ -279,8 +281,9 @@ type leoAPISlice8Case struct {
 }
 
 // leoAPISlice8Cases are the calls of the GF16MulSliceXor8 records. Eight scalars are drawn from the
-// generator below, of which two are the zero element, and two of the six cases hand a destination slice
-// of another length or an input that is no whole count of units.
+// generator below. The generator overwrites the third scalar of every case with the zero element, and
+// the sixth scalar of one case too. Two of the six cases hand a destination slice of another length,
+// and one case hands an input that is no whole count of units.
 var leoAPISlice8Cases = func() []leoAPISlice8Case {
 	var cases []leoAPISlice8Case
 	r := leoAPIRand{state: 0x8ea7}
@@ -375,8 +378,8 @@ func leoAPISweep(visit func(leoAPICase) bool) {
 }
 
 // leoAPIRun makes the call of a case and answers with the fields its record carries and with the error
-// of the call, which is what the counts of the report are taken from. Both halves of the comparison run
-// this, so the inputs of a record are rebuilt rather than read.
+// of the call. The counts of the report are taken from these answers. Both halves of the comparison run
+// leoAPIRun, so the inputs of a record are rebuilt rather than read.
 func leoAPIRun(c leoAPICase) ([]leoAPIField, error) {
 	switch c.kind {
 	case leoKindRoute:
@@ -419,8 +422,9 @@ func leoAPIOpts(script []byte, alloc WorkAllocator) []Option {
 	return opts
 }
 
-// leoAPIShaper is the methods that name the shape of a codec and the shard length it accepts, which
-// the Encoder of one package carries and that of the other leaves to its extensions.
+// leoAPIShaper is the methods that name the shape of a codec and the shard length the codec accepts.
+// The Encoder of one package carries these methods, and that of the other package leaves them to its
+// extensions.
 type leoAPIShaper interface {
 	DataShards() int
 	ParityShards() int
@@ -428,9 +432,9 @@ type leoAPIShaper interface {
 	ShardSizeMultiple() int
 }
 
-// leoAPIRunRoute records what New answers for a pair of shard counts and an option script: the error the
-// call answered with and its message, then the shard counts and the shard size multiple of the codec it
-// built, which are all 0 for a call that built none.
+// leoAPIRunRoute records what New answers for a pair of shard counts and an option script. The record
+// holds the error the call answered with and its message, then the shard counts and the shard size
+// multiple of the codec New built. Those last four fields are all 0 for a call that built no codec.
 func leoAPIRunRoute(c leoAPICase) ([]leoAPIField, error) {
 	shape := leoAPIRouteShapes[c.i]
 	enc, err := New(shape[0], shape[1], leoAPIOpts(leoAPIScripts[c.j], nil)...)
@@ -467,9 +471,10 @@ func leoAPIBlock(b leoAPIBlockCase) [][]byte {
 	return shards
 }
 
-// leoAPILost is the set of shards a Reconstruct record takes out of its block: one data shard and two
-// parity shards, which is the shape of the loss that makes the call rebuild data bytes rather than
-// parity alone.
+// leoAPILost is the set of shards a Reconstruct record takes out of its block. A case with more than
+// two parity shards loses one data shard and two parity shards. That shape of loss makes the call
+// rebuild data bytes rather than parity alone. A case with fewer parity shards loses one data shard
+// and, where it has the parity shards to spare, one parity shard too.
 func leoAPILost(b leoAPIBlockCase) []int {
 	if b.parity <= 1 {
 		return []int{0}
@@ -487,10 +492,10 @@ func leoAPIRunBlock(i int, rebuild bool) ([]leoAPIField, error) {
 	return leoAPIRunBlockCase(leoAPIBlockCases[i], rebuild, nil, true)
 }
 
-// leoAPIRunWork codes or rebuilds one block with the allocator of the case, which either keeps the
-// contract of that interface or breaks it in one of the two ways the contract names. Only the case that
-// keeps it has bytes worth recording: a broken contract is answered by its error alone, and the shards
-// of such a call hold whatever the codec left behind before it gave up.
+// leoAPIRunWork codes or rebuilds one block with the allocator of the case. The allocator either keeps
+// the contract of that interface or breaks it in one of the two ways the contract names. Only the case
+// that keeps the contract has bytes worth recording. A broken contract is answered by its error alone,
+// and the shards of such a call hold whatever the codec left behind before the codec gave up.
 func leoAPIRunWork(i int) ([]leoAPIField, error) {
 	w := leoAPIWorkCases[i]
 	b := leoAPIBlockCase{data: w.data, parity: w.parity, size: w.size, script: w.script}
@@ -498,8 +503,8 @@ func leoAPIRunWork(i int) ([]leoAPIField, error) {
 	return leoAPIRunBlockCase(b, w.rebuild, alloc, w.breakKind == leoWorkHonest)
 }
 
-// leoAPIRunBlockCase is both block records: it builds a codec of the case through New, with the allocator
-// the record names, codes the block, and rebuilds it when the record asks for that.
+// leoAPIRunBlockCase is both block records. It builds a codec of the case through New, with the
+// allocator the record names. It codes the block and rebuilds it when the record asks for that.
 //
 // Every record of the two kinds carries the same five answers ahead of any bytes. A reader therefore
 // knows which call answered without guessing it from the count of fields. The first two answers are the

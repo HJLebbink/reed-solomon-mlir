@@ -49,23 +49,24 @@ its constant pool. The `.go` file holds the declarations and two functions per t
 calls, for example `galMulSlicesGFNI` and `galMulSlicesGFNIXor`. A function picks the kernel by the
 count of inputs and outputs.
 
-Upstream codes a large matrix in groups of up to 10 inputs and 10 outputs. It codes the rest of the
-bytes after the count that the last call returns. So every call of one coding must return the same
-count. A function therefore rounds the count down to the largest block of its table, which the
-constant `<function>Block` names. Every block is a power of two, so every kernel of the table codes
-exactly that count. Upstream also cuts its work into pieces whose count is a multiple of 64 bytes:
-`New` rounds the bytes of one round up to that multiple, and so does each of the three coding
-functions. A kernel that codes more than 64 bytes per pass leaves the bytes of one whole piece to the
-byte loop that upstream runs beside the kernels. The command therefore fails when the largest block of
-a table is above 64 bytes, and its message names the table and every pair of it above 64 bytes. The
-block of a table is the largest pass of its narrow kernels, because the wide kernels of a pair round
-the count of a call down on their own. The pair of a shape normally runs the setting that
-`grid_knob` gives it. In the AVX2 table that setting covers more than 64 bytes in one pass. Such a
-pair names the two kernels of that setting too, with the pass of the block loop of each kernel.
-Each exported function then codes such a shape in two calls: the wide kernel over the largest
-multiple of its pass that the count holds, and the narrow kernel over the rest, which is 0 or 64
-bytes. The export reads the wide kernels out of the same pair table the package reads, so the
-exported function and the dispatch of the package run the same kernels of a shape.
+Upstream codes a large matrix in groups of up to 10 inputs and 10 outputs. It codes the rest of
+the bytes after the count that the last call returns. So every call of one coding must return the
+same count. A function therefore rounds the count down to the largest block of its table, which
+the constant `<function>Block` names. Every block is a power of two, so every kernel of the table
+codes exactly that count. Upstream also cuts its work into pieces whose count is a multiple of 64
+bytes. `New` rounds the bytes of one round up to that multiple, and so does each of the three
+coding functions. A kernel that codes more than 64 bytes per pass leaves the bytes of one whole
+piece to the byte loop that upstream runs beside the kernels. The command therefore fails when the
+largest block of a table is above 64 bytes, and its message names the table and every pair of it
+above 64 bytes. The block of a table is the largest pass of its narrow kernels, because the wide
+kernels of a pair round the count of a call down on their own. The pair of a shape normally runs
+the setting that `grid_knob` gives it. In the AVX2 table that setting covers more than 64 bytes in
+one pass. Such a pair names the two kernels of that setting too, with the pass of the block loop
+of each kernel. Each exported function then codes such a shape in two calls. The function runs the
+wide kernel over the largest multiple of the pass of the wide kernel that the count holds, and the
+narrow kernel over the rest. The rest is 0 or 64 bytes. The export reads the wide kernels out of
+the same pair table the package reads. The exported function and the dispatch of the package
+therefore run the same kernels of a shape.
 
 Each declaration carries one sentence: the shape and the bytes per pass. One comment above the
 kernels of a table says what they multiply with, what `matrix` holds and what their names say.
@@ -75,8 +76,8 @@ A kernel of the AVX2 table takes its nibble tables as `[]uint64` in `go/`. Upstr
 offset in bytes. The machine code reads only the base pointer of the slice.
 
 The command fails when a kernel uses an instruction of an extension that some CPU of its table
-lacks: AVX-512 in the two 256-bit tables, GFNI in the AVX2 table, and SHA3 in the NEON table without
-it.
+lacks. The checks cover AVX-512 in the two 256-bit tables, GFNI in the AVX2 table, and SHA3 in the
+NEON table without it.
 
 ### `test`
 
@@ -121,17 +122,17 @@ under the same names.
 | `--report`     | write the table of the run, with the method of both trees, to a Markdown file; needs `--base upstream`                        |
 | `--print-rule` | print the rule of upstream for every row of the grid on `amd64` or `arm64`, and end the run without timing; needs no `--base` |
 
-**The grid.** `--grid` passes `-grid` to both test binaries, and the flag lives in
-`go/block_test.go`, which the command copies into upstream, so both trees walk the same rows under
-the same names. The rows are the 64 shapes of a MinIO erasure set: 1 to 15 data shards, 1 to 8
-parity shards, no more parity shards than data shards, and at most 16 shards in all, as
-[workload.md](workload.md) counts them. A row of one shape carries the name of that shape, so
-`BenchmarkBlock/8x4` is the encode of 8 data shards and 4 parity shards and `--filter` picks shapes
-by that name. Every row of a grid times one goroutine, and the rows of the goroutines that the
-tuning picks stay out of a grid, because a run pinned to one core puts all the goroutines of such a
+**The grid.** `--grid` passes `-grid` to both test binaries. The flag lives in `go/block_test.go`,
+which the command copies into upstream, so both trees walk the same rows under the same names. The
+rows are the 64 shapes of a MinIO erasure set. A shape has 1 to 15 data shards and 1 to 8 parity
+shards. A shape has no more parity shards than data shards and at most 16 shards in all, as
+[workload.md](workload.md) counts them. A row of one shape carries the name of that shape.
+`BenchmarkBlock/8x4` is the encode of 8 data shards and 4 parity shards, and `--filter` picks
+shapes by that name. Every row of a grid times one goroutine. The rows of the goroutines that the
+tuning picks stay out of a grid. A run pinned to one core would put all the goroutines of such a
 row on that core. A rebuild case that loses more shards than the shape has parity is left out of
-that shape, and so is a case that repeats another case of it: with one parity shard, `dataP` loses
-the shard that `data1` loses.
+that shape. A rebuild case that repeats another rebuild case of the same shape is left out too.
+With one parity shard, `dataP` loses the shard that `data1` loses.
 
 **The report.** `--report <file>` writes the table of the run as Markdown. Beside the median, the
 smallest and the largest run of each tree it holds the ratio of the two medians, the method `go/`
@@ -141,67 +142,71 @@ kernels of the default build of both packages.
 
 **The method of `go/` is read, not derived.** `go/grid_methods_test.go` holds the test
 `TestGF256GridMethods`. The test builds the codec of every row of the grid and prints what the
-dispatch of that codec runs for the coding behind the row: a coefficient-bit row, a table row with
-the name of its kernel, the groups of kernel pairs that cover a wider shape, or the portable kernel.
-It reads the answer out of the kernels the codec was built with, through the same functions a coding
-call uses. The command runs that test once for the tree of `--out`, before anything is timed, and
-fills the column out of its lines. The file is no benchmark file of the set that joins upstream, and
-it reaches the internals of the package, which is what lets it report the dispatch instead of
-stating a second rule beside it. A marker behind a method names the bytes one shard holds below the
-last whole pass of its kernel: `+masked` where the row has a masked kernel for those bytes, and
-`+portable` where the portable kernel writes them.
+dispatch of that codec runs for the coding behind the row. The answer is a coefficient-bit row, a
+table row with the name of its kernel, the groups of kernel pairs that cover a wider shape, or the
+portable kernel. The test reads the answer out of the kernels the codec was built with, through
+the same functions a coding call uses. The command runs that test once for the tree of `--out`,
+before anything is timed, and fills the column out of the lines of the test. The file is no
+benchmark file of the set that joins upstream, and the file reaches the internals of the package.
+That is what lets the test report the dispatch instead of stating a second rule beside the
+dispatch. A marker behind a method names the bytes one shard holds below the last whole pass of
+the kernel of the row. The marker is `+masked` where the row has a masked kernel for those bytes,
+and `+portable` where the portable kernel writes them.
 
 **The method of upstream is one rule.** `upstream_method` of `rust/xtask/src/bench.rs` answers on
-the architecture, the option set of the row and the coding of that row, and on nothing else. It is
-`codeSomeShards` of `reedsolomon.go:921` of the pinned commit, read for one goroutine, which is what
-every row of the grid is.
+four things and on nothing else:
 
-- A coding runs a generated kernel when the shard holds 64 bytes or more, when the coding has three
-  shards in all or more, and when it has at most 10 inputs and at most 10 outputs. Those are
-  `codeGenMinSize` and `codeGenMinShards` of `reedsolomon.go:168-169` and `codeGenMaxInputs` and
-  `codeGenMaxOutputs` of `galois_gen_switch_amd64.go:14-15`.
-- On amd64, `canGFNI` of `galois_gen_switch_amd64.go:35` answers the affine transform: the 512-bit
-  registers while `useAvx512GFNI` stands, and the 256-bit registers while `useAvxGNFI` stands.
-  `canGFNI` of `galois_gen_switch_arm64.go:48` answers nothing, because that architecture holds no
-  kernel of the transform.
-- Where no transform serves the coding, `hasCodeGen` answers its generated kernel: the nibble
-  shuffles of AVX2 on amd64, which are the only kernels that switch holds
-  (`galois_gen_switch_amd64.go:29`), and on arm64 the scalable vector kernels while `useSVE` stands
-  and the kernels of Advanced SIMD otherwise, with the ternary XOR of SHA3 while `neonEOR3` stands
-  and without it after that (`galois_gen_switch_arm64.go:31-45`). `useSVE` never stands on a core
-  whose SVE vectors hold 128 bits, which the `init` of `galois_arm64.go:18` decides, so the rows of
-  the GB10 run the NEON kernels of upstream.
-- A coding wider than those limits, of more than three shards in all, runs those kernels in groups:
-  the inputs in sets of at most 10, each of them against the outputs in sets of at most 10, which is
-  the order of the two loops of `reedsolomon.go:963-985`. The rule names the shape of every group.
-- A coding below those limits runs no kernel at all. It is coded by the multiply of one shard at a
-  time, `galMulSlice` of `galois_amd64.go:49` and `galois_arm64.go:36`, which is the whole of what a
-  shape of one data shard and one parity shard has.
-- Every generated kernel of either architecture returns the count it coded rounded down to a
-  multiple of 64 bytes (`galois_gen_switch_amd64.go:60` and `galois_gen_arm64.go:1270-1273`), and
-  `codeSomeShards` codes the rest of the shard with that multiply (`reedsolomon.go:1003-1010`). A
+- the architecture;
+- the option set of the row;
+- the machine that the two binaries of the run report;
+- the coding of that row.
+
+`upstream_method` states the answer that the coding path of upstream, `codeSomeShards`, gives for
+one goroutine, which is what every row of the grid is.
+
+- A coding runs a generated kernel on three conditions. The shard holds 64 bytes or more. The coding
+  has three shards in all or more. The coding has at most 10 inputs and at most 10 outputs. Upstream
+  holds these limits in `codeGenMinSize`, `codeGenMinShards`, `codeGenMaxInputs` and
+  `codeGenMaxOutputs`.
+- On amd64, `canGFNI` answers the affine transform: the 512-bit registers while `useAvx512GFNI`
+  stands, and the 256-bit registers while `useAvxGNFI` stands. On arm64, `canGFNI` answers nothing,
+  because that architecture holds no kernel of the transform.
+- Where no transform serves the coding, `hasCodeGen` answers the generated kernel of the coding. On
+  amd64 that kernel is the nibble shuffles of AVX2, the only kernels that the amd64 switch of
+  upstream holds. On arm64 the kernel is the scalable vector kernels while `useSVE` stands, and the
+  kernels of Advanced SIMD otherwise. The arm64 kernels use the ternary XOR of SHA3 while `neonEOR3`
+  stands, and not otherwise. `useSVE` never stands on a core whose SVE vectors hold 128 bits, so the
+  rows of the GB10 run the NEON kernels of upstream.
+- A coding wider than those limits, of more than three shards in all, runs those kernels in
+  groups. The coding takes the inputs in sets of at most 10, each of them against the outputs in
+  sets of at most 10. Upstream runs those two sets as two nested loops. The rule names the shape of
+  every group.
+- A coding below those limits runs no kernel at all. The coding runs the multiply of one shard at a
+  time, `galMulSlice`, of both architectures. That multiply is the whole of what a shape of one data
+  shard and one parity shard has.
+- Every generated kernel of either architecture returns the count the kernel coded, rounded down
+  to a multiple of 64 bytes. `codeSomeShards` codes the rest of the shard with that multiply. A
   shard of 87382 bytes, which is what a block of 1 MiB over 12 data shards leaves, therefore runs
   both the kernel and the multiply. The marker `+multiply` behind an upstream method names those
-  bytes, and no marker stands where the shard is a whole count of such passes.
+  bytes. No marker stands where the shard is a whole count of such passes.
 
-**The machine the rule reads comes out of the two binaries.** The line `Using ...` that the
-`TestMain` of upstream prints for its own binary (`reedsolomon_test.go:37,43` and `cpuOptions` of
-`options.go:360`) names the option state the CPU left upstream in, and the dispatch tables that the
-binary of `go/` reported ready name the ternary XOR of the SHA3 extension, which no option of either
-package names. `--print-rule amd64` and `--print-rule arm64` print the rule of an architecture with
-every kernel family of that architecture standing, which is the rule itself; the answer of a machine
-that lacks a family is that rule with the answers of that family replaced by the answers below it.
+**The machine the rule reads comes out of the two binaries.** The line `Using ...` comes from the
+binary of upstream. The `TestMain` of upstream prints that line, and the line names the option
+state the CPU left upstream in. The dispatch tables that the binary of `go/` reported ready name
+the ternary XOR of the SHA3 extension, which no option of either package names. `--print-rule
+amd64` and `--print-rule arm64` print the rule of an architecture with every kernel family of that
+architecture standing. That print is the rule itself. The answer of a machine that lacks a family
+is that rule with the answers of that family replaced by the answers below it.
 
-**Neither flag of the SHA3 extension is an environment variable.** `--no-sha3` passes `-no-sha3` to
-both test binaries. Upstream defines a test flag of that name at `reedsolomon_test.go:32`, and its
-`TestMain` applies it once for the whole binary, which clears `neonEOR3`
-(`galois_arm64_test.go:12-20`) and leaves the NEON kernels without the ternary XOR standing. The
-flag of `go/` lives in `go/grid_methods_test.go`, a file the command never copies into upstream, so
-the two names never meet inside one binary. That flag pins the choice of `New` to the dispatch
-table named `nosha3` before a benchmark builds a codec, so every codec of the binary runs that
-table, and the method column then names `nosha3` for every row of the grid. The flag exists on amd64
-as well and changes nothing there, because no table of that architecture is built with the
-extension.
+**Neither flag of the SHA3 extension is an environment variable.** `--no-sha3` passes `-no-sha3`
+to both test binaries. Upstream defines a test flag of that name, and the `TestMain` of upstream
+applies it once for the whole binary. The flag clears `neonEOR3` and leaves the NEON kernels
+without the ternary XOR standing. The flag of `go/` lives in `go/grid_methods_test.go`, a file the
+command never copies into upstream, so the two names never meet inside one binary. That flag pins
+the choice of `New` to the dispatch table named `nosha3` before a benchmark builds a codec. Every
+codec of the binary then runs that table, and the method column names `nosha3` for every row of
+the grid. The flag exists on amd64 as well and changes nothing there, because no table of that
+architecture is built with the extension.
 
 ### `search`
 
@@ -209,34 +214,38 @@ extension.
 
 1. `search gen --arch <amd64 or arm64>` writes the kept variants into `go/`, under the build tag
    `gf256search`. Beside the variants of the kernel table the command enumerates those of the
-   coefficient-bit family of the architecture, of any shape it is asked for and not only of the shapes
-   the generator holds: one kernel per target of the family, per scheduling model, and per count of data
-   vectors that target allows. The beta every output of such a kernel folds its Horner levels with is
-   the one the greedy builder of the network charges the fewest operations for, which is the rule the
-   betas of [kernels.md](kernels.md) follow, and 2 for a target whose multiply reads no operand and so
-   knows no other beta. Its network is that greedy one; a shape whose network the builder turns down is
-   reported with its reason and left out, and the run goes on with the rest. The name of a variant of
-   the family carries `cbit` and that beta, as `neon_cbit2_u2_x925` beside a variant of the table such
-   as `neon_u2l_x925`, and its kernel reads no matrix argument. Beside the two settings of the H knob a
-   committed kernel is ever lowered at, a table variant of the search is enumerated at a third one,
-   where the block loop holds the coefficients whose tables fill the vector registers of the target and
-   reads the rest inside the loop, right before their use. The name of such a variant carries `p` in
-   place of `h` or `l`, as `neon_u2p_x925`, and the count of coefficients it holds follows the register
-   budget of the kernel, so a shape whose pair of settings already fills those registers has no such
-   variant.
-2. `go test -tags gf256search -bench BenchmarkGF256Search` in `go/` times them, at the sizes of the
-   search. `BenchmarkGF256SearchBlock` times the same variants at the short call of 4096 bytes and at
-   the shard that a block of 1 MiB of the shape gives every shard of the block, which is the size a
-   storage server codes at. `TestGF256Search` checks every variant against the portable kernel, a
-   variant of the coefficient-bit family against the default parity rows of its shape alone: it carries
-   those rows in its code and reads no matrix.
-3. `search pick` reads that output and writes the fastest table variant per shape into `tuned.json`, the
-   two knobs of its entry naming the setting to lower it again. A variant of the coefficient-bit family
-   is never such an entry, and neither is a variant that holds part of its coefficients, because an
-   entry names the H knob with a boolean that says whether the kernel reads every coefficient before the
-   block loop; such a variant is timed beside the pair, and a row of a dispatch table is where a faster
-   one gets pinned. The command prints the fastest variant of each family at every size beside
-   the other, with the MB/s of the one over those of the other.
+   coefficient-bit family of the architecture. The command takes any shape it is asked for, not
+   only the shapes the generator holds. The enumeration gives one kernel per target of the
+   family, per scheduling model, and per count of data vectors that target allows. Each output
+   of such a kernel folds its Horner levels with one beta: the beta that the greedy builder of
+   the network charges the fewest operations for. That is the rule the betas of
+   [kernels.md](kernels.md) follow. For a target whose multiply reads no operand the beta is 2,
+   because such a target knows no other beta. The network of the shape is that greedy one. A
+   shape whose network the builder turns down is reported with its reason and left out, and the
+   run goes on with the rest. The name of a variant of the family carries `cbit` and that beta,
+   as `neon_cbit2_u2_x925` beside a variant of the table such as `neon_u2l_x925`. The kernel of
+   such a variant reads no matrix argument. A committed kernel is lowered at two settings of the
+   H knob. The search enumerates a table variant at a third setting too. In the third setting
+   the block loop keeps the coefficients whose tables fit the vector registers of the target.
+   The loop reads the other coefficients inside the loop, right before their use. The name of
+   such a variant carries `p` in place of `h` or `l`, as `neon_u2p_x925`. The count of
+   coefficients such a variant holds follows the register budget of the kernel, so a shape whose
+   pair of settings already fills those registers has no such variant.
+2. `go test -tags gf256search -bench BenchmarkGF256Search` in `go/` times them, at the sizes of
+   the search. `BenchmarkGF256SearchBlock` times the same variants at two sizes. The first is
+   the short call of 4096 bytes. The second is the shard that a block of 1 MiB of the shape
+   gives every shard of the block. That shard is the size a storage server codes at.
+   `TestGF256Search` checks every variant against the portable kernel. `TestGF256Search` checks
+   a variant of the coefficient-bit family against the default parity rows of its shape alone,
+   because the test carries those rows in its code and reads no matrix.
+3. `search pick` reads that output and writes the fastest table variant per shape into
+   `tuned.json`. The two knobs of the entry name the setting to lower the variant again. A
+   variant of the coefficient-bit family is never such an entry, and neither is a variant that
+   holds part of its coefficients. The reason is that an entry names the H knob with a boolean
+   that says whether the kernel reads every coefficient before the block loop. Such a variant is
+   timed beside the pair of settings, and a row of a dispatch table is where a faster one gets
+   pinned. The command prints the fastest variant of each family at every size beside the other,
+   with the MB/s of the one over those of the other.
 4. `search clean` removes the files that `search gen` wrote.
 
 `search net` searches the XOR networks in `nets/`. [nets.md](nets.md) describes that search and

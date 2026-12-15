@@ -38,10 +38,10 @@ func (v rsAPIShardValue) matches(shard []byte, inPlace bool) bool {
 	return v.recordBytes.matches(shard)
 }
 
-// rsAPISplitLayout is the shape of the memory a Split took out of the buffer it was given: the byte one
-// past the last of its shards that sits in that buffer, and whether two of those shards are further
-// apart than a shard is long. The second answer is the mark of the padding of strideGap, which puts a
-// gap between shards that no shard hands out.
+// rsAPISplitLayout is the shape of the memory a Split took out of the buffer it was given. The first
+// answer is the byte one past the last of its shards that sits in that buffer. The second answer
+// says whether two of those shards are further apart than a shard is long. The second answer is the
+// mark of the padding of strideGap, which puts a gap between shards that no shard hands out.
 func rsAPISplitLayout(res rsAPIResult) (end int, padded bool) {
 	if res.buf == nil || len(res.buf) == 0 {
 		return 0, false
@@ -75,9 +75,9 @@ func rsAPISplitLayout(res rsAPIResult) (end int, padded bool) {
 const rsAPICommittedFile = "testdata/rs_api.bin"
 
 // TestReplayAPIRecords compares the codec against the answers the upstream package gave for the
-// same calls: the error a call answers with, the shards it writes, the length and the capacity of
-// each of them, whether it still sits in the memory the caller handed, and the bytes a call wrote
-// outside the shards it returned.
+// same calls. The comparison covers the error a call answers with, the shards it writes, and the
+// length and the capacity of each of them. It covers too whether the shard still sits in the memory
+// the caller handed, and the bytes a call wrote outside the shards it returned.
 func TestReplayAPIRecords(t *testing.T) {
 	path := *rsAPIOut
 	if path == "" {
@@ -136,11 +136,11 @@ func TestReplayAPIRecords(t *testing.T) {
 			}
 		}
 		// The record of the buffer comes from a package that lays no gap between the shards of a
-		// block. Where this package laid such a gap, the bytes of the gap hold what the caller wrote
-		// there, because no shard reaches them, and the record of the whole buffer says nothing about
-		// them. What is left to pin, and is pinned here, is that the call wrote no byte behind the
-		// memory its layout covers; the bytes of every shard, the empty parity shards among them, are
-		// checked against the record above.
+		// block. Where this package laid such a gap, no shard reaches the bytes of the gap. The
+		// caller wrote those bytes itself, so the record of the whole buffer says nothing about
+		// them. What is left to pin is that the call wrote no byte behind the memory its layout
+		// covers. The bytes of every shard, the empty parity shards among them, are checked against
+		// the record above.
 		if end, padded := rsAPISplitLayout(res); c.method == rsAPISplit && padded {
 			caller := rsAPISplitBuffer(c)
 			caller = caller[:cap(caller)]

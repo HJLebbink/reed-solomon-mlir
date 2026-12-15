@@ -13,27 +13,27 @@ import "sync/atomic"
 // leaves its bytes to the portable loops.
 type lowLevelKernel struct{}
 
-// lowLevelKernelOf answers nil for every set of instruction sets the options took away, which is the
-// answer that leaves the bytes of a low level call to the portable loops of lowlevel.go. The argument
-// stands unused here, because no dispatch table is built either.
+// lowLevelKernelOf answers nil for every set of instruction sets the options took away. That answer
+// leaves the bytes of a low level call to the portable loops of lowlevel.go. The argument stands unused
+// here, because no dispatch table is built either.
 func lowLevelKernelOf(off isaMask) *lowLevelKernel {
 	return nil
 }
 
-// lowLevelKernelReady stands in for the published kernel of the shape 1x1 of the generated build. Nothing
-// ever writes it here, so every low level call reads nil and multiplies its bytes with the portable loops
-// of lowlevel.go.
+// lowLevelKernelReady stands in for the published kernel of the shape 1x1 of the generated build.
+// Nothing ever writes it here, so every low level call reads nil and multiplies its bytes with the
+// portable loops of lowlevel.go.
 var lowLevelKernelReady atomic.Pointer[lowLevelKernel]
 
-// lowLevelKernelSlow answers nil, which is the kernel of every low level call of this build: the generated
-// kernels of the shape 1x1 are not built, so no call has an answer to publish.
+// lowLevelKernelSlow answers nil, which is the kernel of every low level call of this build. The
+// generated kernels of the shape 1x1 are not built, so no call has an answer to publish.
 func lowLevelKernelSlow() *lowLevelKernel {
 	return nil
 }
 
-// lowLevelKernelNameOf is the name of the code that a low level call multiplies with, which is the
-// portable kernel of kernel.go: the generated kernels of the shape 1x1 are not built here, so no
-// instruction set option has a table left to take away. The argument stands unused.
+// lowLevelKernelNameOf is the name of the code that a low level call multiplies with. The answer
+// names the portable kernel of kernel.go. The generated kernels of the shape 1x1 are not built
+// here, so no instruction set option has a table left to take away. The argument stands unused.
 func lowLevelKernelNameOf(off isaMask) string {
 	return tableKernel{}.name()
 }

@@ -1,9 +1,9 @@
 //! Compares the codec against the vectors the Go package wrote.
 //!
-//! `testdata/vectors.bin` holds the field tables of the Go package, the parity shards it computes
-//! for every shape, shard size and matrix kind, and the block it reconstructs for every lost shard
-//! set. This test rebuilds each case in Rust and compares the bytes: a shard of a record holds its
-//! bytes, or its SHA-256 digest when the shard is too big to commit.
+//! `testdata/vectors.bin` holds the field tables of the Go package. The file holds the parity shards
+//! the package computes for every shape, shard size and matrix kind, and the block it reconstructs
+//! for every lost shard set. This test rebuilds each case in Rust and compares the bytes. A shard of
+//! a record holds its bytes, or its SHA-256 digest when the shard is too big to commit.
 //!
 //! `cargo xtask vectors` runs the Go test that writes the file.
 
@@ -471,8 +471,14 @@ fn data_shards(header: &Header) -> Vec<Vec<u8>> {
         .collect()
 }
 
-/// The 16 label bytes of one shard of one record: the tag of the record type, the shape, the shard
-/// size, the matrix kind, the case number and the shard index.
+/// The 16 label bytes of one shard of one record.
+///
+/// - The tag of the record type.
+/// - The shape, as the data count and the parity count.
+/// - The shard size.
+/// - The matrix kind.
+/// - The case number.
+/// - The shard index.
 fn seed(header: &Header, shard: usize) -> u64 {
     let mut label = [0u8; 16];
     label[0] = RECORD_ENCODE;

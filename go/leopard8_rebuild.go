@@ -2,20 +2,22 @@ package reedsolomon
 
 import "sync"
 
-// The rebuild of the GF(2^8) Leopard codec: the error locator, the transforms between the shards a
-// reader still has and the shards it lost, and the two writes that hand the answer back.
+// The rebuild of the GF(2^8) Leopard codec: the error locator and the transforms between the
+// shards a reader still has and the shards it lost. The last steps are the two writes that hand the
+// answer back.
 //
-// A lost shard is a root of the error locator, and the locator carries one multiply factor per position
-// of the rebuild transform: the parity positions first, of which the count past the real parity count is
-// padding, then the data positions. Multiplying every shard a reader still has by its factor and running
-// the two transforms leaves each lost shard in the buffer of its own position, again multiplied by that
-// position's factor, which the call undoes as it writes the shard out.
+// A lost shard is a root of the error locator. The locator carries one multiply factor per position of
+// the rebuild transform. The parity positions come first, then the data positions. The count of parity
+// positions past the real parity count is padding. The rebuild multiplies every shard a reader still
+// has by its factor and then runs the two transforms. The transforms leave each lost shard in the
+// buffer of its own position, again multiplied by the factor of that position. The call undoes that
+// last multiply as it writes the shard out.
 //
-// The factors depend on the shape and on which shards are missing alone, so a codec keeps the locators it
-// has evaluated. The key holds every lost shard of the call, data and parity both, and the mode of the
-// call, which is what tells two data-only rebuilds that lost different parity shards apart. A key of the
-// data losses alone would join those two calls on one entry and hand the second the factors of the first,
-// and the bytes it writes would then be those of a block that lost other shards.
+// The factors depend on the shape and on which shards are missing alone, so a codec keeps the locators
+// it has evaluated. The key holds every lost shard of the call, data and parity both, and the mode of
+// the call. The mode is what tells two data-only rebuilds that lost different parity shards apart. A
+// key of the data losses alone would join those two calls on one entry and hand the second the factors
+// of the first. The bytes such a call writes would then be those of a block that lost other shards.
 
 // leo8Words is the count of words the loss pattern of one shape fits in.
 const leo8Words = leo8Elements / 64
@@ -90,8 +92,8 @@ func buildLeo8Locator(enc *leopardFF8, lost []bool) leo8Locator {
 	return locator
 }
 
-// leo8LossPattern is the cache key of a loss pattern: one bit per shard of the shape that is missing,
-// and the sign of a call that rebuilds parity shards as well.
+// leo8LossPattern is the cache key of a loss pattern. The key holds one bit per shard of the shape that
+// is missing, and the sign of a call that rebuilds parity shards as well.
 func leo8LossPattern(lost []bool, parityToo bool) leo8LossKey {
 	key := leo8LossKey{parityToo: parityToo}
 	for i, missing := range lost {
@@ -102,10 +104,10 @@ func leo8LossPattern(lost []bool, parityToo bool) leo8LossKey {
 	return key
 }
 
-// Reconstruct rebuilds every shard of shards that is missing, data shards and parity shards both. A shard
-// is missing where it holds no byte, and a shard the call rebuilds keeps the memory it already has when
-// that reaches a whole shard and takes new memory otherwise. The shards that are present do not change,
-// and their bytes are not checked.
+// Reconstruct rebuilds every shard of shards that is missing, data shards and parity shards both. A
+// shard is missing where it holds no byte. A shard the call rebuilds keeps the memory it already has
+// when that reaches a whole shard, and takes new memory otherwise. The shards that are present do not
+// change, and their bytes are not checked.
 func (enc *leopardFF8) Reconstruct(shards [][]byte) error {
 	return enc.reconstruct(shards, enc.totalShards)
 }
@@ -127,13 +129,13 @@ func (enc *leopardFF8) ReconstructSome(shards [][]byte, required []bool) error {
 	return enc.reconstruct(shards, enc.dataShards)
 }
 
-// reconstruct rebuilds the missing shards of shards below last, which is the total shard count for a call
-// that rebuilds parity too and the data shard count for one that leaves a missing parity shard empty.
+// reconstruct rebuilds the missing shards of shards below last. last is the total shard count for a call
+// that rebuilds parity too, and the data shard count for one that leaves a missing parity shard empty.
 //
-// The checks run in the order the three calls share: the count of shards, then their sizes, then whether
-// there is anything to do, then whether enough shards are present to rebuild from, and then the shard
-// size. Whether a shard is missing is decided from the list as the call found it, so a shard the call
-// allocates is never taken for one a reader handed over.
+// The checks run in the order the three calls share. The count of shards comes first, then the sizes of
+// the shards, then whether there is anything to do. Whether enough shards are present to rebuild from
+// comes next, and the shard size last. Whether a shard is missing is decided from the list as the call
+// found it, so a shard the call allocates is never taken for one a reader handed over.
 func (enc *leopardFF8) reconstruct(shards [][]byte, last int) error {
 	size, err := enc.blockSize(shards, true)
 	if err != nil {
@@ -224,9 +226,9 @@ func (work *leo8Rebuild) release() {
 	work.enc.workAlloc.Put(work.take)
 }
 
-// run rebuilds the lost shards over the bytes [start, stop) of every shard: the inputs multiplied by
-// their factor, the two transforms with the formal derivative between them, and the outputs multiplied by
-// their factor again.
+// run rebuilds the lost shards over the bytes [start, stop) of every shard. run multiplies the inputs
+// by their factor. The two transforms run with the formal derivative between them, and run multiplies
+// the outputs by their factor again.
 func (work *leo8Rebuild) run(shards [][]byte, lost []bool, locator leo8Locator, positions []int, start, stop int) {
 	n, m, k, p := work.enc.n, work.enc.m, work.enc.dataShards, work.enc.parityShards
 	kernels := work.enc.kernels
@@ -235,8 +237,9 @@ func (work *leo8Rebuild) run(shards [][]byte, lost []bool, locator leo8Locator, 
 		work.buf[i] = work.take[i][:length]
 	}
 	// The inputs. A position whose shard is missing, the padding past the real parity shards, and the
-	// buffers behind the last data position are zeros; a position that does have a shard enters
-	// multiplied by its factor, which is the row of the identity for a factor that names the multiplier 1.
+	// buffers behind the last data position are cleared to zeros. A position that does have a shard
+	// enters multiplied by its factor. Where a factor names the multiplier 1, its coefficient is the
+	// row of the identity.
 	for i := range n {
 		switch {
 		case i < p && !lost[k+i]:

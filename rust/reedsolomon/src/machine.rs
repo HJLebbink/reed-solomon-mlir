@@ -29,8 +29,8 @@ use crate::Kernel;
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
-/// The bytes of the argument word of one coefficient of a GFNI kernel: the 8x8 bit matrix of the multiply. It is
-/// the operand of the affine transform.
+/// The bytes of the argument word of one coefficient of a GFNI kernel: the 8x8 bit matrix of the multiply, which
+/// is the operand of the affine transform.
 const GFNI_WORD: usize = 8;
 
 /// The bytes of one nibble table: the 16 entries a shuffle looks one nibble up in.
@@ -62,8 +62,8 @@ pub type KernelFn = unsafe extern "C" fn(
 );
 
 /// The signature every generated kernel of the four amd64 tables is entered with, in the System V convention
-/// of x86-64. Rust on Windows uses another convention for `extern "C"`, so naming this one outright lets one
-/// declaration serve both systems. The crate tests use it, and it may change in any release.
+/// of x86-64. Rust on Windows uses another convention for `extern "C"`, so naming the System V convention
+/// outright lets one declaration serve both systems. The crate tests use it, and it may change in any release.
 #[cfg(target_arch = "x86_64")]
 #[doc(hidden)]
 pub type KernelFn = unsafe extern "sysv64" fn(
@@ -208,10 +208,10 @@ struct Plans {
 }
 
 impl Plans {
-    /// Keeps `plan` as the plan of `key` and drops the plans kept longest until the cache again holds at most
+    /// Keeps `plan` as the plan of `key`. Drops the plans kept longest until the cache again holds at most
     /// [`MAX_CACHE_PATTERNS`] plans and at most [`MAX_CACHE_BYTES`] of coefficient bytes. The plan kept last
-    /// always stays, so a plan of more coefficients than [`MAX_CACHE_BYTES`] is all the cache holds. `key` names
-    /// a coding the caller looked for in the cache and did not find.
+    /// always stays, so a plan of more coefficients than [`MAX_CACHE_BYTES`] is all the cache holds. `key`
+    /// names a coding the caller looked for in the cache and did not find.
     fn keep(&mut self, key: ArgKey, plan: Arc<Plan>) {
         debug_assert!(
             !self.by_key.contains_key(&key),
@@ -238,7 +238,7 @@ impl Plans {
 /// The tables one kernel walks and the plans of the codings it has seen.
 ///
 /// A storage server rebuilds the same matrix for every block of an object, so a plan is kept once its coding
-/// is seen, as the Go package does.
+/// is seen. The Go package keeps its plans the same way.
 pub(crate) struct Dispatch {
     /// The tables a coding walks, in the order of preference.
     tables: Vec<&'static Kernels>,
@@ -392,8 +392,8 @@ impl Dispatch {
         )
     }
 
-    /// Codes one call as [`Kernel::code`] does: with the plan of its coding, or with the portable kernel where
-    /// the shards differ in length or no table serves the shape.
+    /// Codes one call as [`Kernel::code`] does. The call runs the plan of its coding. Where the shards differ
+    /// in length, or where no table serves the shape, the call runs the portable kernel.
     pub fn code(&self, coefs: &[u8], inputs: &[&[u8]], outputs: &mut [&mut [u8]], clear: bool) {
         let plan = call_width(inputs, outputs).and_then(|width| {
             self.plan(coefs, inputs.len(), outputs.len(), clear)
@@ -414,8 +414,8 @@ impl Dispatch {
 
 /// Runs the parts of a plan over one call, whose shards all hold `width` bytes. Each part runs its kernel over
 /// the bytes one pass of the widest block loop covers. A part with a wide build runs that build over the head of
-/// that range and its narrow build over the rest. What a pass leaves goes to the masked kernel of the plan where
-/// it has one, and to the portable kernel where it has none. The answer says what coded the call.
+/// that range and its narrow build over the rest. What a pass leaves goes to the masked kernel of the plan, or
+/// to the portable kernel where the plan has no masked kernel. The answer says what coded the call.
 fn run_plan(
     plan: &Plan,
     coefs: &[u8],
@@ -440,16 +440,17 @@ fn run_plan(
         debug_assert!(part.in_from + part.inputs <= in_headers.len());
         debug_assert!(part.out_from + part.outputs <= out_headers.len());
         debug_assert!(n != 0);
-        // SAFETY: `call_width` proved that every input and every output reaches `start + n` bytes, so the kernel
-        // touches only bytes of a live slice. Each list holds one 24-byte entry per shard, the part indexes from
-        // its own corner, and the counts of that corner are those of the kernel. The kernel loads only the base
-        // pointer of an entry, one word at 8-byte alignment. The argument holds the affine matrix word or the
-        // nibble block of every coefficient of the part, which is what the kernel was built to read, or nothing
-        // where its code holds the default matrix inside itself. The kernel is entered at its start, aligned to
-        // 64 bytes, with the five arguments in the registers of its convention: X0 to X4 on arm64, and RDI,
-        // RSI, RDX, RCX and R8 on x86-64. It moves the stack pointer before it stores anything, it calls
-        // nothing, and it keeps every register its convention makes it keep, which `xtask lower` checked in the
-        // object file. No x86-64 kernel reaches deeper than the guard page of a Windows stack.
+        // SAFETY: `call_width` proved that every input and every output reaches `start + n` bytes, so the
+        // kernel touches only bytes of a live slice. Each header list holds one 24-byte entry per shard. The
+        // part indexes from its own corner, and the counts of that corner are those of the kernel. The kernel
+        // loads only the base pointer of an entry, one word at 8-byte alignment. The argument holds the
+        // affine matrix word or the nibble block of every coefficient of the part, which is what the kernel
+        // was built to read. Where the code of the kernel holds the default matrix inside itself, the argument
+        // is empty. The kernel is entered at its start, aligned to 64 bytes. Its five arguments sit in the
+        // registers of its convention: X0 to X4 on arm64, RDI, RSI, RDX, RCX and R8 on x86-64. The kernel
+        // moves the stack pointer before it stores anything, and it calls nothing. It keeps every register its
+        // convention makes it keep, which `xtask lower` checked in the object file. No x86-64 kernel reaches
+        // deeper than the guard page of a Windows stack.
         unsafe {
             (kernel)(
                 part.matrix.as_ptr().cast(),
@@ -462,9 +463,10 @@ fn run_plan(
     };
     if whole != 0 {
         for part in plan.parts.iter() {
-            // The wide build covers the head of the range, over the largest multiple of its pass that the range
-            // holds. The narrow build of the part covers what that leaves, which is a multiple of its own pass
-            // because the range of a plan is a multiple of the widest narrow pass of its parts.
+            // The wide build covers the head of the range, over the largest multiple of its pass that the
+            // range holds. The narrow build of the part covers what the wide build leaves. That remainder is
+            // a multiple of the narrow pass, because the range of a plan is a multiple of the widest narrow
+            // pass of its parts.
             let head = part.wide.map_or(0, |(wide, bytes)| {
                 let head = whole & !(bytes - 1);
                 if head != 0 {
@@ -479,7 +481,7 @@ fn run_plan(
     }
     match tail {
         // The masked kernel reads and writes no byte at or above `width`, which is where the count it is given
-        // stops, and it reads the argument of the single part.
+        // stops. The masked kernel reads the argument of the single part.
         Some(tail) => {
             run(&plan.parts[0], tail, whole, width - whole);
             if whole == 0 {
@@ -526,8 +528,8 @@ fn run_once(plan: Option<Plan>, coefs: &[u8], inputs: &[&[u8]], outputs: &mut [&
 }
 
 /// Checks that a call of one row or one pair matches the kernel: the shape, the coefficient count, and one byte
-/// count for every shard. The machine code trusts all three, so these asserts run in a release build too, where
-/// a wrong call would read past the shards.
+/// count for every shard. The machine code trusts all three. These asserts run in a release build too, where a
+/// wrong call would read past the shards.
 fn check_call(
     kernel_inputs: usize,
     kernel_outputs: usize,
@@ -587,8 +589,9 @@ fn headers_out(outputs: &mut [&mut [u8]]) -> Vec<SliceHeader> {
         .collect()
 }
 
-/// The plan of `coefs` for the shape of `inputs` by `outputs`: the row of the shape of the first table that
-/// holds one the coefficients allow, else the groups of the grid of that table where its grid holds pairs.
+/// The plan of `coefs` for the shape of `inputs` by `outputs`. The plan names the first row of that shape, in
+/// the table order, whose coefficients the coding may run. Where a table holds no such row, the plan names the
+/// groups of the grid of that table, and only where the grid of that table holds pairs.
 fn plan_of(
     tables: &[&'static Kernels],
     coefs: &[u8],
@@ -648,8 +651,8 @@ fn plan_of_row(kernels: &Kernels, row: &Row, coefs: &[u8], clear: bool) -> Optio
     })
 }
 
-/// The build of `pair` that fits a part that writes its outputs or one that binary XORs into them, with its
-/// wide build and that pass where the pair holds one.
+/// The build of `pair` for a part, with the wide build of that form and its pass. The `writes` argument says
+/// whether the part writes its outputs or binary XORs into them.
 fn builds(pair: &Pair, writes: bool) -> (KernelFn, Option<(KernelFn, usize)>) {
     if writes {
         (pair.kernel, pair.wide.map(|(bytes, wide, _)| (wide, bytes)))
@@ -658,9 +661,9 @@ fn builds(pair: &Pair, writes: bool) -> (KernelFn, Option<(KernelFn, usize)>) {
     }
 }
 
-/// The plan of one call of one kernel pair, in the build that fits `clear`. Where the pair has a wide build, the
-/// part names it, and [`run_plan`] runs it over the head of the range. `inputs` is the stride of the matrix
-/// rows, so the argument of the pair covers the whole matrix.
+/// The plan of one call of one kernel pair, in the build that fits `clear`. Where the pair has a wide build,
+/// the part names that build. [`run_plan`] runs the wide build over the head of the range. `inputs` is the
+/// stride of the matrix rows, so the argument of the pair covers the whole matrix.
 fn plan_of_pair(kernels: &Kernels, pair: &Pair, coefs: &[u8], inputs: usize, clear: bool) -> Plan {
     let (kernel, wide) = builds(pair, clear);
     Plan {
@@ -680,12 +683,12 @@ fn plan_of_pair(kernels: &Kernels, pair: &Pair, coefs: &[u8], inputs: usize, cle
     }
 }
 
-/// The plan that codes the shape with the kernel pairs of the grid of one table: the inputs and the outputs cut
-/// into groups of at most [`GROUP_MAX`], and one call per pair of groups.
+/// The plan that codes the shape with the kernel pairs of the grid of one table. The inputs and the outputs are
+/// cut into groups of at most [`GROUP_MAX`], and one kernel call runs per pair of groups.
 ///
-/// The head group of inputs writes an output group and the later groups binary XOR into it, as they do where the
-/// coding keeps what the outputs hold. A group of only zero coefficients is left out, which lets a coding of only
-/// zero coefficients run no kernel.
+/// The head group of inputs writes an output group. The later groups binary XOR into that output group, as
+/// they do where the coding keeps what the outputs hold. The plan leaves out a group of only zero coefficients,
+/// so a coding of only zero coefficients runs no kernel.
 fn plan_of_groups(
     kernels: &Kernels,
     coefs: &[u8],
@@ -729,8 +732,8 @@ fn plan_of_groups(
     })
 }
 
-/// Whether one corner of a coding multiplies nothing. `coefs` is flat and row-major with `stride` coefficients
-/// per row, and the corner starts at `in_from`.
+/// Whether one corner of a coding multiplies nothing. `coefs` is flat and row-major, with `stride` coefficients
+/// per row. The corner covers `inputs` coefficients of each of `outputs` rows, from `in_from` and `out_from`.
 fn coefs_zero(
     coefs: &[u8],
     stride: usize,
@@ -746,9 +749,9 @@ fn coefs_zero(
 }
 
 /// The coefficient argument a generated kernel reads, in the form the table names. The argument of
-/// `coefs[(out_from + i) * stride + in_from + j]` sits at entry `j * outputs + i`: one [`GFNI_WORD`] of affine
-/// matrix for a GFNI table, one nibble block of twice the vector length for the other family. `stride` is the
-/// count of inputs of the coding.
+/// `coefs[(out_from + i) * stride + in_from + j]` sits at entry `j * outputs + i`. A GFNI table keeps one
+/// [`GFNI_WORD`] of affine matrix in that entry, and the other family keeps one nibble block of twice the
+/// vector length. `stride` is the count of inputs of the coding.
 fn argument(
     kernels: &Kernels,
     coefs: &[u8],
@@ -806,10 +809,10 @@ fn gfni_word(coef: u8) -> u64 {
     word
 }
 
-/// Fills `block` with the two nibble tables of a multiply by `coef`: the low-nibble table repeated across the
-/// `vector_len` bytes at the head of the block, and the high-nibble table across the `vector_len` bytes after it.
-/// The table of a nibble sits in every 16-byte copy of the half it is looked up in, because a data vector of the
-/// wider target spans more than the half the other target reads.
+/// Fills `block` with the two nibble tables of a multiply by `coef`. The low-nibble table is repeated across the
+/// `vector_len` bytes at the head of the block, and the high-nibble table across the `vector_len` bytes after
+/// it. The table of a nibble sits in every 16-byte copy of the half that nibble is looked up in. A data vector
+/// of the wider target spans more than the half the other target reads.
 fn table_block(coef: u8, vector_len: usize, block: &mut [u8]) {
     let row = &MUL_TABLE[usize::from(coef)];
     for nibble in 0..NIBBLE_TABLE {
@@ -836,9 +839,9 @@ mod tests {
     /// coefficients, so 16 of them fill [`MAX_CACHE_BYTES`] exactly.
     const WIDE: usize = 256;
 
-    /// The build a fixture row names. No test runs it: a test reads the name of the plan a dispatch picks, so a
-    /// fixture row needs a function pointer and never calls it. The two spellings are the two declarations of
-    /// [`KernelFn`].
+    /// The build a fixture row names. No test runs it. A test reads the name of the plan a dispatch picks, so a
+    /// fixture row needs a function pointer and never calls that pointer. The two spellings are the two
+    /// declarations of [`KernelFn`].
     #[cfg(target_arch = "aarch64")]
     unsafe extern "C" fn unused_build(
         _matrix: *const u8,
@@ -859,9 +862,9 @@ mod tests {
     ) {
     }
 
-    /// A table-family row of one shape: the row reads the coefficients of the coding it plans, so every coding of
-    /// that shape gets a plan of one part. The pass width of 64 bytes matters to no test, because a test runs no
-    /// part.
+    /// A table-family row of one shape. The row reads the coefficients of the coding it plans, so every coding
+    /// of that shape gets a plan of one part. The pass width of 64 bytes matters to no test, because a test
+    /// runs no part.
     const fn table_row(name: &'static str, inputs: usize, outputs: usize) -> Row {
         Row {
             name,
@@ -896,7 +899,9 @@ mod tests {
     }
 
     /// `count` coefficients of a coding, drawn from `seed`. Two codings of one seed are the same coding, and two
-    /// codings of different seeds differ.
+    /// codings of different seeds differ. The draw is the 64-bit linear congruential generator with the
+    /// constants of Knuth's MMIX. Each byte comes from bits 33 to 40 of the state, because the low bits of such
+    /// a generator repeat with a short period.
     fn coefs(seed: u64, count: usize) -> Vec<u8> {
         let mut state = seed;
         (0..count)
@@ -934,7 +939,7 @@ mod tests {
     }
 
     /// The invariant: a coding whose plan the cache dropped gets the same kernels when the dispatch sees that
-    /// coding again, because dropping a plan costs only the work of building the plan again.
+    /// coding again. Dropping a plan costs only the work of building the plan again.
     #[test]
     fn a_coding_whose_plan_the_cache_dropped_gets_the_same_kernels_again() {
         let cache = dispatch();
@@ -946,8 +951,8 @@ mod tests {
             cache.holds_plan(&first, INPUTS, OUTPUTS, true),
             "the first coding kept its plan"
         );
-        // The churn is longer than the cache and holds the coding of `first` nowhere in it, so the cache drops
-        // that plan before the coding of `first` is seen again.
+        // The churn is longer than the cache and holds the coding of `first` nowhere in it. The cache therefore
+        // drops that plan before the coding of `first` is seen again.
         for seed in 100..1300u64 {
             cache
                 .plan_name(&coefs(seed, INPUTS * OUTPUTS), INPUTS, OUTPUTS, true)

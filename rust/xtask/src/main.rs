@@ -1,11 +1,12 @@
 //! The developer commands of this workspace, run as `cargo xtask <command>` from `rust/`.
 //!
 //! `lower` writes the machine code of the kernels of the mlir directory into the Go assembly of the
-//! reedsolomon package: the GF(2^8) kernels of the table and coefficient-bit families and the
-//! Leopard kernels of the butterflies and the multiplies of a codec. `test` names a package with `--out` and runs the checks of that package, or runs the checks
-//! of this workspace when it names none. `vectors` rewrites the vector file from the Go package at
-//! the commit the file records, and `bench` times the package of `--out` against the tree of
-//! `--base`, or against a copy of the Go package of Klaus Post when `--base` says `upstream`.
+//! reedsolomon package. The command writes the GF(2^8) kernels of the table and coefficient-bit
+//! families and the Leopard kernels of the butterflies and the multiplies of a codec. `test` names a
+//! package with `--out` and runs the checks of that package, or runs the checks of this workspace
+//! when it names none. `vectors` rewrites the vector file from the Go package at the commit the file
+//! records. `bench` times the package of `--out` against the tree of `--base`, or against a copy of
+//! the Go package of Klaus Post when `--base` says `upstream`.
 //!
 //! The exit status is 0 when the command ran, 1 when a step of it failed and 2 when the command line
 //! itself was wrong.
@@ -70,9 +71,10 @@ const VECTOR_WRITER: &str = "rust/reedsolomon/testdata/rs_vectors_test.go";
 const VECTORS_MODULE: &str = "github.com/klauspost/reedsolomon";
 
 /// The commit of that package the vector file records. Every byte of the file is what the encode and
-/// reconstruct code of that commit computed with the tables it multiplies with, so the file answers
-/// for one commit and for no other. The command asks the go command for this commit, which reports
-/// the directory of the download, and the copy it runs the writer in comes from that directory.
+/// reconstruct code of that commit computed with the tables that code multiplies with. The file
+/// therefore answers for one commit and for no other. The command asks the go command for this
+/// commit, and the go command reports the directory of the download. The copy the command runs the
+/// writer in comes from that directory.
 const VECTORS_COMMIT: &str = "ebd05f389750fdcb289acb6ee22706b5a77842ed";
 
 /// The detail of the help of the vectors command, beside its summary.
@@ -149,9 +151,9 @@ smallest and the largest run of each tree, the ratio of the two medians and the 
 each of the two trees ran. The test TestGF256GridMethods of the package of go/ names
 the method of go/, read out of the dispatch that the codec of the row built. The
 column of upstream is no measurement: it is one rule of this tool, upstream_method of
-bench.rs, which is codeSomeShards of reedsolomon.go of the package of Klaus Post read
-for one goroutine, answering on the architecture, the option set and the shape of the
-row. The file says so above the table. --print-rule amd64 and --print-rule arm64 print
+bench.rs, which is the rule that the coding path of upstream answers with for one
+goroutine, answering on the architecture, the option set, the machine and the shape of
+the row. The file says so above the table. --print-rule amd64 and --print-rule arm64 print
 that rule for every row of the grid without building or timing anything, which needs no
 --base, on a machine where every kernel family of that architecture stands.";
 
@@ -344,8 +346,9 @@ fn paths_of(m: &ArgMatches) -> Paths {
     }
 }
 
-/// The code the tool ends with after a command ran: 0 when it finished, 1 after the line that says
-/// what it failed on, named by `label` the way its own complaints name it.
+/// The code the tool ends with after a command ran. The code is 0 when the command finished, and 1
+/// after the line that says what the command failed on. `label` names the command in that line, the
+/// way the command's own complaints name it.
 fn code_of(x: &Out, label: &str, ran: Result<(), String>) -> i32 {
     match ran {
         Ok(()) => 0,
@@ -437,8 +440,8 @@ fn command(color: clap::ColorChoice) -> ClapCommand {
                     Arg::new("base")
                         .long("base")
                         .value_name("dir")
-                        .required(false)
-                        .help("the tree to time against, or \"upstream\" for the Go package of Klaus Post at the commit the tool pins (required, unless --print-rule names an architecture)"),
+                        .required_unless_present("print-rule")
+                        .help("the tree to time against, or \"upstream\" for the Go package of Klaus Post at the commit the tool pins"),
                 )
                 .arg(
                     Arg::new("package")
@@ -495,6 +498,7 @@ fn command(color: clap::ColorChoice) -> ClapCommand {
                     Arg::new("report")
                         .long("report")
                         .value_name("file")
+                        .conflicts_with("tags")
                         .help("write the Markdown report of the run to file, which holds the method of both trees beside the table (only --base upstream writes it)"),
                 )
                 .arg(
@@ -667,9 +671,13 @@ fn command(color: clap::ColorChoice) -> ClapCommand {
         )
 }
 
-/// The flags of the places a command of the GF(2^8) tooling looks in: the LLVM tools, the MLIR
-/// sources, the package the kernels go into, the networks of the coefficient-bit family, and the work
-/// directory the files of the run are written into.
+/// The flags of the places a command of the GF(2^8) tooling looks in.
+///
+/// - `--llvm` names the directory of the LLVM and MLIR tools.
+/// - `--mlir` names the directory of the MLIR sources.
+/// - `--out` names the package the kernels go into.
+/// - `--nets` names the networks of the coefficient-bit family.
+/// - `--work` names the work directory the files of the run are written into.
 fn path_args() -> Vec<Arg> {
     vec![
         Arg::new("llvm")
@@ -700,9 +708,11 @@ fn work_arg() -> Arg {
         .help("the directory the files of the run are written into, which every run removes again when it is done (default: target/xtask under the rust directory of this repository)")
 }
 
-/// The `--color` flag of every command. The flag is the only source of the choice: `auto` colors the
-/// output when the standard output is a terminal, `always` colors it wherever it goes, and `never`
-/// leaves the text as it is.
+/// The `--color` flag of every command. The flag is the only source of the choice.
+///
+/// - `auto` colors the output when the standard output is a terminal.
+/// - `always` colors the output wherever it goes.
+/// - `never` leaves the text as it is.
 fn color_arg() -> Arg {
     Arg::new("color")
         .long("color")
@@ -751,8 +761,9 @@ impl Dirs {
     }
 }
 
-/// Runs `cargo test`: the unit tests, the vector comparison against the file the Go package wrote,
-/// and the property tests of the codec.
+/// Runs the checks of this workspace: `cargo fmt --check`, `cargo clippy` and `cargo test`. The run
+/// of `cargo test` holds the unit tests, the vector comparison against the file the Go package
+/// wrote, and the property tests of the codec.
 fn run_test(dirs: &Dirs) -> i32 {
     for (program, args) in [
         ("cargo", &["fmt", "--check", "--all"][..]),
@@ -771,12 +782,13 @@ fn run_test(dirs: &Dirs) -> i32 {
 }
 
 /// Rewrites the vector file by running the Go test that writes it. The Go package computes the
-/// vectors, so this is the only way to change the file, and the Rust tests then compare against what
-/// Go computed. The command works on a copy of the package: the copy comes from `package` when the
-/// flag names a directory, and from the pinned commit that the go command downloads when it names
-/// none. The command copies the package into the work directory, makes the copy writable and adds the
-/// test that lives beside the vector file in the testdata directory of the Rust crate. The name of
-/// the vector file goes to that test behind the `--args` that ends the arguments of the go command.
+/// vectors, so this is the only way to change the file. The Rust tests then compare against what Go
+/// computed. The command works on a copy of the package. The copy comes from `package` when the flag
+/// names a directory, and from the pinned commit that the go command downloads when the flag names
+/// none. The command copies the package into the work directory and makes the copy writable. The
+/// command also adds the test that lives beside the vector file in the testdata directory of the
+/// Rust crate. The name of the vector file goes to that test behind the `--args` that ends the
+/// arguments of the go command.
 fn run_vectors(x: &Out, dirs: &Dirs, package: &str, work: &str) -> i32 {
     if !package.is_empty() && !lower::is_package_root(package) {
         eprintln!(
@@ -856,10 +868,11 @@ fn run_vectors(x: &Out, dirs: &Dirs, package: &str, work: &str) -> i32 {
     }
 }
 
-/// Asks the go command for the pinned commit of the package the vectors are the output of and returns
-/// the directory of the download that its report names. The go command takes its cache, its proxy and
-/// everything else from the configuration it keeps for itself, which is how a program started by name
-/// is configured. The bench command copies that same commit for its upstream base.
+/// Asks the go command for the pinned commit of the package the vectors are the output of. Returns
+/// the directory of the download that the report of the go command names. The go command takes its
+/// cache, its proxy and everything else from the configuration it keeps for itself, which is how a
+/// program started by name is configured. The bench command copies that same commit for its upstream
+/// base.
 pub(crate) fn download_package(run: &Path) -> Result<PathBuf, String> {
     let target = format!("{VECTORS_MODULE}@{VECTORS_COMMIT}");
     let args = ["mod", "download", "-json", target.as_str()];
@@ -900,8 +913,8 @@ fn download_dir(text: &str) -> Result<PathBuf, String> {
 }
 
 /// Copies the package of `source` into `target`, which is the directory the command runs the writer
-/// in. Every file of the copy is written anew instead of copied with its mode, because the download
-/// directory of the go command holds its files read only and the copy has to hold writable ones.
+/// in. Every file of the copy is written anew instead of copied with its mode. The download directory
+/// of the go command holds its files read only, and the copy has to hold writable ones.
 fn copy_package(source: &Path, target: &Path) -> Result<(), String> {
     fs::create_dir_all(target).map_err(|e| format!("{}: {e}", target.display()))?;
     let entries = fs::read_dir(source).map_err(|e| format!("{}: {e}", source.display()))?;
@@ -946,9 +959,9 @@ fn run(program: &str, args: &[&str], dir: &PathBuf) -> i32 {
 mod tests {
     use super::*;
 
-    /// Says that the directory of the download is the one the JSON report of the go command names,
-    /// whether that path is written with slashes or with the escaped backslashes of a Windows report.
-    /// A report that names no directory is a run that got nothing.
+    /// Says that the directory of the download is the one the JSON report of the go command names.
+    /// The report may write that path with slashes or with the escaped backslashes of a Windows
+    /// report. A report that names no directory is a run that got nothing.
     #[test]
     fn the_directory_of_the_download_comes_from_the_report() {
         let report = "\
@@ -983,8 +996,8 @@ mod tests {
     }
 
     /// Says that the copy of a package holds every file of the directory it was made from, the nested
-    /// ones too, and that a file the source holds read only comes out writable, which is what the
-    /// download directory of the go command needs.
+    /// ones too. A file the source holds read only comes out writable, which is what the download
+    /// directory of the go command needs.
     #[test]
     fn the_copy_of_a_package_holds_writable_files() {
         let work = WorkDir::of_test();

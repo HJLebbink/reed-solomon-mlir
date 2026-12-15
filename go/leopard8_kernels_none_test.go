@@ -3,9 +3,9 @@
 package reedsolomon
 
 // The set of kernels a codec of GF(2^8) is expected to multiply with where no generated kernel of the
-// Leopard family is built: an architecture whose kernels this package does not hold, or a build that
-// leaves the assembly or the byte shuffle out.
+// Leopard family is built. The cases are an architecture whose kernels this package does not hold, or
+// a build that leaves the assembly or the byte shuffle out.
 
-// leo8ExpectedSet answers nil: this build installs no set of kernels, so every codec of GF(2^8)
-// multiplies with the portable path, whatever the instruction set options named.
+// leo8ExpectedSet answers nil. This build installs no set of kernels. Every codec of GF(2^8)
+// therefore multiplies with the portable path, whatever the instruction set options named.
 func leo8ExpectedSet(off isaMask) *leoKernelSet8 { return nil }

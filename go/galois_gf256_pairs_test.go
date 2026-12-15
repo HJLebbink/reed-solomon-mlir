@@ -9,10 +9,10 @@ import (
 	"testing"
 )
 
-// Two files decide which kernel a shape runs:
+// Two files decide which kernel a shape runs.
 //
-//   - the rows of a dispatch table, which a developer writes by hand, each naming the kernel that
-//     measured fastest for its shape;
+//   - the rows of a dispatch table, which a developer writes by hand. Each row names the kernel
+//     that measured fastest for its shape.
 //   - the kernel pairs of the grid, which the lowering writes from the setting each target pins in
 //     small_knobs of kernels.rs.
 //
@@ -26,8 +26,9 @@ import (
 // TestGf256SmallPairsFollowTheRowsOfTheirShape checks, for every table with kernel pairs, that the pair of
 // each shape of the grid runs the kernel of the row of that shape. It skips three kinds of row:
 //
-//   - a coefficient-bit row, because its kernel reads no coefficients and never serves as a pair;
-//   - a row with more than gf256GroupMax inputs or outputs, because the grid holds no pair of its shape;
+//   - a coefficient-bit row, because its kernel reads no coefficients and never serves as a pair.
+//   - a row with more than gf256GroupMax inputs or outputs, because the grid holds no pair of its
+//     shape.
 //   - every row of a table without pairs, such as avx512bw, whose grouped codings run the avx2 pairs.
 //
 // A row above gf256PairBlock bytes per pass whose pair has no wide build is checked for one fact only:
@@ -78,10 +79,10 @@ func TestGf256SmallPairsFollowTheRowsOfTheirShape(t *testing.T) {
 // that carries that kernel is the wide one where the row covers more than gf256PairBlock bytes per loop
 // iteration, and the narrow one otherwise. The checks on that build:
 //
-//   - it is the kernel of the row;
-//   - its add build is the "_xor" build of that kernel, and the add kernel of the row, where the row has
-//     one;
-//   - one loop iteration of both covers the same bytes.
+//   - the kernel of the build is the kernel of the row.
+//   - the add build is the "_xor" build of that kernel, and the add kernel of the row, where the
+//     row has one.
+//   - one loop iteration of the build and of the row covers the same bytes.
 func gf256CheckPairFollowsRow(t *testing.T, d *gf256Dispatch, r *gf256Row, s *gf256Small) {
 	t.Helper()
 	over, add, block := s.kernel, s.addKernel, s.bytes
@@ -108,10 +109,11 @@ func gf256CheckPairFollowsRow(t *testing.T, d *gf256Dispatch, r *gf256Row, s *gf
 }
 
 // TestGf256SmallPairsKeepEveryPassWithinUpstreamsPiece checks, for every kernel pair of every table with
-// pairs, that one loop iteration of its narrow kernels stays within gf256PairBlock bytes. That count is
-// the bytes upstream hands a kernel for one piece of its work, and the export of the package rounds every
-// coding down to it. A pair whose setting of the shape covers more than that names a wide build of both
-// forms, over a pass above the block that is a whole count of the narrow pass.
+// pairs, that one loop iteration of the narrow kernels of the pair stays within gf256PairBlock bytes.
+// That count is the bytes upstream hands a kernel for one piece of its work, and the export of the
+// package rounds every coding down to it. A pair whose setting of the shape covers more than that names
+// a wide build of both forms. The wide pass of that build is above the block, and it is a whole count
+// of the narrow pass.
 func TestGf256SmallPairsKeepEveryPassWithinUpstreamsPiece(t *testing.T) {
 	for _, tt := range gf256TestTables() {
 		d := tt.d

@@ -7,15 +7,15 @@ import (
 	"testing"
 )
 
-// The records of the low level calls, which upstream wrote with the writer that sits
-// in testdata/lowlevel beside its file.
+// The records of the low level calls. Upstream wrote the file with the writer that sits in
+// testdata/lowlevel beside its file.
 //
-// testdata/lowlevel/records.bin holds, for GalMulSlice and GalMulSliceXor, every coefficient and
-// every input length of the record set, started from an out that is longer than its in and filled
-// with pseudo-random bytes. It holds Inv of every element and the message of every panic that a
-// short out raises. The bytes a call read are not in the file: refFill builds them here and in the
-// writer the same way, so a record holds only the answer, as a digest of the whole out of a case
-// next to the first bytes of that digest.
+// testdata/lowlevel/records.bin holds a record for every coefficient and every input length of the
+// record set, for GalMulSlice and GalMulSliceXor. A case starts from an out that is longer than its
+// in and filled with pseudo-random bytes. The file holds Inv of every element and the message of
+// every panic that a short out raises. The bytes a call reads are not in the file. refFill builds
+// them here and in the writer the same way. A record holds only the answer: the digest of the whole
+// out of a case, next to the first bytes of that digest.
 //
 // The file lies under testdata of this directory, so no build of the package compiles anything
 // there. A copy of the package that travels without the file skips these tests.
@@ -39,9 +39,9 @@ const (
 // TestLowLevelRecordsMatchUpstream replays every record of the file: the same input, the
 // same out before the call, the same call, and the same digest of what the call wrote.
 //
-// The invariant the test guards: for one coefficient and one input length, the bytes a call wrote
-// are the products of the field, and the bytes of out past len(in) are the bytes the caller left
-// there.
+// The invariant is that a call writes the products of the field. The first len(in) bytes of out
+// hold those products for one coefficient and one input length. The bytes of out past len(in) stay
+// the bytes the caller left there.
 func TestLowLevelRecordsMatchUpstream(t *testing.T) {
 	r := &recordCursor{name: refFile, data: readRecordFile(t, refFile, true)}
 	var fails cappedFails
@@ -156,11 +156,12 @@ func TestLowLevelRecordsMatchUpstream(t *testing.T) {
 }
 
 // TestLowLevelTableLoopsMatchTheFieldTable checks the portable loops of lowlevel.go against the
-// field table they multiply with, over the lengths that make their eight-byte steps start and stop.
+// field table the loops multiply with. The lengths of the test make the eight-byte steps of the
+// loops start and stop.
 //
-// The invariant the test guards: the bytes the loops wrote are the products of the field, and what
-// a step of eight bytes leaves behind the last whole step is multiplied the same way as what it
-// covers.
+// The invariant is that the bytes the loops wrote are the products of the field. The bytes that a
+// step of eight bytes leaves behind the last whole step are multiplied the same way as the bytes
+// the step covers.
 func TestLowLevelTableLoopsMatchTheFieldTable(t *testing.T) {
 	for c := 0; c < 256; c++ {
 		for n := 0; n <= 200; n++ {
@@ -195,9 +196,9 @@ func TestLowLevelTableLoopsMatchTheFieldTable(t *testing.T) {
 // TestLowLevelXorIntoEmptyBytesWritesThePlainProduct checks one call against the other: the XOR
 // form into bytes that hold nothing writes what the plain form writes.
 //
-// The invariant the test guards: the two calls add the same products to the same bytes, so an out
-// that started empty holds the product of every input byte and the coefficient, whichever call the
-// caller chose.
+// The invariant is that the two calls add the same products to the same bytes. An out that started
+// empty holds the product of every input byte and the coefficient. The call the caller chose makes
+// no difference.
 func TestLowLevelXorIntoEmptyBytesWritesThePlainProduct(t *testing.T) {
 	var l LowLevel
 	for c := 0; c < 256; c++ {
@@ -218,8 +219,8 @@ func TestLowLevelXorIntoEmptyBytesWritesThePlainProduct(t *testing.T) {
 
 // TestLowLevelInvIsTheFieldInverse checks Inv against the multiply of the field.
 //
-// The invariant the test guards: the inverse of an element multiplied with that element is 1, and
-// only 0, which has no inverse, answers with 0.
+// The invariant is that the inverse of an element multiplied with that element is 1. Only 0 answers
+// with 0, because 0 has no inverse.
 func TestLowLevelInvIsTheFieldInverse(t *testing.T) {
 	if Inv(0) != 0 {
 		t.Errorf("Inv(0) = %d, expected 0", Inv(0))
@@ -232,10 +233,10 @@ func TestLowLevelInvIsTheFieldInverse(t *testing.T) {
 }
 
 // TestLowLevelWritesNoBytePastTheInput checks the two calls on an out that is a window of a bigger
-// buffer, which no record of the file covers.
+// buffer. No record of the file covers such an out.
 //
-// The invariant the test guards: a call touches the len(in) first bytes of out and no other byte of
-// the memory the caller handed it, whatever the length and the capacity of out.
+// The invariant is that a call touches the len(in) first bytes of out and no other byte of the
+// memory the caller handed it. The length and the capacity of out make no difference.
 func TestLowLevelWritesNoBytePastTheInput(t *testing.T) {
 	const margin = 4096
 	buf := make([]byte, 4*margin)
@@ -278,8 +279,8 @@ func TestLowLevelWritesNoBytePastTheInput(t *testing.T) {
 
 // TestLowLevelEmptyInputWritesNothing checks the two calls of an in that holds no byte.
 //
-// The invariant the test guards: an empty in leaves every byte of out alone, and an empty out gives
-// the call nothing to write, so neither call reports a panic for that pair.
+// The invariant is that an empty in leaves every byte of out alone. An empty out gives the call
+// nothing to write. Neither call reports a panic for the pair of an empty in and an empty out.
 func TestLowLevelEmptyInputWritesNothing(t *testing.T) {
 	var l LowLevel
 	out := []byte{1, 2, 3, 4}
@@ -294,15 +295,15 @@ func TestLowLevelEmptyInputWritesNothing(t *testing.T) {
 
 // TestLowLevelCallsAllocateNothing checks that the two calls build no value per call.
 //
-// The invariant the test guards: the calls of a LowLevel run on a buffer of any size without
-// asking the allocator for anything, which is what lets a storage server make one call for every
-// shard of every block it serves. The table of a coefficient is the one value that a call builds
-// and it is built once per coefficient, so the calls below pay for it before the counting starts.
+// The invariant is that the calls of a LowLevel run on a buffer of any size without asking the
+// allocator for anything. A storage server can therefore make one call for every shard of every
+// block it serves. The table of a coefficient is the one value a call builds. That table is built
+// once per coefficient, so the calls below pay for it before the counting starts.
 //
 // testing.AllocsPerRun charges the window between its two readings of the allocator counters to the
-// call it measures, and a race build charges values of its own to that window whatever the call
-// builds, so the count is a claim of the builds without the race detector. The bytes the calls wrote
-// are compared by every build.
+// call it measures. A race build charges values of its own to the same window whatever the call
+// builds. The count is therefore a claim of the builds without the race detector. Every build
+// compares the bytes the calls wrote.
 func TestLowLevelCallsAllocateNothing(t *testing.T) {
 	const size = 4096
 	in := make([]byte, size)
@@ -343,10 +344,10 @@ func TestLowLevelCallsAllocateNothing(t *testing.T) {
 }
 
 // TestLowLevelShortOutPanics checks the message of the two calls of an out that is shorter than its
-// in, beside an out that has the capacity but not the length.
+// in. The out of the case has the capacity for the input but not the length.
 //
-// The invariant the test guards: the calls judge an out by its length, so an out whose capacity
-// reaches the input but whose length does not still reports, and the message names both lengths.
+// The invariant is that the calls judge an out by its length. An out whose capacity reaches the
+// input but whose length does not still raises the panic. The message names both lengths.
 func TestLowLevelShortOutPanics(t *testing.T) {
 	buf := make([]byte, 64)
 	in := make([]byte, 40)
@@ -402,8 +403,8 @@ func refPanic(l *LowLevel, kind, c, inLen, outLen int) string {
 }
 
 // refFill fills dst with the pseudo-random bytes of the case named by kind, c and n, one SHA-256
-// block per 32 bytes of dst. The writer of the record file fills the same way, which is why the
-// file carries no input bytes.
+// block per 32 bytes of dst. The writer of the record file fills the same way. The file therefore
+// carries no input bytes.
 func refFill(dst []byte, kind, c, n int) {
 	var blk [20]byte
 	binary.LittleEndian.PutUint32(blk[0:], uint32(kind))

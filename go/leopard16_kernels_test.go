@@ -8,16 +8,15 @@ package reedsolomon
 // XOR. Only the preferred set of the CPU is the one a codec runs, so the other sets of this CPU are
 // reached here by naming them to the operation. Each set is put through the two butterflies and the
 // two multiplies, one operation at a time. The bytes the kernels write have to be the bytes the Go
-// loop of the same operation writes over the same bytes. A set that covers 128-byte blocks is checked
-// at the widths that leave a unit of a shard below its last block too, which is where the Go loop of
-// the operation and the kernel hand the shard over to each other.
+// loop of the same operation writes over the same bytes. A set that covers 128-byte blocks is also
+// checked at the widths that leave a unit of a shard below its last block. That boundary is where the
+// Go loop of the operation and the kernel hand the shard over to each other.
 //
 // The bytes of a check are cut out of a run that holds every element value of the field once, laid out
-// in the split form a shard uses. A width shorter than that run is walked over the windows of it, so
-// every element value of the field reaches every kernel at every width: a matrix or a nibble table laid
-// out in the wrong order shows up among those as a wrong byte. The constants of a check are the two
-// whose row is the multiplier one, which the codec answers before any kernel is reached, and a draw of
-// distinct others.
+// in the split form a shard uses. A width shorter than that run is walked over the windows of the run.
+// Every element value of the field then reaches every kernel at every width. A matrix or a nibble
+// table laid out in the wrong order shows up as a wrong byte among those runs. The constants of a
+// check are the two whose row is the multiplier one plus a draw of distinct others.
 //
 // The record file of the codec is replayed with each forced set too. The checks above take one
 // operation at a time, and a transform runs them over the buffers of a shard in one pass.
@@ -40,9 +39,9 @@ const leo16KernelRandom = 64
 // the field exactly once.
 const leo16KernelRun = order16
 
-// leo16KernelExtra is the count of units of a shard a check may ask for beside that run: one width is
-// the whole run plus the unit a 128-byte block leaves behind, and the window of that width starts
-// behind the run.
+// leo16KernelExtra is the count of units of a shard a check may ask for beside that run. One width is
+// the whole run plus the unit a 128-byte block leaves behind. The window of that width starts behind
+// the run.
 const leo16KernelExtra = 8
 
 // leo16KernelBytes is the byte count of the buffer one check cuts its pair of shards out of: two bytes
@@ -50,9 +49,9 @@ const leo16KernelExtra = 8
 const leo16KernelBytes = leo16KernelRun*2 + leo16KernelExtra*shardUnit16
 
 // leo16KernelLengths are the byte counts of one call: one unit of a shard, two, three, five and seven
-// of them, which are all odd counts but for the two, and leave a unit of tail behind the last 128-byte
-// block. The last length is the whole run of element values plus one unit, which is one buffer that
-// holds every element value of the field and still leaves a tail.
+// of them. Every length but the one of two units is an odd count of units. Each leaves a unit of tail
+// behind the last 128-byte block. The last length is the whole run of element values plus one unit.
+// That buffer holds every element value of the field and still leaves a tail.
 var leo16KernelLengths = []int{
 	shardUnit16,
 	2 * shardUnit16,
@@ -65,9 +64,10 @@ var leo16KernelLengths = []int{
 // leo16Ops are the four operations a set of kernels stands for, named by the call of the codec that
 // runs them. A butterfly takes a pair of buffers and writes both. A multiply reads the buffer it is
 // given second; leoMul16To writes its product over the buffer it is given first, and leoMul16Xor adds
-// the product into it. Each takes the set of kernels to multiply with as its first argument, where nil
-// names the Go loops, and the set the binary XOR of a layer that multiplies nothing runs on as its
-// second, which these checks leave nil because TestXorKernelsMatchTheGoLoop guards that one.
+// the product into it. Each operation takes the set of kernels to multiply with as its first argument,
+// where nil names the Go loops. The second argument names the set that the binary XOR of a layer which
+// multiplies nothing runs on. These checks leave that argument nil, because TestXorKernelsMatchTheGoLoop
+// guards the sets of the binary XOR.
 var leo16Ops = []struct {
 	name string
 	call func(kernels *leoKernelSet16, xs *xorKernelSet, x, y []byte, s ffe16, width int)
@@ -99,9 +99,9 @@ func leo16WaysOfMultiplying() []leo16Way {
 }
 
 // TestLeopard16KernelsMatchTheGoLoops guards the invariant that every kernel of every set this CPU
-// can run writes the bytes the Go loop of the same operation writes, at every length a shard comes
-// in and for every constant a call can name, and that the record file of the codec replays byte for
-// byte with each of those sets installed.
+// can run writes the bytes the Go loop of the same operation writes. The comparison covers every
+// length a shard comes in at and every constant a call can name. The test also guards that the record
+// file of the codec replays byte for byte with each of those sets installed.
 func TestLeopard16KernelsMatchTheGoLoops(t *testing.T) {
 	initFF16()
 	ways := leo16WaysOfMultiplying()
@@ -154,9 +154,9 @@ func TestLeopard16KernelsMatchTheGoLoops(t *testing.T) {
 	}
 }
 
-// leo16ForceCodecs makes every codec of GF(2^16) that newFF16 answers from here on multiply with the
-// kernels of set, or with the Go loop where set names nothing, and returns the function that hands the
-// choice back to what the build installs.
+// leo16ForceCodecs makes every later codec of GF(2^16) that newFF16 answers multiply with the kernels
+// of set. Where set names nothing, leo16ForceCodecs selects the Go loops. The returned function hands
+// the choice back to what the build installs.
 func leo16ForceCodecs(set *leoKernelSet16) func() {
 	kernels, forced := leo16CodecKernels, leo16CodecForced
 	leo16CodecKernels, leo16CodecForced = set, true
@@ -182,16 +182,17 @@ func leo16ApplyForcedSet(built *leopardFF16) {
 	}
 }
 
-// leo16KernelInputs returns the two buffers one call is checked over: the window that starts at offset
-// at of the run of element values, and the same window of the second run, whose draw differs from the
-// first. The bytes are drawn, because a shard of zeros hides a table that is read in the wrong order.
+// leo16KernelInputs returns the two buffers one call is checked over. The first buffer is the window
+// that starts at offset at of the run of element values. The second buffer is the same window of the
+// second run, whose draw differs from the draw of the first run. The bytes are drawn, because a shard
+// of zeros hides a table that is read in the wrong order.
 func leo16KernelInputs(at, width int) (x, y []byte) {
 	return leo16KernelRunX[at : at+width], leo16KernelRunY[at : at+width]
 }
 
-// leo16KernelWindows answers the byte offsets one check of width walks: the whole widths across the run
-// of element values, with a final window that ends on the last unit of that run. Every byte of the run
-// is therefore inside one window of every width.
+// leo16KernelWindows answers the byte offsets one check at a given width walks. The offsets step the
+// whole width across the run of element values, and a final window ends on the last unit of that run.
+// Every byte of the run is therefore inside one window of every width.
 func leo16KernelWindows(width int) []int {
 	last := leo16KernelBytes - width
 	out := make([]int, 0, last/width+1)
@@ -210,11 +211,11 @@ var (
 	leo16KernelRunY = leo16KernelPermutation(leo16KernelSeed + 1)
 )
 
-// leo16KernelPermutation answers a buffer of bytes that holds every element value of GF(2^16) once, in
-// the split layout a shard uses: of the unit at offset base, the low byte of the element at coordinate
-// j sits at base+j and its high byte at base+32+j. The order of the elements is drawn, and the units
-// beside the run repeat it, because a kernel reads both bytes of an element and a run in numeric order
-// lets a table that mixes the two byte rows of a constant hide.
+// leo16KernelPermutation answers a buffer of bytes that holds every element value of GF(2^16) once.
+// The buffer is in the split layout a shard uses. In the unit at offset base, the low byte of the
+// element at coordinate j sits at base+j and the high byte at base+32+j. The order of the elements is
+// drawn, and the units beside the run repeat that order. A kernel reads both bytes of an element, so a
+// run in numeric order would let a table that mixes the two byte rows of one constant hide.
 func leo16KernelPermutation(seed uint64) []byte {
 	draw := &splitmix{state: seed}
 	order := make([]ffe16, leo16KernelRun)
@@ -237,8 +238,10 @@ func leo16KernelPermutation(seed uint64) []byte {
 }
 
 // leo16KernelExponents names the constants one check multiplies with: the two whose row is the
-// multiplier one, which the codec answers before any kernel is reached, and leo16KernelRandom
-// distinct others, none of them one of those two.
+// multiplier one, plus leo16KernelRandom distinct others, none of them one of those two. The two
+// multiplies answer both of those constants before any kernel is reached, with a copy in leoMul16To
+// and a plain binary XOR in leoMul16Xor. The two butterflies answer q16 with a plain binary XOR and
+// run the multiply of the exponent 0.
 func leo16KernelExponents() []ffe16 {
 	out := []ffe16{0, q16}
 	seen := map[ffe16]bool{0: true, q16: true}
@@ -255,12 +258,12 @@ func leo16KernelExponents() []ffe16 {
 }
 
 // TestLeopard16KernelSetsFollowTheOptions guards the invariant that the instruction set options of a
-// codec decide the set of kernels that codec multiplies with, and that every one of them codes the same
-// bytes. The codecs are built through New, the way a caller builds them, with the options that take the
-// affine transform of GFNI away one at a time and both together, with the option that takes the byte
-// shuffle away, and with all of them together, which is the state that leaves the codec no set at all.
-// leo16ExpectedSet names the set this CPU and those options leave the codec, and nil, the Go loops,
-// where they leave it none.
+// codec decide the set of kernels that codec multiplies with. Every one of those sets must code the
+// same bytes. The codecs are built through New, the way a caller builds them. The steps name no
+// option, take one instruction set away, or take several of them together. The instruction sets they
+// take away are the affine transform of GFNI, the byte shuffle, and the vector instructions. One
+// combination of those options leaves the codec no set at all. leo16ExpectedSet names the set this CPU
+// and those options leave the codec, and nil, the Go loops, where they leave it none.
 func TestLeopard16KernelSetsFollowTheOptions(t *testing.T) {
 	const data, parity, size = 12, 4, 4096
 	steps := []struct {
@@ -324,12 +327,12 @@ func leo16SetName(set *leoKernelSet16) string {
 // leo16GroupTriples are the three skew entries of one group of a transform. A check of the kernel of
 // four buffers walks them. The check covers the two combinations of the zero element a transform
 // reaches: none of the three, and the first two of them. The pair of layers of a group reads the three
-// entries of the window at indices d-1, 2d-1 and 3d-1, where d is the stride of the first of the two
-// layers and is a power of four or twice one. The skew table holds the zero element at exactly the
-// indices that are a power of two minus one. d-1 and 2d-1 are two of those indices and 3d-1 is none of
-// them, which leaves the two combinations above. The triples are built from the constants of
-// leo16KernelExponents, cycled so that the three of a triple are distinct and every constant reaches
-// all three slots.
+// entries of the window at indices d-1, 2d-1 and 3d-1. The stride d of the first of the two layers is
+// a power of four or twice one. The skew table holds the zero element at exactly the indices that are
+// a power of two minus one. Of the three entries, d-1 and 2d-1 are such indices and 3d-1 is not. That
+// leaves the two combinations above. The triples are built from the constants of
+// leo16KernelExponents, cycled over the slots. Each cycled triple holds three distinct constants, and
+// every constant reaches all three slots.
 func leo16GroupTriples(stride int) [][3]ffe16 {
 	drawn := leo16KernelExponents()[2:]
 	out := make([][3]ffe16, 0, len(drawn)/stride*2+3)
@@ -357,8 +360,9 @@ var leo16GroupRuns = [4][]byte{
 
 // leo16GroupInputs answers the window that starts at offset at of the four runs of element values, one
 // run per buffer of the group. The four runs hold the same bytes in four orders, so no two buffers of a
-// call hold the same bytes and a kernel that reads the slice headers of the block of four in the wrong
-// order, or hands a constant of the group to the wrong pair of buffers, is caught.
+// call hold the same bytes. A kernel that reads the slice headers of the block of four in the wrong
+// order is caught. A kernel that hands a constant of the group to the wrong pair of buffers is caught
+// too.
 func leo16GroupInputs(at, width int) [4][]byte {
 	var out [4][]byte
 	for i := range out {
@@ -367,10 +371,11 @@ func leo16GroupInputs(at, width int) [4][]byte {
 	return out
 }
 
-// leo16GroupLoops runs the four butterflies of two buffers that the kernel of four buffers stands for,
-// with the Go loops of the package, which are the reference every kernel of four buffers has to answer
-// the bytes of. The four buffers of the group are bufs[0], bufs[1], bufs[2] and bufs[3], and the order
-// of the four calls is the one of one group of the inverse or of the forward transform.
+// leo16GroupLoops is the reference every kernel of four buffers has to answer the bytes of. The
+// function runs the four butterflies of two buffers with the Go loops of the package, which is what
+// the kernel of four buffers stands for. The four buffers of the group are bufs[0], bufs[1], bufs[2]
+// and bufs[3]. The order of the four calls is the order of one group of the inverse transform or of
+// the forward transform.
 func leo16GroupLoops(bufs [][]byte, s1, s2, s3 ffe16, width int, inverse bool) {
 	if inverse {
 		leoIFFT16(nil, nil, bufs[0], bufs[1], s1, width)
@@ -386,17 +391,17 @@ func leo16GroupLoops(bufs [][]byte, s1, s2, s3 ffe16, width int, inverse bool) {
 }
 
 // TestLeopard16GroupKernelsMatchTheGoLoops guards the invariant that every kernel of four buffers of
-// every set this CPU can run writes the bytes the four butterflies of two buffers write, for both
-// transforms, at every length a shard comes in, and for the three skew entries of a group in both of the
-// combinations of the zero element a transform reaches. A set that covers 128-byte blocks is checked at
-// the widths that leave a unit of a shard below its last block too, which is where the Go butterflies of
-// leoGroup16 hand the four buffers over from the kernel to the loop.
+// every set this CPU can run writes the bytes the four butterflies of two buffers write. Both
+// transforms are covered, at every length a shard comes in. The check walks the three skew entries of a
+// group in both of the combinations of the zero element a transform reaches. A set that covers 128-byte
+// blocks is also checked at the widths that leave a unit of a shard below its last block. That boundary
+// is where the Go butterflies of leoGroup16 hand the four buffers over from the kernel to the loop.
 //
-// The check names the four buffers as the slice headers of a block of four and the pair of layers as one
-// call of leoGroup16, which is how the two transforms of a codec reach the kernel. The reference runs
-// the four butterflies of the same order with the Go loops of the package, so a kernel that reads the
-// three constants of the group in the wrong order, or that leaves one of the four buffers half written,
-// shows up as a byte of disagreement.
+// The check names the four buffers as the slice headers of a block of four. The check names the pair of
+// layers as one call of leoGroup16, which is how the two transforms of a codec reach the kernel. The
+// reference runs the four butterflies of the same order with the Go loops of the package. A kernel that
+// reads the three constants of the group in the wrong order shows up as a byte of disagreement. A
+// kernel that leaves one of the four buffers half written shows up the same way.
 func TestLeopard16GroupKernelsMatchTheGoLoops(t *testing.T) {
 	initFF16()
 	ways := leo16WaysOfMultiplying()[1:]
@@ -415,8 +420,8 @@ func TestLeopard16GroupKernelsMatchTheGoLoops(t *testing.T) {
 		}
 		if !installed {
 			// A set that installs no kernel of four buffers has to answer none for any group of the
-			// two kinds a transform reaches, because the caller reads the answer of
-			// leoGroupKernel16 as the sign to call the kernel it names.
+			// two kinds a transform reaches. The caller reads the answer of leoGroupKernel16 as the
+			// sign to call the kernel leoGroupKernel16 names.
 			for _, tr := range leo16GroupTriples(16) {
 				for _, inverse := range []bool{true, false} {
 					if group := leoGroupKernel16(set, tr[0], tr[1], tr[2], inverse); group != nil {
@@ -428,10 +433,10 @@ func TestLeopard16GroupKernelsMatchTheGoLoops(t *testing.T) {
 			t.Logf("%s: installs no kernel of four buffers: its transforms run the four butterflies of two buffers", way.name)
 			continue
 		}
-		// A mix of the zero element among the three entries of a group that the transforms of the
-		// package never reach has no kernel of its own, which is the sign to the caller to run the
-		// four butterflies over the whole width. leo16GroupTriples names the two mixes that do have
-		// one, out of the sixteen the three entries allow.
+		// A group whose three entries mix the zero element in a way the transforms of the package
+		// never reach has no kernel of its own. That is the sign to the caller to run the four
+		// butterflies over the whole width. Of the eight mixes of the zero element the three entries
+		// allow, leo16GroupTriples names the two that have a kernel.
 		one := leo16KernelExponents()[2]
 		for _, tr := range [][3]ffe16{
 			{q16, one, one}, {one, q16, one}, {one, one, q16},
@@ -505,10 +510,9 @@ func leo16GroupKind(inverse bool) string {
 	return "forward"
 }
 
-// leo16GroupBuffers answers the four buffers of one check: fresh copies of the bytes of the window that
-// starts at offset at of the four runs of element values, one per buffer of the group, so that no two
-// buffers of a call hold the same bytes and a kernel that reads or writes the wrong one of them is
-// caught.
+// leo16GroupBuffers answers the four buffers of one check. Each buffer is a fresh copy of the window
+// that starts at offset at of one of the four runs of element values. No two buffers of a call then
+// hold the same bytes, and a kernel that reads or writes the wrong one of them is caught.
 func leo16GroupBuffers(at, width int) [4][]byte {
 	in := leo16GroupInputs(at, width)
 	var out [4][]byte

@@ -61,8 +61,9 @@ func BenchmarkGF256RowTail(b *testing.B) {
 
 // BenchmarkGF256CbitRowTail times the coefficient-bit row of 12x4 of every dispatch table that holds one,
 // at gf256RowTailSize and at gf256RowWholeSize. The row codes only the parity rows of the default matrix,
-// so it runs with those. The table row of the same shape runs beside it as a control: its code does not
-// change with the masked kernel of the coefficient-bit row, so its MB/s shows how steady the machine was.
+// so it runs with those. The table row of the same shape runs beside it as a control. The code of the
+// table row does not change with the masked kernel of the coefficient-bit row. The MB/s of that row
+// therefore shows how steady the machine was.
 func BenchmarkGF256CbitRowTail(b *testing.B) {
 	inputs, outputs := gf256CbitRowTailShape[0], gf256CbitRowTailShape[1]
 	for _, family := range gf256Families() {

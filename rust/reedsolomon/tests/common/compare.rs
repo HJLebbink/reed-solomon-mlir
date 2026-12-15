@@ -1,5 +1,7 @@
-//! The checks that the tests of the generated kernels of both architectures share: one call coded by the
-//! machine code and by the portable kernel, and one block encoded and rebuilt by a codec of each.
+//! The checks that the tests of the generated kernels of both architectures share.
+//!
+//! - One call coded by the machine code and by the portable kernel.
+//! - One block encoded and rebuilt by a codec of each.
 //!
 //! Only `kernels.rs` and `kernels_x86.rs` include this file, each with a `#[path]` attribute, because the
 //! other files that include `common` use none of it.
@@ -11,9 +13,10 @@ use reedsolomon::neon::Ran;
 use reedsolomon::x86::Ran;
 use reedsolomon::{Kernel, MatrixKind, ReedSolomon, TableKernel};
 
-/// The count of bytes of every shard of a coding that a row or a pair is checked at. The two smallest counts
-/// lie below the block loop of every kernel whose loop is wider than they are, which is the case where a masked
-/// kernel of a row codes the call alone or, where the row has none, the portable kernel does.
+/// The count of bytes of every shard of a coding that a row or a pair is checked at. The two smallest
+/// counts lie below the block loop of every kernel whose loop is wider than they are. In that case a
+/// masked kernel of a row codes the call alone. Where the row has no masked kernel, the portable
+/// kernel codes the call.
 pub const SIZES: [usize; 6] = [1, 63, 4096, 4133, 87382, 131072];
 
 /// The size of the block of the codec test, in bytes.
@@ -70,9 +73,9 @@ pub fn compare(
     ran
 }
 
-/// Checks that the encode of a 1 MiB block and the rebuild of one lost data shard of it give the same bytes
-/// through every kernel that `kernels` builds as through the portable kernel. `kernels` names each kernel by
-/// its table, and `seed` picks the bytes of the block.
+/// Checks that every kernel that `kernels` builds gives the same bytes as the portable kernel. Both the
+/// encode of a 1 MiB block and the rebuild of one lost data shard of it are checked. `kernels` names
+/// each kernel by its table, and `seed` picks the bytes of the block.
 pub fn a_mebiblock_codes_like_the_portable_kernel(
     seed: &[u8],
     kernels: impl Fn() -> Vec<(String, Box<dyn Kernel>)>,

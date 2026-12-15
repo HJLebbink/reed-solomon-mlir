@@ -8,12 +8,12 @@ import (
 // The route that [New] takes between the three codecs of the package. Which of the three codecs codes a
 // block follows the two shard counts and the two Leopard options. The route decides more than the codec.
 // The shard length a codec accepts and the errors that refuse a shape come with the codec the route
-// picked. A shard of a Leopard block holds a whole count of the units its transform deals in, and a
-// shape has to fit the group rule of that transform as well.
+// picked. A shard of a Leopard block holds a whole count of the units its transform deals in. A shape
+// has to fit the group rule of that transform as well.
 //
-// The files of these two tests name the codecs by the type that [New] answers with, which is what the
-// record file of the route cannot pin down: it carries the shard counts and the shard size multiple of
-// a codec, and those are the answers a caller reads.
+// The files of these two tests name the codecs by the type that [New] answers with. The record file of
+// the route cannot pin that name down. The record carries the shard counts and the shard size multiple
+// of a codec, and those are the answers a caller reads.
 
 // leoRouteCodec names the codec a call built, and says the shard length it accepts, in the words that a
 // failure message compares.
@@ -39,9 +39,10 @@ type leoRouteCase struct {
 	multiple     int
 }
 
-// leoRouteCases are the shapes on both sides of the 256 shards that the field of eight bits ends at,
-// under every script of the two Leopard options that a caller can hand: each option alone, each turned
-// off again, and both in both orders, which is where the rule that the last one decides shows.
+// leoRouteCases are the shapes on both sides of the 256 shards that the field of eight bits ends at.
+// The cases cover every script of the two Leopard options that a caller can hand: each option alone,
+// each turned off again, and both in both orders. The scripts of both options in both orders are where
+// the rule that the last one decides shows.
 var leoRouteCases = []leoRouteCase{
 	// A shape no Leopard option asked for is coded by the matrix codec, until its two counts pass 256.
 	{data: 12, parity: 4, want: "matrix", multiple: 1},
@@ -86,7 +87,7 @@ var leoRouteCases = []leoRouteCase{
 // codec that came back and the shard length that codec accepts.
 //
 // The invariant the test guards: the codec of a shape follows the two counts and the last Leopard option
-// alone, and the codec answers the shard length its transform deals in. The length is a whole byte of
+// alone. The codec also answers the shard length its transform deals in. The length is a whole byte of
 // the matrix codec or a whole 64 byte unit of either Leopard codec.
 func TestNewAnswersTheCodecThatTheCountsAndOptionsAskFor(t *testing.T) {
 	for _, c := range leoRouteCases {
@@ -115,9 +116,9 @@ type leoRouteErrCase struct {
 	want         error
 }
 
-// leoRouteErrCases are the shapes past the two counts a codec holds: counts that are no counts, a sum
-// that overflows, counts past the field of the codec the route chose, and counts that no group rule of
-// a transform fits.
+// leoRouteErrCases are the shapes past the two counts a codec holds. The list holds counts that are no
+// counts and a sum that overflows. The list holds counts past the field of the codec the route chose
+// and counts that no group rule of a transform fits.
 var leoRouteErrCases = []leoRouteErrCase{
 	{data: 0, parity: 1, want: ErrInvShardNum},
 	{data: -1, parity: 1, want: ErrInvShardNum},
@@ -137,10 +138,10 @@ var leoRouteErrCases = []leoRouteErrCase{
 	{data: 32768, parity: 32769, want: ErrMaxShardNum},
 	{data: 1 << 29, parity: 1 << 29, want: ErrMaxShardNum},
 
-	// A shape whose counts pass what the group rule of a transform fits, which is a count of buffers
-	// the transform of either Leopard codec cannot hold. The one data shard with 255 parity shards fits
-	// the field of eight bits but not the group rule of that field's transform, so it is the option, not
-	// the counts, that reaches the error.
+	// A shape whose counts pass what the group rule of a transform fits names a count of buffers the
+	// transform of either Leopard codec cannot hold. The one data shard with 255 parity shards fits the
+	// field of eight bits. That shape does not fit the group rule of that field's transform, so the
+	// option, not the counts, reaches the error.
 	{data: 1, parity: 255, opts: []Option{WithLeopardGF(true)}, want: ErrInvShardCombo},
 	{data: 1, parity: 65535, want: ErrInvShardCombo},
 	{data: 32769, parity: 32767, want: ErrInvShardCombo},
@@ -149,11 +150,12 @@ var leoRouteErrCases = []leoRouteErrCase{
 }
 
 // TestNewRefusesTheShapesNoCodecTakes checks that every shape of leoRouteErrCases answers the error its
-// condition names, and that the two checks that the counts themselves fail come before any option is
-// read.
+// condition names. The check also covers the two checks that the counts themselves fail, which come
+// before any option is read.
 //
-// The invariant the test guards: [New] judges a shape by the counts first and by the codec after, so the
-// error of a shape that is no shape at all does not depend on which codec was asked for it.
+// The invariant the test guards: [New] judges a shape by the counts first and by the codec after. The
+// error of a shape that is no shape at all therefore does not depend on which codec was asked for the
+// shape.
 func TestNewRefusesTheShapesNoCodecTakes(t *testing.T) {
 	for _, c := range leoRouteErrCases {
 		_, err := New(c.data, c.parity, c.opts...)
@@ -170,12 +172,12 @@ func TestNewRefusesTheShapesNoCodecTakes(t *testing.T) {
 }
 
 // TestLeopardCodecsOfAFittingShapeCodeAndRebuild codes and rebuilds one block of each codec that the
-// route answers with, which is what makes the route above more than a list of types: a codec that came
+// route answers with. The check makes the route above more than a list of types. A codec that came
 // back for a shape has to code that shape.
 //
 // The invariant the test guards: every codec that [New] answers for one of the shapes of leoRouteCases
-// codes a block and rebuilds the shards it lost, and the two Leopard codecs answer the shard length
-// that they name, so a shard of that length is coded without an error.
+// codes a block and rebuilds the lost shards of the block. The two Leopard codecs answer the shard
+// length that they name, so a shard of that length is coded without an error.
 func TestLeopardCodecsOfAFittingShapeCodeAndRebuild(t *testing.T) {
 	const size = 4096
 	for _, c := range leoRouteCases {
@@ -201,9 +203,9 @@ func TestLeopardCodecsOfAFittingShapeCodeAndRebuild(t *testing.T) {
 				c.want, c.data, c.parity, err)
 			continue
 		}
-		// One data shard, and where the shape has parity shards to spare two of them as well: a loss
-		// that the parity shards of the shape cover, and that makes the call rebuild data bytes rather
-		// than parity alone.
+		// The lost set holds one data shard, and two parity shards as well where the shape has parity
+		// shards to spare. That loss is covered by the parity shards of the shape and makes the call
+		// rebuild data bytes rather than parity alone.
 		lost := []int{1 % c.data}
 		if c.parity > 2 {
 			lost = append(lost, c.data, c.data+c.parity-1)

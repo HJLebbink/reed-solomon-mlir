@@ -8,11 +8,11 @@ import (
 	"testing"
 )
 
-// The work allocator of the two Leopard codecs: the scratch a call transforms in, the allocator that
-// hands it out, and what a codec answers when an allocator of its own breaks the contract of that
-// interface. The record file of the route holds the answers of both packages for the broken allocators
-// of its cases; the tests here cover the calls of a codec beside those, and the allocator that a codec
-// of no option keeps for itself.
+// This file covers the work allocator of the two Leopard codecs. The file covers the scratch a call
+// transforms in and the allocator that hands that scratch out. The file covers what a codec answers when
+// an allocator of its own breaks the contract of that interface. The record file of the route holds the
+// answers of both packages for the broken allocators of its cases. The tests here cover the calls of a
+// codec beside those records, and the allocator that a codec of no option keeps for itself.
 
 // leoProbeAsks is one call of [WorkAllocator.Get] and what it asked for.
 type leoProbeAsks struct {
@@ -20,9 +20,9 @@ type leoProbeAsks struct {
 	size int
 }
 
-// leoProbeAllocator is the allocator of the tests below. It hands out buffers of its own, keeps the
-// lists that finished calls handed back, and records both, which is what lets a test say that a call
-// took its scratch from the allocator the option named and gave it back.
+// leoProbeAllocator is the allocator of the tests below. The probe hands out buffers of its own and keeps
+// the lists that finished calls handed back. The probe records both. A test can therefore say that a call
+// took its scratch from the allocator that the option named and gave the scratch back.
 type leoProbeAllocator struct {
 	mu     sync.Mutex
 	gets   []leoProbeAsks
@@ -97,8 +97,8 @@ func (a *leoProbeAllocator) balanced() string {
 	return ""
 }
 
-// leoProbeShapes are the codecs of the allocator tests: one of each Leopard field, reached through the
-// option that names it, in a shape whose transform is more than one group deep.
+// leoProbeShapes are the codecs of the allocator tests. The list holds one codec of each Leopard field,
+// reached through the option that names the field. Each shape has a transform more than one group deep.
 var leoProbeShapes = []struct {
 	name   string
 	data   int
@@ -160,12 +160,12 @@ func TestLeopardCodecsTakeTheirScratchFromTheAllocatorNamedByAnOption(t *testing
 }
 
 // TestLeopardCodecsReportABrokenAllocator checks what each Leopard codec answers for an allocator that
-// does not keep the contract of the interface: a list of buffers too few, no list at all, and a buffer
-// too short for the width it was asked to hold.
+// does not keep the contract of the interface. Three breaks are tested: a list of buffers too few, no list
+// at all, and a buffer too short for the width it was asked to hold.
 //
-// The invariant the test guards: both break reports are [ErrInvalidInput] and name what the allocator
-// answered with beside the count the call needed, because a transform writes every byte of the buffers
-// it is given and cannot carry on inside a buffer that is shorter than the chunk.
+// The invariant: both break reports are [ErrInvalidInput], and each report names the answer of the
+// allocator beside the count the call needed. A transform writes every byte of the buffers it is given.
+// The transform cannot carry on inside a buffer that is shorter than the chunk.
 func TestLeopardCodecsReportABrokenAllocator(t *testing.T) {
 	const size = 4096
 	kinds := []struct {
@@ -230,8 +230,8 @@ func TestLeopardCodecsReportABrokenAllocator(t *testing.T) {
 // TestMatrixCodecOfAWorkAllocatorIgnoresTheOption builds the matrix codec with an allocator and checks
 // that no coding call of it asks that allocator for anything.
 //
-// The invariant the test guards: the option says nothing about a codec of the matrix family, which codes
-// in the shards of its caller and keeps no scratch of this kind.
+// The invariant: the option says nothing about a codec of the matrix family. Such a codec codes in the
+// shards of its caller and keeps no scratch of this kind.
 func TestMatrixCodecOfAWorkAllocatorIgnoresTheOption(t *testing.T) {
 	const size = 4096
 	alloc := &leoProbeAllocator{}
@@ -260,12 +260,12 @@ func TestMatrixCodecOfAWorkAllocatorIgnoresTheOption(t *testing.T) {
 // TestLeopardCodecOfNoAllocatorKeepsTheDefaultOne checks the allocator of a codec that no option named,
 // and that the default allocator serves a run of calls out of what earlier calls handed back.
 //
-// The invariant the test guards: [New] gives a Leopard codec the allocator of the package when no option
-// named one, and that allocator keeps the lists it was given, so a call finds buffers of the width it
-// wants where an earlier call left them and allocates only what the pool does not hold.
+// The invariant: [New] gives a Leopard codec the allocator of the package when no option named one. That
+// allocator keeps the lists it was given, so a call finds buffers of the width it wants where an earlier
+// call left them. The allocator allocates only what the pool does not hold.
 //
-// The race detector makes [sync.Pool.Put] drop a share of the lists it is handed on purpose, so the
-// memory that the next call answers with is not a claim of a race build. The count, the length and the
+// The race detector makes [sync.Pool.Put] drop a share of the lists it is handed on purpose. The memory
+// that the next call answers with is therefore not a claim of a race build. The count, the length and the
 // capacity of those buffers are the claims of every build.
 func TestLeopardCodecOfNoAllocatorKeepsTheDefaultOne(t *testing.T) {
 	for _, shape := range leoProbeShapes {
@@ -289,8 +289,8 @@ func TestLeopardCodecOfNoAllocatorKeepsTheDefaultOne(t *testing.T) {
 		}
 	}
 
-	// The default allocator itself: a list that came back is the list of the next call, a list of four
-	// grows to six, and a wider call gets buffers of its own width rather than the pool's.
+	// The default allocator itself. A list that came back is the list of the next call, and a list of
+	// four grows to six. A wider call gets buffers of its own width rather than the pool's.
 	var pool defaultWorkAllocator
 	first := pool.Get(4, 1024)
 	if len(first) != 4 {
@@ -351,8 +351,8 @@ func TestLeopardCodecOfNoAllocatorKeepsTheDefaultOne(t *testing.T) {
 // TestDefaultWorkAllocatorServesManyGoroutines takes and hands back lists from eight goroutines at once,
 // which is what the race detector of a run sees.
 //
-// The invariant the test guards: Get and Put of one allocator are correct under several coding calls of
-// one codec, because one codec serves any count of goroutines and every call takes its own list.
+// The invariant: Get and Put of one allocator are correct under several coding calls of one codec. One
+// codec serves any count of goroutines, and every call takes its own list.
 func TestDefaultWorkAllocatorServesManyGoroutines(t *testing.T) {
 	var pool defaultWorkAllocator
 	const goroutines, rounds = 8, 64

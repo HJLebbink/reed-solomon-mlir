@@ -1,10 +1,10 @@
 //! The generated NEON kernels of both dispatch tables, checked against the portable kernel.
 //!
 //! The rows and the kernel pairs of the two tables come from the two files that `cargo xtask lower`
-//! writes into the crate, so the test walks exactly what the dispatch of the crate walks. Each row and
-//! each pair codes a call of its own shape, both in the form that writes its outputs and in the form
-//! that binary XORs into them, and the bytes are compared with those the portable kernel gives for the
-//! same coefficients and the same shards.
+//! writes into the crate. The test therefore walks exactly what the dispatch of the crate walks. Each
+//! row and each pair codes a call of its own shape, in the form that writes its outputs and in the
+//! form that binary XORs into them. The bytes are compared with those the portable kernel gives for
+//! the same coefficients and the same shards.
 //!
 //! The file is arm64 only: the generated machine code and the module that runs it exist on no other
 //! target.
@@ -144,9 +144,9 @@ fn every_row_and_pair_of_both_neon_tables_codes_like_the_portable_kernel() {
     }
 }
 
-/// The invariant this guards: the encode of a 1 MiB block and the rebuild of one lost data shard of it
-/// give the same bytes through the generated kernels of either table as they give through the portable
-/// kernel.
+/// The invariant this guards: the generated kernels of either table give the same bytes as the
+/// portable kernel. Both the encode of a 1 MiB block and the rebuild of one lost data shard of it are
+/// checked.
 #[test]
 fn a_mebiblock_encodes_and_rebuilds_like_the_portable_kernel() {
     a_mebiblock_codes_like_the_portable_kernel(b"neon mebiblock of the block path", || {

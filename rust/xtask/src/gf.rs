@@ -1,9 +1,13 @@
 //! The arithmetic of GF(2^8) that the coefficient-bit family builds its matrices and its networks
-//! with: the multiply, the default encode matrix of a shape, the bit matrix the affine transform
-//! reads, and the coordinates of an element in the basis of a beta.
+//! with.
+//!
+//! - The multiply.
+//! - The default encode matrix of a shape.
+//! - The bit matrix the affine transform reads.
+//! - The coordinates of an element in the basis of a beta.
 
-/// The low byte of the reduction polynomial x^8 + x^4 + x^3 + x^2 + 1 = 0x11D of GF(2^8), the
-/// polynomial the byte tables of the package are built with.
+/// The low byte of the reduction polynomial of GF(2^8). That polynomial is
+/// x^8 + x^4 + x^3 + x^2 + 1 = 0x11D, and the byte tables of the package are built with it.
 const GF_POLY_LOW: u8 = 0x1d;
 
 /// The product of two field elements: carry-less multiply, reduced by the polynomial.
@@ -107,8 +111,8 @@ fn gf_invert(m: &[Vec<u8>]) -> Result<Vec<Vec<u8>>, String> {
 }
 
 /// The parity rows of the default encode matrix of the shape: row `i`, column `j` is the coefficient
-/// of input `j` of output `i`. The matrix is the Vandermonde matrix of the total number of shards
-/// multiplied by the inverse of its own top square, which is what leaves the data shards as they are.
+/// of input `j` of output `i`. The matrix is the Vandermonde matrix of the total number of shards.
+/// The product with the inverse of the top square of that matrix leaves the data shards as they are.
 pub(crate) fn gf_encode_matrix(inputs: i32, outputs: i32) -> Result<Vec<Vec<u8>>, String> {
     let total = (inputs + outputs) as usize;
     let inputsusize = inputs as usize;
@@ -136,8 +140,8 @@ pub(crate) fn gf_encode_matrix(inputs: i32, outputs: i32) -> Result<Vec<Vec<u8>>
         .collect())
 }
 
-/// The 8x8 bit matrix of the multiply by `c` in the form the affine transform reads it as its matrix
-/// operand: byte k of the word holds the bits of the operand that XOR into output bit 7-k. The matrix
+/// The 8x8 bit matrix of the multiply by `c`, in the form the affine transform reads it as its matrix
+/// operand. Byte k of the word holds the bits of the operand that XOR into output bit 7-k. The matrix
 /// of 1 is the identity 0x0102040810204080.
 pub(crate) fn gf_affine(c: u8) -> u64 {
     let mut w = 0u64;
@@ -154,9 +158,9 @@ pub(crate) fn gf_affine(c: u8) -> u64 {
 }
 
 /// The coordinate of every field element in the basis 1, beta, beta^2, ..., beta^7: the eight bits
-/// a_k with c = sum of a_k * beta^k. The eight powers have to be independent over GF(2), which is
-/// what makes every element have one coordinate; the enumeration below takes the 256 combinations
-/// of the basis and reports the failure when two of them give the same element.
+/// a_k with c = sum of a_k * beta^k. The eight powers have to be independent over GF(2). That
+/// independence is what makes every element have one coordinate. The enumeration below takes the 256
+/// combinations of the basis and reports the failure when two of them give the same element.
 pub(crate) fn cbit_coords(beta: u8) -> Result<[u8; 256], String> {
     let mut basis = [0u8; 8];
     basis[0] = 1;
@@ -234,8 +238,8 @@ mod tests {
         });
     }
 
-    /// The parity rows of the default encode matrix of a shape: the Vandermonde row of the parity
-    /// shard times the inverse of the top square, which is what leaves the data shards as they are.
+    /// The parity rows of the default encode matrix of a shape. A row is the Vandermonde row of the
+    /// parity shard times the inverse of the top square, which leaves the data shards as they are.
     #[test]
     fn encode_matrix_of_every_shape() {
         for (inputs, outputs) in [(5, 4), (12, 4), (13, 3), (14, 2), (1, 1), (3, 7)] {
@@ -265,8 +269,8 @@ mod tests {
         }
     }
 
-    /// The 240 betas whose eight powers are independent give every element exactly one coordinate;
-    /// the 16 that are not a basis are the ones with eight dependent powers.
+    /// The 240 betas whose eight powers are independent give every element exactly one coordinate.
+    /// The 16 betas that are not a basis are the ones with eight dependent powers.
     #[test]
     fn coords_only_for_a_basis() {
         let mut bases = 0;

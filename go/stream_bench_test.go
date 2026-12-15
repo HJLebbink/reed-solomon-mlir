@@ -6,14 +6,14 @@ import (
 	"testing"
 )
 
-// The benchmarks of the streaming encoder, one shape per benchmark and one sub-benchmark per option
-// set, so that a set that runs goroutines per shard is compared against the set that reads and writes
-// a round one shard after the other. The file is written against the streaming API alone and is run
-// unchanged inside a copy of the upstream package as well, which is where the speed of the two
-// streaming encoders is compared on identical bodies.
+// The benchmarks of the streaming encoder run one shape per benchmark and one sub-benchmark per
+// option set. A set that runs goroutines per shard compares against the set that reads and writes a
+// round one shard after the other. The file is written against the streaming API alone. The file
+// also runs unchanged inside a copy of the upstream package, where the two streaming encoders are
+// compared on identical bodies.
 
-// stbPerShard is the size of a shard of the stream benchmarks, which is the size the comparison of the
-// streaming encoder is asked for and the size of the block benchmarks of the package.
+// stbPerShard is the size of a shard of the stream benchmarks. That is the size the comparison of
+// the streaming encoder is asked for and the size of the block benchmarks of the package.
 const stbPerShard = 16 << 20
 
 // stbSets are the option sets of a stream benchmark: the plain encoder, then the reads, the writes and
@@ -64,9 +64,9 @@ func stbHas(lost []int, index int) bool {
 	return false
 }
 
-// stbShards is the shard buffers of a shape: the data shards drawn from a generator keyed by the shape
-// alone, and the parity that the codec of the shape computes over them, which is what a Reconstruct of
-// the benchmark has to rebuild from the shards that its case keeps.
+// stbShards is the shard buffers of a shape. A generator keyed by the shape alone draws the data
+// shards, and the codec of the shape computes the parity over them. The Reconstruct benchmark
+// rebuilds the lost data shard and the lost parity shard from the shards it keeps.
 func stbShards(data, parity int) [][]byte {
 	all := make([][]byte, data+parity)
 	for i := range all[:data] {
@@ -86,8 +86,8 @@ func stbShards(data, parity int) [][]byte {
 	return all
 }
 
-// stbCase runs one benchmark over the option sets of a shape, the shard buffers of that shape shared by
-// all of them so that a set measures the encoder and not the allocation of its inputs.
+// stbCase runs one benchmark over the option sets of a shape. The shard buffers of the shape are
+// shared by all of them, so that a set measures the encoder and not the allocation of its inputs.
 func stbCase(b *testing.B, data, parity int, run func(*testing.B, [][]byte, []Option)) {
 	all := stbShards(data, parity)
 	for _, set := range stbSets {
@@ -97,14 +97,15 @@ func stbCase(b *testing.B, data, parity int, run func(*testing.B, [][]byte, []Op
 	}
 }
 
-// stbLost are the shards a Reconstruct case rebuilds: one data shard and the last parity shard of the
-// shape, which is the pair a set with four parity shards loses at once.
+// stbLost are the shards a Reconstruct case rebuilds: one data shard and the last parity shard of
+// the shape. That pair is what a set with four parity shards loses at once.
 func stbLost(data, parity int) []int {
 	return []int{1, data + parity - 1}
 }
 
-// BenchmarkGoStreamEncode times stream Encode over the data readers of a shape into the discard writers
-// of its parity, which is the encoder of a stream call without the cost of a file behind either side.
+// BenchmarkGoStreamEncode times stream Encode over the data readers of a shape into discard writers
+// for the parity of the shape. The benchmark measures the encoder of a stream call without the cost
+// of a file behind either side.
 func BenchmarkGoStreamEncode(b *testing.B) {
 	for _, shape := range stbShapes {
 		data, parity := shape.data, shape.parity
@@ -177,8 +178,8 @@ func BenchmarkGoStreamVerify(b *testing.B) {
 	}
 }
 
-// BenchmarkGoStreamReconstruct times stream Reconstruct over a shape that lost a data shard and a parity
-// shard, which is the call that reads the shards it has and codes the two it is missing.
+// BenchmarkGoStreamReconstruct times stream Reconstruct over a shape that lost a data shard and a
+// parity shard. The call reads the shards it has and codes the two it is missing.
 func BenchmarkGoStreamReconstruct(b *testing.B) {
 	for _, shape := range stbShapes {
 		data, parity := shape.data, shape.parity

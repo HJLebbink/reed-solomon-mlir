@@ -21,15 +21,16 @@ import (
 // The call builds the coefficient argument of those kernels from its own coefficients.
 //
 // The shapes are the ones a MinIO erasure set can use, at most 16 shards in all and no more parity than
-// data. For every one of them the sweep rebuilds from every pattern that loses up to the parity count
-// and checks the bytes each call wrote against the block the encoder made, which is the answer a rebuild
-// owes its caller. A sample of the patterns of each shape is rebuilt a second time by a codec forced to
-// the portable kernel, which is the byte comparison that says the generated kernels of a call are the
-// portable kernel of the same matrix. The calls that went to the portable kernel are counted and have to
-// be none.
+// data. For every one of them the sweep rebuilds from every pattern that loses up to the parity count.
+// The sweep checks the bytes each call wrote against the block the encoder made, because the block is
+// the answer a rebuild owes its caller. A sample of the patterns of each shape is rebuilt a second time
+// by a codec forced to the portable kernel. That second pass is the byte comparison that says the
+// generated kernels of a call are the portable kernel of the same matrix. The calls that went to the
+// portable kernel are counted and have to be none.
 //
-// Two shard lengths run: one that is a whole count of iterations of every kernel and one that leaves
-// eight bytes behind the last whole iteration of every kernel, which the portable kernel of a tail fills.
+// Two shard lengths run. The first is a whole count of iterations of every kernel. The second leaves
+// eight bytes behind the last whole iteration of every kernel, and the portable kernel of a tail fills
+// those bytes.
 
 // gf256CallSizes are the shard lengths of the sweep in bytes. The first is a whole count of the widest
 // iteration of any kernel, the second leaves eight bytes for the tail of a call.
@@ -40,7 +41,7 @@ var gf256CallSizes = []int{512, 520}
 var gf256CallWideShapes = [][2]int{{20, 4}, {40, 8}, {100, 20}}
 
 // gf256CallSampled is the stride of the patterns whose bytes are also rebuilt by a codec forced to the
-// portable kernel, and the count of loss draws per loss count of a wider shape.
+// portable kernel. gf256CallDraws is the count of loss draws per loss count of a wider shape.
 const (
 	gf256CallSampled = 8
 	gf256CallDraws   = 12
@@ -69,13 +70,13 @@ var gf256KindNames = []string{
 }
 
 // TestGf256ForcedTablesCodeEveryShapeWithGeneratedKernels pins the choice of New to each dispatch table
-// of the architecture in turn and rebuilds, decodes, encodes one data shard at a time and updates the
-// parity of every shape a MinIO erasure set can use, over every loss pattern of up to the parity count,
-// and of a sample of the patterns of the wider shapes.
+// of the architecture in turn. On each table the test rebuilds, decodes, encodes one data shard at a
+// time and updates the parity of every shape a MinIO erasure set can use. The test covers every loss
+// pattern of up to the parity count, and a sample of the patterns of the wider shapes.
 //
-// The invariant it guards: none of those coding calls of another matrix falls back to the portable
-// kernel, and the bytes a generated call wrote are the bytes of the block and the bytes the portable
-// kernel writes for the same matrix.
+// The test guards one invariant: none of those coding calls of another matrix falls back to the portable
+// kernel. The bytes a generated call wrote are the bytes of the block and the bytes the portable kernel
+// writes for the same matrix.
 func TestGf256ForcedTablesCodeEveryShapeWithGeneratedKernels(t *testing.T) {
 	for ti, tt := range gf256TestTables() {
 		d := tt.d
@@ -175,8 +176,8 @@ func (p *gf256Loss) setDraw(r *xorshift, k, total int) {
 }
 
 // shape rebuilds, decodes, encodes one shard at a time, updates and verifies one shape on the pinned
-// table: over every loss pattern of up to the parity count for a shape a storage server uses, and over a
-// sample of draws for a wider shape.
+// table. The method covers every loss pattern of up to the parity count for a shape a storage server
+// uses, and a sample of draws for a wider shape.
 func (s *gf256Sweep) shape(t *testing.T, data, parity int, wide bool) {
 	t.Helper()
 	total := data + parity
@@ -193,9 +194,9 @@ func (s *gf256Sweep) shape(t *testing.T, data, parity int, wide bool) {
 	pat := &gf256Loss{lost: make([]bool, total)}
 
 	for _, size := range gf256CallSizes {
-		// The block of the shape: the data shards the generator filled and the parity the pinned codec
-		// made, which the portable codec agrees with, because both fold the same data shards with the
-		// same matrix.
+		// The block of the shape: the data shards the generator filled and the parity the pinned
+		// codec made. The portable codec agrees with that block, because both codecs fold the same
+		// data shards with the same matrix.
 		full := block(data, parity, size, rnd)
 		if err := rs.Encode(full); err != nil {
 			t.Fatalf("%dx%d at %d bytes: Encode: %v", data, parity, size, err)
@@ -209,10 +210,10 @@ func (s *gf256Sweep) shape(t *testing.T, data, parity int, wide bool) {
 		s.checkVerify(t, rs, full, data, parity, size)
 		s.checkUpdate(t, rs, por, full, data, parity, size)
 
-		// The lists of the pattern loop, reused for every pattern: the list a call reads and writes, and
-		// the memory a call rebuilds a lost shard into. A lost shard is handed as the empty slice of that
-		// memory, whose bytes are those of the last pattern, so a kernel that reads the output it writes
-		// where it should not shows up as a wrong byte.
+		// The lists of the pattern loop, reused for every pattern: the list a call reads and writes,
+		// and the memory a call rebuilds a lost shard into. A lost shard is handed as the empty slice
+		// of that memory, and the bytes of the memory are those of the last pattern. A kernel that
+		// reads the output it writes where the kernel should not shows up as a wrong byte.
 		list := make([][]byte, total)
 		rebuilt := make([][]byte, total)
 		for i := range rebuilt {
@@ -292,11 +293,12 @@ func (s *gf256Sweep) shape(t *testing.T, data, parity int, wide bool) {
 
 // fillList makes the shard list of a pattern out of the block and the memory of the rebuilt shards.
 //
-// A reconstruction takes the shards the reader has as they stand and rebuilds a lost shard in the memory
-// of that shard, which it hands as an empty slice of the buffer the call fills. The incremental decoding
-// is the other way round: the shards it already has are its inputs and are named by expectInput, which
-// forbids them from standing in dst, so a shard the reader has is nil in dst and a lost shard is a buffer
-// of the block length, zeroed because the call adds into what its outputs hold.
+// A reconstruction takes the shards the reader has as they stand. The call rebuilds a lost shard in the
+// memory of that shard, and fillList hands that memory as an empty slice the call fills. The
+// incremental decoding is the other way round. The shards the decoding already has are its inputs, and
+// expectInput names them; expectInput forbids an input from standing in dst. A shard the reader has is
+// therefore nil in dst. A lost shard is a buffer of the block length. fillList zeroes that buffer,
+// because the call adds into what the outputs of the call already hold.
 func (s *gf256Sweep) fillList(list, rebuilt, full [][]byte, pat *gf256Loss, kind int) {
 	decode := kind == gf256KindDecodeIdx || kind == gf256KindDecodeIdxOneCall
 	for i := range list {
@@ -369,9 +371,9 @@ func (s *gf256Sweep) call(rs Encoder, list, full [][]byte, pat *gf256Loss, kind,
 }
 
 // whyDiffers is the reason the shard list a call returned is not the block, or the empty string where
-// every shard holds the bytes the call owed it. A shard the reader had has to stand where it stood, a
-// shard the call was told to rebuild has to hold the bytes of the block, and a shard the call was told to
-// leave has to stay as empty as it came.
+// every shard holds the bytes the call owed it. A shard the reader had has to stand where the shard
+// stood. A shard the call was told to rebuild has to hold the bytes of the block. A shard the call was
+// told to leave has to stay as empty as the shard came.
 func (s *gf256Sweep) whyDiffers(list, full [][]byte, pat *gf256Loss, data, kind, size int) string {
 	for i := range list {
 		if !pat.lost[i] {
@@ -388,9 +390,9 @@ func (s *gf256Sweep) whyDiffers(list, full [][]byte, pat *gf256Loss, data, kind,
 			}
 			continue
 		}
-		// The shards this kind of call owes the block: a reconstruction of the whole block and the
-		// incremental decoding take every lost shard, a reconstruction of the data of the block leaves a
-		// lost parity shard alone, and the form that names one shard takes that one only.
+		// The shards this kind of call owes the block. A reconstruction of the whole block and the
+		// incremental decoding take every lost shard. A reconstruction of the data of the block
+		// leaves a lost parity shard alone. The form that names one shard takes that one shard only.
 		want := kind == gf256KindReconstruct || kind == gf256KindReconstructSomeAll ||
 			kind == gf256KindDecodeIdx || kind == gf256KindDecodeIdxOneCall ||
 			(kind == gf256KindReconstructData && i < data) ||
@@ -432,8 +434,8 @@ func (p *gf256Loss) names() string {
 	return "shards " + out
 }
 
-// checkEncodeIdx adds the parity of one data shard at a time into zeroed parity shards and compares the
-// bytes with those the portable kernel writes and with the parity the block holds.
+// checkEncodeIdx adds the parity of one data shard at a time into zeroed parity shards. The check
+// compares those bytes with what the portable kernel writes and with the parity the block holds.
 func (s *gf256Sweep) checkEncodeIdx(t *testing.T, rs, por Encoder, full [][]byte, data, parity, size int) {
 	t.Helper()
 	ours := make([][]byte, parity)
@@ -443,9 +445,10 @@ func (s *gf256Sweep) checkEncodeIdx(t *testing.T, rs, por Encoder, full [][]byte
 		theirs[p] = make([]byte, size)
 	}
 	for idx := range data {
-		// The parity of one data shard added on top of the parity of the shards before it: the calls run
-		// one after the other over one set of parity shards, which is what the build that binary XORs into
-		// its outputs is for, and the zeroed start is what the caller of EncodeIdx owes the call.
+		// The parity of one data shard added on top of the parity of the shards before it. The calls
+		// run one after the other over one set of parity shards, which is what the build that binary
+		// XORs into its outputs is for. The zeroed start of the parity shards is what the caller of
+		// EncodeIdx owes the call.
 		if err := rs.EncodeIdx(full[idx], idx, ours); err != nil {
 			t.Fatalf("%dx%d at %d bytes: EncodeIdx of shard %d: %v", data, parity, size, idx, err)
 		}
@@ -462,9 +465,9 @@ func (s *gf256Sweep) checkEncodeIdx(t *testing.T, rs, por Encoder, full [][]byte
 			}
 		}
 	}
-	// The sum of the contributions is the parity of the block: each call added the parity of one data
+	// The sum of the contributions is the parity of the block. Each call added the parity of one data
 	// shard into the same shards, which is what the build of a kernel that binary XORs into its outputs
-	// answers, and no call wrote anything else into them.
+	// answers. No call wrote anything else into those shards.
 	s.portableCalls++
 	for p := range ours {
 		if !bytes.Equal(ours[p], full[data+p]) {
@@ -495,8 +498,8 @@ func (s *gf256Sweep) checkVerify(t *testing.T, rs Encoder, full [][]byte, data, 
 	}
 }
 
-// checkUpdate moves the parity of the block along for the data shards that changed and compares the
-// result with that of the portable kernel and with the parity of a fresh Encode of the new block.
+// checkUpdate moves the parity of the block along for the data shards that changed. The check compares
+// the result with that of the portable kernel and with the parity of a fresh Encode of the new block.
 func (s *gf256Sweep) checkUpdate(t *testing.T, rs, por Encoder, full [][]byte, data, parity, size int) {
 	t.Helper()
 	rnd := &xorshift{state: s.seed ^ uint64(data*7+parity)*0x165667B19E3779F9}
@@ -508,8 +511,9 @@ func (s *gf256Sweep) checkUpdate(t *testing.T, rs, por Encoder, full [][]byte, d
 	for _, i := range which {
 		changed[i] = rnd.bytes(size)
 	}
-	// Update reads the old bytes of a shard that changed out of the shard list and turns them into the
-	// difference, so each codec gets a copy of the block and of the new shards of its own.
+	// Update reads the old bytes of a shard that changed out of the shard list and turns those bytes
+	// into the difference. Each codec therefore gets a copy of the block and of the new shards of its
+	// own.
 	ours, theirs := cloneShards(full), cloneShards(full)
 	oursNew, theirsNew := make([][]byte, data), make([][]byte, data)
 	for i := range changed {
@@ -527,7 +531,8 @@ func (s *gf256Sweep) checkUpdate(t *testing.T, rs, por Encoder, full [][]byte, d
 	s.calls++
 	s.portableCalls++
 	// The block the update describes: the data shards that changed in their new bytes and the rest as
-	// they were, and the parity that a fresh Encode of that block makes on the portable kernel.
+	// they were. The parity below them is what a fresh Encode of that block makes on the portable
+	// kernel.
 	fresh := cloneShards(full)
 	for i := range changed {
 		if changed[i] != nil {
@@ -552,9 +557,9 @@ func (s *gf256Sweep) checkUpdate(t *testing.T, rs, por Encoder, full [][]byte, d
 // TestGf256LowLevelCallsRunGeneratedKernels multiplies a buffer by every coefficient with both low level
 // calls and compares the bytes with those of the field tables, and names the kernel the calls run.
 //
-// The invariant it guards: the shape 1x1 has a kernel that writes its output and a build of it that
-// binary XORs into its output on this machine, both low level calls run them over the whole iterations
-// of their block loop, and what the two write is what the field says.
+// The test guards one invariant: the shape 1x1 has a kernel that writes its output on this machine, and
+// a build of that kernel binary XORs into its output. Both low level calls run the kernel and the build
+// over the whole iterations of their block loop. What the two write is what the field says.
 func TestGf256LowLevelCallsRunGeneratedKernels(t *testing.T) {
 	k := lowLevelKernelChosen()
 	if k == nil {
@@ -599,11 +604,11 @@ func TestGf256LowLevelCallsRunGeneratedKernels(t *testing.T) {
 			t.Fatalf("GalMulSliceXor by 0x%02x changed the bytes past len(in) of out", c)
 		}
 	}
-	// The ranges below one iteration of the block loop, of one iteration, and of a page, which the
-	// kernel, the masked kernel and the portable loops of the package divide between themselves.
+	// The ranges below one iteration of the block loop, of one iteration, and of a page. The kernel,
+	// the masked kernel and the portable loops of the package divide these ranges between themselves.
 	for _, n := range []int{0, 1, 2, 7, k.bytes - 1, k.bytes, k.bytes + 1, 4096} {
-		// The form that writes its output is handed zeroed bytes, the form that adds into its output is
-		// handed bytes of its own, and neither may reach past the range of the call.
+		// The form that writes its output is handed zeroed bytes. The form that adds into its output
+		// is handed bytes of its own. Neither form may reach past the range of the call.
 		out := make([]byte, n)
 		tail := make([]byte, n)
 		for i := range tail {
@@ -625,18 +630,19 @@ func TestGf256LowLevelCallsRunGeneratedKernels(t *testing.T) {
 	}
 }
 
-// gf256LowLevelLen is a length well past the block iteration of the widest kernel of the shape 1x1, so
-// that the low level test reaches a whole count of iterations and a tail.
+// gf256LowLevelLen is a length well past the block iteration of the widest kernel of the shape 1x1. The
+// low level test therefore reaches a whole count of iterations and a tail.
 const gf256LowLevelLen = 512
 
 // TestMinIOShapeRecordsOnEveryForcedTable replays the record file of the MinIO shapes once per dispatch
 // table of the architecture, with the choice of New pinned to that table.
 //
-// The invariant it guards: on every table, and not only on the one this CPU runs, the parity that
-// Encode writes, the shards that Reconstruct, ReconstructData and ReconstructSome write, and the shards
-// that Update leaves alone are the bytes that upstream wrote for the same shape, shard size
-// and loss pattern. The replay of the two tests in minio_shapes_test.go covers the table this CPU picked
-// and the portable kernel; this one reaches the tables the CPU lacks a feature for.
+// The test guards one invariant on every table, not only on the one this CPU runs. For the same shape,
+// shard size and loss pattern, the bytes the calls write are the bytes upstream wrote. The calls are
+// the Encode of the parity, the Reconstruct, ReconstructData and ReconstructSome of lost shards, and
+// the Update that leaves shards alone. The replay of the two tests in minio_shapes_test.go covers the
+// table this CPU picked and the portable kernel; this one reaches the tables the CPU lacks a feature
+// for.
 func TestMinIOShapeRecordsOnEveryForcedTable(t *testing.T) {
 	for _, tt := range gf256TestTables() {
 		t.Run(tt.d.name, func(t *testing.T) {
@@ -651,13 +657,14 @@ func TestMinIOShapeRecordsOnEveryForcedTable(t *testing.T) {
 	}
 }
 
-// TestGf256EveryShapeHasAPlanOfBothForms builds the plan of a coding call of every shape the package can
-// be asked to code, in both forms of its outputs, and counts the shapes that have none.
+// TestGf256EveryShapeHasAPlanOfBothForms builds the plan of a coding call of every shape the package
+// can be asked to code. The test builds both forms of the outputs and counts the shapes that have no
+// plan.
 //
-// The invariant it guards: a shape that a rebuild, an incremental decode, the encoding of one data shard
-// or an update can reach has a plan of generated kernels, both in the form that writes its outputs and
-// in the form that keeps what they hold. Where a plan is missing, the coding call of that shape runs the
-// portable kernel.
+// The test guards one invariant. A shape that a rebuild, an incremental decode, the encoding of one
+// data shard or an update can reach has a plan of generated kernels. The plan exists in the form that
+// writes the outputs and in the form that keeps what the outputs hold. Where a plan is missing, the
+// coding call of that shape runs the portable kernel.
 func TestGf256EveryShapeHasAPlanOfBothForms(t *testing.T) {
 	rnd := &xorshift{state: 0x20261206FAF0E69C}
 	for _, tt := range gf256TestTables() {
@@ -700,12 +707,13 @@ func TestGf256EveryShapeHasAPlanOfBothForms(t *testing.T) {
 	}
 }
 
-// TestIsaOptionsKeepTheirOwnPlans builds the plan of one coding for an encoder without options and for
-// an encoder whose options took one instruction set away, in both orders, for every instruction set an
-// option names. It compares each plan with the plan that the tables of that encoder give on their own.
+// TestIsaOptionsKeepTheirOwnPlans builds the plan of one coding for two encoders: one without options,
+// and one whose options took one instruction set away. The test builds the plans in both orders, for
+// every instruction set an option names. The test compares each plan with the plan the tables of that
+// encoder give alone.
 //
-// The invariant it guards: the table of plans keeps a plan per set of options. A coding call of an
-// encoder whose options took an instruction set away never runs a kernel built with that set, and an
+// The test guards one invariant: the table of plans keeps a plan per set of options. A coding call of
+// an encoder whose options took an instruction set away never runs a kernel built with that set. An
 // encoder without options never runs the kernels that another encoder was left with.
 func TestIsaOptionsKeepTheirOwnPlans(t *testing.T) {
 	gf256Pinned = gf256PinAuto

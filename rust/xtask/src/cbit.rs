@@ -1,32 +1,37 @@
-//! The coefficient-bit kernels: the encode kernels of the default matrix of a shape, written from
-//! the bits of the coefficients of that matrix instead of of one affine transform per coefficient.
+//! The coefficient-bit kernels: the encode kernels of the default matrix of a shape. A table kernel
+//! multiplies once for every input and output of the matrix. A coefficient-bit kernel instead reads
+//! the bits of the coefficients of that matrix.
 //!
 //! Every coefficient of the matrix is the sum of the powers of two that its bits name, with 2 the
-//! field element x of GF(2^8). Multiplying an input by a coefficient therefore gathers into one XOR
-//! sum per bit of the coefficient: y[i][k] is the XOR of the inputs whose coefficient in output i
-//! has bit k set, and
+//! field element x of GF(2^8). Multiplying an input by a coefficient therefore needs one XOR sum per
+//! bit of the coefficient. y[i][k] is the XOR of the inputs whose coefficient in output i has bit k
+//! set. The output is:
 //!
 //!     out[i] = 2^0 * y[i][0] XOR 2^1 * y[i][1] XOR ... XOR 2^7 * y[i][7].
 //!
-//! Horner's rule folds that sum into eight steps that only ever multiply by 2:
+//! Horner's rule folds that sum into eight steps.
 //!
 //!     h[i][7] = y[i][7]
 //!     h[i][k] = y[i][k] XOR 2*h[i][k+1]   for k = 6 down to 0
 //!     out[i]  = h[i][0]
 //!
-//! A multiply by 2 is the only multiplication the rule needs, and the target of a family says how it
-//! is written: on GFNI one affine transform with the bit matrix of 2, on NEON an arithmetic shift for
-//! the top bit, a mask of the reduction polynomial and an add of the byte to itself. Every other step
-//! of the rule is an XOR, which LLVM folds into vpternlogq and eor3 where it can. The work the outputs
-//! share is done once: an XOR sum several (i, k) ask for is built once, the sums of the distinct rows
-//! come from Paar's greedy common-pair elimination, and h[i][k] equals h[i'][k] whenever y[i][m]
-//! equals y[i'][m] for every m at or above k, so the multiply by 2 under a shared prefix is one
-//! instruction for all of the outputs that share it.
+//! The rule needs no multiplication but the multiply by 2. The target of a family says how the kernel
+//! writes that multiply. On GFNI the multiply is one affine transform with the bit matrix of 2. On
+//! NEON the multiply is an arithmetic shift for the top bit, a mask of the reduction polynomial and
+//! an add of the byte to itself. Every other step of the rule is an XOR. LLVM folds an XOR into
+//! vpternlogq and eor3 where LLVM can.
 //!
-//! The lower command writes these kernels with the steps of the other kernels, one pair of files per
-//! target of the family: galois_gf256cbit_amd64.s and galois_gf256cbit_amd64.go beside the files of
-//! the kernel table, and the arm64 pair for the NEON target. It builds the matrix of the shape itself
-//! over GF(2^8), so that it still runs when the generated files of the package are broken.
+//! An XOR sum that several (i, k) ask for is built once. The sums of the distinct rows come from
+//! Paar's greedy common-pair elimination. h[i][k] equals h[i'][k] whenever y[i][m] equals y[i'][m]
+//! for every m at or above k. The multiply by 2 under such a shared prefix is one instruction for
+//! all of the outputs that share the prefix.
+//!
+//! The lower command writes these kernels with the steps of the other kernels, on the hooks of the
+//! same target files. The family has one pair of generated files per architecture, not per target.
+//! The amd64 pair, galois_gf256cbit_amd64.s and
+//! galois_gf256cbit_amd64.go, stands beside the files of the kernel table, and the two NEON targets
+//! share the pair of arm64. The lower command builds the matrix of the shape itself over GF(2^8).
+//! The command therefore still runs when the generated files of the package are broken.
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -60,13 +65,14 @@ impl CbitXor {
     }
 }
 
-/// The count of data shards, the count of parity shards, the beta of every output that the Horner
-/// rule of its kernels folds the levels with, the part of a kernel name that tells two
-/// representations of one shape apart, and the settings of the U knob to generate for each target.
+/// One shape of the coefficient-bit family. `inputs` and `outputs` are the counts of data shards and
+/// parity shards. `betas` is the beta of every output, which the Horner rule of its kernels folds the
+/// levels with. `tag` is the part of a kernel name that tells two representations of one shape apart.
+/// The `u_*` fields are the settings of the U knob to generate for each target.
 ///
-/// The coefficients of a shape are those of the default encode matrix, which no kernel reads, and the
-/// beta per output only says how the kernel reaches them: every output writes the same bytes whoever
-/// its beta is.
+/// The coefficients of a shape are those of the default encode matrix. No kernel reads the matrix.
+/// The beta of an output only says how the kernel reaches the coefficients. Every output writes the
+/// same bytes whoever its beta is.
 pub(crate) struct CbitShape {
     pub inputs: i32,
     pub outputs: i32,
@@ -81,11 +87,12 @@ pub(crate) struct CbitShape {
     pub u_neon: Option<&'static [i32]>,
     pub u_avx2: Option<&'static [i32]>,
     pub u_avx512bw: Option<&'static [i32]>,
-    /// `tail_gfni` and `tail_avx512bw` each ask the target they name for the masked kernel of the bytes
-    /// a call of the shape leaves below its last whole iteration. A target answers only where it holds
-    /// the masked hooks of those bytes and generates a kernel of the shape for the masked kernel to
-    /// stand beside. A shape asks for a masked kernel of a target only where a row of the dispatch
-    /// table of that target names one, because a masked kernel no row runs is lowered for nothing.
+    /// `tail_gfni` and `tail_avx512bw` each ask the target they name for a masked kernel. The masked
+    /// kernel codes the bytes a call of the shape leaves below its last whole iteration. A target
+    /// answers the ask only where the target holds the masked hooks of those bytes. The target must
+    /// also generate a kernel of the shape for the masked kernel to stand beside. A shape asks for
+    /// a masked kernel of a target only where a row of the dispatch table of that target names one.
+    /// The lowering of a masked kernel that no row runs is work for nothing.
     pub tail_gfni: bool,
     pub tail_avx512bw: bool,
 }
@@ -107,13 +114,14 @@ pub(crate) const fn cbit_shape(inputs: i32, outputs: i32, betas: &'static [u8]) 
     }
 }
 
-/// The shapes the generator writes kernels for. The beta of an output is a constant here, chosen
-/// because the greedy builder of this file charges the fewest operations for it on the default matrix
-/// of the shape. The test `cbit_beta_is_the_cheap_one` runs that builder over every beta whose eight
-/// powers are independent, and checks that an entry whose targets all have GFNI carries a cheapest
-/// beta and that an entry a target without GFNI runs carries beta 2. The powers of two stand beside
-/// beta 145 at 12x4, where both are generated so that the timing decides between them. The counts of
-/// the network of every shape are what the builder of the network counts for the same representation.
+/// The shapes the generator writes kernels for. The beta of an output is a constant here. The greedy
+/// builder of this file charges the fewest operations for that beta on the default matrix of the
+/// shape. The test `cbit_beta_is_the_cheap_one` runs that builder over every beta whose eight powers
+/// are independent. The test checks that an entry whose targets all have GFNI carries a cheapest beta,
+/// and that an entry a target without GFNI runs carries beta 2. The powers of two stand beside beta
+/// 145 at 12x4. The generator writes both builds there so that the timing decides between them. The
+/// counts of the network of every shape are what the builder of the network counts for the same
+/// representation.
 pub(crate) static CBIT_SHAPES: &[CbitShape] = &[
     CbitShape {
         u_gfni: Some(&[2]),
@@ -152,8 +160,8 @@ pub(crate) static CBIT_SHAPES: &[CbitShape] = &[
         u_avx2: Some(&[1, 2, 4]),
         u_avx512bw: Some(&[1, 2, 4]),
         // The masked kernel of the bytes a call leaves is the tail of the coefficient-bit row of the
-        // AVX-512 table with no GFNI, which is the row an encode of 12 data shards and 4 parity shards
-        // runs on such a server. The GFNI table runs the beta 145 build of the shape, so no row of the
+        // AVX-512 table with no GFNI. An encode of 12 data shards and 4 parity shards runs that row
+        // on such a server. The GFNI table runs the beta 145 build of the shape, so no row of the
         // GFNI table reaches the masked kernel of the beta 2 entry.
         tail_avx512bw: true,
         ..cbit_shape(12, 4, &[2, 2, 2, 2])
@@ -165,10 +173,10 @@ pub(crate) static CBIT_SHAPES: &[CbitShape] = &[
         ..cbit_shape(12, 4, &[145, 145, 145, 145])
     },
     // The rows of two and three parity shards. The AVX-512 GFNI target runs the beta that the greedy
-    // builder charges the fewest operations for, which `cbit_beta_is_the_cheap_one` checks. A target
-    // whose multiply is arithmetic knows no beta but 2, so the NEON targets run the shape again with
-    // the powers of two, as 12x4 does. 13x3 needs no second entry: beta 2 is the cheapest beta there,
-    // and its kernels only ever run on the NEON targets.
+    // builder charges the fewest operations for, and `cbit_beta_is_the_cheap_one` checks that claim.
+    // A target whose multiply is arithmetic knows no beta but 2. The NEON targets therefore run the
+    // shape again with the powers of two, as 12x4 does. 13x3 needs no second entry: beta 2 is the
+    // cheapest beta there, and the kernels of 13x3 only ever run on the NEON targets.
     CbitShape {
         u_gfni: Some(&[2]),
         ..cbit_shape(14, 2, &[3, 3])
@@ -181,13 +189,13 @@ pub(crate) static CBIT_SHAPES: &[CbitShape] = &[
         u_neon: Some(&[1, 2]),
         ..cbit_shape(13, 3, &[2, 2, 2])
     },
-    // The rows that the search of the block left standing on the targets whose multiply is arithmetic,
-    // which know no beta but 2. Every output folds its levels with the beta that
-    // `cbit_beta_is_the_cheap_one` checks against the scan of the builder. All timings are at the shard
-    // a block of 1 MiB gives the shape. The AVX2 setting of the U knob is the one the search measured
-    // fastest. The NEON setting is the one with the best mean of the Cortex-X925 and the Cortex-A725,
-    // among the settings that encode at least 2% faster than the table kernel on both cores. NEON has
-    // no row of 1x1, because the codec copies the data shard there.
+    // The rows that the search of the block left standing on the targets whose multiply is
+    // arithmetic. Such a target knows no beta but 2. Every output folds its levels with the beta that
+    // `cbit_beta_is_the_cheap_one` checks against the scan of the builder. All timings are at the
+    // shard a block of 1 MiB gives the shape. The AVX2 setting of the U knob is the one the search
+    // measured fastest. The NEON setting is the one with the best mean of the Cortex-X925 and the
+    // Cortex-A725. The candidates are the settings that encode at least 2% faster than the table
+    // kernel on both cores. NEON has no row of 1x1, because the codec copies the data shard there.
     CbitShape {
         tag: "2",
         u_neon: Some(&[4]),
@@ -298,10 +306,14 @@ pub(crate) static CBIT_SHAPES: &[CbitShape] = &[
     },
 ];
 
+/// The beta that every output of a coefficient-bit family folds the eight Horner levels with, when the
+/// multiply of the family reads no operand.
+pub(crate) const SINGLE_LEVEL_BETA: u8 = 2;
+
 /// Reports whether every output of a shape folds its levels with 2, which is the only multiply the
 /// arithmetic form of the hook knows.
 pub(crate) fn betas_powers_of2(betas: &[u8]) -> bool {
-    !betas.is_empty() && betas.iter().all(|&b| b == 2)
+    !betas.is_empty() && betas.iter().all(|&b| b == SINGLE_LEVEL_BETA)
 }
 
 /// The beta every output of a shape shares, when one beta serves the whole shape.
@@ -325,15 +337,23 @@ pub(crate) fn betas_line(betas: &[u8]) -> String {
         .join(", ")
 }
 
-/// Names the eight XOR sums an output folds together, in the comment of a kernel.
+/// Says how the eight Horner levels of an output are read off its coefficients, in the comment of a
+/// kernel. The beta of an output decides what one level of that output holds.
 pub(crate) fn betas_levels(betas: &[u8]) -> String {
     if betas_powers_of2(betas) {
-        return "bits of the eight Horner levels".to_string();
+        return "The beta of every output is 2. Each level of an output is one bit of its \
+                coefficients."
+            .to_string();
     }
     match betas_single(betas) {
-        Some(b) => format!("coordinates in the basis of beta {b} of the eight Horner levels"),
+        Some(b) => format!(
+            "The beta of every output is {b}. Each level of an output is one coordinate of its \
+             coefficients in the basis of {b}."
+        ),
         None => format!(
-            "coordinates in the bases of betas {} of the eight Horner levels",
+            "The betas of the {} outputs are {}, in output order. Each level of an output is one \
+             coordinate of its coefficients in the basis of the beta of that output.",
+            betas.len(),
             betas_line(betas)
         ),
     }
@@ -348,11 +368,12 @@ pub(crate) fn betas_unit(betas: &[u8]) -> &'static str {
     }
 }
 
-/// The shape a coefficient-bit kernel is built for: the counts of the multiply, the beta every output
-/// folds its levels with, and the part of the kernel name that tells two representations of one shape
-/// apart. [`CbitShape`] holds the shapes of the committed kernels, whose betas and tags are constants of
-/// the generator; the search builds a kernel of a shape the generator does not hold, whose beta the
-/// search arrives at, so the spec of such a kernel owns its betas.
+/// The shape a coefficient-bit kernel is built for. `inputs` and `outputs` are the counts of the
+/// multiply. `betas` is the beta every output folds its levels with. `tag` is the part of the kernel
+/// name that tells two representations of one shape apart.
+/// [`CbitShape`] holds the shapes of the committed kernels, and their betas and tags are constants of
+/// the generator. The search builds a kernel of a shape the generator does not hold, and the search
+/// arrives at the beta of that shape itself. The spec of such a kernel therefore owns its betas.
 pub(crate) struct CbitSpec {
     pub inputs: i32,
     pub outputs: i32,
@@ -361,8 +382,8 @@ pub(crate) struct CbitSpec {
     pub betas: Vec<u8>,
     /// `tag` stands behind cbit in the name of a kernel of the shape. The empty tag is the plain name.
     pub tag: String,
-    /// The coefficients of the shape as the comment of a kernel names them: the table of the committed
-    /// shape, or the rows of a shape the generator holds no table of.
+    /// The coefficients of the shape as the comment of a kernel names them. The name is the table of a
+    /// committed shape, or the rows of a shape the generator holds no table of.
     pub coef: String,
 }
 
@@ -378,9 +399,9 @@ impl CbitSpec {
         }
     }
 
-    /// The spec of a shape every output of which folds its levels with the same beta, as the search
-    /// builds them. The tag names that beta, which is what tells two kernels of one shape and one target
-    /// apart that differ in no other part of their setting.
+    /// The spec of a shape that the search builds, where every output folds its levels with the same
+    /// beta. The tag names that beta. The tag tells two kernels of one shape and one target apart when
+    /// no other part of the setting of the kernels differs.
     pub(crate) fn beta(inputs: i32, outputs: i32, beta: u8) -> CbitSpec {
         CbitSpec {
             inputs,
@@ -392,8 +413,9 @@ impl CbitSpec {
     }
 }
 
-/// The cost of the greedy network of the shape with the beta `betas` of every output: the XORs of the row
-/// sums and of the Horner steps, the multiplies of the Horner steps, and the count of all of them.
+/// The cost of the greedy network of the shape with the beta `betas` of every output. The result
+/// counts the XORs of the row sums and of the Horner steps, the multiplies of the Horner steps, and
+/// the total of both.
 pub(crate) fn cbit_net_cost(
     inputs: i32,
     outputs: i32,
@@ -405,11 +427,11 @@ pub(crate) fn cbit_net_cost(
     Ok((xors, net.muls, xors + net.muls))
 }
 
-/// The beta a coefficient-bit kernel of the search folds every output of the shape with: the beta whose
-/// greedy network costs the fewest operations over every beta whose eight powers are independent, the
-/// least of those betas where two of them cost the same. This is the rule
-/// `cbit_beta_is_the_cheap_one` checks of the betas of `CBIT_SHAPES`, and `None` for a shape with no
-/// beta at all.
+/// The beta a coefficient-bit kernel of the search folds every output of the shape with. The search
+/// takes the beta whose greedy network costs the fewest operations over every beta whose eight powers
+/// are independent. Where two betas cost the same, the search takes the least of them.
+/// `cbit_beta_is_the_cheap_one` checks the same rule of the betas of `CBIT_SHAPES`. The function
+/// answers `None` for a shape with no beta at all.
 pub(crate) fn cheapest_beta(inputs: i32, outputs: i32) -> Option<u8> {
     let betas = |beta: u8| vec![beta; outputs as usize];
     (2..=255u8)
@@ -419,12 +441,13 @@ pub(crate) fn cheapest_beta(inputs: i32, outputs: i32) -> Option<u8> {
         .map(|(_, b)| b)
 }
 
-/// The network a coefficient-bit kernel of the search folds the shape with, beside the spec of the shape
-/// for the family `f` of the target that runs it. The greedy pass builds the network: a shape whose
-/// network the search of the networks improved has a file of its own in the directory of networks, and
-/// only the committed kernel of such a shape is lowered from that file. The beta of every output is 2 for
-/// a family whose multiply reads no operand, because such a multiply knows no other beta, and the beta
-/// of the shape that costs the fewest operations for a family that does.
+/// The network a coefficient-bit kernel of the search folds the shape with, beside the spec of the
+/// shape for the family `f` of the target that runs the kernel. The greedy pass builds the network. A
+/// shape whose network the search of the networks improved has a file of its own in the directory of
+/// networks. Only the committed kernel of such a shape is lowered from that file. A family whose
+/// multiply reads no operand knows no beta but 2, so every output of such a family takes beta 2. For
+/// a family whose multiply does read an operand, every output takes the beta of the shape that costs
+/// the fewest operations.
 pub(crate) fn cbit_search_net(
     inputs: i32,
     outputs: i32,
@@ -432,7 +455,7 @@ pub(crate) fn cbit_search_net(
 ) -> Result<(CbitSpec, CbitNet), String> {
     let coef = gf_encode_matrix(inputs, outputs)?;
     let beta = match f.mul_arg.is_empty() {
-        true => 2,
+        true => SINGLE_LEVEL_BETA,
         false => cheapest_beta(inputs, outputs).ok_or_else(|| {
             format!("{inputs}x{outputs}: no beta of the outputs is a basis of GF(2^8)")
         })?,
@@ -477,10 +500,11 @@ impl CbitShape {
         list.unwrap_or(&[])
     }
 
-    /// The kernels of the shape for the target: one per setting of the U knob of the shape, and the
-    /// masked kernel of the bytes a call leaves where the shape asks that target for one, the target
-    /// holds the masked hooks they need, and the target generates a kernel of the shape for that masked
-    /// kernel to stand beside.
+    /// The kernels of the shape for the target. The list holds one kernel per setting of the U knob of
+    /// the shape. The list also holds the masked kernel of the bytes a call leaves, when three checks
+    /// hold. The shape must ask that target for a masked kernel. The target must hold the masked hooks
+    /// those bytes need. The target must generate a kernel of the shape that the masked kernel stands
+    /// beside.
     pub(crate) fn variants(&self, f: &CbitFamily) -> Vec<CbitVariant> {
         let knobs = self.knob_list(f.knobs);
         let mut vs: Vec<CbitVariant> = knobs
@@ -531,11 +555,12 @@ impl CbitShape {
 }
 
 /// The name of the coefficient-bit kernel of the target `f` and the shape of `inputs` inputs and
-/// `outputs` outputs, at `vectors` data vectors of one input per iteration of its block loop, or, with
-/// `tail` set, of the masked kernel of the bytes a call leaves, which stands beside that kernel and
-/// writes one data vector at a time. `tag` stands behind cbit in the name, and the short name of
-/// `model` behind the knobs, which is how a variant of the search tells the builds of one setting of a
-/// shape apart. The committed kernel of a shape names no tag but its own and no model.
+/// `outputs` outputs. The kernel writes `vectors` data vectors of one input per iteration of its block
+/// loop. With `tail` set, the name is that of the masked kernel of the bytes a call leaves. The masked
+/// kernel stands beside the kernel of the shape and writes one data vector at a time. `tag` stands
+/// behind cbit in the name. The short name of `model` stands behind the knobs. A variant of the search
+/// tells the builds of one setting of a shape apart by that model name. The committed kernel of a
+/// shape names its own tag and no model.
 fn cbit_kernel_name(
     f: &CbitFamily,
     inputs: i32,
@@ -547,8 +572,9 @@ fn cbit_kernel_name(
 ) -> String {
     let mut tail_name = format!("cbit{tag}");
     if tail {
-        // A masked kernel writes the vectors of the target, so no setting of the U knob is left
-        // to tell its name apart from the name of the kernel whose tail it writes.
+        // A masked kernel writes the vectors of the target. The name of the masked kernel therefore
+        // holds no U-knob setting. A U-knob setting would otherwise name the masked kernel and the
+        // kernel whose tail the masked kernel writes alike.
         tail_name.push_str("_tail");
     } else {
         tail_name.push_str(&format!("_u{vectors}"));
@@ -560,9 +586,10 @@ fn cbit_kernel_name(
     Kernel::kernel_name(f.t, inputs, outputs, &tail_name)
 }
 
-/// The names of the coefficient-bit kernels that the lower command writes for an architecture: the
-/// kernels of the committed files of the package, which the generated file of the search shares with the
-/// package and therefore must not declare a second time.
+/// The names of the coefficient-bit kernels that the lower command writes for an architecture. These
+/// are the kernels of the committed files of the package. The generated file of the search lives in
+/// the same package as those files. The file of the search must not declare one of these names a
+/// second time.
 pub(crate) fn cbit_kernel_names(goarch: &str) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
     for f in CBIT_FAMILIES {
@@ -580,8 +607,8 @@ pub(crate) fn cbit_kernel_names(goarch: &str) -> Vec<String> {
     names
 }
 
-/// One kernel of a shape of the coefficient-bit family: the setting of the U knob of the kernel, or
-/// the masked kernel of the bytes a call leaves below its last whole iteration.
+/// One kernel of a shape of the coefficient-bit family. `vectors` is the setting of the U knob of the
+/// kernel. `tail` marks the masked kernel of the bytes a call leaves below its last whole iteration.
 pub(crate) struct CbitVariant {
     pub vectors: i32,
     pub tail: bool,
@@ -603,15 +630,16 @@ pub(crate) struct CbitFamily {
     pub t: &'static Target,
     /// The kind of XOR the target has, which picks the network its kernels are built from.
     pub xor: CbitXor,
-    /// The hook that multiplies every byte of a data vector by the beta of an output, and the name of
-    /// the operand it reads beside the vector, empty for the hook that reads none. A hook that reads
-    /// none is arithmetic and multiplies by 2 alone, so the shape of such a family is the shape of the
-    /// powers of two.
+    /// `mul2` is the hook that multiplies every byte of a data vector by the beta of an output.
+    /// `mul_arg` is the name of the operand that hook reads beside the vector, empty for the hook that
+    /// reads none. A hook that reads none is arithmetic and multiplies by 2 alone. The betas of such a
+    /// family are therefore the powers of two.
     pub mul2: &'static str,
     pub mul_arg: &'static str,
-    /// The instructions the multiply is made of, in the comment of a kernel. `step` names one such
-    /// multiply in the sentence of Horner's rule, and `mul_noun` and `table_noun` name the multiplies
-    /// of the network and of the kernel table.
+    /// The words that name the instructions of the multiply in the comment of a kernel. `phrase` says
+    /// how the kernel multiplies. `step` names one such multiply in the sentence of Horner's rule.
+    /// `mul_noun` names the multiplies of the network, and `table_noun` names the multiplies of the
+    /// kernel table.
     pub phrase: &'static str,
     pub step: &'static str,
     pub mul_noun: &'static str,
@@ -620,12 +648,13 @@ pub(crate) struct CbitFamily {
     pub knobs: KnobSel,
 }
 
-/// The targets the coefficient-bit kernels are written for. The GFNI targets do a multiply by a beta
-/// as the affine transform by the bit matrix of that beta, the same instruction the table kernels use
-/// with the matrix of a coefficient, each on the registers of its target. The NEON and AVX2 targets do
-/// a multiply by 2 as a shift, a mask and an XOR, which needs no table at all and therefore knows no
-/// other beta. The two GFNI targets, the AVX2 one and the AVX-512 one without GFNI share one pair of
-/// files of the amd64 architecture. The two NEON targets share the pair of files of arm64.
+/// The targets the coefficient-bit kernels are written for. A GFNI target multiplies by a beta with the
+/// affine transform by the bit matrix of that beta, on the registers of the target. A table kernel of
+/// the same target uses the same instruction with the matrix of a coefficient. The NEON and AVX2
+/// targets multiply by 2 with a shift, a mask and an XOR. That multiply needs no table at all, so
+/// those targets know no beta but 2. The two GFNI targets, the AVX2 target and the AVX-512BW target
+/// share one pair of files of the amd64 architecture. The two NEON targets share the pair of files of
+/// arm64.
 pub(crate) static CBIT_FAMILIES: &[&CbitFamily] = &[
     &CbitFamily {
         t: &crate::kernels::GFNI512,
@@ -638,9 +667,9 @@ pub(crate) static CBIT_FAMILIES: &[&CbitFamily] = &[
         table_noun: "affine transforms",
         knobs: KnobSel::Gfni,
     },
-    // The 256-bit GFNI family is for the x86 CPUs that have GFNI with 256-bit AVX and no AVX-512,
-    // where the package otherwise runs the AVX2 kernels below, whose multiply by 2 costs four
-    // instructions.
+    // The 256-bit GFNI family is for the x86 CPUs that have GFNI with 256-bit AVX and no AVX-512.
+    // Without these kernels the package runs the AVX2 kernels below on such a CPU. The multiply by 2
+    // of the AVX2 family costs four instructions.
     &CbitFamily {
         t: &crate::kernels::GFNI256,
         xor: CbitXor::Binary,
@@ -676,8 +705,9 @@ pub(crate) static CBIT_FAMILIES: &[&CbitFamily] = &[
         table_noun: "multiplies by a coefficient",
         knobs: KnobSel::Neon,
     },
-    // The AVX2 family is for the x86 servers that have AVX2 and neither AVX-512 nor GFNI, where the
-    // package otherwise runs the table kernels of two vpshufb lookups per input and output.
+    // The AVX2 family is for the x86 servers that have AVX2 and neither AVX-512 nor GFNI. Without
+    // these kernels the package runs the table kernels on such a server. The table kernel of that
+    // target does two vpshufb lookups per input and output.
     &CbitFamily {
         t: &crate::kernels::AVX2,
         xor: CbitXor::Binary,
@@ -689,9 +719,10 @@ pub(crate) static CBIT_FAMILIES: &[&CbitFamily] = &[
         table_noun: "pairs of vpshufb lookups",
         knobs: KnobSel::Avx2,
     },
-    // The AVX-512BW family is for the x86 servers that have AVX-512 and neither form of GFNI, where
-    // the doubling of a byte reaches the mask register of a masked XOR instead of an affine
-    // transform, and one data vector holds twice the bytes of one of the AVX2 family.
+    // The AVX-512BW family is for the x86 servers that have AVX-512 and neither form of GFNI. On such
+    // a server the doubling of a byte reaches the mask register of a masked XOR, not an affine
+    // transform. One data vector of the AVX-512BW target holds twice the bytes of one data vector of
+    // the AVX2 target.
     &CbitFamily {
         t: &crate::kernels::AVX512BW,
         xor: CbitXor::Ternary,
@@ -708,8 +739,9 @@ pub(crate) static CBIT_FAMILIES: &[&CbitFamily] = &[
 ];
 
 impl CbitFamily {
-    /// The line of MLIR that multiplies every byte of `d` by a beta into `name`: the hook of the
-    /// family, with the operand it reads beside the vector, and the vector type of the target.
+    /// The line of MLIR that multiplies every byte of `d` by a beta into `name`. The line calls the
+    /// hook of the family with the vector type of the target. When the hook reads an operand beside
+    /// the vector, the line passes `arg` as that operand.
     fn mul_call(&self, name: &str, d: &str, vec: &str, arg: &str) -> String {
         if self.mul_arg.is_empty() {
             return format!(
@@ -736,8 +768,8 @@ impl CbitFamily {
 }
 
 /// The start of the names of the generated files of the coefficient-bit kernels, one pair per
-/// architecture. The name of a Go file ends in its architecture, so each file of a pair holds the
-/// cbitMatrix12x4 of its own architecture and the two definitions are never both in one build.
+/// architecture. The name of a Go file ends in its architecture. Each file of a pair therefore holds
+/// the cbitMatrix12x4 of its own architecture, so the two definitions are never both in one build.
 pub(crate) const CBIT_STEM: &str = "galois_gf256cbit";
 
 /// One operation of the network: the XOR of two or three signals, or the affine transform of one
@@ -773,9 +805,9 @@ pub(crate) struct CbitGroup {
     pub h: i32,
 }
 
-/// How much work the builder shares between rows and outputs. The lowering builds the full network,
-/// and the tests of the family compare it with the other two, which is what shows that the three
-/// compute the same matrix and differ only in the number of operations.
+/// How much work the builder shares between rows and outputs. The lowering builds the full network.
+/// The tests of the family compare the full network with the other two levels. The comparison shows
+/// that the three levels compute the same matrix and differ only in the number of operations.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CbitLevel {
     /// Shares nothing. Every row and every Horner step is built again for the output that asks for
@@ -804,8 +836,8 @@ pub(crate) struct CbitNet {
     /// zero value shares, which is what every other builder of the package needs.
     fresh: bool,
     /// `y[i][k]` is the signal of the XOR sum of the inputs whose coefficient in output i has
-    /// coordinate bit k set, and `id[i][k]` numbers the distinct set of input registers of that sum,
-    /// at -1 for the set that holds none.
+    /// coordinate bit k set. `id[i][k]` numbers the distinct set of input registers of that sum. The
+    /// number is -1 for the set that holds none.
     pub y: Vec<Vec<i32>>,
     pub id: Vec<Vec<i32>>,
     /// `groups[k]` holds the distinct Horner steps of level k, and `group[i][k]` the one output i
@@ -989,8 +1021,8 @@ impl CbitNet {
         self.cbit_of(a, 0, true, c)
     }
 
-    /// Counts the ones of the eight rows of every output and the distinct sets of input registers
-    /// those rows ask for, which is what a network of the family has to build.
+    /// Counts the ones of the eight rows of every output. The function also numbers the distinct sets
+    /// of input registers those rows ask for. A network of the family has to build exactly those sets.
     pub(crate) fn cbit_rows(&mut self) {
         let mut ids: HashMap<Vec<i32>, usize> = HashMap::new();
         for i in 0..self.outputs as usize {
@@ -1081,8 +1113,8 @@ impl CbitNet {
     }
 }
 
-/// The network of the shape with the parity rows `coef`, whose row i, column j is the coefficient of
-/// input j of output i, folded with the beta of every output. It shares all the work the builder knows
+/// The network of the shape with the parity rows `coef`, folded with the beta of every output.
+/// `coef[i][j]` is the coefficient of input j of output i. The builder shares all the work it knows
 /// how to share.
 pub(crate) fn build_cbit_net(coef: Vec<Vec<u8>>, beta: Vec<u8>) -> Result<CbitNet, String> {
     build_cbit_net_level(coef, beta, CbitLevel::Full)
@@ -1157,9 +1189,9 @@ pub(crate) fn build_cbit_net_level(
     n.xors = n.ops.len();
 
     // The Horner steps, from the top level down. Two outputs take the same step of a level when their
-    // beta, their rows from that level upward and their parent of the rule are all the same, which is
-    // what their shared prefix is; the multiply under such a prefix is then one operation for all of
-    // them.
+    // beta, their rows from that level upward and their parent of the rule are all the same. These
+    // are the outputs that share a prefix. The multiply under such a prefix is one operation for all
+    // of them.
     for k in (0..8).rev() {
         let mut here: HashMap<Vec<i32>, Rc<CbitGroup>> = HashMap::new();
         for i in 0..n.outputs as usize {
@@ -1170,9 +1202,10 @@ pub(crate) fn build_cbit_net_level(
             let g = match here.get(&key) {
                 Some(g) => g.clone(),
                 None => {
-                    // The multiply of a group of the top level is never named, so the
-                    // field keeps the zero of an unset number: the signal of input 0,
-                    // whose load the emitter writes and LLVM drops again.
+                    // The multiply of a group of the top level is never named. The field
+                    // therefore keeps the zero of an unset number, which is the signal of
+                    // input 0. The emitter writes the load of input 0 and LLVM drops the
+                    // load again.
                     let mut g = CbitGroup {
                         dbl: 0,
                         h: n.y[i][k],
@@ -1205,9 +1238,10 @@ pub(crate) fn build_cbit_net_level(
     Ok(n)
 }
 
-/// Runs the greedy common-pair elimination over the rows: while one pair of signals occurs in at least
-/// two of them, one XOR turns that pair into a signal of their own that every row of the pair holds in
-/// place of the two. It returns what the rows hold when no pair is left to take.
+/// Runs the greedy common-pair elimination over the rows. While one pair of signals occurs in at
+/// least two rows, one XOR turns that pair into a signal of its own. Every row that held the pair
+/// holds the new signal in place of the two. The function returns what the rows hold when no pair is
+/// left to take.
 fn paar(n: &mut CbitNet, rows: &mut [Vec<i32>]) {
     loop {
         // The pairs every row holds, with how many rows hold each of them. The pair to take is the one
@@ -1255,8 +1289,9 @@ fn cbit_has(set: &[i32], v: i32) -> bool {
 
 impl CbitNet {
     /// Sums the signals one row holds left to right with binary XORs and returns the signal of the
-    /// row: zero for the row that holds nothing, and the signal itself for the row of one. With
-    /// `share` false the chain is built again, and no chain of another row supplies a part of it.
+    /// row. The signal is zero for the row that holds nothing, and the one signal itself for the row
+    /// that holds one signal. With `share` false the builder builds the chain again. No chain of
+    /// another row then supplies a part of that chain.
     fn tree(&mut self, r: &[i32], share: bool) -> i32 {
         match r.len() {
             0 => ZERO_SIGNAL,
@@ -1272,13 +1307,13 @@ impl CbitNet {
     }
 }
 
-/// The kernel of the coefficient-bit family of the target `f` and the shape `s`, at `vectors` data
-/// vectors of one input per iteration of its block loop, built from the network `n`. With `tail` set it
-/// returns the masked kernel of the bytes a call of the shape leaves below its last whole iteration,
-/// which writes one data vector at a time and masks the bytes the call does not reach. With `model` set
-/// the kernel is lowered for that scheduling model and names it behind the knobs of its own name, which
-/// is what the variants of the search do; the committed kernel of a shape is lowered for the model of its
-/// target and names none.
+/// The kernel of the coefficient-bit family of the target `f` and the shape `s`, built from the network
+/// `n`. The kernel writes `vectors` data vectors of one input per iteration of its block loop. With
+/// `tail` set, the kernel is the masked kernel of the bytes a call of the shape leaves below its last
+/// whole iteration. The masked kernel writes one data vector at a time and masks the bytes the call
+/// does not reach. With `model` set, the kernel is lowered for that scheduling model. The kernel then
+/// names the model behind the knobs of its own name, as a variant of the search does. The committed
+/// kernel of a shape is lowered for the model of its target and names no model.
 pub(crate) fn cbit_kernel(
     f: &CbitFamily,
     s: &CbitSpec,
@@ -1301,26 +1336,31 @@ pub(crate) fn cbit_kernel(
 /// built for, so the text names the counts of the network in place of the matrix the kernel does not
 /// read.
 pub(crate) fn cbit_doc_text(k: &Kernel, n: &CbitNet, f: &CbitFamily, s: &CbitSpec) -> String {
-    let (of, left): (&str, String) = if k.masked {
-        (
-            crate::kernels::TAIL_BYTES_TEXT,
-            crate::kernels::MASKED_LEFT_TEXT.to_string(),
-        )
-    } else {
-        ("the shape", crate::kernels::left_text(k))
-    };
     let betas = &s.betas;
+    let codes = if k.masked {
+        format!("The kernel codes {}. ", crate::kernels::TAIL_BYTES_TEXT)
+    } else {
+        String::new()
+    };
+    let left = if k.masked {
+        crate::kernels::MASKED_LEFT_TEXT.to_string()
+    } else {
+        crate::kernels::left_text(k)
+    };
     format!(
-        "{} takes {} inputs and produces {} {} of the default encode matrix of {}, {} bytes at \
-         a time, {}. The coefficients are those of {}, written as the {} of each output: \
-         the XOR sum of the inputs of one {} goes through {}, and the levels fold into one another by \
-         XOR, which is {} {} and {} XORs per data vector instead of {} {}. No kernel of the family \
-         reads matrix, which is there because every kernel of the package takes it. {}",
+        "{} takes {} inputs and produces {} {} of the default encode matrix of the shape. {}One \
+         pass of the block loop covers {} bytes, and the kernel multiplies {}. The coefficients are \
+         those of {}. {} A level XORs the inputs whose coefficient holds the {} of that level. A \
+         level's sum goes through {}. The levels fold into one another by XOR, from the top level \
+         down. The network of the shape needs {} {} and {} XORs per data vector. A table kernel of \
+         the same shape needs {} {} per data vector. No kernel of the family reads matrix. Every \
+         kernel of the package takes matrix, so the glue of a coefficient-bit kernel takes matrix \
+         too. {}",
         k.name,
         k.inputs,
         k.outputs,
         plural(k.outputs as i64, "output"),
-        of,
+        codes,
         k.bytes(),
         f.phrase,
         s.coef,
@@ -1344,9 +1384,9 @@ fn cbit_table(coef: &[Vec<u8>]) -> String {
     let name = format!("cbitMatrix{inputs}x{outputs}");
     let noun = plural(outputs as i64, "output");
     let mut b = format!(
-        "// {name} holds the parity rows of the default encode matrix of {inputs} inputs and \
-         {outputs}\n\
-         // {noun}: {name}[i][j] is the coefficient of input j of output i. The kernels of the\n\
+        "// {name} holds the parity rows of the default encode matrix of\n\
+         // {inputs} inputs and {outputs} {noun}.\n\
+         // {name}[i][j] is the coefficient of input j of output i. The kernels of the\n\
          // coefficient-bit family were built for these coefficients and no others.\n\
          var {name} = [{outputs}][{inputs}]byte{{\n"
     );
@@ -1373,10 +1413,10 @@ struct CbitTableKey {
     outputs: usize,
 }
 
-/// The coefficient tables of the architecture: one for every shape that a target of that architecture
-/// writes a kernel for, once, ahead of the declarations of the kernels that were built for it. The
-/// function `gf256CbitTable` follows the tables, so that the package finds the table of a shape
-/// without a list of its own.
+/// The coefficient tables of the architecture. The tool writes one table for every shape that a target
+/// of that architecture writes a kernel for. A table stands once, ahead of the declarations of the
+/// kernels that were built for it. The function `gf256CbitTable` follows the tables, so that the
+/// package finds the table of a shape without a list of its own.
 pub(crate) fn cbit_tables(goarch: &str) -> String {
     let mut tables: Vec<String> = Vec::new();
     let mut done: Vec<CbitTableKey> = Vec::new();
@@ -1402,16 +1442,16 @@ pub(crate) fn cbit_tables(goarch: &str) -> String {
 
 /// The Go function that gives the parity rows of the shapes with a table. Where one parity count serves
 /// every shape of the family, the guard on that count stands ahead of the switch over the count of
-/// data shards; where the family holds more than one count, each case narrows the count of data shards
-/// first and the count of parity shards after it.
+/// data shards. Where the family holds more than one parity count, each case of the switch narrows the
+/// count of data shards first and the count of parity shards after it.
 fn cbit_lookup(keys: &[CbitTableKey]) -> String {
     let mut b = String::new();
     b.push_str(
         "// gf256CbitTable returns the parity rows of the default encode matrix of inputs data shards \
          and\n\
-         // outputs parity shards, which the coefficient-bit kernels of that shape hold, or nil for a \
-         shape\n\
-         // without such kernels.\n\
+         // outputs parity shards. The coefficient-bit kernels of a shape were built for these rows. \
+         The\n\
+         // function returns nil for a shape without such kernels.\n\
          func gf256CbitTable(inputs, outputs int) [][]byte {\n",
     );
     let shared = !keys.is_empty() && keys.iter().all(|k| k.outputs == keys[0].outputs);
@@ -1464,10 +1504,11 @@ fn cbit_lookup(keys: &[CbitTableKey]) -> String {
     b
 }
 
-/// The MLIR of the coefficient-bit kernel of the network on the target `f`: the block loop of the
-/// shared body, the loads and stores of that target, and the network of the shape run once per data
-/// vector, one level of the rule at a time, from the top down. A masked body reads and writes its data
-/// vectors through the masked hooks of the target, which reach no byte at or above the end of the call.
+/// The MLIR of the coefficient-bit kernel of the network on the target `f`. The body holds the block
+/// loop of the shared body, the loads and stores of that target, and the network of the shape. The
+/// emitter runs the network once per data vector, one level of the rule at a time, from the top down.
+/// A masked body reads and writes its data vectors through the masked hooks of the target. The masked
+/// hooks reach no byte at or above the end of the call.
 fn cbit_body(n: &CbitNet, f: &CbitFamily, name: &str, vectors: i32, masked: bool) -> String {
     let width = f.t.width;
     let vec = format!("vector<{width} x i8>");
@@ -1489,10 +1530,11 @@ fn cbit_body(n: &CbitNet, f: &CbitFamily, name: &str, vectors: i32, masked: bool
     let c1 = e.konst(1);
     let c_b = e.konst(width * vectors);
 
-    // The matrix operand of the affine transform: the 8x8 bit matrix of the beta of an output in each
-    // of the 64-bit words the instruction reads, the way the target spreads one coefficient of the
-    // matrix. A target whose hook needs no operand, because its multiply is arithmetic, has none, and
-    // the betas of such a shape are the powers of two.
+    // The matrix operand of the affine transform. The operand holds the 8x8 bit matrix of the beta of
+    // an output in each of the 64-bit words the instruction reads. The target of the family spreads
+    // one coefficient of the coding matrix over its operand words the same way. A target whose hook
+    // needs no operand has no matrix vector, because its multiply is arithmetic, and the betas of such
+    // a shape are the powers of two.
     if !f.mul_arg.is_empty() {
         let lane_type = format!("vector<{} x i64>", f.t.lanes);
         for &b in &n.beta {
@@ -1608,8 +1650,8 @@ fn data_pointer(e: &mut CbitEmit<'_>, slice: &str, i: usize) -> String {
 }
 
 /// One of the masked hooks of the target file, as `mlir/gfni512.mlir` defines them. A masked hook reads
-/// or writes the bytes a call leaves below its last whole iteration, and takes those bytes as one
-/// operand beside the operands of the access it stands for.
+/// or writes the bytes a call leaves below its last whole iteration. The hook takes those bytes as one
+/// operand beside the operands of the access the hook stands for.
 pub(crate) enum MaskedHook {
     /// Reads the data vector at an offset of a pointer, in place of the `@loadv` of the target.
     Load,
@@ -1641,21 +1683,22 @@ impl MaskedHook {
     }
 
     /// Whether the definition of the hook in the file of the target takes the operand of the bytes of
-    /// the call before the operands of the access rather than after them.
+    /// the call first. The alternative is that the definition takes that operand after the operands of
+    /// the access.
     fn bytes_first(&self) -> bool {
         matches!(self, MaskedHook::Tailblocks)
     }
 }
 
 /// The text of one call of a masked hook of the target file. The builder is the one place in the tool
-/// that writes the operand of the bytes of the call, `%n`, and its type `index`: `tailblocks` takes it
-/// before the width of one data vector, and the two access hooks take it after the pointer, the offset
-/// and the value of their access. `head` is the text that stands before `func.call`, which names the
-/// answer of the call and is empty for the hook that answers nothing, `operands` and `types` are the
-/// operands beside those bytes with their types, in the order the hook defines them, and `answer` is
-/// the text after the arrow, the types the hook answers with. The emitter of the coefficient-bit family
-/// and the string rewriter of the lowering both build their masked kernels with this call, beside the
-/// definitions of the hooks in the file of the target.
+/// that writes the operand of the bytes of the call, `%n`, and its type `index`. The `tailblocks` hook
+/// takes `%n` before the width of one data vector. The two access hooks take `%n` after the pointer,
+/// the offset and the value of their access. `head` is the text that stands before `func.call`. The
+/// `head` names the answer of the call and is empty for the hook that answers nothing. `operands` and
+/// `types` are the operands beside those bytes, with their types, in the order the hook defines them.
+/// `answer` is the text after the arrow, the types the hook answers with. The emitter of the
+/// coefficient-bit family and the string rewriter of the lowering both build their masked kernels with
+/// this call. Both build on the definitions of the hooks in the file of the target.
 pub(crate) fn masked_hook_call(
     hook: MaskedHook,
     head: &str,
@@ -1693,8 +1736,8 @@ struct CbitEmit<'a> {
     input: Vec<String>,
     out_ptr: Vec<String>,
     consts: HashMap<i32, String>,
-    /// The name of the vector of the target that holds the constant zero, which the emitter defines
-    /// once before the block loop when a line of the network has no value to name.
+    /// The name of the vector of the target that holds the constant zero. The emitter defines the
+    /// vector once before the block loop, when a line of the network has no value to name.
     zero_v: String,
     /// The name of the vector of a target that holds the 8x8 bit matrix of a beta, which the affine
     /// transform of that beta reads. One per beta of the shape.
@@ -1857,8 +1900,9 @@ impl CbitEmit<'_> {
 mod tests {
     use super::*;
 
-    /// The greedy network of the shape folded with `betas`: the XORs of the row sums and of the
-    /// Horner steps, the multiplies of the Horner steps, and the count of all of them.
+    /// The cost of the greedy network of the shape folded with `betas`. The result holds the XORs of
+    /// the row sums and of the Horner steps, the multiplies of the Horner steps, and the count of all
+    /// of them.
     fn cost(inputs: i32, outputs: i32, betas: &[u8]) -> (usize, usize, usize) {
         cbit_net_cost(inputs, outputs, betas).expect("the beta of a shape is a basis")
     }
@@ -1869,8 +1913,9 @@ mod tests {
     }
 
     /// The least count of operations of a greedy network of the shape over every beta whose eight
-    /// powers are independent, which the scan hands to every output of the shape. The count of the
-    /// beta `cheapest_beta` names, so that the check below holds of the beta the search picks.
+    /// powers are independent. The scan hands one beta to every output of the shape. The count is the
+    /// count of the beta `cheapest_beta` names, so that the check below holds of the beta the search
+    /// picks.
     fn cheapest(inputs: i32, outputs: i32) -> usize {
         let beta =
             cheapest_beta(inputs, outputs).expect("a beta whose eight powers are independent");
@@ -1879,11 +1924,11 @@ mod tests {
             .2
     }
 
-    /// What `docs/kernels.md` states of the betas of `CBIT_SHAPES`: an entry whose targets all have
-    /// GFNI carries a beta the greedy builder charges the fewest operations for, and an entry that a
+    /// The invariant `docs/kernels.md` states of the betas of `CBIT_SHAPES`. An entry whose targets all
+    /// have GFNI carries a beta the greedy builder charges the fewest operations for. An entry that a
     /// target without GFNI runs carries beta 2, the only beta such a target multiplies with cheaply.
-    /// The scan hands one beta to every output, so an entry that gives its outputs betas of their own
-    /// is only asked not to cost more than the cheapest of those betas.
+    /// The scan hands one beta to every output. An entry that gives its outputs betas of their own is
+    /// only asked not to cost more than the cheapest of those betas.
     #[test]
     fn cbit_beta_is_the_cheap_one() {
         for s in CBIT_SHAPES {

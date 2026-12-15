@@ -11,14 +11,14 @@ import (
 //
 // [newLeopardFF8] builds one shape and refuses a shape the transform cannot walk. A shape of p parity
 // shards transforms in buffers of m, the least power of two at or above p, and covers the data shards
-// in groups of m. A rebuild transforms in buffers of n, the least power of two at or above m plus the
-// data shards, so the two counts together stay inside the 256 elements of the field.
+// in groups of m. A rebuild transforms in buffers of n. n is the least power of two at or above m plus
+// the count of data shards. The two counts together stay inside the 256 elements of the field.
 //
 // A call walks the shard in ranges of [leo8Chunk] bytes and runs the whole transform over one range
-// before the next, because the bytes a butterfly writes in a range depend on the bytes of that range
-// alone. Nothing between calls decides a byte: the state a codec keeps is the error locators of
-// [leopardFF8.locators], keyed on the whole loss pattern of the rebuild that needed them, and the
-// allocator its calls take their scratch buffers from.
+// before the next. The bytes a butterfly writes in a range depend on the bytes of that range alone.
+// Nothing a codec keeps decides a byte between calls. The state of a codec is the error locators of
+// [leopardFF8.locators] and the allocator its calls take their scratch buffers from. An entry of the
+// locators is keyed on the whole loss pattern of the rebuild that needed it.
 
 // leo8TotalLimit is the largest count of data and parity shards together that a constructor looks at,
 // past which the shape belongs to neither codec of the family.
@@ -110,8 +110,8 @@ func leo8CeilPow2(v int) int {
 	return 1 << bits.Len(uint(v-1))
 }
 
-// groupCount is the count of data shards of group g, which are the shards from g*m to the lesser of
-// the next multiple of m and the end of the block.
+// groupCount is the count of data shards of group g. The shards of group g run from g*m to the lesser
+// of the next multiple of m and the end of the block.
 func (enc *leopardFF8) groupCount(g int) int {
 	return min(enc.dataShards-g*enc.m, enc.m)
 }
@@ -129,8 +129,8 @@ func (enc *leopardFF8) TotalShards() int { return enc.totalShards }
 // this codec reads and writes a shard in units of [leo8Unit] bytes.
 func (enc *leopardFF8) ShardSizeMultiple() int { return leo8Unit }
 
-// AllocAligned allocates the shards of one block of the shape, every shard holding each bytes and every
-// shard starting on an address that is a multiple of [alignStart] bytes where the build can align.
+// AllocAligned allocates the shards of one block of the shape. Each shard holds each bytes. Each shard
+// starts on an address that is a multiple of [alignStart] bytes, where the build can align.
 func (enc *leopardFF8) AllocAligned(each int) [][]byte {
 	return AllocAligned(enc.totalShards, each)
 }
@@ -224,8 +224,8 @@ func (enc *leopardFF8) Verify(shards [][]byte) (bool, error) {
 	return true, nil
 }
 
-// EncodeIdx reports [ErrNotSupported], which is all this codec says about it: the transform codes the
-// parity of a whole block at once and has no way to add the parity of one data shard.
+// EncodeIdx reports [ErrNotSupported], which is all this codec says about it. The transform codes the
+// parity of a whole block at once, and it has no way to add the parity of one data shard.
 func (enc *leopardFF8) EncodeIdx(dataShard []byte, idx int, parity [][]byte) error {
 	return ErrNotSupported
 }
@@ -240,16 +240,16 @@ func (enc *leopardFF8) DecodeIdx(dst [][]byte, expectInput []bool, input [][]byt
 	return ErrNotSupported
 }
 
-// Split cuts data into the data shards of the shape and returns them followed by the parity shards, all
-// of one length: the bytes of data over the data shards, rounded up to a multiple of [leo8Unit]. Every
-// parity shard comes back zeroed, ready for [leopardFF8.Encode].
+// Split cuts data into the data shards of the shape and returns them followed by the parity shards.
+// Every shard has one length: the bytes of data over the data shards, rounded up to a multiple of
+// [leo8Unit]. Every parity shard comes back zeroed, ready for [leopardFF8.Encode].
 //
 // Where the capacity of data reaches, the shards behind the block are cut out of that room, which
 // copies nothing, and every byte past the block is cleared. [AllocAligned] gives memory of its own to
-// the shards the room does not reach, and the bytes of a block that is short of a whole shard go into
-// the first of them. The data shards alias data, so the caller must keep it unchanged.
+// the shards the room does not reach. The bytes of a block that is short of a whole shard go into the
+// first of those shards. The data shards alias data, so the caller must keep data unchanged.
 //
-// It reports [ErrShortData] when data holds no byte.
+// Split reports [ErrShortData] when data holds no byte.
 func (enc *leopardFF8) Split(data []byte) ([][]byte, error) {
 	if len(data) == 0 {
 		return nil, ErrShortData
@@ -281,10 +281,10 @@ func leo8CeilUnit(length, data int) int {
 // Join writes the block that the data shards of shards hold to dst, outSize bytes, and is the inverse
 // of [leopardFF8.Split]. Only the first [leopardFF8.DataShards] shards of shards are read.
 //
-// It reports [ErrTooFewShards] for a shorter list, [ErrReconstructRequired] for a data shard that the
-// bytes it was asked for are missing from, and [ErrShortData] when the shards hold fewer than outSize
-// bytes. A data shard behind the one the block ends in may be nil. The error of dst on its first short
-// write is the error of the call.
+// Join reports [ErrTooFewShards] when the list holds fewer shards than the shape has data shards. Join
+// reports [ErrReconstructRequired] for a data shard that the bytes it was asked for are missing from,
+// and [ErrShortData] when the shards hold fewer than outSize bytes. A data shard behind the one the
+// block ends in may be nil. The error dst reports on its first short write is the error of the call.
 func (enc *leopardFF8) Join(dst io.Writer, shards [][]byte, outSize int) error {
 	if len(shards) < enc.dataShards {
 		return ErrTooFewShards
@@ -302,11 +302,11 @@ type leo8Work struct {
 	pool    [][]byte
 }
 
-// newLeo8Work takes the buffers of one coding call from the allocator of the codec: the buffers the
-// padding of the scratch block works in, and the buffers a data group transforms in. The scratch of
-// the first parity shards positions is left to the caller per range, because the inverse transform of
-// the first group writes every scratch position before the forward transform reads one, so a parity
-// shard can be its own scratch buffer.
+// newLeo8Work takes the buffers of one coding call from the allocator of the codec. The buffers are
+// those the padding of the scratch block works in and those a data group transforms in. The scratch of
+// the first parity shards positions is left to the caller per range. The inverse transform of the
+// first group writes every scratch position before the forward transform reads one. A parity shard can
+// therefore be its own scratch buffer.
 func newLeo8Work(enc *leopardFF8) (*leo8Work, error) {
 	pool, err := getWork(enc.workAlloc, 2*enc.m-enc.parityShards, leo8Chunk)
 	if err != nil {

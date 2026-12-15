@@ -13,9 +13,9 @@ import (
 // byte range a coding call gives a goroutine.
 //
 // The bytes a matrix option codes are compared against the field arithmetic of the package applied to
-// the rows the codec holds, which is what a kernel has to reproduce whatever table of the CPU it runs
-// from. The agreement with the reference codec on the same options is the record file of
-// TestReplayRSOptionsRecords.
+// the rows the codec holds. That field answer is what a kernel has to reproduce, whatever table of the
+// CPU the kernel runs from. The agreement with the reference codec on the same options is the record
+// file of TestReplayRSOptionsRecords.
 
 // optShapes are the shapes an option test codes. Every matrix of the family has a parity row that
 // differs from the parity rows of the other matrices at these widths.
@@ -67,8 +67,8 @@ func optInputShards(dataShards, parityShards, size int, seed uint64) [][]byte {
 }
 
 // optParityFromRows codes the parity rows over the data shards with the field arithmetic of the
-// package, one multiply per coefficient and byte, which is the answer every kernel of every table has
-// to give.
+// package. The function does one multiply per coefficient and byte. That answer is the answer every
+// kernel of every table has to give.
 func optParityFromRows(rows [][]byte, inputs [][]byte, size int) [][]byte {
 	out := make([][]byte, len(rows))
 	for p, row := range rows {
@@ -89,8 +89,8 @@ func optParityFromRows(rows [][]byte, inputs [][]byte, size int) [][]byte {
 
 // TestMatrixOptionsCodeWhatTheirRowsSay runs every matrix option over the shapes of optShapes and
 // compares each parity shard with the same rows multiplied out a byte at a time. A kernel that took its
-// coefficients from somewhere else than the rows of the codec fails here, which is what a coefficient
-// bit row of the dispatch table would do if it served a matrix it was not built for.
+// coefficients from somewhere else than the rows of the codec fails here. The case the test watches for
+// is a coefficient-bit row of the dispatch table that serves a matrix the row was not built for.
 func TestMatrixOptionsCodeWhatTheirRowsSay(t *testing.T) {
 	for _, shape := range optShapes {
 		dataShards, parityShards := shape[0], shape[1]
@@ -120,9 +120,9 @@ func TestMatrixOptionsCodeWhatTheirRowsSay(t *testing.T) {
 	}
 }
 
-// TestMatrixOptionsOfOneKindLetTheLastOneDecide asks for two of the three matrix options and checks
-// that the parity is that of the one named last, which is how the options of one kind are documented to
-// behave.
+// TestMatrixOptionsOfOneKindLetTheLastOneDecide asks for two of the three matrix options. The test
+// checks that the parity is that of the option named last. That is how the options of one kind are
+// documented to behave.
 func TestMatrixOptionsOfOneKindLetTheLastOneDecide(t *testing.T) {
 	const dataShards, parityShards, size = 8, 4, 1024
 	cases := []struct {
@@ -317,8 +317,9 @@ func TestInversionCacheStaysWithinItsBounds(t *testing.T) {
 	if err := enc.Encode(original); err != nil {
 		t.Fatalf("Encode: %v", err)
 	}
-	// Four lost shards of sixteen give more patterns than the bound of patterns the cache holds, which
-	// is the bound that binds for a shape this narrow: an inverse of it costs a byte per shard pair.
+	// Four lost shards of sixteen give more patterns than the bound of patterns the cache holds. The
+	// pattern bound is the bound that binds for a shape this narrow, because an inverse of it costs a
+	// byte per shard pair.
 	patterns := 0
 	combos := make([]int, 0, 4)
 	var walk func(start, left int)
@@ -426,8 +427,8 @@ func TestInversionCacheServesManyGoroutines(t *testing.T) {
 	}
 }
 
-// optRebuildSet rebuilds the shards whose indices are the entries of lost, and answers the reason they
-// did not come back as original holds them, or the empty string where they did.
+// optRebuildSet rebuilds the shards whose indices are the entries of lost. The function answers the
+// reason the shards did not come back as original holds them, or the empty string where they did.
 func optRebuildSet(enc *reedSolomon, original [][]byte, lost []int) string {
 	shards := make([][]byte, len(original))
 	copy(shards, original)
@@ -445,8 +446,9 @@ func optRebuildSet(enc *reedSolomon, original [][]byte, lost []int) string {
 	return ""
 }
 
-// TestMinSplitSizeKeepsRangesAboveIt encodes a big block with a large count of goroutines and a minimum
-// range, and compares the parity with that of the same block coded a shard at a time by one goroutine.
+// TestMinSplitSizeKeepsRangesAboveIt encodes a big block with a large count of goroutines and a
+// minimum range. The test compares the parity with that of the same block coded a shard at a time by
+// one goroutine.
 func TestMinSplitSizeKeepsRangesAboveIt(t *testing.T) {
 	const dataShards, parityShards, size = 12, 4, 1 << 20
 	split := mustNew(t, dataShards, parityShards, WithMaxGoroutines(64), WithMinSplitSize(64<<10)).(*reedSolomon)
@@ -475,9 +477,9 @@ func TestMinSplitSizeKeepsRangesAboveIt(t *testing.T) {
 }
 
 // TestRangesFollowTheTuningOfTheCodec checks the byte range of a coding call for every shape and every
-// count of goroutines, byte minimum and shard size an option set leaves. The invariant is that the
-// ranges of a split call tile the block, that no range is shorter than the byte minimum of the codec or
-// shorter than a round of its kernel, that a range is a whole count of rounds, and that the call does
+// count of goroutines, byte minimum and shard size an option set leaves. The test guards four things.
+// The ranges of a split call tile the block. No range is shorter than the byte minimum of the codec, or
+// shorter than a round of the kernel of the codec. A range is a whole count of rounds. The call does
 // not start more goroutines than the codec allows.
 func TestRangesFollowTheTuningOfTheCodec(t *testing.T) {
 	sizes := []int{0, 1, 64, 1024, 4096, 16384, 87382, 1 << 20}
@@ -552,9 +554,9 @@ func TestNewDefaultsOfTheRebuildOptions(t *testing.T) {
 	}
 }
 
-// TestAutoGoroutinesOfASmallShardRunsOneCall pins that a caller that names a shard size the tuning
-// cannot share out gets a codec whose calls are not split at all, which is the answer the tuning gives
-// for a shard below two ranges.
+// TestAutoGoroutinesOfASmallShardRunsOneCall pins one answer of the tuning. A caller that names a shard
+// size the tuning cannot share out gets a codec whose calls are not split at all. That is the answer
+// the tuning gives for a shard below two ranges.
 func TestAutoGoroutinesOfASmallShardRunsOneCall(t *testing.T) {
 	enc := mustNew(t, 12, 4, WithAutoGoroutines(2)).(*reedSolomon)
 	if enc.maxGoroutines != 1 {
@@ -565,9 +567,10 @@ func TestAutoGoroutinesOfASmallShardRunsOneCall(t *testing.T) {
 	}
 }
 
-// autoBlockCap is the largest count of goroutines [autoBlockFloor] leaves a codec of the shape that codes a
-// shard of shardSize bytes: the whole block of that codec, the two shard counts times the shard size, over
-// the floor, at least one, and at most the cap of the kernel family of the codec.
+// autoBlockCap is the largest count of goroutines [autoBlockFloor] leaves a codec of the shape that
+// codes a shard of shardSize bytes. The count is the whole block of the codec, the two shard counts
+// times the shard size, over the floor. The count is at least one, and at most the cap of the kernel
+// family of the codec.
 func autoBlockCap(dataShards, parityShards, shardSize, goroutineLimit int) int {
 	block := (dataShards + parityShards) * shardSize
 	want := max(1, block/autoBlockFloor)
@@ -577,11 +580,13 @@ func autoBlockCap(dataShards, parityShards, shardSize, goroutineLimit int) int {
 	return want
 }
 
-// TestAutoCodecRangesReachTheBlockFloor checks the goroutine count and the byte range of every block size of
-// benchFreshSizes for the shapes of BenchmarkBlock, each with the shard size that block leaves and a codec
-// built with [WithAutoGoroutines] of it. The invariant is that the count of such a codec stays at the whole
-// block over [autoBlockFloor] at the most, cut down only by the cap of the kernel family of the codec and by
-// a program of one core, and that a coding call over that block never leaves a goroutine below the floor.
+// TestAutoCodecRangesReachTheBlockFloor checks the goroutine count and the byte range of every block
+// size of benchFreshSizes for the shapes of BenchmarkBlock. Each case names the shard size that block
+// leaves and builds the codec with [WithAutoGoroutines] of it.
+//
+// The test guards two things. The count of such a codec stays at the whole block over [autoBlockFloor]
+// at the most. Only the cap of the kernel family of the codec and a program of one core may cut that
+// count down. A coding call over that block never leaves a goroutine below the floor.
 func TestAutoCodecRangesReachTheBlockFloor(t *testing.T) {
 	for _, shape := range benchBlockShapes {
 		data, parity := shape[0], shape[1]
@@ -600,7 +605,7 @@ func TestAutoCodecRangesReachTheBlockFloor(t *testing.T) {
 					autoBlockFloor)
 			}
 			// Every goroutine of a call over the whole block codes the same byte range of every
-			// shard of the block, so the bytes of the block that one goroutine codes are that range
+			// shard of the block. The bytes of the block that one goroutine codes are that range
 			// times the two shard counts.
 			chunk, split := enc.splitRange(shardSize)
 			if coded := (data + parity) * chunk; split && coded < autoBlockFloor {
@@ -634,8 +639,9 @@ func TestMinSplitSizeTurnsTheAutoBlockFloorOff(t *testing.T) {
 		t.Errorf("a call over %d bytes was shared out, although the codec holds %d goroutines",
 			benchBlock, floored.maxGoroutines)
 	}
-	// The named minimum is below half the shard size, which is the other answer that leaves a block to
-	// one goroutine, and it is the only rule that cuts a range of this codec once the floor is out.
+	// The named minimum is below half the shard size. That minimum is the other answer that leaves a
+	// block to one goroutine. Once the floor is out, the named minimum is the only rule that cuts a
+	// range of this codec.
 	named := mustNew(t, dataShards, parityShards, WithAutoGoroutines(shardSize), WithMinSplitSize(16<<10)).(*reedSolomon)
 	if named.maxGoroutines <= floored.maxGoroutines {
 		t.Errorf("naming a byte minimum left the codec of a %d byte shard at %d goroutines, which is the count of the %d byte block floor",
@@ -664,8 +670,8 @@ func TestUpdateRangesKeepTheBytesTheDivideLeftThem(t *testing.T) {
 	// A block that is not a whole count of any round of any kernel, so that the last range of an
 	// update ends between two rounds of the kernel.
 	const size = 87382
-	// A shard size whose whole block is two floors, so that the floor cuts the goroutine count of the
-	// auto codec in the branch of the tuning that shares the bytes out.
+	// A shard size whose whole block is two floors. The floor therefore cuts the goroutine count of the
+	// auto codec, in the branch of the tuning that shares the bytes out.
 	const autoShardSize = 128 << 10
 	enc := mustNew(t, dataShards, parityShards, WithMaxGoroutines(8)).(*reedSolomon)
 	if enc.maxGoroutines <= 1 {
@@ -673,9 +679,9 @@ func TestUpdateRangesKeepTheBytesTheDivideLeftThem(t *testing.T) {
 	}
 	auto := mustNew(t, dataShards, parityShards, WithAutoGoroutines(autoShardSize)).(*reedSolomon)
 	// The invariant of an auto codec: the whole block over autoBlockFloor is the largest goroutine count
-	// the tuning may answer with, because a goroutine below that count of block bytes codes bytes the
-	// core of its own does not hold. The cap of the kernel family of the codec and a program of one core
-	// are the two answers that may still cut the count down.
+	// the tuning may answer with. A goroutine below that count of block bytes codes bytes the core of
+	// its own does not hold. The cap of the kernel family of the codec and a program of one core are
+	// the two answers that may still cut the count down.
 	want := autoBlockCap(dataShards, parityShards, autoShardSize, auto.kern.spread().goroutineLimit)
 	if runtime.GOMAXPROCS(0) < 2 {
 		want = 1
@@ -708,8 +714,8 @@ func TestUpdateRangesKeepTheBytesTheDivideLeftThem(t *testing.T) {
 	if err := enc.Encode(coded); err != nil {
 		t.Fatalf("Encode: %v", err)
 	}
-	// The same update of the same two shards, once across the ranges of the codec and once by the
-	// calling goroutine alone, which is the parity both of them have to answer with.
+	// The same update of the same two shards runs twice: once across the ranges of the codec and once
+	// by the calling goroutine alone. Both runs have to answer with the same parity.
 	changed := optInputShards(dataShards, parityShards, size, 57)
 	one := mustNew(t, dataShards, parityShards, WithMaxGoroutines(1)).(*reedSolomon)
 	for _, shard := range []int{0, 3} {
@@ -741,7 +747,7 @@ func TestUpdateRangesKeepTheBytesTheDivideLeftThem(t *testing.T) {
 // one goroutine. The shape must have the count of parity shards the generated kernels of the dispatch
 // tables code from. The block must be as long as one round of a coding. A block of exactly the byte
 // minimum of the codec still starts one goroutine, because a range of its own is a whole call of that
-// kernel. An encode of the same length is not shared out at all, because it cuts its bytes by the rule
+// kernel. An encode of the same length is not shared out at all. The encode cuts its bytes by the rule
 // that leaves a block at or below the byte minimum to the calling goroutine.
 func TestEncodeIdxSharesItsBytesWhereItsKernelCodesThem(t *testing.T) {
 	const dataShards, parityShards, size = 12, 4, 128 << 10
@@ -801,9 +807,9 @@ func TestMatrixOptionsNameTheKernelThatCodesThem(t *testing.T) {
 	}
 }
 
-// BenchmarkRebuildBlock8x4WithCache and its three siblings rebuild a block of 1 MiB shards that lost two
-// data shards, once with the inversion cache of the codec and once with it off, for the two shapes the
-// block benchmark of the package measures.
+// BenchmarkRebuildBlock8x4WithCache and its three siblings rebuild a block of 1 MiB shards that lost
+// two data shards. Each row runs once with the inversion cache of the codec and once with the cache
+// off, for the two shapes the block benchmark of the package measures.
 func BenchmarkRebuildBlock8x4WithCache(b *testing.B) {
 	benchmarkRebuildTwoDataShards(b, 8, 4, true)
 }

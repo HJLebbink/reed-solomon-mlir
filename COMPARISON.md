@@ -52,8 +52,8 @@ MLIR set adds a second method: the coefficient-bit kernel.
 - **Size.** The avo assembly of the upstream package has 136,023 lines in `galois_gen_amd64.s` and
   72,599 lines in `galois_gen_nopshufb_amd64.s`, the file a build with the `nopshufb` tag uses. On
   arm64 it has 28,874 lines in `galois_gen_arm64.s`. The MLIR assembly of `go/` holds about
-  307,000 lines in `galois_gf256_amd64.s` and about 14,300 lines in `galois_gf256cbit_amd64.s`. On
-  arm64 it holds about 195,000 lines in `galois_gf256_arm64.s` and about 4,200 lines in
+  391,000 lines in `galois_gf256_amd64.s` and about 15,600 lines in `galois_gf256cbit_amd64.s`. On
+  arm64 it holds about 166,000 lines in `galois_gf256_arm64.s` and about 9,100 lines in
   `galois_gf256cbit_arm64.s`. The two Leopard files of `go/`, `galois_leo_amd64.s` and
   `galois_leo_arm64.s`, add about 6,800 lines and about 3,600 lines.
 
@@ -74,9 +74,9 @@ MLIR set adds a second method: the coefficient-bit kernel.
   Arm cores without SHA3 have no such instruction. The MLIR kernels of those CPUs keep binary XORs.
 - **Last bytes of a call.** Upstream gives the bytes after the last whole loop pass to its multiply
   of one shard at a time. That multiply runs vector code over the longer pieces and a Go loop over
-  the rest. Some MLIR rows have a masked kernel that writes those bytes: on AVX-512 GFNI the shapes
-  4x4, 11x4 and 12x4, and on AVX-512 without GFNI every row of that table, the 34 table rows and the
-  coefficient-bit row of 12x4. The other MLIR
+  the rest. Some MLIR rows have a masked kernel that writes those bytes. On AVX-512 GFNI these are
+  the shapes 4x4, 11x4 and 12x4. On AVX-512 without GFNI every row of that table has one: the 34
+  table rows and the coefficient-bit row of 12x4. The other MLIR
   kernels leave those bytes to the portable kernel of `go/`.
 
 ### What the two sets cover
@@ -90,10 +90,10 @@ MLIR set adds a second method: the coefficient-bit kernel.
 - **Shapes.** The avo set has every shape up to 10x10 on amd64. On arm64 the avo set has only 10x1 to
   10x10. There, a call with fewer than 10 inputs gets zero coefficients for the missing inputs and
   does the work of 10 inputs. [docs/dispatch.md](docs/dispatch.md) lists the shapes of the MLIR set.
-- **Fallback.** Upstream runs an avo kernel, or a group of them, when every shard of a call holds at
-  least 64 bytes and the call has at least three shards. Other calls run its multiply of one shard
-  at a time. In `go/`, every shape has MLIR kernels, a row or a group of them, for every coding
-  call.
+- **Fallback.** Upstream runs an avo kernel, or a group of them, on two conditions. Every shard of
+  the call holds at least 64 bytes, and the call has at least three shards. Upstream runs the
+  multiply of one shard at a time for the other calls. In `go/`, every shape has MLIR kernels, a row
+  or a group of them, for every coding call.
   [docs/dispatch.md](docs/dispatch.md) lists the few cases that run the portable kernel of `go/`, a
   plain Go multiply that is many times slower.
 - **Calls.** Upstream runs vector code for every coding call: its avo kernels for encodes, rebuilds
@@ -106,9 +106,9 @@ MLIR set adds a second method: the coefficient-bit kernel.
   Each MLIR shape has the variant that measured fastest.
 - **CPUs without AVX-512 GFNI.** Each of these CPUs gets MLIR kernels of a separate target:
   - AVX-512 without GFNI: the avo set runs the AVX2 table kernels. The MLIR set has table kernels
-    for the 34 shapes that [dispatch.md](docs/dispatch.md) lists, the shapes of the 8+4 and 12+4
-    layouts and the rebuild shapes the block search measured faster than the AVX2 pairs, and a
-    coefficient-bit kernel for 12x4.
+    for the 34 shapes that [dispatch.md](docs/dispatch.md) lists. Those are the shapes of the 8+4
+    and 12+4 layouts and the rebuild shapes that the block search measured faster than the AVX2
+    pairs. The set also has a coefficient-bit kernel for 12x4.
   - AVX2 only: the avo set runs the AVX2 table kernels. The MLIR set has table kernels for every
     shape of its grid and coefficient-bit kernels for 3x3, 5x3, 6x2, 6x3, 7x2 and 12x4, each with
     beta 2. The set has no table kernel of 12x4, so a rebuild of four lost shards of 12+4 runs the
@@ -153,11 +153,11 @@ the MB/s, because the command runs the two trees in turn.
 
 `BenchmarkBlock` times `Split` and `Encode` of one 1 MiB block on one goroutine, the path a storage
 server takes per block. A 12x4 shard of that block holds 87,382 bytes and an 8x4 shard holds
-131,072 bytes. `BenchmarkReconstruct` times the read path of the same block. Its four cases lose
-one data shard (`data1`), lose as many data shards as the shape has parity shards (`dataP`), lose
-the first parity shard (`heal1`), and lose that parity shard with one data shard (`heal2`). Every
-case counts the bytes of the whole block, as `BenchmarkBlock` does, so a case that writes few
-shards scores below the bytes it moved.
+131,072 bytes. `BenchmarkReconstruct` times the read path of the same block. Its four cases are
+`data1`, `dataP`, `heal1` and `heal2`. `data1` loses one data shard and `dataP` loses as many data
+shards as the shape has parity shards. `heal1` loses the first parity shard, and `heal2` loses that
+parity shard with one data shard. Every case counts the bytes of the whole block, as
+`BenchmarkBlock` does, so a case that writes few shards scores below the bytes it moved.
 
 `go/` runs generated kernels for every coding call: `Encode`, `Verify`, every rebuild, `DecodeIdx`,
 `EncodeIdx` and `Update`. A rebuild builds the coefficient argument of its matrix once and keeps
@@ -192,11 +192,12 @@ columns and the rule behind the upstream column. The rows below hold only the tw
 ### The two arm64 tables against each other
 
 `BenchmarkGF256Block` of `go/benchmark_gf256_test.go` times the block encode above once per
-dispatch table of the running architecture, so the kernels of one shape are timed against each
-other in one test binary. The `neon` table and the `nosha3` table hold the same shapes and settings.
-They differ in two ways. The `neon` kernels use `eor3`, the ternary XOR of SHA3, and LLVM schedules
-them for the Cortex-X925. LLVM schedules the `nosha3` kernels for the Neoverse N1. With one
-goroutine, one second of work per run and 10 runs per core, the median of the 12x4 block was:
+dispatch table of the running architecture. The benchmark therefore times the kernels of one shape
+against each other in one test binary. The `neon` table and the `nosha3` table hold the same
+shapes and settings. They differ in two ways. The `neon` kernels use `eor3`, the ternary XOR of
+SHA3, and LLVM schedules them for the Cortex-X925. LLVM schedules the `nosha3` kernels for the
+Neoverse N1. With one goroutine, one second of work per run and 10 runs per core, the median of
+the 12x4 block was:
 
 | Table    | CPU core        | Median MB/s |
 | -------- | --------------- | ----------- |
@@ -218,5 +219,5 @@ of the core slows both tables alike. `taskset -c 2` prints the runs of the Corte
     done
 
 Each sub-benchmark pins one table before it builds its encoder. On a core without the SHA3
-extension the `neon` rows are left out and the `nosha3` rows are timed, because the `neon` table
-asks for that feature and the `nosha3` table asks for nothing.
+extension the `neon` rows are left out and the `nosha3` rows are timed. The reason is that the
+`neon` table asks for that feature and the `nosha3` table asks for nothing.

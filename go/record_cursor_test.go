@@ -1,8 +1,9 @@
 package reedsolomon
 
-// The helpers that every replay of a record file shares: the reader of the fields of a file, the
-// value of a run of bytes that a record stores whole or as a digest, the report of the first
-// failures of a replay, and the message of a call that panics.
+// The helpers that every replay of a record file shares. recordCursor reads the fields of a file
+// one at a time. recordBytes holds the value of a run of bytes that a record stores whole or as a
+// digest. cappedFails reports the first failures of a replay, and panicMessage answers the message
+// of a call that panics.
 
 import (
 	"bytes"

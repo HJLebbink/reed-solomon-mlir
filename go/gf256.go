@@ -3,16 +3,15 @@ package reedsolomon
 // The arithmetic of GF(2^8) that the codec multiplies with.
 //
 // The field has 256 elements and comes from the polynomial 0x11d, which is x^8 + x^4 + x^3 + x^2 +
-// 1. Every table here is built at package start from that polynomial, and the test in
-// vectors_test.go compares each one against the table of the Go package, which the vector file
-// carries.
+// 1. Every table here is built at package start from that polynomial. The test in vectors_test.go
+// compares each table against the table in the vector file of upstream.
 
 // fieldSize is the number of elements in the field, and the largest number of data and parity
 // shards.
 const fieldSize = 256
 
-// polynomial is the reduction polynomial without its high bit, which is where the field comes
-// from.
+// polynomial is the reduction polynomial of the field, high bit x^8 included. The build of the
+// tables below uses the value as an exclusive-or mask on a shifted element.
 const polynomial = 0x11d
 
 var (
@@ -65,7 +64,7 @@ func buildFieldTables() {
 }
 
 // fieldInv is the element that gives 1 when multiplied with e. The caller never asks for the
-// inverse of 0, which has none, and the table answers 0 for it.
+// inverse of 0, which has none, and the table answers 0 for that input.
 func fieldInv(e byte) byte {
 	return invTable[e]
 }

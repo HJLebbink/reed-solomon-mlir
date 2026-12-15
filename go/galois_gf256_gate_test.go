@@ -3,16 +3,17 @@ package reedsolomon
 // The invariant this file guards: a kernel that a dispatch table of amd64 names runs only instructions
 // whose CPU features the gate of that table checks. The gate is `detectCPU` of galois_cpu_amd64.go and
 // `Table::ready` of rust/reedsolomon/src/x86.rs. A CPU that passes the gate but lacks one of the
-// instructions a kernel runs stops the process with an illegal instruction, so the instruction list of a
-// table and the feature list of its gate have to agree.
+// instructions of a kernel stops the process with an illegal instruction. The instruction list of a
+// table and the feature list of the gate of the table have to agree.
 //
-// The test reads the two sides of that agreement out of the package. It takes the names of the kernels
-// from the four tables of galois_gf256_dispatch_amd64.go and from the kernel pair tables of
-// galois_gf256_dispatch_small_amd64.go, by their source text rather than by their compiled form, so that
-// one run of this file reaches the amd64 tables on every architecture. It takes the instructions of each
-// kernel from the mnemonic comments that the lowering writes beside the machine code of the generated
-// assembly files. Every kernel named by a row, a kernel pair or a masked tail has to be in one of those
-// files, which is what keeps the name lists and the assembly files from drifting apart.
+// The test reads the two sides of that agreement out of the package. The test takes the names of the
+// kernels from the source text of the four tables of galois_gf256_dispatch_amd64.go and of the kernel
+// pair tables of galois_gf256_dispatch_small_amd64.go. The test reads the source text rather than the
+// compiled form, so one run reaches the amd64 tables on every architecture. The test takes the
+// instructions of a kernel from the mnemonic comments that the lowering writes beside the machine code of
+// the generated assembly files. A row, a kernel pair or a masked tail has to name a kernel that one of
+// those files holds. The test fails a name that no generated file holds, so the two lists cannot drift
+// apart unseen.
 
 import (
 	"go/ast"
@@ -31,18 +32,18 @@ const (
 	// build their nibble lookups with.
 	featAVX2 featureGate = 1 << iota
 
-	// featGFNI is the affine transform of GFNI, which a kernel can also reach when it only shifts or
-	// duplicates bytes.
+	// featGFNI is the affine transform of GFNI. A kernel can also reach the feature with a shift or a
+	// duplication of bytes.
 	featGFNI
 
-	// featAVX512 stands for the AVX-512 triple that the gate of both wide tables checks: F, BW and VL.
-	// The gate of the widest table checks AVX-512 DQ on top of the triple, which is what the lowering
-	// of that target asks LLVM for; the features list of a target keeps a narrower target away from the
-	// instructions of that feature.
+	// featAVX512 stands for the AVX-512 triple of F, BW and VL that the gate of both wide tables checks.
+	// The gate of the widest table checks AVX-512 DQ on top of the triple. The gfni512 target leaves DQ
+	// open. The avx512bw target turns DQ off in its features list, which keeps the narrower table away
+	// from the instructions of DQ.
 	featAVX512
 
-	// featBMI1 and featBMI2 are the two bit-manipulation sets, which a scalar tail of a kernel reaches
-	// for a shift or a mask that the base instruction set has no vector-free form of.
+	// featBMI1 and featBMI2 are the two bit-manipulation sets. A scalar tail of a kernel runs them for
+	// a shift or a mask that the base instruction set has no scalar form of.
 	featBMI1
 	featBMI2
 
@@ -90,8 +91,9 @@ func (g featureGate) named() string {
 	return strings.Join(list, ", ")
 }
 
-// amd64Table is one dispatch table of amd64: the name the package gives it, the source of its rows, the
-// source of its kernel pairs, empty where the table holds no pairs of its own, and its gate.
+// amd64Table is one dispatch table of amd64. name is the name the package gives the table, and gate is
+// the feature list of the gate of the table. rows is the source of the rows, and pairs the source of the
+// kernel pairs. An empty pairs names a table that holds no kernel pairs of its own.
 type amd64Table struct {
 	name  string
 	rows  string
@@ -99,11 +101,10 @@ type amd64Table struct {
 	gate  featureGate
 }
 
-// amd64Tables are the four dispatch tables of the architecture. The gate of each of them is the read of
-// CPUID that the table is built with, as the constant cpuFeature512Gate of galois_cpu_amd64.go puts it
-// for the two wide tables, and the pair columns are the tables of
-// galois_gf256_dispatch_small_amd64.go. The avx512bw table holds no pairs, because a grouped coding on
-// such a CPU runs the pairs of the avx2 table.
+// amd64Tables are the four dispatch tables of the architecture. The gate of a table is the read of CPUID
+// that the table is built with. cpuFeature512Gate of galois_cpu_amd64.go gives that set for the two wide
+// tables. The pairs are the kernel pair tables of galois_gf256_dispatch_small_amd64.go. The avx512bw
+// table holds no pairs, because a grouped coding on such a CPU runs the pairs of the avx2 table.
 var amd64Tables = []amd64Table{
 	{name: "gfni512", rows: "gf256Gfni512Rows", pairs: "gf256Gfni512Small",
 		gate: featAVX2 | featGFNI | featAVX512 | featBMI1 | featBMI2},
@@ -129,8 +130,8 @@ const (
 	smallFile    = "galois_gf256_dispatch_small_amd64.go"
 )
 
-// kernelField is the name of a row field that holds a kernel, and pairKernelPos is the place of the two
-// kernels of a kernel pair, which the pairs keep without field names.
+// kernelField is the set of row field names that hold a kernel. pairKernelPos is the place of the two
+// kernels of a kernel pair. A kernel pair keeps its kernels without field names.
 var (
 	kernelField   = map[string]bool{"kernel": true, "addKernel": true, "tail": true}
 	pairKernelPos = []int{3, 4}
@@ -150,10 +151,10 @@ var (
 	singleMnemonics = map[string]featureGate{
 		"lzcnt": featLZCNT, "popcnt": featPOPCNT, "movbe": featMOVBE,
 	}
-	// evexOnlyMnemonics are instructions that exist in no encoding older than EVEX, so a listing of one
-	// of them names the AVX-512 feature even where the operands name no wide register. The mask moves,
-	// the ternary combine, the byte-mask conversions and the byte and dword element moves are the forms
-	// a kernel of this package can reach.
+	// evexOnlyMnemonics are instructions that exist in no encoding older than EVEX. A listing of one of
+	// them names the AVX-512 feature, even where the operands name no wide register. The mask moves, the
+	// ternary combine, the byte-mask conversions and the byte and dword element moves are the forms a
+	// kernel of this package can reach.
 	evexOnlyMnemonics = map[string]bool{
 		"vpternlogd": true, "vpternlogq": true,
 		"vpmovb2m": true, "vpmovm2b": true, "vpmovsxbm": true, "vpmovusxbm": true,
@@ -263,8 +264,8 @@ func mnemonicOf(text string) string {
 }
 
 // generatedKernels returns the code of every kernel of the generated assembly files of amd64, keyed on
-// the name the dispatch tables use. The code of a kernel is the text of the machine-code block that the
-// lowering writes for it, which holds the listing of every instruction of the kernel as a comment.
+// the name the dispatch tables use. The code of a kernel is the machine-code block that the lowering
+// writes for it. The block holds the listing of every instruction of the kernel as a comment.
 func generatedKernels(t testing.TB) map[string]string {
 	t.Helper()
 	out := map[string]string{}
@@ -302,8 +303,8 @@ func generatedKernels(t testing.TB) map[string]string {
 	return out
 }
 
-// machineCodeLabel answers the kernel name of the line that opens the machine-code block of a kernel,
-// which is the TEXT line of the bytes: the label the glue calls, named with the Kernel suffix.
+// machineCodeLabel answers the kernel name of the line that opens the machine-code block of a kernel.
+// The line is the TEXT line of the bytes, the label that the glue calls with the Kernel suffix.
 func machineCodeLabel(line string) (string, bool) {
 	const head = "TEXT ·"
 	const tail = "Kernel(SB)"
@@ -318,10 +319,9 @@ func machineCodeLabel(line string) (string, bool) {
 }
 
 // tableKernels returns the name of every kernel that the table literal of `varName` of `file` names, in
-// the order of its entries. `pair` tells whether the entries are kernel pairs, which name their two
-// kernels by position, rather than rows, which name the kernels they hold by field. Both lists are read
-// from the source text, which is what lets this test reach the amd64 tables on an architecture that
-// compiles neither of them.
+// the order of its entries. `pair` tells whether the entries are kernel pairs or rows. A kernel pair
+// names its two kernels by position, and a row names its kernels by field. The test reads both lists from
+// the source text, so it reaches the amd64 tables on an architecture that compiles neither of them.
 func tableKernels(t testing.TB, file, varName string, pair bool) []string {
 	t.Helper()
 	fset := token.NewFileSet()
@@ -389,10 +389,10 @@ func appendKernelName(t testing.TB, file, varName string, expr ast.Expr, names [
 	return append(names, kernel.Name)
 }
 
-// TestGf256Amd64KernelsUseOnlyTheFeaturesOfTheirTable runs every kernel that a row, a kernel pair or a
-// masked tail of the four dispatch tables of amd64 names, and fails a kernel that uses an instruction of
-// a feature the gate of its table does not check. The invariant it guards is that a CPU which passes the
-// gate of a table can run every kernel of that table.
+// TestGf256Amd64KernelsUseOnlyTheFeaturesOfTheirTable reads every kernel that a row, a kernel pair or a
+// masked tail of the four dispatch tables of amd64 names. The test fails a kernel that runs an
+// instruction of a feature the gate of its table does not check. The invariant is that a CPU which passes
+// the gate of a table can run every kernel of that table.
 func TestGf256Amd64KernelsUseOnlyTheFeaturesOfTheirTable(t *testing.T) {
 	code := generatedKernels(t)
 	for _, table := range amd64Tables {
@@ -447,18 +447,19 @@ func missingFeatures(feats map[featureGate]string, gate featureGate) []unmetFeat
 }
 
 // TestGf256Amd64GateNamesEveryFeatureTheKernelsReach checks the gate list of this file against the gate
-// of the package, so that the guard above cannot pass on a feature list that the package does not read
-// from the CPU. The invariant it guards is that the gate of galois_cpu_amd64.go asks the CPU for every
-// feature that a kernel of the tables can reach, which is what keeps the two gates of the architecture,
-// the one of the package and the one of the Rust crate, honest to the same instruction lists.
+// of the package. The check stops the guard above from passing on a feature list that the package never
+// reads from the CPU. The invariant is that the gate of galois_cpu_amd64.go asks the CPU for every feature
+// that a kernel of the tables can reach. The gate of the Rust crate reads the same instruction lists, so
+// both gates of the architecture answer the same questions.
 func TestGf256Amd64GateNamesEveryFeatureTheKernelsReach(t *testing.T) {
 	text, err := os.ReadFile("galois_cpu_amd64.go")
 	if err != nil {
 		t.Fatalf("read the gate of the package: %v", err)
 	}
 	source := string(text)
-	// The names the gate of the package gives the feature bits that the kernels of the four tables reach,
-	// with the read of the register state that every table of the widest width asks for.
+	// The list holds the names the gate of the package gives the feature bits that the kernels of the
+	// four tables reach. The list also holds the name of the register-state read that the widest tables
+	// ask for.
 	for _, want := range []string{
 		"cpuFeatureAVX2", "cpuFeatureGFNI", "cpuFeature512F", "cpuFeature512DQ", "cpuFeature512BW",
 		"cpuFeature512VL", "cpuFeatureBMI1", "cpuFeatureBMI2", "xcrAVX512",

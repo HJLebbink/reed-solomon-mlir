@@ -10,9 +10,10 @@ import (
 	"testing"
 )
 
-// stxInStat is what one reader of a record kept back: whether the call was handed a reader for the
-// shard at all, how often it was called, how many bytes the first call asked for, and how many bytes it
-// handed over. The last two pin the size of the block that a round reads in.
+// stxInStat is what one reader of a record kept back. The record keeps whether the call was handed
+// a reader for the shard at all. It keeps how often the reader was called, how many bytes the first
+// call asked for, and how many bytes the reader handed over. The last two pin the size of the block
+// that a round reads in.
 type stxInStat struct {
 	present bool
 	calls   int
@@ -20,9 +21,10 @@ type stxInStat struct {
 	bytes   int
 }
 
-// stxOutStat is what one writer of a record kept back: whether the call was handed a writer for the
-// shard at all, how many writes it was offered, how many bytes it took, and what those bytes were, as
-// themselves while they are few and as a SHA-256 digest when they are many.
+// stxOutStat is what one writer of a record kept back. The record keeps whether the call was handed
+// a writer for the shard at all, and how many writes the writer was offered. It keeps how many bytes
+// the writer took, and what those bytes were. The record stores those bytes as themselves while they
+// are few and as a SHA-256 digest when they are many.
 type stxOutStat struct {
 	present bool
 	writes  int
@@ -94,8 +96,9 @@ func stxParseRecords(path string, data []byte) ([]stxRecord, error) {
 }
 
 // TestReplayRSStreamRecords compares the streaming encoder of this package against the answers the
-// upstream package gave for the very same calls: the error and the shard index it answered with, the
-// answer of Verify, the bytes every writer was handed, and the sizes every reader was asked for.
+// upstream package gave for the very same calls. The record holds the error and the shard index that
+// the upstream package answered with, and the answer of Verify. It also holds the bytes every writer
+// was handed and the sizes every reader was asked for.
 func TestReplayRSStreamRecords(t *testing.T) {
 	path := *stxOut
 	if path == "" {

@@ -1,10 +1,10 @@
 //! A Reed-Solomon erasure codec for the block layout of MinIO.
 //!
 //! The codec is the portable core of the Go package `github.com/klauspost/reedsolomon`. It builds
-//! the same coding matrices and writes the same parity bytes as that package, so a reader written in
-//! Rust can decode an object that MinIO encoded with the Go codec. Every matrix, every parity shard
-//! and every reconstruction the tests check here comes from vectors that the Go package wrote into
-//! `testdata/vectors.bin`; `cargo xtask vectors` writes that file again.
+//! the same coding matrices and writes the same parity bytes as that package. A reader written in
+//! Rust can therefore decode an object that MinIO encoded with the Go codec. Every matrix, every
+//! parity shard and every reconstruction the tests check here comes from vectors that the Go package
+//! wrote into `testdata/vectors.bin`. `cargo xtask vectors` writes that file again.
 //!
 //! A block is cut into shards by [`ReedSolomon::split`], which lays them out inside one buffer the
 //! way the Go `Split` does, and [`ReedSolomon::encode`] fills the parity shards of that layout.
@@ -98,7 +98,8 @@ fn default_kernel() -> Box<dyn Kernel> {
 const MIN_PADDED: usize = 16 * 1024;
 
 /// The distance, in bytes, that padding puts between two shards of one block: one page, plus one
-/// cache line, so that the shards do not start at the same offset inside a page.
+/// cache line. The padding keeps two shards of one block from starting at the same offset inside a
+/// page.
 const SHARD_PAD: usize = PAGE_SIZE + 64;
 
 /// Which coding matrix the encoder builds, which decides the parity bytes and the recovery of a
@@ -294,9 +295,9 @@ impl ReedSolomon {
     ///
     /// # Errors
     ///
-    /// [`Error::TooFewShards`] when `shards` does not hold exactly the shards of the shape,
-    /// [`Error::NoShardData`] when every shard is empty, and [`Error::ShardSizeMismatch`] when the
-    /// shards are not all the same length.
+    /// - [`Error::TooFewShards`] when `shards` does not hold exactly the shards of the shape.
+    /// - [`Error::NoShardData`] when every shard is empty.
+    /// - [`Error::ShardSizeMismatch`] when the shards are not all the same length.
     pub fn encode(&self, shards: &mut [&mut [u8]]) -> Result<(), Error> {
         if shards.len() != self.total_shards() {
             return Err(Error::TooFewShards);
@@ -346,10 +347,11 @@ impl ReedSolomon {
     ///
     /// # Errors
     ///
-    /// [`Error::TooFewShards`] when `shards` does not hold exactly the shards of the shape, or when
-    /// fewer shards are present than there are data shards, [`Error::NoShardData`] when every shard
-    /// is empty, [`Error::ShardSizeMismatch`] when the present shards are not all the same length,
-    /// and [`Error::SingularMatrix`] when the present shards cannot produce the missing ones.
+    /// - [`Error::TooFewShards`] when `shards` does not hold exactly the shards of the shape, or when
+    ///   fewer shards are present than there are data shards.
+    /// - [`Error::NoShardData`] when every shard is empty.
+    /// - [`Error::ShardSizeMismatch`] when the present shards are not all the same length.
+    /// - [`Error::SingularMatrix`] when the present shards cannot produce the missing ones.
     pub fn reconstruct(&self, shards: &mut [Option<Vec<u8>>]) -> Result<(), Error> {
         self.reconstruct_shards(shards, false)
     }
@@ -378,8 +380,8 @@ impl ReedSolomon {
 
         // The first `data_shards` present shards, in the order of their indices, are the rows the
         // decoder inverts, and every missing shard is one it has to write back. A shard of a
-        // different length than the first present one is an error here, and a list with nothing
-        // present is one with too few shards, as in the Go package.
+        // different length than the first present one is an error here. A list with nothing present
+        // is a list with too few shards, as in the Go package.
         let mut present = Vec::with_capacity(self.data_shards);
         let mut missing = Vec::new();
         let mut size = 0;
@@ -482,9 +484,9 @@ impl ReedSolomon {
     ///
     /// The layout is the layout of the Go `Split`, so the two codecs put a block in the same places
     /// of a buffer. The shards follow each other in `buf`. When the shard size is a multiple of the
-    /// page size, every shard would then start at the same offset inside a page and compete for the
-    /// same cache sets, so the parity shards are moved apart by `SHARD_PAD` bytes each, which is
-    /// what the Go package does by default too. That needs room in `buf` past the block, which
+    /// page size, every shard would start at the same offset inside a page and compete for the same
+    /// cache sets. The parity shards therefore move apart by `SHARD_PAD` bytes each, which is what
+    /// the Go package does by default too. That needs room in `buf` past the block, which
     /// [`ReedSolomon::split_buffer_len`] reports; without that room the shards stay back to back.
     ///
     /// # Errors
@@ -539,10 +541,11 @@ impl ReedSolomon {
     ///
     /// # Errors
     ///
-    /// [`Error::TooFewShards`] when `shards` holds fewer than the data shards of the shape,
-    /// [`Error::BufferTooSmall`] when `dst` is shorter than `out_size`, and [`Error::ShortData`]
-    /// when the data shards together hold fewer than `out_size` bytes, which is what a missing data
-    /// shard leaves out. [`ReedSolomon::reconstruct_data`] fills such a shard in.
+    /// - [`Error::TooFewShards`] when `shards` holds fewer than the data shards of the shape.
+    /// - [`Error::BufferTooSmall`] when `dst` is shorter than `out_size`.
+    /// - [`Error::ShortData`] when the data shards together hold fewer than `out_size` bytes, which
+    ///   is what a missing data shard leaves out. [`ReedSolomon::reconstruct_data`] fills such a
+    ///   shard in.
     pub fn join(&self, dst: &mut [u8], shards: &[&[u8]], out_size: usize) -> Result<usize, Error> {
         if shards.len() < self.data_shards {
             return Err(Error::TooFewShards);
@@ -581,8 +584,8 @@ fn per_shard(block_len: usize, data_shards: usize) -> usize {
 /// The padding in front of each parity shard, for a block whose shards are `stride` bytes long. It
 /// is 0 where no padding is worth having.
 ///
-/// Shards that follow each other in one buffer are `stride` bytes apart, so a stride that is a
-/// multiple of the page size starts every shard at the same offset inside a page. Those shards
+/// Shards that follow each other in one buffer are `stride` bytes apart. A stride that is a multiple
+/// of the page size therefore starts every shard at the same offset inside a page. Those shards
 /// compete for the same cache sets of every level. That costs more than the padding does, so the
 /// parity shards move apart. A block without parity shards has nothing to move. Shards smaller
 /// than [`MIN_PADDED`] fit in the small caches together. Both keep their layout.

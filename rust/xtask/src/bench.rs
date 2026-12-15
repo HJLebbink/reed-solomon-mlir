@@ -158,12 +158,6 @@ impl BenchCmd {
         if !self.print_rule.is_empty() {
             return print_rule(&self.print_rule, x);
         }
-        if self.base.is_empty() {
-            return Err(String::from(
-                "bench needs --base: the tree to time against, or upstream for the package of \
-                 Klaus Post at the commit the tool pins",
-            ));
-        }
         let upstream = is_upstream(&self.base);
         if !self.report.is_empty() && !upstream {
             return Err(String::from(
@@ -422,12 +416,6 @@ impl BenchCmd {
         current: &Tree,
         listing: &Listing,
     ) -> Result<(), String> {
-        if !self.tags.is_empty() {
-            return Err(String::from(
-                "--report states the rule of the kernels of the default build tags of upstream: \
-                 write it without --tags, which may leave those kernels out of either tree",
-            ));
-        }
         let arch = Arch::host().ok_or_else(|| {
             String::from(
                 "--report needs a machine of amd64 or arm64, the two architectures the dispatch of \
@@ -949,10 +937,10 @@ impl Isa {
             || self.sha3
     }
 
-    /// The option state of upstream, from the words of `cpuOptions` of its `options.go` that the
-    /// `TestMain` of its own package prints: `AVX2`, `AVX512+GFNI`, `ARM+NEON` and the rest. A line that
-    /// names none of them is the line of a machine that runs the portable kernel of neither
-    /// architecture, which is a state of nothing.
+    /// The option state of upstream, from the words of `cpuOptions` that the `TestMain` of its own
+    /// package prints: `AVX2`, `AVX512+GFNI`, `ARM+NEON` and the rest. A line that names none of them is
+    /// the line of a machine that runs the portable kernel of neither architecture, which is a state of
+    /// nothing.
     fn of_using_line(line: &str) -> Self {
         let mut isa = Isa::default();
         for word in line.split(',').map(str::trim) {
@@ -1105,9 +1093,10 @@ impl Isa {
     }
 }
 
-/// The limits of the generated kernels of upstream, at the commit the tool pins: `codeGenMinSize` and
-/// `codeGenMinShards` of `reedsolomon.go`, and `codeGenMaxInputs` and `codeGenMaxOutputs` of the
-/// generated switch of each architecture.
+/// The limits of the generated kernels of upstream: `codeGenMinSize` and `codeGenMinShards` are the
+/// gates the coding path of upstream sets for the bytes of a shard and the count of shards of a coding,
+/// and `codeGenMaxInputs` and `codeGenMaxOutputs` are the widest coding that the generated switch of
+/// each architecture holds kernels for.
 const CODE_GEN_MIN_SIZE: usize = 64;
 const CODE_GEN_MIN_SHARDS: usize = 3;
 const CODE_GEN_MAX_INPUTS: usize = 10;
@@ -1132,9 +1121,9 @@ fn code_gen_limits(bytes: usize, inputs: usize, outputs: usize) -> bool {
 }
 
 /// The kernel of the affine transform that upstream runs for a coding of the shape, and nothing where
-/// it runs none. This is `canGFNI` of `galois_gen_switch_amd64.go`. The widest kernels stand behind
-/// `useAvx512GFNI` alone, and the narrower ones stand behind `useAvxGNFI`. The switch of arm64 answers
-/// nothing, because that architecture holds no kernel of the affine transform.
+/// it runs none. This is the choice `canGFNI` of upstream makes for the machine of the run. The widest
+/// kernels stand behind `useAvx512GFNI` alone, and the narrower ones stand behind `useAvxGNFI`. The
+/// switch of arm64 answers nothing, because that architecture holds no kernel of the affine transform.
 fn gfni_kernel(
     arch: Arch,
     isa: Isa,
@@ -1195,12 +1184,12 @@ fn code_gen_kernel(
 /// bytes to the shard. The machine of that run is of `arch`, whose options stand as the set `set` leaves
 /// them.
 ///
-/// This is `codeSomeShards` of `reedsolomon.go` of the commit the tool pins, read for one goroutine,
-/// which is what every row of the grid is. It answers the kernel of the affine transform where `canGFNI`
-/// of `galois_gen_switch_amd64.go` serves the shape. It answers the generated kernel of the shape where
-/// `hasCodeGen` of the switch file of the architecture serves it. Where neither serves the coding and
-/// the coding is wide enough to split, it answers the groups of those kernels for the parts of that
-/// split. Otherwise it answers the multiply per shard of `galMulSlice`. That multiply is all that a
+/// This is the rule that the coding path of upstream answers with for one goroutine, which is what
+/// every row of the grid is. It answers the kernel of the affine transform where `canGFNI` of the
+/// switch of amd64 serves the shape. It answers the generated kernel of the shape where `hasCodeGen`
+/// of the switch of the architecture serves it. Where neither serves the coding and the coding is wide
+/// enough to split, it answers the groups of those kernels for the parts of that split.
+/// Otherwise it answers the multiply per shard of `galMulSlice`. That multiply is all that a
 /// coding below the limits of the generated kernels runs. The 1 by 1 of a shape of one data shard and
 /// one parity shard is such a coding. A coding whose shard is no whole count of the 64 byte passes of
 /// its kernel runs that multiply over the rest of the shard beside its kernels. `upstream_tail` marks
@@ -1626,11 +1615,11 @@ fn report_intro(
         ),
         format!(
             "* The column `method of {} (by rule)` is no measurement. It is `upstream_method` of \
-             `rust/xtask/src/bench.rs`, which is `codeSomeShards` of `reedsolomon.go` of the package of \
-             Klaus Post at the commit the tool pins, read for one goroutine, answering on the \
-             architecture, the option set and the shape of the row. The machine it answers on is the \
-             line above, which the binary of that tree printed for itself, beside the ternary XOR of \
-             the SHA3 extension as the dispatch of this package reported it.",
+             `rust/xtask/src/bench.rs`, which is the rule that the coding path of the package \
+             of Klaus Post answers with for one goroutine, answering on the architecture, the \
+             option set and the shape of the row. The machine it answers on is the line above, \
+             which the binary of that tree printed for itself, beside the ternary XOR of the \
+             SHA3 extension as the dispatch of this package reported it.",
             base.label
         ),
         String::from("* A method of go/ ends in `+masked` or in `+portable` where the bytes one shard holds are no whole count of the passes of its kernel: the masked kernel of the row writes those bytes in the first case, and the portable kernel writes them in the second. A method of upstream ends in `+multiply` where the same bytes go to the multiply of one shard at a time beside the kernels."),
@@ -1801,10 +1790,11 @@ mod tests {
     /// coding.
     #[test]
     fn the_rule_of_amd64_names_the_kernel_of_a_coding() {
-        let a = Arch::Amd64;
+        let arch = Arch::Amd64;
         let bytes = 1 << 16;
         let plain = |i: usize, o: usize| {
-            upstream_method(a, machine(a), "", i, o, bytes).expect("the rule answers the shape")
+            upstream_method(arch, machine(arch), "", i, o, bytes)
+                .expect("the rule answers the shape")
         };
         assert_eq!(plain(1, 1), "multiply 1x1");
         assert_eq!(plain(2, 1), "gfni 2x1");
@@ -1821,13 +1811,13 @@ mod tests {
     /// narrower GFNI reaches the kernels of that family.
     #[test]
     fn the_option_sets_of_the_rows_walk_down_the_kernels_of_amd64() {
-        let a = Arch::Amd64;
+        let arch = Arch::Amd64;
         let bytes = 1 << 16;
         let mut rows = Vec::new();
         for set in ISA_SETS {
             rows.push((
                 set.to_string(),
-                upstream_method(a, machine(a), set, 8, 4, bytes).expect("a known set"),
+                upstream_method(arch, machine(arch), set, 8, 4, bytes).expect("a known set"),
             ));
         }
         assert_eq!(
@@ -1847,13 +1837,13 @@ mod tests {
     /// row of the grid asks for that option.
     #[test]
     fn the_rule_of_arm64_names_the_kernels_of_advanced_simd() {
-        let a = Arch::Arm64;
+        let arch = Arch::Arm64;
         let bytes = 1 << 16;
         let with = |sha3: bool, sve: bool, i: usize, o: usize| {
-            let mut isa = machine(a);
+            let mut isa = machine(arch);
             isa.sha3 = sha3;
             isa.sve = sve;
-            upstream_method(a, isa, "avx2", i, o, bytes).expect("the rule answers the shape")
+            upstream_method(arch, isa, "avx2", i, o, bytes).expect("the rule answers the shape")
         };
         // The four option sets of the rows name amd64 instruction sets alone. On arm64 they leave the
         // machine as it stands. The row of the set "avx2" above states that.

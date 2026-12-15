@@ -5,22 +5,22 @@ import (
 	"testing"
 )
 
-// Benchmarks of the GF(2^8) Leopard codec, one shape per line. They are the baseline the assembly
-// kernels of the family are measured against, so the names carry the shape and the reported byte
-// count is the whole block the call moves, which is what makes the two figures comparable.
+// Benchmarks of the GF(2^8) Leopard codec, one shape per line. These benchmarks are the baseline the
+// assembly kernels of the family are measured against. The names carry the shape, and the reported
+// byte count is the whole block the call moves. That is what makes the two figures comparable.
 
 // leopard8BenchSize is the shard length of a benchmark, in bytes. It is a multiple of the unit the
 // codec works in and long enough that a pass covers the work array more than once.
 const leopard8BenchSize = 32 << 10
 
-// leopard8BenchShapes are the two shapes measured: a block of 64 shards, the largest shape whose
-// codec keeps error locators, and a block of 116 shards, which is past that limit and so shows the
-// cost of evaluating a locator on every rebuild.
+// leopard8BenchShapes are the two shapes measured: a block of 64 shards and a block of 116 shards.
+// The block of 64 shards is the largest shape whose codec keeps error locators. The block of 116
+// shards is past that limit and shows the cost of evaluating a locator on every rebuild.
 var leopard8BenchShapes = [][2]int{{32, 32}, {100, 16}}
 
-// leo8BenchForcing is one row of the two benchmarks: the set of kernels the codec of the row multiplies
-// with, or nil for the portable loops, and the mask of instruction sets its constructor is handed so that
-// leoKernelOf8 answers that set on its own where this CPU can.
+// leo8BenchForcing is one row of the two benchmarks. A row names the set of kernels the codec of the
+// row multiplies with, or nil for the portable loops. A row also names the mask of instruction sets
+// handed to its constructor, so that leoKernelOf8 answers that set on its own where this CPU can.
 type leo8BenchForcing struct {
 	name string
 	set  *leoKernelSet8
@@ -38,9 +38,9 @@ func leo8BenchSettings() []leo8BenchForcing {
 	return rows
 }
 
-// leo8OffTakingAbove is the mask of instruction sets that leaves a codec the set: the mask of the sets
-// this CPU prefers above it, with the sets that set itself needs taken out of it again, because taking
-// one of those away would leave the set itself no candidate.
+// leo8OffTakingAbove is the mask of instruction sets that leaves a codec the set. The mask covers the
+// sets this CPU prefers above the given set. The mask leaves out the sets that the given set itself
+// needs, because taking one of those away would leave that set no candidate.
 func leo8OffTakingAbove(set *leoKernelSet8) isaMask {
 	var off isaMask
 	for i := range leoKernelSetsOf8 {
@@ -59,9 +59,10 @@ func leo8BenchCodec(b *testing.B, shape [2]int, row leo8BenchForcing) *leopardFF
 	if err != nil {
 		b.Fatalf("a codec of %dx%d refused to build: %v", shape[0], shape[1], err)
 	}
-	// The row of the portable path names no set to the constructor, so the kernels it picked are taken
-	// away here, which leaves the binary XOR kernels of this CPU installed. The row of a set keeps what
-	// the mask answered whenever that is the set, and names the set where the mask cannot reach it.
+	// The row of the portable path names no set to the constructor, so the kernels the constructor
+	// picked are taken away here. That leaves the binary XOR kernels of this CPU installed. The row of
+	// a set keeps what the mask answered whenever that is the set, and names the set where the mask
+	// cannot reach it.
 	if row.set == nil || enc.kernels != row.set {
 		enc.kernels = row.set
 	}
@@ -70,7 +71,8 @@ func leo8BenchCodec(b *testing.B, shape [2]int, row leo8BenchForcing) *leopardFF
 
 // BenchmarkLeopard8Encode codes the parity shards of a full block. The byte count is the whole block,
 // data and parity together. Beside the row of the set this build picks, the benchmark runs one row per
-// set this CPU can run and one row of the portable loops, each of them coding the same block.
+// set this CPU can run. The benchmark adds one row of the portable loops. Every row codes the same
+// block.
 func BenchmarkLeopard8Encode(b *testing.B) {
 	for _, shape := range leopard8BenchShapes {
 		name := fmt.Sprintf("%dx%d", shape[0], shape[1])
@@ -109,12 +111,12 @@ func leo8BenchEncode(b *testing.B, enc *leopardFF8, shards [][]byte, shape [2]in
 	}
 }
 
-// BenchmarkLeopard8Rebuild rebuilds the lost shards of a block. Half of the parity count of data
-// shards and the rest of the parity count of parity shards are missing, which is the most a block can
-// lose and still come back: a lost shard is one root of the error locator, and there are as many
-// roots as the shape has parity shards. The byte count is the whole block. As in
-// [BenchmarkLeopard8Encode], the benchmark runs one row per set this CPU can run beside the row of the
-// set this build picks and the row of the portable loops.
+// BenchmarkLeopard8Rebuild rebuilds the lost shards of a block. Half of the parity count of the shape
+// goes missing from the data shards, and the rest of the parity count goes missing from the parity
+// shards. That is the most a block can lose and still come back. A lost shard is one root of the error
+// locator, and there are as many roots as the shape has parity shards. The byte count is the whole
+// block. As in [BenchmarkLeopard8Encode], the benchmark runs one row per set this CPU can run. Those
+// rows stand beside the row of the set this build picks and the row of the portable loops.
 func BenchmarkLeopard8Rebuild(b *testing.B) {
 	for _, shape := range leopard8BenchShapes {
 		name := fmt.Sprintf("%dx%d", shape[0], shape[1])

@@ -236,8 +236,11 @@ pub(crate) struct ListingFunction<'a> {
     pub branches: Vec<(usize, &'a str)>,
 }
 
-/// The function `name` of the listing `asm`: the lines from its label to the `.Lfunc_end` line that
-/// ends it, the labels defined by those lines and the label every branch of them names.
+/// The function `name` of the listing `asm`. The result holds three things.
+///
+/// - The lines from the label of the function to the `.Lfunc_end` line that ends it.
+/// - The labels that those lines define.
+/// - The label that every branch of those lines names.
 pub(crate) fn listing_function<'a>(
     asm: &'a str,
     name: &str,
@@ -263,9 +266,9 @@ pub(crate) fn listing_function<'a>(
     Ok(f)
 }
 
-/// One function of an llc listing: its name, the index of the line of its label, and the index of the
-/// `.Lfunc_end` line that ends it, or the count of lines where no such line follows. The lines from the
-/// label up to that index are the function.
+/// One function of an llc listing. The struct holds its name, the index of the line of its label,
+/// and the index of the `.Lfunc_end` line that ends it. That index is the count of lines where no
+/// `.Lfunc_end` line follows. The lines from the label up to that index are the function.
 struct FunctionSpan<'a> {
     name: &'a str,
     start: usize,
@@ -311,8 +314,8 @@ pub(crate) fn trim_both(l: &str) -> &str {
     l.trim_matches([' ', '\t'])
 }
 
-/// The label a line of a listing holds, for a line already stripped of its indentation: the text
-/// before a colon, when the line holds that text and the colon and nothing else.
+/// The label a line of a listing holds, for a line already stripped of its indentation. The label is
+/// the text before a colon. The line must hold that text, the colon and nothing else.
 pub(crate) fn label_definition(line: &str) -> Option<&str> {
     if !line.ends_with(':') || line == ":" || line[..line.len() - 1].contains([' ', '\t']) {
         return None;
@@ -368,8 +371,9 @@ fn function(line: &str) -> Option<&str> {
     Some(name)
 }
 
-/// Returns the function that `line` calls or jumps to: the target of a call or branch that is not a
-/// label of `llc`'s own, without the `of` of a call through the PLT.
+/// Returns the function that `line` calls or jumps to. The target of a call or a branch counts only
+/// when it is not a label of `llc`'s own. The answer leaves out the `@PLT` that a call through the
+/// procedure linkage table carries.
 fn callee(line: &str) -> Option<&str> {
     let mut words = line.split_whitespace();
     let mnemonic = words.next()?;
@@ -445,8 +449,9 @@ fn is_data(directive: &str) -> bool {
 mod tests {
     use super::*;
 
-    /// A small piece of what `llc` writes: two functions, a branch of the kernel to its own label,
-    /// a call of a second function of the same file, and a constant pool entry the kernel reads.
+    /// A small piece of what `llc` writes. The listing holds two functions. It holds a branch of the
+    /// kernel to its own label and a call of a second function of the same file. It holds a constant
+    /// pool entry the kernel reads.
     const LISTING: &str = r#"	.text
 	.globl	mulGFNI_4x4_64_test
 	.type	mulGFNI_4x4_64_test,@function
@@ -524,8 +529,8 @@ inner:
         );
     }
 
-    /// Reads the body of a function that holds no label and no constant pool, which is the shape of
-    /// an arm64 kernel of this package: the code alone, with nothing to name.
+    /// Reads the body of a function that holds no label and no constant pool. That is the shape of an
+    /// arm64 kernel of this package: the code alone, with nothing to name.
     #[test]
     fn extract_reads_a_body_with_no_pool() {
         let body = extract(LISTING, "inner").expect("the listing holds the function");

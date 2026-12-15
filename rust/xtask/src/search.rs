@@ -494,14 +494,14 @@ fn cbit_variants(
     // with the same beta share that network. A binary target takes the ternary gates of the same
     // network as two lines of the body each, the way the committed kernel of such a target does.
     let mut nets: Vec<(u8, CbitNet)> = Vec::new();
-    for f in CBIT_FAMILIES {
-        if f.t.goarch != goarch || !targets.iter().any(|t| t.name == f.t.name) {
+    for family in CBIT_FAMILIES {
+        if family.t.goarch != goarch || !targets.iter().any(|t| t.name == family.t.name) {
             continue;
         }
-        let (spec, net) = match cbit_search_net(sh.shape.inputs, sh.shape.outputs, f) {
+        let (spec, net) = match cbit_search_net(sh.shape.inputs, sh.shape.outputs, family) {
             Ok(made) => made,
             Err(e) => {
-                skipped.push(format!("{shape} of {}: {e}", f.t.name));
+                skipped.push(format!("{shape} of {}: {e}", family.t.name));
                 continue;
             }
         };
@@ -515,13 +515,14 @@ fn cbit_variants(
             .map(|(_, n)| n)
             .expect("the network of the beta was built above");
         for m in models {
-            for u in
-                f.t.vectors
-                    .iter()
-                    .copied()
-                    .filter(|&u| sh.setting.is_none_or(|kn| kn.vectors == u))
+            for u in family
+                .t
+                .vectors
+                .iter()
+                .copied()
+                .filter(|&u| sh.setting.is_none_or(|kn| kn.vectors == u))
             {
-                let k = cbit_kernel(f, &spec, u, false, net, Some(m));
+                let k = cbit_kernel(family, &spec, u, false, net, Some(m));
                 if committed.contains(k.name.as_str()) {
                     continue;
                 }
@@ -532,8 +533,8 @@ fn cbit_variants(
                     drop: String::new(),
                     s: String::new(),
                     decl: String::new(),
-                    name: format!("{}_cbit{beta}_u{}_{}", f.t.name, u, m.short),
-                    setting: format!("{}_cbit{beta}_u{}", f.t.name, u),
+                    name: format!("{}_cbit{beta}_u{}_{}", family.t.name, u, m.short),
+                    setting: format!("{}_cbit{beta}_u{}", family.t.name, u),
                     k: Some(k),
                     model: m,
                     shape: sh.shape,
@@ -1906,8 +1907,8 @@ const FAMILY_HEAD: &[&str] = &[
 /// codes that have to beat the base. A family the file timed no variant of at that size is written as a
 /// dash.
 fn print_families(x: &Out, sh: &ShapeRuns) {
-    let cell = |best: &Option<(String, BenchStat)>, i: bool| match best {
-        Some((name, _)) if i => name.clone(),
+    let cell = |best: &Option<(String, BenchStat)>, names_kernel: bool| match best {
+        Some((name, _)) if names_kernel => name.clone(),
         Some((_, s)) => stat_cells(*s)[0].clone(),
         None => "-".to_string(),
     };

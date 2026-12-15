@@ -1,5 +1,6 @@
-//! The Rust crate side of the lowering: the machine code of every kernel that a row, a kernel pair or a
-//! masked tail of the six dispatch tables names, written into the source of the crate.
+//! The Rust crate side of the lowering. The module writes the machine code of every kernel that the six
+//! dispatch tables name into the source of the crate. A row, a kernel pair or a masked tail of a table
+//! names the kernel.
 //!
 //! The Go package gets the bytes of a kernel as `WORD` lines of a Go assembly file. The Rust crate gets
 //! the same bytes of the same run as the operand of `core::arch::global_asm!`, beside the rows and the
@@ -7,11 +8,12 @@
 //! dispatch file of the architecture, which stays the one place a developer writes them. The pairs come
 //! from the tables of `kernels.rs`, which are the specification of the grid.
 //!
-//! A kernel of an arm64 table and an x86 table both take five arguments: the coefficient argument, the
-//! list of input slice headers, the list of output slice headers, the start offset and the byte count.
-//! The Arm procedure call standard passes them in X0 to X4. The System V convention of x86-64 passes them
-//! in RDI, RSI, RDX, RCX and R8. The module `machine` of the crate declares the types of the rows and
-//! the pairs, and it is the one place that calls either.
+//! A kernel of an arm64 table and an x86 table both take five arguments. The first three are the
+//! coefficient argument, the list of input slice headers and the list of output slice headers. The last
+//! two are the start offset and the byte count. The Arm procedure call standard passes them in X0 to X4.
+//! The System V convention of x86-64 passes them in RDI, RSI, RDX, RCX and R8. The module `machine` of
+//! the crate declares the types of the rows and the pairs. The module `machine` is the one place that
+//! calls a kernel of either table.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -87,8 +89,9 @@ struct Row {
     tail: Option<String>,
 }
 
-/// One kernel pair of the grid of a target: the shape, the bytes of one block pass, the two kernels of
-/// that pass, and, where the pair has them, the wider pass and its two kernels.
+/// One kernel pair of the grid of a target. The pair names the shape, the bytes of one block pass and
+/// the two kernels of that pass. Where the pair has a wider pass, the pair also names that pass and its
+/// two kernels.
 #[derive(Debug)]
 struct Pair {
     inputs: usize,
@@ -137,9 +140,9 @@ impl RustTable {
     }
 }
 
-/// Reads the six dispatch tables of the package: the rows out of the Go literals of the dispatch file of
-/// their architecture, and the pairs out of the tables of the generator. `go` names the directory of the
-/// committed package, which is the one source of the rows.
+/// Reads the six dispatch tables of the package. The rows come out of the Go literals of the dispatch
+/// file of their architecture. The pairs come out of the tables of the generator. `go` names the
+/// directory of the committed package, which is the one source of the rows.
 pub(crate) fn read_tables(go: &str) -> Result<[RustTable; 6], String> {
     let dir = Path::new(go);
     let arm64 = read_text(dir, DISPATCH_ARM64)?;
@@ -340,12 +343,13 @@ fn head(t: &RustTable) -> String {
              //! target, the same bytes the Go assembly of the package got. The rows come from the Go\n\
              //! literal `{}` of `{}`.\n\
              {grid}//!\n\
-             //! The arguments come in the registers of the System V convention: the coefficient argument\n\
-             //! in RDI, the input slice headers in RSI, the output slice headers in RDX, the start offset\n\
-             //! in RCX and the byte count in R8. The block loop codes the whole iterations of that count,\n\
-             //! and the kernel calls nothing. It lowers the stack pointer before it stores anything, so\n\
-             //! the caller needs no frame of its own. No kernel reaches deeper than the guard page of a\n\
-             //! Windows stack, which `xtask lower` checks.\n\n\
+             //! The arguments come in the registers of the System V convention. The coefficient\n\
+             //! argument is in RDI, the input slice headers in RSI and the output slice headers in RDX.\n\
+             //! The start offset is in RCX and the byte count is in R8. The block loop codes the whole\n\
+             //! iterations of that count, and the kernel calls nothing. The kernel lowers the stack\n\
+             //! pointer before any store. The caller therefore needs no frame of its own. No kernel\n\
+             //! reaches deeper than the guard page of a Windows stack. `xtask lower` checks the depth of\n\
+             //! every kernel against that guard page.\n\n\
              use crate::machine::{{{}}};\n",
             t.literal,
             t.target.name,
@@ -364,20 +368,20 @@ fn head(t: &RustTable) -> String {
          //!\n\
          //! Each kernel here is the machine code that `xtask lower` took out of LLVM for the `{}` target,\n\
          //! the same bytes the Go assembly of the package got. The rows come from the Go literal `{}` of\n\
-         //! `{}`, and the pairs are the grid pairs of the target.\n\
+         //! `{}`. The pairs are the grid pairs of the target.\n\
          //!\n\
-         //! The arguments come in the registers of the Arm procedure call standard: the coefficient\n\
-         //! argument in X0, the input slice headers in X1, the output slice headers in X2, the start\n\
-         //! offset in X3 and the byte count in X4. The block loop codes the whole iterations of that\n\
-         //! count, and the kernel opens its own frame below the pointer it is entered with and calls\n\
-         //! nothing.\n\n\
+         //! The arguments come in the registers of the Arm procedure call standard. The coefficient\n\
+         //! argument is in X0, the input slice headers in X1 and the output slice headers in X2. The\n\
+         //! start offset is in X3 and the byte count is in X4. The block loop codes the whole iterations\n\
+         //! of that count. The kernel opens its own frame below the pointer the kernel is entered with.\n\
+         //! The kernel calls nothing.\n\n\
          use crate::machine::{{Pair, Row, SliceHeader}};\n",
         t.literal, t.target.name, t.literal, DISPATCH_ARM64
     )
 }
 
-/// The table of the rows of one generated file: one entry per row of the Go literal, in its order, which
-/// is the order of preference the dispatch of the package walks.
+/// The table of the rows of one generated file. The table holds one entry per row of the Go literal, in
+/// the order of the literal. The dispatch of the package walks that order of preference.
 fn rows_of(t: &RustTable) -> String {
     let rows = &t.rows;
     let mut s = String::from(
@@ -413,8 +417,8 @@ fn rows_of(t: &RustTable) -> String {
     s
 }
 
-/// The table of the kernel pairs of the grid of one generated file, in the order of the count of outputs
-/// and then of the count of inputs, which is the order of the Go table of the same name.
+/// The table of the kernel pairs of the grid of one generated file. The table is in the order of the
+/// count of outputs and then of the count of inputs. That is the order of the Go table of the same name.
 fn pairs_of(pairs: &[Pair]) -> String {
     let mut s = String::from(
         "\n// The grid pairs of 1 to 10 inputs and 1 to 10 outputs, for a corner of a shape no row\n\
@@ -438,15 +442,16 @@ fn pairs_of(pairs: &[Pair]) -> String {
     s
 }
 
-/// The assembly text of one kernel: the aligned label the crate calls, and behind it the bytes `llc` wrote
-/// and the constant pool those bytes read by loads relative to the instruction pointer.
+/// The assembly text of one kernel. The text holds the aligned label the crate calls. Behind the label
+/// stand the bytes `llc` wrote and the constant pool those bytes read by loads relative to the
+/// instruction pointer.
 ///
-/// The label is the entry of the kernel. Nothing is inserted behind it, because the code opens its own
-/// frame by lowering the stack pointer before it stores anything, so the call is an ordinary call of a
-/// function of the calling convention of the target.
+/// The label is the entry of the kernel. Nothing stands behind the label. The code opens its own frame
+/// by lowering the stack pointer before any store. A call of the kernel is therefore an ordinary call
+/// of a function of the calling convention of the target.
 ///
-/// An arm64 label is hidden: the crate that holds it is the only object that calls it. An x86 label is a
-/// plain global one, because the COFF object of Windows has no visibility directive.
+/// An arm64 label is hidden: the crate that holds the label is the only object that calls the label. An
+/// x86 label is a plain global one, because the COFF object of Windows has no visibility directive.
 fn asm_of(name: &str, m: &Machine, x86: bool) -> String {
     let mut s = if x86 {
         format!(".p2align 6\n.globl {name}\n{name}:\n")
@@ -649,8 +654,8 @@ fn fixed_coefs(inputs: usize, outputs: usize, at: &str) -> Result<Vec<u8>, Strin
     Ok(rows.iter().flatten().copied().collect())
 }
 
-/// The kernel pairs of the grid of one target, in the order of the table the lowering writes into the
-/// package: the shapes of 1 output by ascending input count first, and so on up to `GRID`.
+/// The kernel pairs of the grid of one target. The order is the order of the table the lowering writes
+/// into the package. The shapes of 1 output come first by ascending input count, and so on up to `GRID`.
 fn grid(target: &'static Target) -> Vec<Pair> {
     grid_shapes()
         .into_iter()
@@ -815,8 +820,8 @@ mod tests {
         assert!(err.contains("cbit: true"), "{err}");
     }
 
-    /// The label of a kernel is its entry: the first byte of the code stands on the line right behind the
-    /// label, sixteen bytes to a line, and nothing stands between the two.
+    /// The label of a kernel is the entry of the kernel. The first byte of the code stands on the line
+    /// right behind the label, and nothing stands between the two. A line holds sixteen bytes.
     #[test]
     fn the_machine_code_of_a_kernel_starts_at_its_label() {
         let bytes: Vec<u8> = (0..24).collect();
@@ -905,10 +910,10 @@ mod tests {
         assert!(text.contains("the pairs of the avx2 table"), "{text}");
     }
 
-    /// The committed file of every table declares each kernel its rows and its pairs name, the two wide
-    /// kernels of a pair included. The file of an x86 table builds only on an x86-64 host, where the tests
-    /// of this command do not run, so a name the extern block lacks is a call to a symbol nothing defines
-    /// that no build of this machine would notice.
+    /// The committed file of every table declares each kernel its rows and its pairs name. The two wide
+    /// kernels of a pair count too. The file of an x86 table builds only on an x86-64 host, and the tests
+    /// of this command do not run there. A name the extern block lacks is therefore a call to a symbol
+    /// nothing defines, and no build of this machine would notice that.
     #[test]
     fn every_kernel_a_committed_file_names_is_declared_in_it() {
         let dir = crate::lower::tool_dir(RUST_SRC_DIR).expect("the crate of this repository");

@@ -87,9 +87,15 @@ normal run of a writer skips and writes nothing.
 logs the rows and the pairs it checked per table, and how many of those codings reached a kernel of
 the table.
 
-`kernels_x86.rs` runs on x86-64 only, for the same reason. It logs the same counts per table, and it
-names the build that coded every call: the block loop of the kernel alone, the block loop and the
-masked kernel of the row, the masked kernel alone, or the portable kernel alone. The two smallest
+`kernels_x86.rs` runs on x86-64 only, for the same reason. The file logs the same counts per table,
+and the log names the build that coded every call, one of these four:
+
+- the block loop of the kernel alone;
+- the block loop and the masked kernel of the row;
+- the masked kernel alone;
+- the portable kernel alone.
+
+The two smallest
 sizes are below one pass of every block loop that is wider than they are. There the masked kernel of
 the row codes the whole call, or the portable kernel does when the row has none. `cpu.rs` reads
 CPUID and XGETBV the way `go/galois_cpu_amd64.go` does and compares the table at the head of the

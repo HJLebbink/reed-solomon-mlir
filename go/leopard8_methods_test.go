@@ -5,8 +5,9 @@ import (
 	"testing"
 )
 
-// TestLeopard8MethodSet covers [Encoder] and [Extensions] on the codec type, so that a method renamed or
-// retyped here is a failure and not a codec that [New] can no longer hand out.
+// TestLeopard8MethodSet covers [Encoder] and [Extensions] on the codec type. A method renamed or
+// retyped here then fails this test. Without this test, [New] would hand out a codec that misses the
+// method.
 func TestLeopard8MethodSet(t *testing.T) {
 	var codec any = leo8Codec(t, 5, 3)
 	encoder := reflect.TypeOf((*Encoder)(nil)).Elem()
@@ -29,9 +30,10 @@ func TestLeopard8MethodSet(t *testing.T) {
 	}
 }
 
-// TestLeopard8UnsupportedMethodsIgnoreTheirInput covers the three methods the codec cannot do: they
-// answer [ErrNotSupported] without looking at what they were handed, so a call with a shard list of
-// another length than the shape has gets the same answer as one with the right list.
+// TestLeopard8UnsupportedMethodsIgnoreTheirInput covers the three methods the codec cannot do. The
+// three methods answer [ErrNotSupported] without looking at what they were handed. A call with a shard
+// list of another length than the shape has therefore gets the same answer as a call with the right
+// list.
 func TestLeopard8UnsupportedMethodsIgnoreTheirInput(t *testing.T) {
 	enc := leo8Codec(t, 5, 3)
 	wrong := make([][]byte, 2)

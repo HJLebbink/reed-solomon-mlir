@@ -94,8 +94,10 @@ impl Drop for RunDir {
 mod tests {
     use super::*;
 
-    /// Says that two runs of one tag get directories of their own, that a run removes the directory it
-    /// made, and that a run of a `--work` directory writes where the flag named it.
+    /// Says that two runs of one tag get directories of their own.
+    ///
+    /// - A run removes the directory it made.
+    /// - A run of a `--work` directory writes where the flag named it.
     #[test]
     fn a_run_gets_a_directory_of_its_own() {
         let work = WorkDir::of("").expect("the default work directory is writable");

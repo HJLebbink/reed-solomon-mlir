@@ -9,19 +9,20 @@ import (
 	"testing"
 )
 
-// The second thing the tests of the copy hold: that the codings a matrix of ones answer without a
-// multiply reach the copy, and that every other coding reaches the kernel of its shape. Only the shapes
-// that a generated kernel of this machine codes prove either, since the portable kernel of a shape kept
-// out of the way multiplies through a table and stays silent whatever the coding call asks of it. The
-// gate of this file is that of the generated kernels themselves, and a shape those kernels do not hold a
-// row of is skipped below.
+// The tests of the copy hold two things. This file holds the second: the codings a matrix of ones
+// answer without a multiply reach the copy, and every other coding reaches the kernel of its shape.
+// Only the shapes that a generated kernel of this machine codes prove either. The portable kernel of
+// a shape kept out of the way multiplies through a table and stays silent whatever the coding call
+// asks of it. The gate of this file is that of the generated kernels themselves, and a shape those
+// kernels do not hold a row of is skipped below.
 
 // TestOnesCodingRunsNoMultiplyKernel installs a kernel that counts what it is asked to code and makes
 // the calls of every shape whose coding is a copy. The invariant it guards is two-sided. The codings
-// that copy their one input, which are [reedSolomon.Encode], [reedSolomon.Verify] and the rebuild of a
-// shard of such a shape from one other shard, answer their bytes without a call through the kernel. The
-// calls that add into what stands in their outputs, which are [reedSolomon.EncodeIdx] and
-// [reedSolomon.Update], still run the kernel, because a copy is not the answer to a coding that adds.
+// that copy their one input answer their bytes without a call through the kernel. These codings are
+// [reedSolomon.Encode], [reedSolomon.Verify], and the rebuild of a shard of such a shape from one
+// other shard. The calls that add into what stands in their outputs still run the kernel.
+// [reedSolomon.EncodeIdx] and [reedSolomon.Update] are those calls, because a copy is not the answer
+// to a coding that adds.
 func TestOnesCodingRunsNoMultiplyKernel(t *testing.T) {
 	for _, sh := range copyShapes {
 		t.Run(sh.name, func(t *testing.T) {
@@ -45,8 +46,8 @@ func onesCheckNoKernel(t *testing.T, sh onesShape, size int) {
 	shards := block(sh.data, sh.parity, size, rnd)
 	want := portableParity(rs, shards)
 
-	// Every coding below is one that clears its outputs, so each of them is the copy of the one input
-	// of the call, and the kernel that counts has to stay untouched throughout.
+	// Every coding below clears its outputs, so each of them is the copy of the one input of the
+	// call. The kernel that counts has to stay untouched throughout.
 	coded := &countingKernel{spreadOf: rs.kern.spread()}
 	rs.kern = coded
 
@@ -84,10 +85,10 @@ func onesCheckNoKernel(t *testing.T, sh onesShape, size int) {
 			sh.data, sh.parity, codes, others)
 	}
 
-	// The two calls that add into what stands in their outputs are not codings of the copy: the parity
-	// of a shard is updated by adding the difference of two versions of a data shard into the old
-	// parity, and that coding has to stay with the kernel. What the kernel of the shape writes is the
-	// bytes of the case above, so only the count is of interest here, over calls that code nothing.
+	// The two calls that add into what stands in their outputs are not codings of the copy. Update
+	// adds the difference of two versions of a data shard into the old parity, so that coding has to
+	// stay with the kernel. What the kernel of the shape writes is the bytes of the case above, so
+	// only the count is of interest here, over calls that code nothing.
 	added := &countingKernel{spreadOf: coded.spreadOf}
 	rs.kern = added
 
@@ -113,12 +114,13 @@ func onesCheckNoKernel(t *testing.T, sh onesShape, size int) {
 	}
 }
 
-// TestOnesCodingRunsTheKernelOfOtherMatrices is the boundary from the other side: a coding that the copy
-// is not the answer for runs its generated kernel, whatever its matrix looks like. The invariant it
-// guards is that the fast path answers only what [onesCoding] answers it for. That is what keeps a
-// matrix of ones from taking a coding down a copy it is not the answer to. The whole matrix of a shape
-// whose parity row holds the coefficient 1 for every data shard is such a matrix, and so is the first
-// parity row of a PAR1 or Jerasure matrix, whose rows under it are not ones.
+// TestOnesCodingRunsTheKernelOfOtherMatrices guards the boundary from the other side. A coding that
+// the copy is not the answer for runs its generated kernel, whatever its matrix looks like. The
+// invariant of the test is that the fast path answers only what [onesCoding] answers it for. That
+// keeps a matrix of ones from taking a coding down a copy that the coding is not the answer to. The
+// whole matrix of a shape whose parity row holds the coefficient 1 for every data shard is such a
+// matrix. The first parity row of a PAR1 or Jerasure matrix is such a matrix too. The rows of that
+// matrix under the first parity row are not ones.
 func TestOnesCodingRunsTheKernelOfOtherMatrices(t *testing.T) {
 	for _, sh := range kernelShapes {
 		t.Run(sh.name, func(t *testing.T) {
@@ -160,8 +162,8 @@ func onesCheckKernel(t *testing.T, sh onesShape, size int) {
 // counters are atomic because a coding call shares its ranges out over goroutines.
 type countingKernel struct {
 	codes, others atomic.Int64
-	// spreadOf is the sharing out of the kernel this one stands for, which a coding call of the codec
-	// still reads when it decides whether one more goroutine codes a range of its own.
+	// spreadOf is the sharing out of the kernel this one stands for. A coding call of the codec
+	// still reads spreadOf when it decides whether one more goroutine codes a range of its own.
 	spreadOf kernelSpread
 }
 

@@ -1,21 +1,23 @@
 //! The lower command: the machine code of the kernels of the mlir directory becomes the Go assembly of
 //! the package.
 //!
-//! Each kernel is lowered with the LLVM tools: `mlir-opt` takes it from the dialects it is written
-//! in to the LLVM dialect, `mlir-translate` turns that into LLVM IR, `opt` optimizes it with its
-//! stack frame kept above the stack pointer, and `llc` writes the assembly of the target, in Intel
-//! syntax for the x86-64 ones. The body of the kernel function and the constant pool it reads are
-//! then assembled with `llvm-mc`, and the bytes of the result go into a Go assembly file as QUAD,
-//! LONG, WORD and BYTE lines. The first line of each instruction carries the instruction as a
-//! comment. Nothing is rewritten into Go assembly syntax. A listing that needs a relocation, because
-//! it reaches outside its own bytes, fails the run, and so does a branch to anything that is not
-//! inside the kernel, and a write of a register the Go runtime keeps to itself.
+//! Each kernel is lowered with the LLVM tools. `mlir-opt` takes the kernel from the dialects it is
+//! written in to the LLVM dialect. `mlir-translate` turns the LLVM dialect into LLVM IR. `opt`
+//! optimizes that LLVM IR with the stack frame kept above the stack pointer. `llc` writes the
+//! assembly of the target, in Intel syntax for the x86-64 targets. `llvm-mc` assembles the body of
+//! the kernel function and the constant pool that body reads. The bytes of the assembled result go
+//! into a Go assembly file as QUAD, LONG, WORD and BYTE lines. The first line of each instruction
+//! carries the instruction as a comment. Nothing is rewritten into Go assembly syntax. A listing
+//! that needs a relocation fails the run, because such a listing reaches outside its own bytes. A
+//! branch to anything that is not inside the kernel fails the run, and so does a write of a register
+//! the Go runtime keeps to itself.
 //!
-//! The kernel gets a NOSPLIT function of its own, entered with the arguments in the registers of the
-//! calling convention of its target: the System V ones for x86-64, R0 to R4 of the Arm procedure call
-//! standard for arm64. The glue is a normal Go function: its frame holds the deepest byte of stack
-//! the kernel reaches plus 128 more, it loads the Go arguments into those registers, and it calls the
-//! kernel with the pointer moved so that all of that stack sits inside the frame.
+//! The kernel gets a NOSPLIT function of its own. The calling convention of the target names the
+//! registers that hold the arguments at entry. x86-64 uses the System V registers, and arm64 uses
+//! R0 to R4 of the Arm procedure call standard. The glue is a normal Go function. The frame of the
+//! glue holds the deepest byte of stack the kernel reaches plus 128 more. The glue loads the Go
+//! arguments into those registers and calls the kernel with the stack pointer moved, so that all of
+//! that stack sits inside the frame.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -44,10 +46,10 @@ use crate::tools::{passes, split_lines, Llvm};
 use crate::work::WorkDir;
 use crate::xor::{xor_kernels_of, xor_marked, XOR_BODY_FILE, XOR_FAMILIES, XOR_MARKER, XOR_STEM};
 
-/// The build constraint of the generated files, the line of galois_gen_amd64.go. The files of the
-/// Leopard and the binary XOR families of amd64 carry it too, because the read of the instruction sets
-/// of the architecture carries it: a build without the byte shuffle leaves the kernels out together
-/// with the read that would hand them a shard.
+/// The build constraint of the generated files, the line of `galois_cpu_amd64.go`. The files of the
+/// Leopard and the binary XOR families of amd64 carry the same line, because `galois_cpu_amd64.go`
+/// carries it. That file reads the instruction sets of the architecture, and a build without the
+/// byte shuffle leaves the kernels out together with that read.
 pub(crate) const BUILD_LINE: &str = "!appengine && !noasm && !nogen && !nopshufb && gc";
 
 /// The build constraint of the generated files of the Leopard and the binary XOR families of arm64, the
@@ -96,9 +98,14 @@ const PACKAGE_MODULE: &str = "module github.com/klauspost/reedsolomon";
 /// `--out` looks when the flag names none.
 const PACKAGE_DIR: &str = "go";
 
-/// Where a command of the GF(2^8) tooling looks: the LLVM tools, the MLIR sources, the package
-/// the kernels go into, the networks of the coefficient-bit family, the source directory of the Rust
-/// crate, and the work directory.
+/// Where a command of the GF(2^8) tooling looks.
+///
+/// - `llvm`: The LLVM tools.
+/// - `mlir`: The MLIR sources.
+/// - `out`: The package the kernels go into.
+/// - `nets`: The networks of the coefficient-bit family.
+/// - `rust`: The source directory of the Rust crate.
+/// - `work`: The work directory.
 #[derive(Clone, Default)]
 pub(crate) struct Paths {
     pub llvm: String,
@@ -106,9 +113,9 @@ pub(crate) struct Paths {
     pub out: String,
     pub nets: String,
     pub work: String,
-    /// The source directory of the Rust crate that holds the generated kernels of the six dispatch tables.
-    /// An empty name takes the directory of this repository, which is where the crate that reads them is:
-    /// `--out` moves the Go package alone.
+    /// The source directory of the Rust crate that holds the generated kernels of the six dispatch
+    /// tables. An empty name takes the directory of this repository, because this repository holds
+    /// the crate that reads those kernels. The `--out` flag moves the Go package alone.
     pub rust: String,
 }
 
@@ -155,8 +162,8 @@ pub(crate) fn is_package_root(dir: &str) -> bool {
     }
 }
 
-/// Fills an empty `out` with the `go` directory of this repository, which holds the Go package the
-/// kernels join, and checks that the directory names a reedsolomon package.
+/// Fills an empty `out` with the `go` directory of this repository, the directory of the Go package
+/// the kernels join. The run rejects a directory whose go.mod names no reedsolomon module.
 pub(crate) fn default_root(out: &mut String) -> Result<(), String> {
     if out.is_empty() {
         *out = tool_dir(PACKAGE_DIR)?;
@@ -169,9 +176,9 @@ pub(crate) fn default_root(out: &mut String) -> Result<(), String> {
     Ok(())
 }
 
-/// The root of this repository, the directory that holds mlir, nets and tuned.json. It walks up from
-/// the working directory until it finds the directory that holds the mlir directory and the file
-/// rust/Cargo.toml.
+/// The root of this repository, the directory that holds mlir, nets and tuned.json. The search walks
+/// up from the working directory until it finds the directory that holds the mlir directory and the
+/// file rust/Cargo.toml.
 pub(crate) fn tool_root() -> Result<PathBuf, String> {
     let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
     let mut dir = PathBuf::from(&cwd);
@@ -245,14 +252,14 @@ impl GenPair {
     }
 }
 
-/// Returns the index of the pair named by `files`, adding it with the head of a generated file in each
-/// of its two buffers when the run has not asked for that pair yet. `fresh` is true for a new pair.
+/// Returns the index of the pair named by `files`. A pair the run has not asked for yet is added,
+/// with the head of a generated file in each of its two buffers. `fresh` is true for a new pair.
 fn pair_of(pairs: &mut Vec<GenPair>, files: [String; 2]) -> (usize, bool) {
     pair_of_build(pairs, files, BUILD_LINE)
 }
 
 /// Returns the index of the pair named by `files`, with the build constraint `build` on both of its
-/// files, adding it when the run has not asked for that pair yet. `fresh` is true for a new pair.
+/// files. A pair the run has not asked for yet is added. `fresh` is true for a new pair.
 fn pair_of_build(pairs: &mut Vec<GenPair>, files: [String; 2], build: &str) -> (usize, bool) {
     if let Some(at) = pairs.iter().position(|p| p.files == files) {
         return (at, false);
@@ -261,8 +268,8 @@ fn pair_of_build(pairs: &mut Vec<GenPair>, files: [String; 2], build: &str) -> (
     (pairs.len() - 1, true)
 }
 
-/// Appends the text of every part to the pair its job belongs to, which is how a family that spreads
-/// its targets over the pairs of two architectures hands each kernel to the file of its own.
+/// Appends the text of every part to the pair that the job of that kernel names. A family whose
+/// targets sit in the pairs of two architectures hands each kernel to the file of that kernel.
 fn append_parts(
     pairs: &mut [GenPair],
     jobs: &[(usize, &Kernel)],
@@ -277,10 +284,9 @@ fn append_parts(
     tails
 }
 
-/// Keeps the machine code of every job whose kernel `want` names, so that the run can write the same
-/// bytes the Go assembly holds into the Rust crate too. A kernel that two tables name is kept once, and
-/// the last run that lowered it holds the bytes, which are those of this run whatever they are lowered
-/// by.
+/// Keeps the machine code of every job whose kernel `want` names. The run writes those bytes into the
+/// Rust crate beside the bytes of the Go assembly. Two tables that name one kernel keep that kernel
+/// once, under the bytes of the batch that last lowered it.
 fn keep_codes(
     codes: &mut HashMap<String, rustasm::Machine>,
     want: &HashSet<String>,
@@ -314,10 +320,11 @@ fn write_pairs(pairs: &[GenPair], dir: &Path) -> Result<Vec<String>, String> {
     Ok(names)
 }
 
-/// Lowers every kernel of `built` into the pair its index names, writes both files of every pair into
-/// `dir`, and returns the names of the files and the count of kernels. The families whose kernels have no
-/// slice entry end their run with this. Where `keep` names the kernels the Rust crate reads, the machine
-/// code of each of them that this run lowers goes into the map it comes with.
+/// Lowers every kernel of `built` into the pair that the index of that kernel names, and writes both
+/// files of every pair into `dir`. The return holds the names of those files and the count of
+/// kernels. The families whose kernels have no slice entry end their run with this. Where `keep`
+/// names the kernels the Rust crate reads, this run also puts the machine code of each named kernel
+/// into the map that `keep` carries.
 fn write_built(
     pairs: &mut [GenPair],
     built: &[(usize, Kernel)],
@@ -334,10 +341,15 @@ fn write_built(
     write_pairs(pairs, dir).map(|names| (names, built.len()))
 }
 
-/// The flags `opt` and `llc` share for the kernel: the target, the scheduling model the CPU is timed
-/// on, and the features the kernel uses, among them the registers of the Go runtime that the register
-/// allocator must keep away from. The model of the kernel takes the place of the one of its target,
-/// which is how the search lowers one target on several CPUs.
+/// The flags `opt` and `llc` share for the kernel.
+///
+/// - The target.
+/// - The scheduling model the CPU is timed on.
+/// - The features the kernel uses, among them the registers of the Go runtime that the register
+///   allocator must keep away from.
+///
+/// The model of a kernel takes the place of the model of its target. That setting is how the search
+/// lowers one target on several CPUs.
 fn tool_flags(k: &Kernel) -> Vec<String> {
     let t = k.target;
     let mut flags = vec![
@@ -362,8 +374,8 @@ pub(crate) struct GenFile {
 pub(crate) enum Package {
     /// The Go package of `--out`.
     Go,
-    /// The source directory of the Rust crate, which holds the machine code that the six dispatch tables
-    /// of the two architectures name.
+    /// The source directory of the Rust crate that holds the machine code of the six dispatch tables
+    /// of the two architectures.
     Rust,
 }
 
@@ -426,8 +438,8 @@ impl LowerCmd {
             file_names(&files).join(", ")
         ));
         if self.leo {
-            // The command wrote the pair of files of the Leopard family alone, which leaves the files
-            // of the other families as the run of the command without the flag wrote them.
+            // The command writes the Leopard pair alone, so the files of the other families keep the
+            // bytes already on disk.
             x.note(
                 "left alone: the galois_gf256, galois_gf256_dispatch_small, galois_gf256cbit and \
                     galois_xor files of both architectures, and the generated kernels of the Rust crate",
@@ -437,11 +449,11 @@ impl LowerCmd {
     }
 
     /// Writes the generated files of every family the command carries: the files of the package into
-    /// `go_dir` and the generated kernels of the Rust crate into `rust_dir`. It returns one entry per
-    /// file it wrote and the count of kernels: first the table, then the coefficient-bit family, then
-    /// the Leopard family, each in the order its targets, shapes and forms are listed. With `leo` set the
-    /// command writes the Leopard family alone. The steps of every kernel write to a directory of the
-    /// run that this call removes again.
+    /// `go_dir` and the generated kernels of the Rust crate into `rust_dir`. The return holds one
+    /// entry per file that the call wrote, plus the count of kernels. The table comes first, then the
+    /// coefficient-bit family, then the Leopard family, each in the order that lists its targets,
+    /// shapes and forms. With `leo` set the command writes the Leopard family alone. The steps of
+    /// every kernel write to a directory of the run that this call removes again.
     fn lower(
         &self,
         x: &Out,
@@ -463,10 +475,10 @@ impl LowerCmd {
             let (names, count) = self.lower_leo(x, go_dir, &d)?;
             return Ok((into_files(names, Package::Go), count));
         }
-        // The six dispatch tables of the two architectures name every kernel the Rust crate reads. Their
-        // rows come from the Go file a developer writes, and their kernel pairs from the tables of the
-        // generator, so the names are known before anything is lowered and the bytes of every one of them
-        // come from the run that writes the Go assembly.
+        // The six dispatch tables of the two architectures name every kernel the Rust crate reads. The
+        // rows of a table come from the Go file a developer writes, and the kernel pairs of a table
+        // come from the tables of the generator. The names are therefore known before anything is
+        // lowered, and the bytes of every named kernel come from the run that writes the Go assembly.
         let tables = rustasm::read_tables(&tool_dir("go")?)?;
         let want = rustasm::wanted(&tables);
         let mut codes: HashMap<String, rustasm::Machine> = HashMap::new();
@@ -492,10 +504,10 @@ impl LowerCmd {
         Ok((files, count + ccount + lcount + xcount))
     }
 
-    /// Writes the kernels of the table into `dir`, one pair of files per architecture, holding the kernels
-    /// of every target of it, and the kernel pair tables of the grid of every architecture into the file of
-    /// that architecture. The machine code of every kernel that `want` names is kept in `codes` for the
-    /// Rust crate.
+    /// Writes the kernels of the table into `dir`, in one pair of files per architecture. Each pair
+    /// holds the kernels of every target of that architecture. The kernel pair tables of the grid of
+    /// an architecture go into the file of that architecture. The machine code of every kernel that
+    /// `want` names is kept in `codes` for the Rust crate.
     fn lower_table(
         &self,
         x: &Out,
@@ -537,8 +549,8 @@ impl LowerCmd {
         let tails = append_parts(&mut pairs, &jobs, &parts);
         // The table that keys the slice entry of every kernel of the shape 1x1 on the entry point of the
         // list entry of that kernel. The command writes a kernel of the shape and its slice entry in one
-        // run, so a table names every slice entry the lowering holds and no name of a kernel is kept by
-        // hand beside the dispatch tables.
+        // run. A table therefore names every slice entry the lowering holds, and no name of a kernel is
+        // kept by hand beside the dispatch tables.
         let mut rows: Vec<String> = vec![String::new(); pairs.len()];
         let mut width: Vec<usize> = vec![0; pairs.len()];
         for (at, k) in &jobs {
@@ -579,12 +591,12 @@ impl LowerCmd {
     }
 
     /// Writes the kernels of the coefficient-bit family into `dir`, into one pair of files per
-    /// architecture beside the pair of the table. The network of a shape follows from its matrix, the
-    /// beta of its outputs and the kind of XOR of its target, so every target of one kind and every
-    /// setting of the U knob of a shape shares one. A shape whose network of a kind is committed in the
-    /// nets directory takes that one, which a search found. The machine code of every kernel that `want`
-    /// names is kept in `codes` for the Rust crate, which is where the kernel of a coefficient-bit row of
-    /// any of the six tables comes from.
+    /// architecture beside the pair of the table. The network of a shape follows from three facts: the
+    /// matrix of the shape, the beta of its outputs and the kind of XOR of its target. Every target of
+    /// one kind and every setting of the U knob of one shape therefore share one network. A committed
+    /// network in the nets directory is the network a search found for that shape and kind, and the
+    /// shape takes it. The machine code of every kernel that `want` names is kept in `codes` for the
+    /// Rust crate. A coefficient-bit row of any of the six dispatch tables names a kernel of that map.
     fn lower_cbit(
         &self,
         x: &Out,
@@ -745,8 +757,8 @@ impl LowerCmd {
     }
 }
 
-/// The directories the files the run wrote belong to, in the order of the files and without repeats,
-/// which is the line of the check names.
+/// The directories that the files the run wrote belong to, in the order of the files and without
+/// repeats. The message of the check names these directories.
 fn trees<'a>(paths: &'a Paths, files: &[GenFile]) -> Vec<&'a str> {
     let mut out: Vec<&str> = Vec::new();
     for file in files {
@@ -759,21 +771,22 @@ fn trees<'a>(paths: &'a Paths, files: &[GenFile]) -> Vec<&'a str> {
 }
 
 /// The generated text of one kernel: the machine code for the assembly, the declaration for the Go
-/// file, and the listing `llc` wrote for it, which holds the block loop the search models.
+/// file, and the listing `llc` wrote. The listing holds the block loop that the search models.
 pub(crate) struct Generated {
     pub s: String,
     pub decl: String,
     pub listing: String,
     /// The whole `.text` the assembler wrote for the kernel: its code followed by the constant pool that
     /// code reads by loads relative to the instruction pointer. The Rust crate holds these bytes as they
-    /// are, where the Go assembly holds the same bytes as the lines of two `emit_bytes` calls.
+    /// are. The Go assembly holds the same bytes as the lines of two `emit_bytes` calls.
     pub code: Vec<u8>,
-    /// The deepest byte of stack the kernel reaches below the pointer it is entered with, which the
-    /// comment of the generated Go kernel carries and the Rust crate checks against its stack.
+    /// The deepest byte of stack the kernel reaches below the pointer it is entered with. The comment of
+    /// the generated Go kernel carries that count. The Rust crate rejects an x86 kernel that reaches past
+    /// the guard page of a Windows stack.
     pub depth: i64,
-    /// The text of the slice entry of the kernel, which the run writes at the end of the file of its
-    /// pair rather than beside the kernel, so that adding an entry never moves the machine code of a
-    /// kernel. A kernel without a slice entry leaves it empty.
+    /// The text of the slice entry of the kernel. The run writes that text at the end of the file of the
+    /// pair, not beside the kernel. Adding an entry there never moves the machine code of a kernel. A
+    /// kernel without a slice entry leaves the field empty.
     pub slice: String,
 }
 
@@ -801,9 +814,9 @@ impl Lowering {
         d.kernel_text(k)
     }
 
-    /// Lowers the kernels of the jobs on one worker per CPU. Each kernel writes to buffers of its own,
-    /// and this returns them in the order of the jobs, so the generated files do not depend on which
-    /// kernel finishes first. It returns the error of the first kernel in that order that failed.
+    /// Lowers the kernels of the jobs on one worker per CPU. Each kernel writes to buffers of its own.
+    /// The parts come back in the order of the jobs, so the generated files do not depend on which
+    /// kernel finishes first. The error of the first job that failed is the error of the call.
     pub(crate) fn gen_all(&self, jobs: &[(usize, &Kernel)]) -> Result<Vec<Generated>, String> {
         let made = par_each(jobs.len(), |i| self.gen(jobs[i].1));
         let mut parts = Vec::with_capacity(jobs.len());
@@ -923,27 +936,32 @@ impl Lowering {
         }
         s.push_str(&format!("TEXT ·{}(SB), ${frame}-{}\n", k.name, arg_size(k)));
         s.push_str(&glue(k.target, k, spare));
-        // The text of the slice entry goes at the end of the file of the pair, which keeps the machine code
-        // of every kernel at the bytes it had before the entry existed.
+        // The text of the slice entry goes at the end of the file of the pair. Adding an entry there
+        // never moves the machine code of a kernel.
         let mut slice = String::new();
         if has_slice_entry(k) {
-            // The comment of the entry states the layout the entry rests on, which is the one place in the
-            // package where that layout is written down.
+            // The comment of the entry states the slice layout the entry rests on. That comment is the
+            // one place in the package that writes the layout down.
             let tail = depth == 0;
             slice.push_str(&format!(
-                "\n// The slice entry of {name} takes the two shards as plain slices and hands the\n\
-                 // machine code of its kernel the address of its own in argument as the list of one shard\n\
-                 // the kernel reads it in, and the same for its out argument: a slice header holds the base\n\
-                 // pointer, the count and the capacity of its bytes in the three words one entry of such a\n\
-                 // list holds, so the entry builds no list and no caller of it builds one either. The\n\
-                 // kernel is entered at its start with the range starting at zero.\n",
+                "\n// The slice entry of {name} takes the two shards as plain slices.\n\
+                 // The kernel of the entry reads its two shards as lists of one entry each. One entry\n\
+                 // of such a list holds the three words of a slice header. A slice header holds the base\n\
+                 // pointer, the count and the capacity of the bytes of the shard. The header of a plain\n\
+                 // slice is such a list entry, so the entry builds no shard list. The entry hands the\n\
+                 // machine code of its kernel the address of the entry's own in argument as the input\n\
+                 // shard list. The entry hands the address of the entry's own out argument as the\n\
+                 // output shard list. No caller of the entry builds a shard list either. The entry\n\
+                 // enters its kernel at the start of the code of the kernel. The entry hands the kernel\n\
+                 // the constant zero for the start of the range.\n",
                 name = k.name
             ));
             if tail {
                 slice.push_str(
-                    "// The kernel reaches no stack, so the entry keeps none either and reaches the kernel\n\
-                     // with a jump of its own: the stack pointer the entry was started with is the one the\n\
-                     // kernel runs on, and the return of the kernel goes back to the caller of the entry.\n",
+                    "// The kernel reaches no stack, so the entry keeps no stack of its own. The entry\n\
+                     // reaches its kernel with a jump of its own. The kernel runs on the stack pointer\n\
+                     // that the entry was started with. The return of the kernel goes back to the caller\n\
+                     // of the entry.\n",
                 );
             } else {
                 slice.push_str(&format!(
@@ -980,11 +998,16 @@ impl Lowering {
         })
     }
 
-    /// The MLIR of one kernel: the names the kernels share, the hooks of its target, and the body with
-    /// the name, the shape and the knobs of the kernel written into its marked lines. A kernel of a
-    /// family that generates its body of its own brings that text instead of the shared body. A kernel
-    /// of the Leopard family reads a body and hook files of its own beside the names the kernels share
-    /// and the file of its target, and every one of those files carries the markers of its family.
+    /// The MLIR of one kernel, from three pieces.
+    ///
+    /// - The names the kernels share.
+    /// - The hooks of the target of the kernel.
+    /// - The body, with the name, the shape and the knobs of the kernel written into its marked
+    ///   lines.
+    ///
+    /// A kernel that carries a body of its own brings that text in place of the shared body. The
+    /// Leopard family reads a body and hook files of its own beside the names the kernels share and
+    /// the file of its target. Every one of those files carries the markers of that family.
     fn kernel_text(&self, k: &Kernel) -> Result<Vec<u8>, String> {
         let names: Vec<&str> = match &k.family {
             KernelFamily::Table => vec![COMMON_FILE, k.target.file, BODY_FILE],
@@ -1030,8 +1053,8 @@ impl Lowering {
 }
 
 /// Runs `work` for every index below `n` on one worker per CPU and returns the answers in the order
-/// of the indices, so that a run writes its files and prints its report the same way whatever worker
-/// finished an index first.
+/// of the indices. A run therefore writes its files and prints its report the same way whatever
+/// worker finished an index first.
 pub(crate) fn par_each<T: Send>(n: usize, work: impl Fn(usize) -> T + Sync) -> Vec<T> {
     let slots: Vec<Mutex<Option<T>>> = (0..n).map(|_| Mutex::new(None)).collect();
     let next = AtomicUsize::new(0);
@@ -1087,17 +1110,17 @@ pub(crate) fn read_text(dir: &Path, name: &str) -> Result<String, String> {
 }
 
 /// Returns the text of the body with the name, the shape and the knobs of the kernel written into the
-/// lines whose last comment names a marker. The body is whole MLIR as it stands, and a marker the
-/// command does not know fails the run, so the body cannot ask for a knob the table of kernels does
-/// not carry. A kernel of the Leopard family reads the marker and the knob table of its own family.
+/// lines whose last comment names a marker. The body is whole MLIR as it stands. A marker the command
+/// does not know fails the run, so the body cannot ask for a knob the table of kernels does not carry.
+/// A kernel of the Leopard family reads the marker and the knob table of its own family.
 pub(crate) fn substitute(name: &str, k: &Kernel, text: &str) -> Result<String, String> {
     let prefix = match k.family {
         KernelFamily::Table => MARKER,
         KernelFamily::Leo(_) => LEO_MARKER,
         KernelFamily::Xor(_) => XOR_MARKER,
     };
-    // The carriage returns go away first, because a Windows checkout holds the lines of the body
-    // with one at their end, and the name of a marker is read to the end of its line.
+    // The carriage returns go away first. A Windows checkout ends each line of the body with a
+    // carriage return, and the name of a marker is read to the end of its line.
     let mut lines: Vec<String> = text
         .replace('\r', "")
         .split('\n')
@@ -1132,8 +1155,8 @@ pub(crate) fn substitute(name: &str, k: &Kernel, text: &str) -> Result<String, S
 }
 
 /// Returns the code of a marked line of the body, without its comment, as the kernel wants it. The
-/// line keeps its own text and only the number or the name the marker stands for goes in, so the body
-/// stays the one place its loops and its constants are written.
+/// line keeps its own text, and only the number or the name the marker stands for goes in. The body
+/// therefore stays the one place that writes its loops and its constants.
 fn marked(name: &str, k: &Kernel, code: &str, mark: &str) -> Result<String, String> {
     let constant = |value: i32| replace_after(code, "arith.constant ", value);
     let count = |value: i32| replace_after(code, " to ", value);
@@ -1166,9 +1189,9 @@ fn marked(name: &str, k: &Kernel, code: &str, mark: &str) -> Result<String, Stri
             if !k.masked {
                 return Ok(code.to_string());
             }
-            // The last data vector of a masked kernel holds only the bytes the call leaves, so its
-            // loop runs over every data vector those bytes reach into, not over the whole iterations
-            // of the call.
+            // The last data vector of a masked kernel holds only the bytes the call leaves. The loop
+            // of that vector runs over every data vector those bytes reach into, not over the whole
+            // iterations of the call.
             Ok(masked_hook_call(
                 MaskedHook::Tailblocks,
                 "%blocks = ",
@@ -1195,13 +1218,13 @@ fn marked(name: &str, k: &Kernel, code: &str, mark: &str) -> Result<String, Stri
     }
 }
 
-/// Returns the line that calls the masked hook of `hook` in place of the plain hook the body names, so
-/// that the access reads or writes only the bytes the call leaves. The bytes of the call go in as one
-/// more operand, which the hook compares with the offset of the line to build the mask of the bytes that
-/// are left of it. The line has to be the call of that plain hook, so a body whose access changed fails
-/// the run instead of lowering a kernel that reads the whole of a shard. The text of the call comes from
-/// `masked_hook_call` of the coefficient-bit family, which is where the call form of the masked hooks is
-/// written.
+/// Returns the line that calls the masked hook of `hook` in place of the plain hook the body names.
+/// The masked access reads or writes only the bytes the call leaves. The byte count of the call goes
+/// in as one more operand. The masked hook compares that count with the offset of the access and
+/// builds the mask of the bytes that are left of it. The line has to be the call of that plain hook.
+/// A body whose access changed fails the run instead of lowering a kernel that reads the whole of a
+/// shard. The call form of the masked hooks is written in `masked_hook_call` of the coefficient-bit
+/// family.
 fn masked_call(line: &str, hook: MaskedHook) -> Result<String, String> {
     let plain = hook
         .plain_name()
@@ -1242,9 +1265,9 @@ pub(crate) fn replace_name(line: &str, name: &str) -> Result<String, String> {
     Ok(format!("{}{name}{}", &line[..at + 1], &rest[end..]))
 }
 
-/// Returns the line with the digits that follow `anchor` set to `value`. A missing anchor or a missing
-/// number is an error, so a marked line whose shape changed fails the run instead of writing a kernel
-/// with the wrong constant in it.
+/// Returns the line with the digits that follow `anchor` set to `value`. A missing anchor or a
+/// missing number is an error. A marked line whose shape changed therefore fails the run instead of
+/// writing a kernel with the wrong constant in it.
 pub(crate) fn replace_after(line: &str, anchor: &str, value: i32) -> Result<String, String> {
     let at = line
         .find(anchor)
@@ -1261,8 +1284,8 @@ pub(crate) fn replace_after(line: &str, anchor: &str, value: i32) -> Result<Stri
     ))
 }
 
-/// The operations of the dialects the body is written in that must not survive the lowering: the
-/// constant loops are there to be unrolled away, and a call to a helper function that outlived
+/// The operations of the dialects the body is written in that must not survive the lowering. The pass
+/// list of `mlir-opt` unrolls the constant loops away. A call to a helper function that outlived
 /// inlining would leave the kernel reaching outside its own bytes.
 const BODY_OPS: [&str; 5] = [
     "affine.for",
@@ -1272,9 +1295,9 @@ const BODY_OPS: [&str; 5] = [
     "func.call",
 ];
 
-/// Fails when the lowering left a loop of the body or a call to one of its helpers in the kernel: the
-/// block loop must hold straight-line code, the way the kernels written by hand do, and the kernel
-/// bytes can hold no call to code outside the kernel.
+/// Fails when the lowering left a loop of the body or a call to one of its helpers in the kernel. The
+/// block loop must hold straight-line code, the way the kernels written by hand do. The kernel bytes
+/// can hold no call to code outside the kernel.
 fn check_straight_line(llvm: &[u8], name: &str) -> Result<(), String> {
     for line in split_lines(&String::from_utf8_lossy(llvm)) {
         let mut t = line.trim();
@@ -1397,9 +1420,9 @@ func.func @mulGFNI_12x4_64_mlir_u2l() { // gf256:name
         );
     }
 
-    /// Writes the count of the partial hold into the two lines that name it: the constant that says
-    /// which coefficients reach their use from before the block loop, and the bound of the loop that
-    /// reads the coefficients the block loop holds.
+    /// Writes the count of the partial hold into the two lines that name it. One line holds the
+    /// constant that says which coefficients reach their use from before the block loop. The other
+    /// holds the bound of the loop that reads the coefficients the block loop holds.
     #[test]
     fn substitute_writes_the_count_of_the_partial_hold() {
         let k = kernel(&NEON, 10, 2, 2, Hoist::Fit, false);
@@ -1418,8 +1441,8 @@ affine.for %hw = 0 to 9 { // gf256:forK
         );
     }
 
-    /// Leaves a comment line alone, because the body holds its own explanation there, and fails a
-    /// marker that names no knob of the table.
+    /// Leaves a comment line alone, because the body holds its own explanation there. A marker that
+    /// names no knob of the table fails the test.
     #[test]
     fn substitute_fails_an_unknown_marker() {
         let k = kernel(&GFNI512, 4, 4, 1, true, false);
@@ -1432,7 +1455,7 @@ affine.for %hw = 0 to 9 { // gf256:forK
     }
 
     /// Rewrites the call of the plain access of the target into the call of its masked hook, with the
-    /// bytes of the call as one more operand, and refuses a line that calls no such access.
+    /// bytes of the call as one more operand. A line that calls no such access fails the test.
     #[test]
     fn masked_call_adds_the_bytes_of_the_call() {
         let line = "%v = func.call @loadv(%base, %off) : (memref<...>, index) -> !data";
@@ -1501,9 +1524,9 @@ affine.for %hw = 0 to 9 { // gf256:forK
 
     /// Runs the whole lowering twice, each time with another `--work` directory, and asks that the
     /// files of the second run are the bytes of the first, name for name. The steps of a kernel write
-    /// their listing, their source and their object under the work directory, so a name of that
-    /// directory that reached a generated file would show up here. The run writes a pair of files per
-    /// family and architecture, beside the kernel pair table of each architecture.
+    /// their listing, their source and their object under the work directory. A name of that directory
+    /// that reached a generated file would show up here. The run writes a pair of files per family and
+    /// architecture, beside the kernel pair table of each architecture.
     #[test]
     fn a_lowering_writes_the_same_bytes_into_any_work_directory() {
         let work = WorkDir::of_test();
@@ -1532,8 +1555,8 @@ affine.for %hw = 0 to 9 { // gf256:forK
             cmd.run(&x)
                 .expect("the lowering of the work directory runs");
             dirs.push(named);
-            // The Rust crate files land under the work directory of the run, so their names are read
-            // from there and their bytes are compared like the bytes of the Go package files.
+            // The Rust crate files land under the work directory of the run. Their names are read from
+            // there, and their bytes are compared like the bytes of the Go package files.
             let rust_src = run.join("rust-src");
             let mut names: Vec<(String, PathBuf)> = fs::read_dir(Path::new(&out))
                 .expect("the package directory of the run is readable")

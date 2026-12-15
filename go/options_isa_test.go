@@ -13,11 +13,12 @@ import (
 // An option moves one dispatch table, or several, out of the running of one codec, so the tests name
 // the table that the choice of New then reaches. Three invariants hold on every machine:
 //
-//   - The option leaves the mask of its instruction set in the config of the codec, whichever order the
-//     options of a codec came in, and the last option that names one instruction set decides it.
-//   - A table built with a taken-away instruction set is no longer a candidate, and every candidate that
-//     is left is a table the CPU reported the features of. The choice therefore never runs an instruction
-//     that the CPU lacks, whatever the options say.
+//   - The option leaves the mask of its instruction set in the config of the codec. The mask stays
+//     there whichever order the options of a codec came in. The last option that names one instruction
+//     set decides that instruction set.
+//   - An option takes away a table that is built with the instruction set of the option, so the table is
+//     no longer a candidate. Every candidate that is left is a table that the CPU reported the features
+//     of. The choice therefore never runs an instruction that the CPU lacks, whatever the options say.
 //   - The bytes a codec with options codes are those of the portable kernel, for an encode and for a
 //     rebuild alike.
 //
@@ -71,14 +72,14 @@ func isaAllOffOptions() []Option {
 // runs as groups.
 var isaShapes = [][2]int{{8, 4}, {12, 4}, {4, 4}, {2, 1}, {13, 3}, {16, 8}}
 
-// isaSizes are the shard sizes of these tests: one below a page, and one just past a page, which is a
-// size no row of any table covers in whole iterations.
+// isaSizes are the shard sizes of these tests. The list holds one size below a page and one just past a
+// page. No row of any table covers the second size in whole iterations.
 var isaSizes = []int{1000, 4096 + 5}
 
-// TestIsaOptionsRecordTheirMask checks what one option leaves in the config of a codec. The invariant it
-// guards is that the option sets the bit of its own instruction set and no other, and that the last
-// option that names one instruction set decides that instruction set: false then true leaves the set
-// allowed, and true then false takes it away.
+// TestIsaOptionsRecordTheirMask checks what one option leaves in the config of a codec. The invariant is
+// that the option sets the bit of its own instruction set and no other. The last option that names one
+// instruction set decides that instruction set. False then true leaves the set allowed, and true then
+// false takes it away.
 func TestIsaOptionsRecordTheirMask(t *testing.T) {
 	for _, c := range isaOptionCases {
 		off := config{}
@@ -116,9 +117,8 @@ func TestIsaOptionsRecordTheirMask(t *testing.T) {
 }
 
 // TestIsaOptionsTakeTheirTablesOutOfTheChoice checks the tables that the mask of a codec leaves standing.
-// The invariant it guards is that a table is a candidate for a codec only where the codec left every
-// instruction set the table is built with allowed, and that every candidate is a table the CPU reported
-// the features of. The second half is the rule that an option never makes the package run an instruction
+// The invariant is that a table is a candidate for a codec only where the codec left every instruction set
+// of the table allowed. Every candidate that is left is a table that the CPU reported the features of. The second half is the rule that an option never makes the package run an instruction
 // the CPU lacks.
 func TestIsaOptionsTakeTheirTablesOutOfTheChoice(t *testing.T) {
 	gf256Pinned = gf256PinAuto
@@ -163,8 +163,8 @@ func TestIsaOptionsTakeTheirTablesOutOfTheChoice(t *testing.T) {
 			}
 		}
 	}
-	// No table of this architecture is built with an instruction set that no option names, so every
-	// instruction set at once leaves the codec no table and New reaches the portable kernel.
+	// No table of this architecture is built with an instruction set that no option names. Every
+	// instruction set at once therefore leaves the codec no table, and New reaches the portable kernel.
 	if left := gf256Tables(isaAllOff); len(left) != 0 {
 		t.Fatalf("with every instruction set taken away %d tables still stand, the first of them %s",
 			len(left), left[0].name)
@@ -174,11 +174,11 @@ func TestIsaOptionsTakeTheirTablesOutOfTheChoice(t *testing.T) {
 	}
 }
 
-// TestIsaOptionsLeaveTheKernelOfTheCpu reports the kernel that New picks for every shape of isaShapes,
-// for every instruction set option set to false and to true, and compares the bytes of an encode and of
-// a rebuild with those of the portable kernel. The invariant it guards is that an option only moves the
-// choice of New: the bytes stay those of the portable kernel, and the kernel of a codec that was told to
-// code without every instruction set is the portable kernel itself.
+// TestIsaOptionsLeaveTheKernelOfTheCpu reports the kernel that New picks for every shape of isaShapes, for
+// every instruction set option set to false and to true. The test compares the bytes of an encode and of a
+// rebuild with those of the portable kernel. The invariant is that an option only moves the choice of New.
+// The bytes stay those of the portable kernel. The kernel of a codec that was told to code without every
+// instruction set is the portable kernel itself.
 func TestIsaOptionsLeaveTheKernelOfTheCpu(t *testing.T) {
 	gf256Pinned = gf256PinAuto
 	portable := tableKernel{}.name()
@@ -213,8 +213,8 @@ func TestIsaOptionsLeaveTheKernelOfTheCpu(t *testing.T) {
 }
 
 // isaCheckBytes encodes one block of the shape with the codec of the test and with the codec that codes
-// through the portable kernel, and rebuilds the same lost shards with both. The invariant it guards is
-// that both codecs write the same parity bytes, and that both give back the same bytes for a rebuild.
+// through the portable kernel. The helper rebuilds the same lost shards with both. The invariant is that
+// both codecs write the same parity bytes. Both codecs also give back the same bytes for a rebuild.
 func isaCheckBytes(t *testing.T, got, plain *reedSolomon, data, parity int) {
 	t.Helper()
 	for _, size := range isaSizes {
@@ -275,11 +275,10 @@ func isaCheckBytes(t *testing.T, got, plain *reedSolomon, data, parity int) {
 	}
 }
 
-// TestIsaOptionsApplyToLowLevelCalls reports the kernel that the low level calls of a value run with
-// every instruction set option, false and true, and compares the bytes of those calls with the bytes of
-// a value that was told to code without every instruction set. The invariant it guards is that the
-// options reach the low level calls too, and that no setting of an option changes the product of a
-// coefficient.
+// TestIsaOptionsApplyToLowLevelCalls reports the kernel that the low level calls of a value run with every
+// instruction set option, false and true. The test compares the bytes of those calls with the bytes of a
+// value that was told to code without every instruction set. The invariant is that the options reach the
+// low level calls too. No setting of an option changes the product of a coefficient.
 func TestIsaOptionsApplyToLowLevelCalls(t *testing.T) {
 	gf256Pinned = gf256PinAuto
 	const size = 4096 + 7
@@ -325,11 +324,11 @@ func TestIsaOptionsApplyToLowLevelCalls(t *testing.T) {
 }
 
 // TestIsaOptionsNameTheKernelOfEachTable reports the kernel that New picks for every shape of isaShapes
-// with the choice pinned to each table the CPU serves, and compares the bytes of an encode and of a
-// rebuild with those of the portable kernel. The invariant it guards is that every table of this machine
-// really codes the shapes of isaShapes, which is what the option that names the instruction sets of that
-// table takes away: one run on one machine therefore names the kernel of every table beside the option
-// that reaches for it. A table the CPU cannot run is reported and skipped, because its kernels hold
+// with the choice pinned to each table the CPU serves. The test compares the bytes of an encode and of a
+// rebuild with those of the portable kernel. The invariant is that every table of this machine really
+// codes the shapes of isaShapes. The option that names the instruction sets of a table is what takes that
+// table away. One run on one machine therefore names the kernel of every table beside the option that
+// reaches for it. A table that the CPU cannot run is reported and skipped, because its kernels hold
 // instructions this machine never executes.
 func TestIsaOptionsNameTheKernelOfEachTable(t *testing.T) {
 	gf256Pinned = gf256PinAuto
@@ -347,8 +346,8 @@ func TestIsaOptionsNameTheKernelOfEachTable(t *testing.T) {
 			gf256Pinned = gf256PinAuto
 			plain := codecOf(t, mustNew(t, data, parity, isaAllOffOptions()...))
 			t.Logf("table %-9s %#04x %dx%d: %s", d.name, d.isa, data, parity, concrete.KernelName())
-			// A table stands and every instruction set of this machine is allowed, so the codec may
-			// not be handed to the portable kernel: that would mean the pinned table refused a shape
+			// A table stands and every instruction set of this machine is allowed, so the codec may not
+			// be handed to the portable kernel. That would mean that the pinned table refused a shape
 			// that the table is listed for.
 			if concrete.KernelName() == plain.KernelName() && len(gf256Tables(0)) > 0 {
 				t.Fatalf("%dx%d with the %s table pinned runs the portable kernel, although %d tables stand",

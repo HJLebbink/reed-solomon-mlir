@@ -6,11 +6,11 @@ import (
 )
 
 // TestLeopard8KernelSetsFollowTheOptions guards the invariant that the instruction set options of a
-// codec decide the set of kernels that codec multiplies with, and that every one of them codes the same
-// bytes. The codecs are built through New, the way a caller builds them, with the options that take the
-// affine transform of GFNI, the byte shuffle of AVX2 or the 512-bit registers away one at a time and in
-// every combination of those. leo8ExpectedSet names the set this CPU and those options leave the codec,
-// and nil, the portable loops, where they leave it none.
+// codec decide the set of kernels that codec multiplies with. Every one of those sets must code the
+// same bytes. The codecs are built through New, the way a caller builds them. The steps take the
+// affine transform of GFNI, the byte shuffle of AVX2, or the 512-bit registers away, one at a time and
+// in every combination of those. leo8ExpectedSet names the set that this CPU and those options leave
+// the codec with. leo8ExpectedSet answers nil, the portable loops, where the codec is left no set.
 func TestLeopard8KernelSetsFollowTheOptions(t *testing.T) {
 	const data, parity, size = 12, 4, 4096
 	steps := []struct {

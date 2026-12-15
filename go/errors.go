@@ -37,22 +37,22 @@ var (
 	// ErrNotSupported says that the codec cannot do what the caller asked for.
 	ErrNotSupported = errors.New("operation not supported")
 
-	// ErrInvalidInput says that a call was handed an argument that cannot be used, such as a shard
-	// the shape has no place for, or a shard list of another length than the call was told to
-	// give it.
+	// ErrInvalidInput says that a call was handed an argument that cannot be used. Such an argument is
+	// a shard the shape has no place for, or a shard list whose length differs from the length the call
+	// was told to expect.
 	ErrInvalidInput = errors.New("invalid input")
 
-	// ErrShortData says that the bytes a call was given do not fill what it was asked for: [Encoder.Split]
-	// got an empty block, and [Encoder.Join] has fewer bytes than the number of bytes it was told
-	// to write.
+	// ErrShortData says that the bytes a call was given do not fill what the call was asked for.
+	// [Encoder.Split] can report it for an empty block. [Encoder.Join] can report it when the join has
+	// fewer bytes than the number of bytes the caller told it to write.
 	ErrShortData = errors.New("not enough data to fill the number of requested shards")
 
 	// ErrReconstructRequired says that [Encoder.Join] found a data shard that holds nothing, so a
 	// reconstruction has to fill it before the block can be joined.
 	ErrReconstructRequired = errors.New("reconstruction required as one or more required data shards are nil")
 
-	// ErrReconstructMismatch says that a streaming reader named a shard both as one it read and as
-	// one it wants filled, which are the two states a shard cannot hold at once.
+	// ErrReconstructMismatch says that a streaming reader named a shard both as one it read and as one
+	// it wants filled. Those are the two states a shard cannot hold at once.
 	ErrReconstructMismatch = errors.New("valid shards and fill shards are mutually exclusive")
 )
 

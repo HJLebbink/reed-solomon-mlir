@@ -11,21 +11,21 @@ import (
 	"time"
 )
 
-// The tests of the streaming encoder that a call which fails leaves nothing of itself behind: no
-// goroutine of a round still runs, and none that writes into a shard buffer the encoder took back into
-// its pool. A stream encoder hands those buffers out again to the next call of the same shape, so a
-// write behind a call that returned is a write into the block that call codes.
+// These tests guard the streaming encoder against a call that fails and leaves something of itself
+// behind. No goroutine of a round may still run after such a call, and none may write into a shard buffer
+// that the encoder took back into its pool. A stream encoder hands those buffers out again to the next
+// call of the same shape. A write behind a call that returned is a write into the block of that next call.
 //
-// The tests hold a reader and a writer inside a call on a channel and check that the call does not
-// answer before the stream was released, which is the shape of the guarantee: a method answers once
-// every goroutine of its round stopped touching the buffers of that round. After the call failed, the
-// same encoder codes a clean block, which is where a late write to a pooled buffer shows itself.
+// The tests hold a reader and a writer inside a call on a channel. The tests check that the call does not
+// answer before the stream was released. The guarantee has that shape: a method answers once every
+// goroutine of its round stopped touching the buffers of that round. After the call failed, the same
+// encoder codes a clean block, which is where a late write to a pooled buffer shows itself.
 
 // stBlockErr is what the reader and the writer that were held report once they are released.
 var stBlockErr = errors.New("the stream was held")
 
 // stHold is the reader of a shard that stops at a chosen byte count and waits there until the test
-// releases it, which keeps a goroutine of a round inside the call that reads it.
+// releases it. The wait keeps a goroutine of a round inside the call that reads the shard.
 type stHold struct {
 	data    []byte
 	pos     int
@@ -35,8 +35,8 @@ type stHold struct {
 	release <-chan struct{}
 }
 
-// Read hands over the bytes behind the position it reached and waits at the count the reader holds the
-// block at, which is where the reader stops rather than where its bytes run out.
+// Read hands over the bytes behind the position of the reader. The wait happens at the count that stHold
+// holds the block at, so the reader stops there rather than where its bytes run out.
 func (r *stHold) Read(p []byte) (int, error) {
 	if r.pos >= r.at {
 		r.once.Do(func() { close(r.entered) })
@@ -62,8 +62,8 @@ type stHoldSink struct {
 	release <-chan struct{}
 }
 
-// Write takes the bytes of p up to the count the writer holds the block at and waits there, which is
-// where a writer that stops mid block differs from one that refuses the whole of p.
+// Write takes the bytes of p up to the count that stHoldSink holds the block at and waits there. A writer
+// that stops mid block differs from a writer that refuses the whole of p.
 func (w *stHoldSink) Write(p []byte) (int, error) {
 	n := min(len(p), max(w.at-w.taken, 0))
 	w.taken += n
@@ -84,8 +84,8 @@ func (s *stSink) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// stShardBytes is the bytes of one stream of a case, drawn from a count and an index alone so that a
-// case of these tests always hands over the same bytes.
+// stShardBytes is the bytes of one stream of a case. A count and an index alone draw the bytes, so a case
+// of these tests always hands over the same bytes.
 func stShardBytes(size, index int) []byte {
 	out := make([]byte, size)
 	(&stxRand{state: uint64(size)*7919 + uint64(index)*104729 + 1}).fill(out)
@@ -110,8 +110,8 @@ func stCodec(t *testing.T, data, parity int) Encoder {
 }
 
 // TestStreamFailsReadersAtOffsets checks the error and the shard index that Encode answers with when
-// the reader of a shard stops at a chosen byte, with the shards of a round read one after the other and
-// with every shard read by a goroutine of its own.
+// the reader of a shard stops at a chosen byte. The test runs the case with the shards of a round read
+// one after the other, and with every shard read by a goroutine of its own.
 func TestStreamFailsReadersAtOffsets(t *testing.T) {
 	const size = 9000
 	for _, conc := range []bool{false, true} {
@@ -187,9 +187,9 @@ func TestStreamFailsWritersAtOffsets(t *testing.T) {
 // TestStreamCallWaitsForItsStreams holds one reader and, for the calls that write, one writer inside a
 // call, and fails the call that answers before the stream was released.
 //
-// The invariant the test guards is that no goroutine of a round outlives the call that started it: a
+// The invariant the test guards is that no goroutine of a round outlives the call that started it. A
 // method that answered while a shard stream still sat in a Read or a Write would hand the shard buffers
-// of that round back to the pool while a goroutine wrote into them.
+// of the round back to the pool. A goroutine would still write into those buffers.
 func TestStreamCallWaitsForItsStreams(t *testing.T) {
 	if testing.Short() {
 		t.Skip("the case waits on a timer")
@@ -227,8 +227,9 @@ func stStreamOf(t *testing.T, data, parity int, conc bool) StreamEncoder {
 	return enc
 }
 
-// stCallHolds runs one Encode whose data reader of index 1, or whose parity writer of index 0, is held
-// inside the call, and fails when the call answers before that stream was released.
+// stCallHolds runs one Encode with a held stream. The data reader of index 1 is held, or the parity
+// writer of index 0 is held. stCallHolds fails the case when the call answers before the stream was
+// released.
 func stCallHolds(t *testing.T, name string, enc StreamEncoder, data, parity, size int, holdReader bool) {
 	t.Helper()
 	release := make(chan struct{})
@@ -277,10 +278,10 @@ func stCallHolds(t *testing.T, name string, enc StreamEncoder, data, parity, siz
 	}
 }
 
-// stCheckBlockAfterFailure codes a clean block with the encoder of a case that failed and compares the
-// parity every writer took with the parity the codec of the shape computes for the same data shards. A
-// goroutine of the failed call that wrote into a shard buffer behind the call is found here, in the
-// block that the pool handed out again.
+// stCheckBlockAfterFailure codes a clean block with the encoder of a case that failed. The helper compares
+// the parity that every writer took with the parity that the codec of the shape computes for the same data
+// shards. A goroutine of the failed call that wrote into a shard buffer behind the call is found here, in
+// the block that the pool handed out again.
 func stCheckBlockAfterFailure(t *testing.T, name string, enc StreamEncoder, data, parity, size int) {
 	t.Helper()
 	shards := make([][]byte, data+parity)
@@ -315,8 +316,8 @@ func stCheckBlockAfterFailure(t *testing.T, name string, enc StreamEncoder, data
 	}
 }
 
-// stSettledGoroutines is the count of live goroutines once the runtime came down to a count it kept
-// twice in a row, which is what a goroutine that outlived a round would sit on top of.
+// stSettledGoroutines is the count of live goroutines once the runtime came down to a count it kept twice
+// in a row. A goroutine that outlived a round would sit on top of that count.
 func stSettledGoroutines() int {
 	last := runtime.NumGoroutine()
 	for i := 0; i < 20; i++ {
@@ -337,9 +338,9 @@ func stFaultKind(err error) byte {
 	return stxFaultOf(err).kind
 }
 
-// TestStreamRoundTrip checks the path of one block through every method: Split an object into the
-// writers of the data shards, encode those into parity writers, verify the shards, lose two of them and
-// rebuild them, and join the object back together.
+// TestStreamRoundTrip checks the path of one block through every method. Split cuts an object into the
+// writers of the data shards. Encode turns those into parity writers. Verify checks the shards. The test
+// then loses two shards and rebuilds them, and Join puts the object back together.
 func TestStreamRoundTrip(t *testing.T) {
 	if testing.Short() {
 		t.Skip("the case codes a block of half a megabyte")

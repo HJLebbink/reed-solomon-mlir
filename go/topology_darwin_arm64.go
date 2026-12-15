@@ -9,15 +9,15 @@ import (
 )
 
 // The probe of the caches and the cores of a macOS machine on ARM64. The CPUID instruction that
-// [topology_x86.go] reads its numbers from is an x86 instruction, so a program on this target asks the
-// kernel instead, which answers the two cache sizes of a core and the shape of its cores from the entries
-// a machine reports about itself. The upstream package of Klaus Post asks the same entries, so the four
-// numbers are the same on the same machine and a coding call cuts a block into the same ranges in the two
-// packages.
+// [topology_x86.go] reads its numbers from is an x86 instruction. A program on this target asks the
+// kernel instead. The kernel answers the two cache sizes of a core and the shape of its cores from
+// the entries a machine reports about itself. The upstream probe asks the same entries. The four
+// numbers are therefore the same on the same machine, and a coding call cuts a block into the same
+// ranges in the two packages.
 //
-// The kernel answers nothing for a machine that names no entry. A size then stays [unknownCache] and the
-// tuning of a coding call works with the fixed size it holds for an unknown cache; a count of threads or
-// cores then falls back to the count named below.
+// The kernel answers nothing for a machine that names no entry. A size then stays [unknownCache],
+// and the tuning of a coding call works with the fixed size it holds for an unknown cache. A count
+// of threads or cores then falls back to the count named below.
 
 const (
 	// sysctlL1Data is the kernel entry that names the bytes of the level one data cache of a core.
@@ -48,8 +48,7 @@ func probeTopology() cpuTopology {
 	}
 	// The hardware threads of the machine spread over its cores, which is the share that one core runs
 	// on. A machine that names no count of cores divides by one, which leaves every core a thread of its
-	// own, and the count of cores that the probe reports for such a machine is the count of logical cores
-	// of the program.
+	// own. For such a machine the probe reports the count of logical cores of the program.
 	share := cores
 	if share == 0 {
 		share = 1
@@ -77,8 +76,8 @@ func sysctlCount(entry string) int {
 }
 
 // sysctlCacheBytes is the bytes that the kernel entry of a cache names, or [unknownCache] where the
-// machine answers nothing for it, answers it with zero, or answers it in a width that is not the eight
-// bytes of such a count.
+// machine answers nothing for the entry or answers it with zero. The answer is also [unknownCache] where
+// the entry answers in a width that is not the eight bytes of such a count.
 func sysctlCacheBytes(entry string) int {
 	raw, err := syscall.Sysctl(entry)
 	if err != nil || len(raw) != 8 {

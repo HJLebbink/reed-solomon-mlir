@@ -8,9 +8,9 @@ import (
 )
 
 // Where a reconstruction writes a missing shard. A shard that still holds room for the shard
-// length is rebuilt in that memory, which is what lets a caller reuse its shard buffers for every
-// block without paying an allocation for a lost shard. A nil shard and a shard without that room
-// get memory of their own.
+// length is rebuilt in that memory. A caller can reuse its shard buffers for every block without
+// paying an allocation for a lost shard. A nil shard and a shard without that room get memory of
+// their own.
 
 // rebuildShapes lists the shapes of these tests: both lose one data shard and one parity shard and
 // keep enough shards for a reconstruction to work from.
@@ -21,8 +21,8 @@ var rebuildSizes = []int{1000, 4096}
 
 // TestReconstructRebuildsAMissingShardInTheMemoryItWasGiven covers the memory a reconstruction
 // writes a missing shard into, for Reconstruct and for ReconstructData. The invariant: a shard that
-// comes back holds the bytes of the block, and it holds them in the memory the caller handed over
-// where that memory had room for the shard length.
+// comes back holds the bytes of the block. It holds them in the memory the caller handed over where
+// that memory had room for the shard length.
 func TestReconstructRebuildsAMissingShardInTheMemoryItWasGiven(t *testing.T) {
 	// The ways a caller hands a lost shard, with the memory each one can expect back.
 	kinds := []struct {
@@ -120,8 +120,8 @@ func TestReconstructRebuildsAMissingShardInTheMemoryItWasGiven(t *testing.T) {
 
 // TestReconstructRefillsAShardOfTheSplitBuffer covers the caller that hands the codec the shard
 // list of Split with a lost shard cut to length zero. The invariant: the shard that comes back holds
-// the bytes of the block in the room the split buffer gave that shard, because a shard of the buffer
-// keeps the capacity of a whole shard.
+// the bytes of the block in the room the split buffer gave that shard. A shard of the buffer keeps
+// the capacity of a whole shard.
 func TestReconstructRefillsAShardOfTheSplitBuffer(t *testing.T) {
 	const data, parity = 8, 4
 	per := perShard(benchBlock, data)
@@ -163,10 +163,10 @@ func TestReconstructRefillsAShardOfTheSplitBuffer(t *testing.T) {
 	}
 }
 
-// firstByte is the address of the first byte a slice could be written at, or nil where the slice
-// holds no memory at all, which is what a nil slice and a slice without capacity are. Go refuses an
-// index of a slice of no length, so the address of the first byte of such a slice cannot be read
-// directly. firstByte therefore grows the slice by one byte within its capacity.
+// firstByte is the address of the first byte a slice could be written at. It returns nil where the
+// slice holds no memory at all. A nil slice and a slice without capacity are those two cases. Go
+// refuses an index of a slice of no length, so the address of the first byte of such a slice cannot
+// be read directly. firstByte therefore grows the slice by one byte within its capacity.
 func firstByte(shard []byte) *byte {
 	if cap(shard) == 0 {
 		return nil

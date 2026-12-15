@@ -7,15 +7,15 @@ import (
 	"os"
 )
 
-// The read of the SHA3 bit on Linux. The kernel writes the auxiliary vector of a program into the head
-// of its stack and copies it into /proc/self/auxv, where a program that took no argument from the
-// loader can still read it. The entry that matters is AT_HWCAP, whose value holds one bit per feature
-// the kernel found while it set the program up.
+// The read of the SHA3 bit on Linux. The kernel writes the auxiliary vector of a program at the head
+// of the program stack, and the kernel copies the vector into /proc/self/auxv. A program that took
+// no argument from the loader can still read the vector there. The entry that matters is AT_HWCAP.
+// The value of that entry holds one bit per feature the kernel found while setting up the program.
 
 // auxvPath is the file the auxiliary vector of this program is read from.
 const auxvPath = "/proc/self/auxv"
 
-// The keys of the auxiliary vector entries this file walks, and the feature bit it reads.
+// The keys of the auxiliary vector entries this file walks, and the feature bit the file reads.
 const (
 	// auxvNull ends the vector.
 	auxvNull = 0
@@ -32,9 +32,9 @@ const (
 	auxvEntry = 16
 )
 
-// detectCPU fills cpuSHA3 from the hardware-capability entry of the auxiliary vector. A vector that
-// cannot be read, that ends before that entry, or that is not a whole count of entries leaves
-// cpuSHA3 false, and the encoder runs the table whose kernels need no SHA3.
+// detectCPU fills cpuSHA3 from the hardware-capability entry of the auxiliary vector. detectCPU
+// leaves cpuSHA3 false when the vector cannot be read, ends before the capability entry, or is not a
+// whole count of entries. The encoder then runs the table whose kernels need no SHA3.
 func detectCPU() {
 	auxv, err := os.ReadFile(auxvPath)
 	if err != nil {

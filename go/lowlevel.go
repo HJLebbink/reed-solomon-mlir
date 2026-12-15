@@ -6,21 +6,22 @@ import (
 	"sync/atomic"
 )
 
-// The low level view of the field: the two calls that multiply a slice of bytes by one
+// This file is the low level view of the field: the two calls that multiply a slice of bytes by one
 // coefficient, and the inverse of an element. An encoder codes whole blocks and chooses its own
-// kernel; these calls serve a caller that already knows the bytes it wants multiplied, which is
-// how a storage server multiplies a buffer by one coefficient while it repairs a shard.
+// kernel. The two calls of this file serve a caller that already knows the bytes it wants multiplied.
+// A storage server that repairs a shard is such a caller: the server multiplies one buffer by one
+// coefficient.
 //
 // A call names the bytes with two slices instead of with a shard layout, so what it multiplies is
 // what the caller handed it. The bytes of out past len(in) are its own business: a call never
 // touches them, so a caller that keeps a header or a trailer there keeps them too.
 //
 // Both calls run the fastest code this package has for the machine. Where a dispatch table the CPU may
-// run holds the kernels of the shape 1x1, the generated kernel of that shape multiplies the whole
-// iterations of its block loop and the build that binary XORs into its output does the same for the
-// call that adds; elsewhere the portable loops of this file do it, one table per coefficient, eight
-// bytes at a time. Neither path builds anything per call once the table of a coefficient has been
-// built, which the first call of that coefficient does.
+// run holds the shape 1x1, the generated kernel of that shape multiplies the whole iterations of the
+// block loop. The build that binary XORs into the output does the same for the call that adds. Where
+// no table holds the shape, the portable loops of this file do the work, one table per coefficient,
+// eight bytes at a time. Neither path builds anything per call once the table of a coefficient has
+// been built, which the first call of that coefficient does.
 //
 // The instruction set options of [LowLevel.WithOptions] apply to both calls. A call leaves out every
 // dispatch table built with an instruction set that the options took away, exactly as [New] does for a
@@ -49,8 +50,8 @@ func (l *LowLevel) WithOptions(opts ...Option) {
 		opt(&cfg)
 	}
 	l.cfg = &cfg
-	// The kernel is found here rather than on every call, because the options can leave the value with
-	// a table other than the one of the CPU, and the choice of a table is a walk of them.
+	// WithOptions finds the kernel here rather than on every call. The options can leave the value with
+	// a table other than the one of the CPU, and the choice of a table is a walk of the tables.
 	l.kernel = lowLevelKernelOf(cfg.isaOff)
 }
 
@@ -64,9 +65,10 @@ func (l LowLevel) isaOff() isaMask {
 }
 
 // gf256Kernel is the generated kernel of the shape 1x1 that the calls of this value multiply with, read
-// from the value: the kernel that [LowLevel.WithOptions] left in it, or the kernel of the CPU that the
-// package keeps for every value no WithOptions call touched. The answer is nil where the answer of the
-// CPU is not published yet, which [LowLevel.resolveKernel] answers with the call that publishes it.
+// from the value. The value holds the kernel that [LowLevel.WithOptions] left in it. A value that no
+// WithOptions call touched answers the kernel of the CPU, which the package keeps for every such value.
+// The answer is nil where the kernel of the CPU is not published yet. [LowLevel.resolveKernel] is the
+// call that publishes it.
 func (l LowLevel) gf256Kernel() *lowLevelKernel {
 	if l.cfg != nil {
 		return l.kernel
@@ -74,11 +76,12 @@ func (l LowLevel) gf256Kernel() *lowLevelKernel {
 	return lowLevelKernelReady.Load()
 }
 
-// resolveKernel is the kernel of the shape 1x1 of a call whose [LowLevel.gf256Kernel] answered nil: the
-// kernel of the CPU for a value no WithOptions call touched, reached through the call that publishes it
-// for every such value afterwards, and the kernel that the options left this value with otherwise. Every
-// call of a value built without options takes it until that answer has been published, and no call of a
-// value the options touched takes it at all once WithOptions has run.
+// resolveKernel is the kernel of the shape 1x1 of a call whose [LowLevel.gf256Kernel] answered nil. For
+// a value that no WithOptions call touched, resolveKernel answers the kernel of the CPU. That call
+// publishes the kernel for every call of such a value afterwards. For a value the options touched,
+// resolveKernel answers the kernel that the options left in the value. Every call of a value built
+// without options takes resolveKernel until the kernel of the CPU has been published. A value the
+// options touched never takes resolveKernel once WithOptions has run.
 func (l LowLevel) resolveKernel() *lowLevelKernel {
 	if l.cfg != nil {
 		return l.kernel
@@ -86,9 +89,10 @@ func (l LowLevel) resolveKernel() *lowLevelKernel {
 	return lowLevelKernelSlow()
 }
 
-// KernelName is the name of the code that the calls of this value multiply with: the generated kernel
-// of the shape 1x1 of the dispatch table that the CPU serves and that the instruction set options of
-// [LowLevel.WithOptions] left standing, and the name of the portable kernel where no table is left.
+// KernelName is the name of the code that the calls of this value multiply with. The answer names the
+// generated kernel of the shape 1x1 of the dispatch table that the CPU serves and that the instruction
+// set options of [LowLevel.WithOptions] left standing. The answer names the portable kernel where no
+// table is left to the value.
 func (l LowLevel) KernelName() string {
 	return lowLevelKernelNameOf(l.isaOff())
 }
@@ -123,9 +127,9 @@ func (l LowLevel) GalMulSliceXor(c byte, in, out []byte) {
 	galMulBytesXor(c, in, out[:len(in)], k, l.isaOff())
 }
 
-// galMulShortOutput reports that the output of a low level call holds fewer bytes than its input, which
-// is the one mistake a caller of the two calls can make that reaches past the bytes of the other. The call
-// that reaches this one never returns.
+// galMulShortOutput reports that the output of a low level call holds fewer bytes than its input. That
+// mistake is the one mistake a caller of the two calls can make that reaches past the bytes of the
+// other call. The call that reaches galMulShortOutput never returns.
 func galMulShortOutput(call string, in, out []byte) {
 	panic(fmt.Sprintf("reedsolomon: %s: len(out)=%d, must be >= len(in)=%d", call, len(out), len(in)))
 }
@@ -137,7 +141,7 @@ func Inv(e byte) byte {
 }
 
 // lowLevelKernelName is the name of the code that a low level call multiplies with where no option took
-// an instruction set away, which is the code a value built without options runs.
+// an instruction set away. A value built without options runs that code.
 func lowLevelKernelName() string {
 	return lowLevelKernelNameOf(0)
 }
@@ -171,9 +175,9 @@ func galMulBytes(c byte, in, out []byte, k *lowLevelKernel) {
 
 // galMulBytesXor multiplies the bytes of in by c and adds the product into the bytes of out, which
 // holds the same count of bytes. Where k holds the build of the kernel of the shape 1x1 that binary
-// XORs into its output, that kernel codes the whole iterations of its block loop; the portable loops,
-// which read out where they write it, do the rest. off is the set of instruction sets the options of the
-// value took away, which chooses the kernel of the XOR family that a coefficient of 1 adds with.
+// XORs into its output, that kernel codes the whole iterations of its block loop. The portable loops do
+// the rest. The portable loops read out where they write. off is the set of instruction sets the options
+// of the value took away. off chooses the kernel of the XOR family that a coefficient of 1 adds with.
 func galMulBytesXor(c byte, in, out []byte, k *lowLevelKernel, off isaMask) {
 	if len(in) == 0 || c == 0 {
 		// Adding the product of a byte and 0 into a byte leaves that byte alone.
@@ -181,9 +185,9 @@ func galMulBytesXor(c byte, in, out []byte, k *lowLevelKernel, off isaMask) {
 	}
 	if c == 1 {
 		// The product of every byte and 1 is that byte itself, so the multiply of that coefficient is
-		// the binary XOR of the two slices, which the kernel of the family left standing by off adds
-		// over its whole groups. A value built without options takes off of nothing and therefore the
-		// fastest kernel of the CPU.
+		// the binary XOR of the two slices. The kernel of the family that off leaves standing adds the
+		// XOR over its whole groups. A value built without options takes off of nothing and therefore
+		// the fastest kernel of the CPU.
 		xorSlices(xorKernelOf(off), out, in)
 		return
 	}
@@ -199,8 +203,8 @@ func galMulBytesXor(c byte, in, out []byte, k *lowLevelKernel, off isaMask) {
 }
 
 // galMulWord is the product of the eight bytes of w and the coefficient whose two-byte table is t. One
-// read of t answers the pair of bytes of one quarter of w and holds the two products of that pair in its
-// own two bytes, so four reads answer the whole word.
+// read of t answers the pair of bytes of one quarter of w. The read holds the two products of that pair
+// in its own two bytes, so four reads answer the whole word.
 func galMulWord(t *lowLevelMul16, w uint64) uint64 {
 	var p uint64
 	p |= uint64(t[w&0xffff])
@@ -214,9 +218,9 @@ func galMulWord(t *lowLevelMul16, w uint64) uint64 {
 // both slices hold the same count of bytes.
 //
 // The loop takes eight bytes at a time: one read of in, one table read per two bytes and one write
-// per group of eight. Four reads answer eight bytes, which is half the memory operations that a
-// read per byte costs, and the table answers a pair of bytes outright because it holds the two
-// products of a pair a byte of the result apart.
+// per group of eight. Four reads answer eight bytes, half the memory operations that a read per byte
+// costs. The table answers a pair of bytes outright, because the table holds the two products of a
+// pair a byte of the result apart.
 func galMulTable(c byte, in, out []byte) {
 	t := lowLevelMul16For(c)
 	t8 := &mulTable[c]
@@ -231,9 +235,9 @@ func galMulTable(c byte, in, out []byte) {
 	}
 }
 
-// galMulTableXor multiplies the bytes of in by c and adds the product into the bytes of out with
-// the table of the coefficient, where both slices hold the same count of bytes. It reads what
-// galMulTable reads and one word of out per group of eight, which holds the eight bytes the call
+// galMulTableXor multiplies the bytes of in by c and adds the product into the bytes of out with the
+// table of the coefficient. Both slices hold the same count of bytes. galMulTableXor reads what
+// galMulTable reads and one word of out per group of eight. That word holds the eight bytes the call
 // adds to.
 func galMulTableXor(c byte, in, out []byte) {
 	t := lowLevelMul16For(c)
@@ -249,10 +253,10 @@ func galMulTableXor(c byte, in, out []byte) {
 	}
 }
 
-// lowLevelMul16 is the two-byte form of the table of one coefficient. Index x answers the pair of
-// input bytes whose low byte is x and whose high byte is x above 256: the product of the low byte
-// sits in its low byte and the product of the high byte in its high byte, so one read of the table
-// is the product of two bytes and the answer of two bytes of out.
+// lowLevelMul16 is the two-byte form of the table of one coefficient. Index x answers the pair of input
+// bytes whose low byte is x and whose high byte is x above 256. The answer holds the product of the low
+// byte in its low byte and the product of the high byte in its high byte. One read of the table is the
+// product of two bytes and the answer of two bytes of out.
 type lowLevelMul16 [1 << 16]uint16
 
 // lowLevelMul16Table[c] is the two-byte table of the coefficient c, and nil while no call has asked
@@ -261,11 +265,12 @@ var lowLevelMul16Table [fieldSize]atomic.Pointer[lowLevelMul16]
 
 // lowLevelMul16For returns the two-byte table of c.
 //
-// The table is 128 KiB, a quarter of a megabyte of reads per coefficient that no call needs twice,
-// so it is built when a coefficient is first multiplied and not at package start, where the field
-// tables it is built from are not filled yet. Two calls of the same new coefficient may both build
-// it and the one that arrives second has its own table thrown away, which costs a build and no
-// correctness: every table of one coefficient reads the same bytes of the field table.
+// The table is 128 KiB, a quarter of a megabyte of reads per coefficient that no call needs twice. The
+// package therefore builds the table when a coefficient is first multiplied, not at package start. At
+// package start the field tables that the build reads are not filled yet. Two calls of the same new
+// coefficient may both build the table, and the call that arrives second has its own table thrown away.
+// The discarded table costs one build and no correctness, because every table of one coefficient reads
+// the same bytes of the field table.
 func lowLevelMul16For(c byte) *lowLevelMul16 {
 	if t := lowLevelMul16Table[c].Load(); t != nil {
 		return t
@@ -273,7 +278,8 @@ func lowLevelMul16For(c byte) *lowLevelMul16 {
 	t := new(lowLevelMul16)
 	row := &mulTable[c]
 	// The high byte of an index names the high input byte, so the product of that byte changes once per
-	// 256 entries: the outer loop carries it, and the inner loop runs the low byte through the field.
+	// 256 entries. The outer loop carries that product, and the inner loop runs the low byte through the
+	// field.
 	for high := 0; high < fieldSize; high++ {
 		hi := uint16(row[high]) << 8
 		for low := 0; low < fieldSize; low++ {

@@ -67,8 +67,8 @@ The parts of a name:
 - `<P>` is `h` when the kernel loads the coefficients once before the loop. `<P>` is `l` when the
   kernel loads the coefficients inside the loop. `<P>` is `p` when the kernel loads the coefficients
   whose tables fill its vector registers before the loop and the rest inside it, right before their
-  use. A committed kernel is never a `p` kernel: the search times that setting beside the two of the
-  pair, and a row of a dispatch table is the place to pin one that measures faster.
+  use. A committed kernel is never a `p` kernel. The search times the `p` setting beside the two of
+  the pair. A row of a dispatch table is the place to pin a `p` kernel that measures faster.
 - `<B>` tells two kernels of one shape apart. It is empty in most names. It is `2` in the AVX2 and
   NEON kernels that the timing of each shape added, which fold the outputs with beta 2. It is `145`
   in the second 12x4 kernel, which folds the outputs with beta 145 instead of 2. [Beta](#beta)
@@ -133,7 +133,7 @@ The coefficients arrive in the form that the target multiplies with:
   and `vpshufb` on AVX2.
 
 The matrix of a coefficient c has one column per input bit b. The column holds the product of c and
-2^b. `gf2p811dMulMatrices` in `galois.go` of the Go package holds the 256 matrices. `gf_affine` in
+2^b. `gf2p811dMulMatrices` of the upstream package holds the 256 matrices. `gf_affine` in
 `rust/xtask/src/gf.rs` builds the same matrices. The matrix of 2
 is `0x8001828488102040`. Counted from the high byte, byte k lists the input bits of output bit k:
 
@@ -307,11 +307,12 @@ each output a separate beta. 12x4 has two versions:
 
 The betas of a shape are constants in `CBIT_SHAPES`, not a guess. The test
 `cbit_beta_is_the_cheap_one` in `rust/xtask/src/cbit.rs` runs the greedy builder over every beta
-whose eight powers are independent, counts the XORs and multiplies of the whole matrix that each beta
-costs, and checks that an entry whose targets all have GFNI carries a cheapest beta and that an entry
-a target without GFNI runs carries beta 2. The scan hands one beta to every output, so an entry that
-gives its outputs betas of their own is asked not to cost more than the cheapest of those betas. A
-shape therefore needs two entries when the two kinds of target want different betas:
+whose eight powers are independent. The test counts the XORs and multiplies of the whole matrix
+that each beta costs. The test checks that an entry whose targets all have GFNI carries a cheapest
+beta. The test also checks that an entry a target without GFNI runs carries beta 2. The scan hands
+one beta to every output. An entry that gives its outputs betas of their own is therefore asked not
+to cost more than the cheapest of those betas. A shape therefore needs two entries when the
+two kinds of target want different betas:
 
 - 14x2 folds with beta 3 on AVX-512 GFNI: 28 XORs and 3 multiplies, where beta 2 costs 34
   operations. 14x2 has a second entry with beta 2 for the targets without GFNI. The kernel name of
@@ -323,13 +324,16 @@ A cheapest greedy network is no proof that a beta is best. A smaller network for
 beat the listed beta.
 
 **The search builds the same kernel of a shape the generator does not hold.** `cargo xtask search gen`
-enumerates a coefficient-bit kernel of every shape it is asked for, of every target of the family of an
-architecture and every scheduling model of it, and times it beside the kernels of the table of that
-shape. Such a kernel folds every one of its outputs with one beta: 2 for a target whose multiply reads
-no operand, and elsewhere the cheapest beta the scan above finds, the least of those that cost the same.
-Its network is that greedy one, and no file of `nets/` holds it: the search of `search net` improves
-the networks of the committed shapes alone. The name of the kernel carries its beta and the model it was
-lowered for, as `mulNeon_8x4_cbit2_u1_x925`, where the committed kernel of a shape carries neither.
+enumerates such a kernel. The run takes the shapes from `--shapes` and is not limited to the shapes
+of the generator. The enumeration
+covers every target of the family of an architecture and every scheduling model of that target. The
+search times the new kernel beside the kernels of the table of that shape. Such a kernel folds every
+one of its outputs with one beta. For a target whose multiply reads no operand the beta is 2.
+Elsewhere the beta is the cheapest one the scan above finds, the least of those that cost the same.
+The network of such a kernel is that greedy one, and no file of `nets/` holds it. The reason is that
+the search of `search net` improves the networks of the committed shapes alone. The name of the
+kernel carries its beta and the model it was lowered for, as `mulNeon_8x4_cbit2_u1_x925`, where the
+committed kernel of a shape carries neither.
 
 ## The two methods compared
 

@@ -1,9 +1,9 @@
 package reedsolomon
 
-// buildMatrixJerasure returns the coding matrix of the Jerasure library: a Vandermonde matrix whose
-// top square was brought to the identity by column operations, with the first parity row made all
-// ones and the first column of the parity part made all ones too. The first parity shard of the shape
-// is therefore the binary exclusive-or of every data shard.
+// buildMatrixJerasure returns the coding matrix of the Jerasure library. The matrix starts as a
+// Vandermonde matrix, and column operations bring its top square to the identity. The first parity row
+// is all ones, and the first column of the parity part is all ones too. The first parity shard of the
+// shape is therefore the binary exclusive-or of every data shard.
 //
 // [New] reaches here only for a shape with at least one parity shard. The function reports
 // errSingular where a column of the top square holds no entry to pivot on, which no Vandermonde
@@ -69,8 +69,8 @@ func buildMatrixJerasure(dataShards, totalShards int) (matrix, error) {
 			vm[r][c] = fieldMultiply(vm[r][c], scale)
 		}
 	}
-	// Every parity row below the first becomes a row that starts with a 1 in the same way, one row at
-	// a time, because a row is divided as a whole.
+	// Every parity row below the first becomes a row that starts with a 1 in the same way. The scaling
+	// works one row at a time, because a row is divided as a whole.
 	for r := dataShards + 1; r < totalShards; r++ {
 		scale := vm[r][0]
 		if scale == 1 {

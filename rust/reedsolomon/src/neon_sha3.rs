@@ -4,13 +4,13 @@
 //!
 //! Each kernel here is the machine code that `xtask lower` took out of LLVM for the `neon` target,
 //! the same bytes the Go assembly of the package got. The rows come from the Go literal `gf256NeonRows` of
-//! `galois_gf256_dispatch_arm64.go`, and the pairs are the grid pairs of the target.
+//! `galois_gf256_dispatch_arm64.go`. The pairs are the grid pairs of the target.
 //!
-//! The arguments come in the registers of the Arm procedure call standard: the coefficient
-//! argument in X0, the input slice headers in X1, the output slice headers in X2, the start
-//! offset in X3 and the byte count in X4. The block loop codes the whole iterations of that
-//! count, and the kernel opens its own frame below the pointer it is entered with and calls
-//! nothing.
+//! The arguments come in the registers of the Arm procedure call standard. The coefficient
+//! argument is in X0, the input slice headers in X1 and the output slice headers in X2. The
+//! start offset is in X3 and the byte count is in X4. The block loop codes the whole iterations
+//! of that count. The kernel opens its own frame below the pointer the kernel is entered with.
+//! The kernel calls nothing.
 
 use crate::machine::{Pair, Row, SliceHeader};
 

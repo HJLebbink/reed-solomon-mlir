@@ -7,46 +7,48 @@ import (
 	"sync"
 )
 
-// The Reed-Solomon codec that works over GF(2^16), which codes a block with a fast Fourier transform
-// rather than with a matrix and therefore reaches past the 256 shards of the field of eight bits.
+// The Reed-Solomon codec that works over GF(2^16). The codec codes a block with a fast Fourier
+// transform rather than with a matrix. The transform reaches past the 256 shards of the field of
+// eight bits.
 //
 // A block of k data and p parity shards is coded in groups of m transforms, m being the least power
 // of two that holds the parity shards. The inverse transform of one group turns its data shards into
-// the buffers of a scratch block, the groups are added together, and the forward transform turns the
-// scratch block into the parity shards. A rebuild marks the shards that went missing, turns that
-// pattern into an error locator with the Walsh transform of the logarithms, multiplies the shards that
-// survived by the locator, runs the two transforms with the derivative of the polynomial between
-// them, and reads the shards that went missing back out of the buffers.
+// the buffers of a scratch block. The groups are added together, and the forward transform turns the
+// scratch block into the parity shards. A rebuild marks the shards that went missing. The rebuild
+// turns that pattern into an error locator with the Walsh transform of the logarithms and multiplies
+// the shards that survived by the locator. It runs the two transforms with the derivative of the
+// polynomial between them, and reads the shards that went missing back out of the buffers.
 //
-// Every call runs on the goroutine of its caller, and the only state a codec holds besides its shape
-// is the allocator of its scratch buffers, so one codec serves any count of callers. The buffers a
+// Every call runs on the goroutine of its caller. The only state a codec holds besides its shape is
+// the allocator of its scratch buffers, so one codec serves any count of callers. The buffers a
 // call works in come from that allocator and are handed back when the call returns.
 
-// The chunk a pass of a transform works on, in bytes. A chunk is a multiple of [shardUnit16], never
-// above a whole shard, and small enough that the buffers of one pass stay in the cache the block is
-// sized for.
+// The chunk a pass of a transform works on, in bytes. A chunk is a multiple of [shardUnit16] and
+// never above a whole shard. The chunk is small enough that the buffers of one pass stay in the
+// cache the block is sized for.
 const (
 	leoChunkMin = 1 << 12
 	leoChunkMax = 1 << 16
 
 	// leoWorkSet is the count of bytes of the work buffers of one pass that the chunk rule aims to
-	// stay inside, which is what shrinks a chunk below its maximum for a shape with many shards.
+	// stay inside. The chunk rule shrinks a chunk below its maximum for a shape with many shards to
+	// stay inside leoWorkSet.
 	leoWorkSet = 32 << 20
 )
 
-// leopardFF16 is a codec of GF(2^16) shapes: a block whose parity count needs the field of 16 bits,
-// or whose shard count is above what the field of eight bits reaches.
+// leopardFF16 is a codec of GF(2^16) shapes. Such a shape is a block whose parity count needs the
+// field of 16 bits, or whose shard count is above what the field of eight bits reaches.
 type leopardFF16 struct {
 	dataShards   int
 	parityShards int
 	totalShards  int
 
-	// m is the size of the transform a group of data shards goes through, which is the least power of
-	// two that holds the parity shards, and the count of scratch buffers an encode keeps.
+	// m is the size of the transform a group of data shards goes through. m is the least power of
+	// two that holds the parity shards, and m is the count of scratch buffers an encode keeps.
 	m int
 
-	// n is the size of the transforms a rebuild runs: the least power of two that holds the parity
-	// positions of m and the data positions of the block above them.
+	// n is the size of the transforms a rebuild runs. n is the least power of two that holds the
+	// parity positions of m and the data positions of the block above them.
 	n int
 
 	// groups is the count of inverse transforms one encode runs, one per m data shards.
@@ -79,12 +81,13 @@ var (
 // newFF16 returns the codec of a shape of dataShards data and parityShards parity shards, or the
 // error that says why the shape has no codec. The scratch buffers of its calls come from alloc, or
 // from the default allocator of this package where alloc is nil. off names the instruction sets that
-// the instruction set options of go/options_isa.go took away from this codec, and the codec multiplies
+// the instruction set options of go/options_isa.go took away from this codec. The codec multiplies
 // with the set of kernels those options left standing, which is leoKernelOf16.
 //
-// A shape needs at least one shard on each side, the two counts together must stay inside the field,
-// and the groups of m data shards must end inside the skew table: group g reads its skew entries from
-// the window that starts at (g+1) times m, so the last group must fit before the table runs out.
+// A shape needs at least one shard on each side. The two counts together must stay inside the
+// field. The groups of m data shards must end inside the skew table. Group g reads its skew entries
+// from the window that starts at (g+1) times m. The last group must therefore fit before the table
+// runs out.
 func newFF16(dataShards, parityShards int, alloc WorkAllocator, off isaMask) (*leopardFF16, error) {
 	if dataShards <= 0 || parityShards <= 0 {
 		return nil, ErrInvShardNum
@@ -129,10 +132,10 @@ func (enc *leopardFF16) TotalShards() int { return enc.totalShards }
 // are dealt in.
 func (enc *leopardFF16) ShardSizeMultiple() int { return shardUnit16 }
 
-// AllocAligned returns the total shard count of the codec as slices of each bytes, all cut out of one
-// allocation, every shard starting on an address that is a multiple of [shardUnit16] and the capacity
-// of a shard being each rounded up to a whole unit. The spare bytes past the length of a shard are why
-// a shard written past its end copies itself rather than its neighbor.
+// AllocAligned returns the total shard count of the codec as slices of each bytes, all cut out of
+// one allocation. Every shard starts on an address that is a multiple of [shardUnit16], and the
+// capacity of a shard is each rounded up to a whole unit. The spare bytes past the length of a shard
+// are why a shard written past its end copies itself rather than its neighbor.
 func (enc *leopardFF16) AllocAligned(each int) [][]byte {
 	return cutBlock(enc.totalShards, each, alignUp(each, shardUnit16))
 }
@@ -140,9 +143,10 @@ func (enc *leopardFF16) AllocAligned(each int) [][]byte {
 // Encode writes the parity shards of a block, which are the shards from the data shards on, and reads
 // the data shards.
 //
-// It reports ErrTooFewShards when the list does not hold the shard count of the shape, ErrShardNoData
-// when every shard is empty, ErrShardSize when a shard is of another length than the block, and
-// ErrInvalidShardSize when that length is not a multiple of the unit the field works on.
+// Encode reports ErrTooFewShards when the list does not hold the shard count of the shape. Encode
+// reports ErrShardNoData when every shard is empty, and ErrShardSize when a shard is of another
+// length than the block. Encode reports ErrInvalidShardSize when that length is not a multiple of the
+// unit the field works on.
 func (enc *leopardFF16) Encode(shards [][]byte) error {
 	if len(shards) != enc.totalShards {
 		return ErrTooFewShards
@@ -161,10 +165,10 @@ func (enc *leopardFF16) Encode(shards [][]byte) error {
 // Verify answers whether the parity shards of a block are the parity the data shards code to. The
 // shards are read only.
 //
-// It reports ErrTooFewShards when the list does not hold the shard count of the shape, ErrShardNoData
-// when every shard is empty, ErrShardSize when a shard is of another length than the block, and
-// ErrInvalidShardSize when that length is not a multiple of the unit the field works on. A parity
-// shard that does not match answers false with no error.
+// Verify reports ErrTooFewShards when the list does not hold the shard count of the shape. Verify
+// reports ErrShardNoData when every shard is empty, and ErrShardSize when a shard is of another
+// length than the block. Verify reports ErrInvalidShardSize when that length is not a multiple of the
+// unit the field works on. A parity shard that does not match answers false with no error.
 func (enc *leopardFF16) Verify(shards [][]byte) (bool, error) {
 	if len(shards) != enc.totalShards {
 		return false, ErrTooFewShards
@@ -179,10 +183,11 @@ func (enc *leopardFF16) Verify(shards [][]byte) (bool, error) {
 	return enc.code(shards, size, true)
 }
 
-// code runs the encode transforms of a block over one chunk of the shard at a time: the inverse
-// transform of every group of data shards into the scratch buffers, and the forward transform out of
-// them that yields the parity. The parity the transforms reach is written into the parity shards of
-// the list, or compared with them and answered with a bool, which is what Verify asks for.
+// code runs the encode transforms of a block over one chunk of the shard at a time. The transforms
+// are the inverse transform of every group of data shards into the scratch buffers and the forward
+// transform out of them that yields the parity. The parity the transforms reach is written into the
+// parity shards of the list, or compared with them and answered with a bool. The comparison is what
+// Verify asks for.
 func (enc *leopardFF16) code(shards [][]byte, size int, check bool) (bool, error) {
 	k, p, m := enc.dataShards, enc.parityShards, enc.m
 	chunk := leoChunk(size, 2*m)
@@ -208,8 +213,8 @@ func (enc *leopardFF16) code(shards [][]byte, size int, check bool) (bool, error
 			bufs := scratch
 			if g > 0 {
 				// A group above the first is transformed in buffers of its own and added into the
-				// scratch block afterwards, because the transform of a group reads its skew entries
-				// from a window no other group shares.
+				// scratch block afterwards. The transform of a group reads its skew entries from a
+				// window no other group shares.
 				bufs = extra
 			}
 			base := g * m
@@ -256,11 +261,11 @@ func (enc *leopardFF16) groupCount(g int) int {
 // Reconstruct fills the shards of a block that went missing, the data shards and the parity shards
 // alike. A shard is missing where the list holds nothing.
 //
-// It reports ErrTooFewShards when the list does not hold the shard count of the shape or holds fewer
-// present shards than there are data shards, ErrShardNoData when every shard is empty, ErrShardSize
-// when a shard is of another length than the block, and ErrInvalidShardSize when that length is not a
-// multiple of the unit the field works on. A block that lost nothing is answered with no error and no
-// write.
+// Reconstruct reports ErrTooFewShards when the list does not hold the shard count of the shape or
+// holds fewer present shards than there are data shards. Reconstruct reports ErrShardNoData when
+// every shard is empty, and ErrShardSize when a shard is of another length than the block. Reconstruct
+// reports ErrInvalidShardSize when that length is not a multiple of the unit the field works on. A
+// block that lost nothing is answered with no error and no write.
 func (enc *leopardFF16) Reconstruct(shards [][]byte) error {
 	return enc.reconstruct(shards, enc.totalShards)
 }
@@ -271,9 +276,9 @@ func (enc *leopardFF16) ReconstructData(shards [][]byte) error {
 	return enc.reconstruct(shards, enc.dataShards)
 }
 
-// ReconstructSome fills the shards a caller names as required. Only the length of required is looked
-// at: the whole shard count behaves as [leopardFF16.Reconstruct] and any other length as
-// [leopardFF16.ReconstructData], because the transforms reach the shards of a block together.
+// ReconstructSome fills the shards a caller names as required. ReconstructSome looks only at the
+// length of required: the whole shard count behaves as [leopardFF16.Reconstruct] and any other
+// length as [leopardFF16.ReconstructData]. The transforms reach the shards of a block together.
 func (enc *leopardFF16) ReconstructSome(shards [][]byte, required []bool) error {
 	if len(required) == enc.totalShards {
 		return enc.reconstruct(shards, enc.totalShards)
@@ -318,7 +323,7 @@ func (enc *leopardFF16) reconstruct(shards [][]byte, last int) error {
 		return ErrInvalidShardSize
 	}
 
-	// The inverse transform may stop at the position behind the last data shard that came in: the
+	// The inverse transform may stop at the position behind the last data shard that came in. The
 	// buffers past it hold zeros for the whole transform, and a block of buffers that are all zeros
 	// computes zeros again.
 	inputLimit := p
@@ -413,11 +418,12 @@ func (enc *leopardFF16) reconstruct(shards [][]byte, last int) error {
 // Split cuts a block into the shards of the shape. Every shard is a whole count of units long, the
 // data shards hold the block with the last one padded with zeros, and the parity shards are zeros.
 //
-// Where the capacity of data reaches the whole layout of the block, the shards are that buffer; the
-// bytes past the length of data are cleared of whatever it held before. Where it does not, the shards
-// the buffer holds stay in it and the rest are allocated, aligned, and given the bytes of a partial
-// shard. The capacity of every shard is its length, so an append to one shard never writes into the
-// next. It reports ErrShortData when data holds no byte.
+// Where the capacity of data reaches the whole layout of the block, the shards are that buffer. The
+// bytes past the length of data are cleared of whatever the buffer held before. Where the capacity
+// does not reach that layout, the shards the buffer holds stay in it. The rest of the shards are
+// allocated, aligned, and given the bytes of a partial shard. The capacity of every shard is its
+// length, so an append to one shard never writes into the next. Split reports ErrShortData when data
+// holds no byte.
 func (enc *leopardFF16) Split(data []byte) ([][]byte, error) {
 	if len(data) == 0 {
 		return nil, ErrShortData
@@ -438,8 +444,8 @@ func (enc *leopardFF16) Split(data []byte) ([][]byte, error) {
 		for j, shard := range own {
 			i := filled + j
 			shards[i] = shard
-			// The bytes a shard of the buffer would have held are behind that buffer, which is the
-			// case of a caller whose buffer is shorter than a whole shard of the block.
+			// The bytes a shard of the buffer would have held are behind that buffer. That holds
+			// when the caller's buffer is shorter than a whole shard of the block.
 			if start := i * per; start < len(data) {
 				copy(shard, data[start:])
 			}
@@ -451,8 +457,8 @@ func (enc *leopardFF16) Split(data []byte) ([][]byte, error) {
 // Join writes the outSize bytes of the block the data shards of shards hold to dst, which is the
 // inverse of [leopardFF16.Split] and reads only the first dataShards shards.
 //
-// It reports ErrTooFewShards when the list holds fewer shards than the shape has data shards,
-// ErrReconstructRequired when a data shard that holds requested bytes is nil, and ErrShortData
+// Join reports ErrTooFewShards when the list holds fewer shards than the shape has data shards. Join
+// reports ErrReconstructRequired when a data shard that holds requested bytes is nil, and ErrShortData
 // when the data shards together hold fewer than outSize bytes. The error dst reports on its first
 // short write is the error of the call.
 func (enc *leopardFF16) Join(dst io.Writer, shards [][]byte, outSize int) error {
@@ -484,9 +490,9 @@ func leoNextPow2(v int) int {
 }
 
 // leoChunk is the count of bytes of a shard one pass of a transform works on, for a shard of size
-// bytes and a pass that holds buffers buffers deep. The chunk is a whole count of units, never more
-// than a shard or more than the maximum, and it shrinks towards the minimum while the buffers of a
-// pass reach past the working set the cache of the machine holds.
+// bytes and a pass that holds buffers buffers deep. The chunk is a whole count of units and never
+// more than a shard or more than the maximum. The chunk shrinks towards the minimum while the
+// buffers of a pass reach past the working set the cache of the machine holds.
 func leoChunk(size, buffers int) int {
 	chunk := min(size, leoChunkMax) &^ (shardUnit16 - 1)
 	for chunk > leoChunkMin && buffers*chunk > leoWorkSet {
@@ -495,8 +501,8 @@ func leoChunk(size, buffers int) int {
 	return chunk
 }
 
-// leoAllocShard returns a buffer of size bytes that starts on an aligned address, which is the shape
-// a shard of this codec is given whenever a call needs storage of its own.
+// leoAllocShard returns a buffer of size bytes that starts on an aligned address. leoAllocShard is
+// the shape a shard of this codec is given whenever a call needs storage of its own.
 func leoAllocShard(size int) []byte {
 	return cutBlock(1, size, alignUp(size, shardUnit16))[0]
 }

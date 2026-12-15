@@ -21,9 +21,10 @@ func gf256Families() []gf256Family {
 	return families
 }
 
-// pin pins the choice of New to the table of the family and returns the function that leaves the choice to
-// the order of preference again, which a benchmark defers so that it leaves the package as it found it. A
-// benchmark pins a table only after it asked whether this CPU can run it.
+// pin pins the choice of New to the table of the family and returns the function that leaves the
+// choice to the order of preference again. A benchmark defers that function so that the benchmark
+// leaves the package as it found it. A benchmark pins a table only after it asked whether this CPU
+// can run it.
 func (f gf256Family) pin() func() {
 	gf256Pinned = f.table
 	return func() { gf256Pinned = gf256PinAuto }

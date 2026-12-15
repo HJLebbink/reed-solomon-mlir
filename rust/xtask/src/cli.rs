@@ -131,8 +131,8 @@ impl Out {
 }
 
 /// Writes `text` to the standard output. A line of report carries the error of its own write no
-/// further, because a command whose output ends in a closed pipe, `cargo xtask bench` behind a
-/// `head`, has still done every step of its work.
+/// further. A command whose output ends in a closed pipe has still done every step of its work, as
+/// `cargo xtask bench` behind a `head` does.
 fn to_out(text: &str) {
     let _ = writeln!(std::io::stdout(), "{text}");
 }
@@ -155,8 +155,10 @@ mod tests {
         assert_eq!(Color::of("never"), Color::Never);
     }
 
-    /// Says that the flag alone decides the escapes of the output: `always` paints even where the
-    /// standard output is no terminal, which a test run is not, and `never` leaves the text as it is.
+    /// Says that the flag alone decides the escapes of the output.
+    ///
+    /// - `always` paints even where the standard output is no terminal, which a test run is not.
+    /// - `never` leaves the text as it is.
     #[test]
     fn the_flag_alone_decides_the_escapes_of_the_output() {
         let always = Out::new(Color::Always);

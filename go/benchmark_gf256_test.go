@@ -90,8 +90,9 @@ func gf256Shapes() []gf256Shape {
 	return shapes
 }
 
-// blockShardSize is the shard size a 1 MiB block gives an encoder of data data shards: 1 MiB divided by
-// them and rounded up to a multiple of 64, the bytes one iteration of a 64-byte kernel covers.
+// blockShardSize is the shard size a 1 MiB block gives an encoder of data data shards. The size is
+// 1 MiB divided by data and rounded up to a multiple of 64. That 64 is the bytes one iteration of a
+// 64-byte kernel covers.
 func blockShardSize(data int) int {
 	return ceil64((gf256BlockSize + data - 1) / data)
 }
@@ -160,10 +161,12 @@ func BenchmarkGF256(b *testing.B) {
 }
 
 // BenchmarkGF256Reconstruct times Reconstruct of the layouts of 4 to 12 data shards with 4 parity
-// shards and 1, 2 or 3 shards lost, at the shard size a storage server runs and with one goroutine, on
-// the table the CPU gets by default. A rebuild of lost shards multiplies the shards that survived by
-// one row of the decode matrix per lost shard, whatever kind of shard was lost, which is the multiply a
-// row of a table of that shape is ranked on.
+// shards. The rows lose 1, 2 or 3 shards. Every row runs at the shard size a storage server runs, with
+// one goroutine, on the table the CPU gets by default.
+//
+// A rebuild of lost shards multiplies the shards that survived by one row of the decode matrix per
+// lost shard, whatever kind of shard was lost. That multiply is the one a row of a table of that
+// shape is ranked on.
 func BenchmarkGF256Reconstruct(b *testing.B) {
 	if len(gf256Families()) == 0 {
 		b.Skipf("no kernel table of %s is wired up in this package yet", runtime.GOARCH)
@@ -189,19 +192,21 @@ func BenchmarkGF256Reconstruct(b *testing.B) {
 	}
 }
 
-// gf256AddBenchSizes are the shard sizes the two calls that add into their outputs are timed at: the one
-// a 1 MiB block gives a server of 12 data shards, and a shard of 1 MiB itself.
+// gf256AddBenchSizes are the shard sizes the two calls that add into their outputs are timed at. The
+// first size is the one a 1 MiB block gives a server of 12 data shards. The second is a shard of 1 MiB
+// itself.
 var gf256AddBenchSizes = []int{storageShardSize, 1 << 20}
 
-// gf256AddLost are the shards a server of 12 data shards and 4 parity shards loses to those calls: the
-// four it hands back, so that the twelve that stay are the twelve the call multiplies by.
+// gf256AddLost are the shards a server of 12 data shards and 4 parity shards loses to those calls. The
+// four lost shards are the four lowest indexes. The twelve that stay are the twelve the call multiplies
+// by.
 var gf256AddLost = []int{0, 1, 2, 3}
 
 // BenchmarkGF256EncodeIdx times the parity of a server of 12 data shards and 4 parity shards added one
-// data shard at a time with EncodeIdx, at both sizes of gf256AddBenchSizes and with both goroutine
-// settings. One iteration makes the twelve calls that together produce what Encode writes, and the bytes
-// counted are those of that multiply. The parity keeps what the calls of the iteration before added to
-// it, which no call reads, so that only the calls run in the loop.
+// data shard at a time with EncodeIdx. The rows run at both sizes of gf256AddBenchSizes and with both
+// goroutine settings. One iteration makes the twelve calls that together produce what Encode writes,
+// and the bytes counted are those of that multiply. The parity keeps what the calls of the iteration
+// before added to it, which no call reads, so that only the calls run in the loop.
 func BenchmarkGF256EncodeIdx(b *testing.B) {
 	const data, parity = 12, 4
 	for _, size := range gf256AddBenchSizes {
@@ -235,12 +240,12 @@ func BenchmarkGF256EncodeIdx(b *testing.B) {
 	}
 }
 
-// BenchmarkGF256DecodeIdx times DecodeIdx of a server of 12 data shards and 4 parity shards that lost
-// the first shards of gf256AddLost and rebuilds that many of them from the twelve that survived, at both
-// sizes of gf256AddBenchSizes and with both goroutine settings. The call multiplies the twelve shards it
-// is given by one row of the decode matrix per shard it rebuilds and adds the result into those shards;
-// the bytes counted are those of that multiply. The shards it rebuilds keep what the call before added
-// to them.
+// BenchmarkGF256DecodeIdx times DecodeIdx of a server of 12 data shards and 4 parity shards. The server
+// lost the first shards of gf256AddLost and rebuilds that many of them from the twelve that survived.
+// The rows run at both sizes of gf256AddBenchSizes and with both goroutine settings. The call
+// multiplies the twelve shards it is given by one row of the decode matrix per shard it rebuilds, and
+// adds the result into those shards. The bytes counted are those of that multiply. The shards it
+// rebuilds keep what the call before added to them.
 func BenchmarkGF256DecodeIdx(b *testing.B) {
 	const data, parity = 12, 4
 	for _, size := range gf256AddBenchSizes {
@@ -270,9 +275,9 @@ func BenchmarkGF256DecodeIdx(b *testing.B) {
 					}
 					ext := r.(Extensions)
 					dst := make([][]byte, data+parity)
-					// The shards the call rebuilds come from the allocator of the package too, because
-					// they would share the cache sets of the twelve inputs otherwise, and that alone
-					// decides how a run of the 1 MiB case turns out.
+					// The shards the call rebuilds come from the allocator of the package too.
+					// Otherwise those shards would share the cache sets of the twelve inputs. That
+					// sharing alone decides how a run of the 1 MiB case turns out.
 					rebuilds := ext.AllocAligned(size)
 					for i, l := range gf256AddLost[:rebuild] {
 						dst[l] = rebuilds[i]
@@ -296,11 +301,11 @@ func BenchmarkGF256DecodeIdx(b *testing.B) {
 }
 
 // gf256BlockShapes returns the encode shapes of gf256Shapes with three groups added. The first group is
-// the encode shape of every set of 1 to 10 data shards with 1 to 10 parity shards whose shard count
-// reaches the smallest shape a generated kernel is built for. Each shape of that group is at the shard
-// size a 1 MiB block gives it. The second group is the two shapes whose row of a table lies outside that
-// box. The third group is the two shapes of 16 and 20 data shards with 4 parity shards. No row of a
-// table covers those two shapes, so the kernel pairs of the grid code them.
+// the encode shape of every set of 1 to 10 data shards with 1 to 10 parity shards. A shape of that
+// group has a shard count that reaches the smallest shape a generated kernel is built for. Each shape
+// of that group is at the shard size a 1 MiB block gives it. The second group is the two shapes whose
+// row of a table lies outside that box. The third group is the two shapes of 16 and 20 data shards with
+// 4 parity shards. No row of a table covers those two shapes, so the kernel pairs of the grid code them.
 func gf256BlockShapes() []gf256Shape {
 	shapes := make([]gf256Shape, 0, 128)
 	seen := make(map[string]bool, 128)
@@ -336,9 +341,9 @@ func gf256BlockShapes() []gf256Shape {
 	return shapes
 }
 
-// gf256MinKernelShards is the smallest count of data and parity shards together that a row of a dispatch
-// table of this package covers, which is the shape of 2 inputs and 1 output. A smaller shape has no row
-// in any table, so its benchmark row would only time the portable kernel twice.
+// gf256MinKernelShards is the smallest count of data and parity shards together that a row of a
+// dispatch table of this package covers. That count is the shape of 2 inputs and 1 output. A smaller
+// shape has no row in any table, so its benchmark row would only time the portable kernel twice.
 const gf256MinKernelShards = 3
 
 // gf256BlockRow times the Split and the Encode of one 1 MiB block through a codec of the shape that
@@ -366,10 +371,11 @@ func gf256BlockRow(b *testing.B, data, parity, shardSize int, opts ...Option) {
 	}
 }
 
-// BenchmarkGF256Block times the encode of one 1 MiB block the way a storage server encodes every block of
-// an object, which is the path the generated kernels are optimized for: Split cuts a reused buffer into
-// the shards of the shape, and Encode fills the parity shards. The buffer has room for twice the block
-// plus 16 bytes, as it has in a storage server, so Split takes the parity shards out of that room.
+// BenchmarkGF256Block times the encode of one 1 MiB block the way a storage server encodes every block
+// of an object. That encode path is the one the generated kernels are optimized for. Split cuts a
+// reused buffer into the shards of the shape, and Encode fills the parity shards. The buffer has room
+// for twice the block plus 16 bytes, as it has in a storage server, so Split takes the parity shards
+// out of that room.
 //
 // Each sub-benchmark is named <shape>/<table>/<goroutines> over the shapes of gf256BlockShapes, the
 // tables of the running architecture and both goroutine settings. The bytes counted are those of all the
@@ -395,15 +401,16 @@ func BenchmarkGF256Block(b *testing.B) {
 	}
 }
 
-// gf256SpacingShapes are the encode shapes of a 1 MiB block that the benchmarks of the shard layout run:
-// the shapes whose shard size is a multiple of the page size, where the distance of strideGap matters,
-// and the shapes whose shard size is not, which serve as the control. 4x4 stands for the shapes whose
-// block fills the buffer, leaving no room a shard could move into.
+// gf256SpacingShapes are the encode shapes of a 1 MiB block that the benchmarks of the shard layout
+// run. One set of shapes has a shard size that is a multiple of the page size, and there the distance
+// of strideGap matters. The other set has a shard size that is not a multiple of the page size, and
+// those shapes serve as the control. 4x4 stands for the shapes whose block fills the buffer, leaving no
+// room a shard could move into.
 var gf256SpacingShapes = [][2]int{{8, 4}, {8, 3}, {4, 3}, {4, 4}, {12, 4}, {5, 4}}
 
 // BenchmarkGF256SpacedBlock times the block encode of BenchmarkGF256Block with Split asked to lay every
-// shard apart in the buffer, which is what WithSpacedShards turns on. The data shards above the first one
-// are copied onto their start, and that copy is inside the timed loop, as it is for a caller that asked
+// shard apart in the buffer, which is what WithSpacedShards turns on. The data shards above the first
+// one are copied onto their start. That copy is inside the timed loop, as it is for a caller that asked
 // for the layout. Each sub-benchmark is named <shape>/<table>/<goroutines>, as in BenchmarkGF256Block.
 func BenchmarkGF256SpacedBlock(b *testing.B) {
 	families := gf256Families()
@@ -428,10 +435,10 @@ func BenchmarkGF256SpacedBlock(b *testing.B) {
 	}
 }
 
-// BenchmarkGF256SplitOnly times Split on the reused block buffer, which is the whole cost of laying the
-// shards of a block out: the parity shards are emptied, and with WithSpacedShards the data shards above
-// the first one are copied onto their start too. The difference between the two rows of a shape is that
-// copy.
+// BenchmarkGF256SplitOnly times Split on the reused block buffer. That split is the whole cost of
+// laying the shards of a block out. The parity shards are emptied. With WithSpacedShards, the data
+// shards above the first one are copied onto their start too. The difference between the two rows of a
+// shape is that copy.
 //
 // Each sub-benchmark is named <shape>/<layout>, where the layout is plain for the shards that follow each
 // other and spaced for those of WithSpacedShards.
@@ -464,9 +471,9 @@ func BenchmarkGF256SplitOnly(b *testing.B) {
 	}
 }
 
-// BenchmarkGF256SplitLayout times Split and Encode of one 1 MiB block in each of the three layouts of the
-// shards, on a reused buffer with room for twice the block plus 16 bytes. Only one goroutine is timed,
-// which is where the kernel of a shape runs alone.
+// BenchmarkGF256SplitLayout times Split and Encode of one 1 MiB block in each of the three layouts of
+// the shards. The buffer is a reused one, with room for twice the block plus 16 bytes. Only one
+// goroutine is timed, which is where the kernel of a shape runs alone.
 //
 // Each sub-benchmark is named <shape>/<table>/g1/<layout> over the shapes of gf256SpacingShapes.
 func BenchmarkGF256SplitLayout(b *testing.B) {

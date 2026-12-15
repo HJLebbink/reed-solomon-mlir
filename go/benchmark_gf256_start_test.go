@@ -5,12 +5,12 @@ import (
 	"testing"
 )
 
-// Encode of one block with nothing but the address of every shard changed. BenchmarkGF256Block times Split
-// together with Encode, which is the path a storage server runs, so its rows hold the cost of laying the
-// shards out as well as the cost of coding them. The rows here time Encode alone on shards that all come
-// out of the one buffer, as they do for a block, and change only the distance between two shard starts.
-// The kernel work is identical in every row of a shape; what changes is where the reads and the writes of
-// the kernel land.
+// Encode of one block with nothing but the address of every shard changed. BenchmarkGF256Block times
+// Split together with Encode. The combined call is the path a storage server runs, so its rows hold
+// the cost of laying the shards out as well as the cost of coding them. The rows here time Encode
+// alone on shards that all come out of the one buffer, as they do for a block. Those rows change
+// only the distance between two shard starts. The kernel work is identical in every row of a shape;
+// what changes is where the reads and the writes of the kernel land.
 
 // startLayouts are the distances between the shard starts of a block whose shards hold per bytes, given
 // the count of data shards that precedes the parity shards. back lays every shard right behind the shard
@@ -20,8 +20,9 @@ import (
 // shards above the first one.
 var startLayouts = []struct {
 	name string
-	// starts gives the distance two data shards get, the distance two parity shards get, and the bytes
-	// left between the byte the last data shard ends on and the byte the first parity shard starts at.
+	// starts gives the distance two data shards get and the distance two parity shards get. It also
+	// gives the bytes left between the byte the last data shard ends on and the byte the first
+	// parity shard starts at.
 	starts func(per, data int) (dataStride, parStride, head int)
 }{
 	{name: "back", starts: func(per, data int) (int, int, int) { return per, per, 0 }},

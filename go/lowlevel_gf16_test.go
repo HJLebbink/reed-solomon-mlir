@@ -5,9 +5,9 @@ import (
 	"testing"
 )
 
-// The three low level calls of GF(2^16) are checked against the field axioms, against the multiply
-// rows that the codec of that field reads, and against the messages that upstream answers for the
-// arguments the contract refuses.
+// The three low level calls of GF(2^16) are checked against the field axioms and against the
+// multiply rows that the codec of that field reads. The checks cover too the messages that upstream
+// answers for the arguments the contract refuses.
 
 // gf16LowFill writes a run of pseudo-random bytes, from a seed that every call of one case repeats.
 func gf16LowFill(seed uint64, p []byte) {
@@ -17,9 +17,9 @@ func gf16LowFill(seed uint64, p []byte) {
 	}
 }
 
-// gf16LowProduct is the product of the element a with the constant whose multiply row is row, read
-// from the two byte rows of that table: the row answers the low byte of the element and its high byte
-// on its own, and the binary XOR of the two answers is the product.
+// gf16LowProduct is the product of the element a with the constant whose multiply row is row. The
+// product is read from the two byte rows of that table. Each row answers one byte of the element on
+// its own. The binary XOR of the two answers is the product.
 func gf16LowProduct(row *leoMul16, a uint16) uint16 {
 	return uint16(row.Lo[byte(a)] ^ row.Hi[byte(a>>8)])
 }
@@ -47,9 +47,9 @@ func gf16LowWant(scalar uint16, in, out []byte) []byte {
 // field answers by, over every element of a spread of the table.
 //
 // The invariant the test guards: GF16Mul multiplies in the same field whose exponent and logarithm
-// tables the transforms read, so the product is commutative and associative, the element 1 leaves an
-// element as it was, the element 0 answers 0 whatever it meets, and an element times its inverse is
-// the element 1.
+// tables the transforms read. The product is commutative and associative. The element 1 leaves an
+// element as it was. The element 0 answers 0 whatever it meets. An element times its inverse is the
+// element 1.
 func TestLowLevelGF16MulFollowsTheFieldAxioms(t *testing.T) {
 	initFF16()
 	var l LowLevel
@@ -88,9 +88,10 @@ func TestLowLevelGF16MulFollowsTheFieldAxioms(t *testing.T) {
 // TestLowLevelGF16MulSliceXorAddsTheProduct checks the accumulation of one constant against the multiply
 // row of that constant, over shard lengths that hold one, two, and many units.
 //
-// The invariant the test guards: the call adds the product of every element with the constant into the
-// bytes of out above the bytes they held, reading the low byte of an element and its high byte from the
-// two halves of their unit, and it touches no byte of out beyond the length of in.
+// The invariant the test guards: the call adds the product of every element with the constant into
+// the bytes of out, above the bytes they held. The call reads the low byte of an element and its
+// high byte from the two halves of their unit. The call touches no byte of out beyond the length of
+// in.
 func TestLowLevelGF16MulSliceXorAddsTheProduct(t *testing.T) {
 	var l LowLevel
 	scalars := []uint16{0, 1, 2, 0x1002D & 0xffff, 0xacef, 0xffff}
@@ -115,8 +116,8 @@ func TestLowLevelGF16MulSliceXorAddsTheProduct(t *testing.T) {
 // TestLowLevelGF16MulSliceXor8MatchesEightAccumulations checks the fused call against eight calls of
 // [LowLevel.GF16MulSliceXor] over the same input.
 //
-// The invariant the test guards: the fused call adds the product of the kth scalar and every element of
-// in into the kth slice of outs, and a scalar of 0 leaves its slice as it was.
+// The invariant the test guards: the fused call adds the product of the kth scalar and every element
+// of in into the kth slice of outs. A scalar of 0 leaves its slice as it was.
 func TestLowLevelGF16MulSliceXor8MatchesEightAccumulations(t *testing.T) {
 	var l LowLevel
 	const size = 6 * shardUnit16
@@ -151,13 +152,13 @@ func TestLowLevelGF16MulSliceXor8MatchesEightAccumulations(t *testing.T) {
 	}
 }
 
-// TestLowLevelGF16SliceCallsRefuseWhatTheyCannotWrite checks the messages of the two slice calls for an
-// input or an output of a length the contract refuses, and the arguments they answer for without a
-// message at all.
+// TestLowLevelGF16SliceCallsRefuseWhatTheyCannotWrite checks the messages of the two slice calls for
+// an input or an output of a length the contract refuses. The test covers too the arguments that the
+// calls answer without a message at all.
 //
 // The invariant the test guards: both calls judge their slices by their lengths and name the lengths
-// they found, and an input that holds no byte or a scalar of 0 is answered before any length is looked
-// at, so neither panics over a list it never reads.
+// they found. An input that holds no byte, or a scalar of 0, is answered before any length is looked
+// at. Neither call therefore panics over a list it never reads.
 func TestLowLevelGF16SliceCallsRefuseWhatTheyCannotWrite(t *testing.T) {
 	var l LowLevel
 	in := make([]byte, 64)

@@ -5,24 +5,24 @@ import "sync"
 // The cache of the inverted matrices a rebuild needs.
 //
 // A rebuild inverts the square matrix whose rows are the coding matrix rows of the shards a reader
-// still has. Two blocks of one shape that lost the same shards need the same inverse, so the cache of a
-// codec keeps the inverses it made, keyed on the shards a rebuild had, and a rebuild of a pattern the
-// cache knows costs no inversion at all. [WithInversionCache] turns it on and off.
+// still has. Two blocks of one shape that lost the same shards need the same inverse. The cache of a
+// codec therefore keeps the inverses it made, keyed on the shards a rebuild had. A rebuild of a pattern
+// the cache knows costs no inversion at all. [WithInversionCache] turns the cache on and off.
 //
 // A cache belongs to one codec, because its entries are inverses of that codec's matrix. One cache
 // serves any number of goroutines: the lock covers the map and the order only, and an entry is read-only
 // from the moment it was stored.
 
 // The two bounds of one rebuild cache. A cache that would pass either of them after storing an entry
-// drops the entry it stored longest ago until the new entry fits, so the memory of the cache stays
-// within both of them whatever a caller rebuilds.
+// drops the entry it stored longest ago until the new entry fits. The cache therefore stays within both
+// bounds whenever one entry fits inside them.
 const (
 	// maxCachePatterns is the count of lost shard patterns one cache holds.
 	maxCachePatterns = 1024
 
 	// maxCacheBytes is the count of coefficient bytes one cache holds. An inverse of a shape of d data
-	// shards is d*d of them, so the bound holds 16 inverses of the widest shape and many thousands of
-	// the shapes a storage server uses.
+	// shards is d*d of them. The bound therefore holds 16 inverses of the widest shape, and many
+	// thousands of the shapes a storage server uses.
 	maxCacheBytes = 1 << 20
 )
 
@@ -88,8 +88,8 @@ func (c *rebuildCache) release(key string) {
 }
 
 // store keeps inverse as the inverse of the pattern key and drops the entries that put the cache over
-// its bounds, the oldest of them first. The caller keeps a copy of inverse for its own call, which is
-// why an entry can be handed to every later rebuild of the pattern without one of them owning it.
+// its bounds, the oldest of them first. The caller keeps a copy of inverse for its own call. That is why
+// the cache can hand an entry to every later rebuild of the pattern without one rebuild owning it.
 func (c *rebuildCache) store(key string, inverse matrix) {
 	size := len(inverse) * len(inverse[0])
 	c.mu.Lock()

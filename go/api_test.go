@@ -9,13 +9,13 @@ import (
 )
 
 // These tests cover the methods that only the upstream API has: EncodeIdx, ReconstructSome, Update
-// and DecodeIdx, and the memory that AllocAligned hands a caller. Each one checks the method against
-// the call that a caller would otherwise make, so a bug in the incremental path shows as a difference
-// from the path every reader already takes.
+// and DecodeIdx. The tests cover the memory that AllocAligned hands a caller too. Each test checks the
+// method against the call that a caller would otherwise make. A bug in the incremental path shows as a
+// difference from the path every reader already takes.
 
 // TestCodecOfTheShapeAnswersToBothInterfaces checks that the value New builds answers to every method
-// of [Encoder] and of [Extensions], which is what lets a caller ask for the extensions of a codec it
-// was handed as an encoder.
+// of [Encoder] and of [Extensions]. A caller can therefore ask for the extensions of a codec it was
+// handed as an encoder.
 func TestCodecOfTheShapeAnswersToBothInterfaces(t *testing.T) {
 	var enc Encoder = mustNew(t, 6, 2)
 	ext, ok := enc.(Extensions)
@@ -28,8 +28,9 @@ func TestCodecOfTheShapeAnswersToBothInterfaces(t *testing.T) {
 	if got := ext.ShardSizeMultiple(); got != 1 {
 		t.Fatalf("the codec limits a shard length to a multiple of %d", got)
 	}
-	// The method sets themselves, so that a method dropped from an interface or added to it on top of
-	// upstream shows here rather than only in a diff of the documentation.
+	// The case checks the method sets themselves. A method that this package drops from an interface,
+	// or a method this package adds on top of the upstream set, shows here. Otherwise the difference
+	// shows only in a diff of the documentation.
 	kinds := []struct {
 		// iface is the interface whose method set the case checks.
 		iface any
@@ -228,8 +229,8 @@ func TestReconstructSomeBuildsOnlyWhatTheCallerAskedFor(t *testing.T) {
 }
 
 // TestUpdateMatchesAFullEncodeOfTheNewData checks that changing the parity through Update gives the
-// parity that a full Encode of the new data writes, and that Update consumes the old data shard it
-// reads, as the upstream method does.
+// parity that a full Encode of the new data writes. The test checks that Update consumes the old data
+// shard it reads, as the upstream method does.
 func TestUpdateMatchesAFullEncodeOfTheNewData(t *testing.T) {
 	for _, sp := range shapes {
 		data, parity := sp[0], sp[1]
@@ -249,8 +250,8 @@ func TestUpdateMatchesAFullEncodeOfTheNewData(t *testing.T) {
 		}
 		fresh := block(data, parity, size, &xorshift{seed ^ 0xBEEF})
 
-		// The answer: a full encode of the block that the update leaves behind, where the shards the
-		// case changed hold their new bytes and the rest of them still hold the old block.
+		// The answer is a full encode of the block that the update leaves behind. The shards the case
+		// changed hold their new bytes. The rest of the shards still hold the old block.
 		want := make([][]byte, data+parity)
 		for index := 0; index < data; index++ {
 			if slices.Contains(changed, index) {
@@ -286,8 +287,8 @@ func TestUpdateMatchesAFullEncodeOfTheNewData(t *testing.T) {
 				t.Fatalf("%dx%d: data shard %d does not hold the difference of the two blocks", data, parity, index)
 			}
 		}
-		// The parity of the update is the parity of the block that the call leaves behind, which the
-		// caller does not get back for nothing: Update left the data shard of every changed index
+		// The parity of the update is the parity of the block that the call leaves behind. The caller
+		// does not get that block back for nothing. Update left the data shard of every changed index
 		// holding the difference it coded with instead.
 		check := make([][]byte, data+parity)
 		copy(check, want[:data])
@@ -349,8 +350,8 @@ func TestUpdateRefusesListsThatDoNotFit(t *testing.T) {
 	if err := rs.Update(lostOld, changedOne); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("a changed index whose old shard is missing (err %v)", err)
 	}
-	// A new data list that holds nothing at all is no block to work on, which the size check of the
-	// call reports before it looks for a shard that changed.
+	// A new data list that holds nothing at all is no block to work on. The size check of the call
+	// reports that before the call looks for a shard that changed.
 	if err := rs.Update(full(data+parity, size), make([][]byte, data)); !errors.Is(err, ErrShardNoData) {
 		t.Fatalf("an update with no changed shard (err %v)", err)
 	}
@@ -366,9 +367,9 @@ func xorBytes(a, b []byte) []byte {
 }
 
 // TestAllocAlignedStartsEachShardOnItsOwnLine checks the layout that the package function and the
-// method of the codec hand out: every shard as long as it was asked for, the capacity of a shard
-// rounded up to a full cache line, and, where the build can align, every shard starting on an address
-// that 64 divides.
+// method of the codec hand out. Every shard is as long as the caller asked for. The capacity of a
+// shard is rounded up to a full cache line. Where the build can align, every shard starts on an
+// address that 64 divides.
 func TestAllocAlignedStartsEachShardOnItsOwnLine(t *testing.T) {
 	for _, each := range []int{1, 63, 64, 65, 1000, 4096, 4160} {
 		for _, shards := range []int{1, 2, 12} {
@@ -448,8 +449,8 @@ func TestDecodeIdxBuildsTheBlockAsItsShardsArrive(t *testing.T) {
 					order = append(order, i)
 				}
 			}
-			// Every call hands one shard of the block and names none of the others, so dst holds nil
-			// for each shard still to come and the room the decoder fills for each shard to rebuild.
+			// Every call hands one shard of the block and names none of the others. dst holds room only
+			// for the shards the reader lost, and nil elsewhere.
 			decode := func(hand []int, dst [][]byte) {
 				t.Helper()
 				input := make([][]byte, data+parity)
@@ -533,9 +534,9 @@ func TestDecodeIdxRefusesAListThatDoesNotFit(t *testing.T) {
 		}
 		return list
 	}
-	// aCall is the dst and input list that a call with the given expectInput list may hand: dst holds
-	// nothing for an expected input and the room of an output elsewhere, input holds a shard only
-	// where one is expected.
+	// aCall is the dst and input list that a call with the given expectInput list may hand. dst holds
+	// nothing for an expected input and the room of an output elsewhere. input holds a shard only where
+	// one is expected.
 	aCall := func(expect []bool) ([][]byte, [][]byte) {
 		dst := make([][]byte, len(expect))
 		input := make([][]byte, len(expect))

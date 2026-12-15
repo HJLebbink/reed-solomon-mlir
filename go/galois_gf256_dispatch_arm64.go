@@ -2,41 +2,44 @@
 
 package reedsolomon
 
-// The dispatch tables of the GF(2^8) matrix kernels that the MLIR lowering writes for NEON. The
-// kernels of the first table are built for the Cortex X925 with the SHA3 extension on, so they hold the
-// ternary XOR of that extension; the kernels of the second are the same kernels built for a core
-// without it, so they hold plain XORs. An encoder runs the first of the two whose features the CPU has,
-// so the tables never compete, and the shared rules of galois_gf256_dispatch.go decide which row of the
-// table an encoder gets. The types the rows fill and the choice of the row are in that file.
+// The dispatch tables of the GF(2^8) matrix kernels that the MLIR lowering writes for NEON. The kernels
+// of the first table are built for the Cortex-X925 with the SHA3 extension on, so they hold the ternary
+// XOR of that extension. The kernels of the second table are the same kernels built for a core without
+// that extension, so they hold plain XORs. An encoder runs the first of the two whose features the CPU
+// has, so the tables never compete.
 //
-// Each row names the setting of its shape that measured fastest on a Cortex X925 and on a Cortex A725
-// at the shard sizes a storage server uses. A shape whose generated kernels stayed below that bar has
-// no row, and a call of that shape runs the portable kernel.
+// The shared rules of galois_gf256_dispatch.go decide which row of the table an encoder gets. That file
+// holds the types that the rows fill.
 //
-// The rows of a table stand in the order of preference, so the coefficient-bit row of a shape comes
-// before the table row of the same shape. The kernels of a row write the outputs and never read them,
-// because every coding call of this package clears them. No arm64 row has a masked tail kernel: the
-// bytes a kernel of these tables leaves below its last whole iteration go to the portable kernel.
+// Each row names the setting of its shape that measured fastest on a Cortex-X925 and on a Cortex-A725
+// at the shard sizes a storage server uses. A shape whose generated kernels stayed below that bar has no
+// row. A call of such a shape runs the portable kernel.
+//
+// The rows of a table stand in the order of preference. The coefficient-bit row of a shape therefore
+// comes before the table row of the same shape. The kernels of a row write the outputs and never read
+// them, because every coding call of this package clears them. No arm64 row has a masked tail kernel. The
+// bytes that a kernel of these tables leaves below its last whole iteration go to the portable kernel.
 
-// gf256Matrix is one element of the coefficient argument a kernel of these tables reads: one byte of
-// the 64-byte block of nibble tables that genNeonMatrix writes for one input and one output.
+// gf256Matrix is one element of the coefficient argument that a kernel of these tables reads. It is one
+// byte of the 64-byte block of nibble tables that genNeonMatrix writes for one input and one output.
 type gf256Matrix = byte
 
-// gf256NeonVector is the vector length in bytes that the table kernels of the two NEON tables build
-// their nibble blocks at. A kernel looks each nibble of a byte up in the 16 bytes at the head of one
-// half of its block, and the block carries a second copy of each table beside the first because the
-// shuffle a nibble lookup uses works on the two halves of its operand on its own.
+// gf256NeonVector is the vector length in bytes that the table kernels of the two NEON tables build a
+// nibble block at. A kernel looks each nibble of a byte up in the 16 bytes at the head of one half of
+// that block. The block carries a second copy of each table beside the first. The shuffle that a nibble
+// lookup uses works on each half of its operand on its own, so each half holds its own copy of the
+// table.
 const gf256NeonVector = 32
 
-// gf256NeonRows are the rows of the table of a CPU with SHA3, whose kernels fold three vector registers
-// into one with the eor3 of that extension. The widest iteration of a row covers the bytes of a call in
-// one pass over the shape. KernelName reports the name of a row. The kernels of the rows of 8x2 and
-// 12x2 carry _a725 in their names: LLVM ordered their instructions for the Cortex-A725, while the
-// other rows follow the Cortex-X925 that the target names.
+// gf256NeonRows are the rows of the table of a CPU with SHA3. The kernels of that table fold three vector
+// registers into one with the eor3 of that extension. The widest iteration of a row covers the bytes of a
+// call in one pass over the shape. KernelName reports the name of a row. The kernels of the rows of 8x2
+// and 12x2 carry _a725 in their names. LLVM ordered the instructions of those kernels for the
+// Cortex-A725. The other rows follow the Cortex-X925 that the target names.
 var gf256NeonRows = []gf256Row{
-	// The coefficient-bit rows of the shapes where such a kernel encodes at least 2% faster than the
-	// table kernel on both the Cortex-X925 and the Cortex-A725. An encoder whose matrix is not the
-	// default one skips them.
+	// These are the coefficient-bit rows of the shapes where such a kernel encodes at least 2% faster
+	// than the table kernel. The measurement holds on both the Cortex-X925 and the Cortex-A725. An
+	// encoder whose matrix is not the default one skips these rows.
 	{name: "mulNeon_2x1_cbit2_u4", inputs: 2, outputs: 1, bytes: 64, cbit: true, kernel: mulNeon_2x1_cbit2_u4},
 	{name: "mulNeon_2x2_cbit2_u4", inputs: 2, outputs: 2, bytes: 64, cbit: true, kernel: mulNeon_2x2_cbit2_u4},
 	{name: "mulNeon_3x1_cbit2_u4", inputs: 3, outputs: 1, bytes: 64, cbit: true, kernel: mulNeon_3x1_cbit2_u4},
@@ -77,9 +80,9 @@ var gf256NeonRows = []gf256Row{
 	{name: "mulNeon_3x2_mlir_u2l", inputs: 3, outputs: 2, bytes: 32, kernel: mulNeon_3x2_mlir_u2l},
 	{name: "mulNeon_11x2_mlir_u1h", inputs: 11, outputs: 2, bytes: 16, kernel: mulNeon_11x2_mlir_u1h},
 	{name: "mulNeon_13x2_mlir_u2l", inputs: 13, outputs: 2, bytes: 32, kernel: mulNeon_13x2_mlir_u2l},
-	// The two shapes whose coefficient-bit kernel saves the most on this target, because their table
-	// kernel reads a coefficient block per byte of the block where these hold the coefficients of the
-	// default matrix of the shape inside their own code.
+	// The coefficient-bit kernel of these two shapes saves the most on this target. The table kernel of
+	// such a shape reads a coefficient block per byte of that block. The coefficient-bit kernel holds
+	// the coefficients of the default matrix of the shape inside its own code.
 	{name: "mulNeon_14x2_cbit_u1", inputs: 14, outputs: 2, bytes: 16, cbit: true, kernel: mulNeon_14x2_cbit_u1},
 	{name: "mulNeon_14x2_mlir_u2l", inputs: 14, outputs: 2, bytes: 32, kernel: mulNeon_14x2_mlir_u2l},
 	{name: "mulNeon_2x3_mlir_u1h", inputs: 2, outputs: 3, bytes: 16, kernel: mulNeon_2x3_mlir_u1h},
@@ -91,8 +94,8 @@ var gf256NeonRows = []gf256Row{
 	{name: "mulNeon_8x8_mlir_u1l", inputs: 8, outputs: 8, bytes: 16, kernel: mulNeon_8x8_mlir_u1l},
 	// The rebuild of a server of 4 to 11 data shards that lost one to three shards, at the shard size a
 	// 1 MiB block gives that server. The 66 coefficient blocks of 11x3 do not fit in the 32 vector
-	// registers of the target, so that shape has no kernel with the coefficients read before the block
-	// loop.
+	// registers of the target. That shape therefore has no kernel that reads the coefficients before its
+	// block loop.
 	{name: "mulNeon_4x1_mlir_u2l", inputs: 4, outputs: 1, bytes: 32, kernel: mulNeon_4x1_mlir_u2l},
 	{name: "mulNeon_4x2_mlir_u2h", inputs: 4, outputs: 2, bytes: 32, kernel: mulNeon_4x2_mlir_u2h},
 	{name: "mulNeon_4x3_mlir_u2h", inputs: 4, outputs: 3, bytes: 32, kernel: mulNeon_4x3_mlir_u2h},
@@ -185,13 +188,13 @@ var gf256NeonRows = []gf256Row{
 	{name: "mulNeon_10x10_mlir_u1l", inputs: 10, outputs: 10, bytes: 16, kernel: mulNeon_10x10_mlir_u1l},
 }
 
-// gf256NeonNoSHA3Rows are the rows of the table of a CPU with Advanced SIMD and no SHA3. Row i names
-// the kernel of the same shape, the same bytes and the same knobs as row i of gf256NeonRows, built for a
-// core that has no eor3.
+// gf256NeonNoSHA3Rows are the rows of the table of a CPU with Advanced SIMD and no SHA3. Row i names the
+// kernel of the same shape, the same bytes and the same knobs as row i of gf256NeonRows. Those kernels
+// are built for a core that has no eor3.
 var gf256NeonNoSHA3Rows = []gf256Row{
-	// The coefficient-bit rows of the shapes where such a kernel encodes at least 2% faster than the
-	// table kernel on both the Cortex-X925 and the Cortex-A725. An encoder whose matrix is not the
-	// default one skips them.
+	// These are the coefficient-bit rows of the shapes where such a kernel encodes at least 2% faster
+	// than the table kernel. The measurement holds on both the Cortex-X925 and the Cortex-A725. An
+	// encoder whose matrix is not the default one skips these rows.
 	{name: "mulNeonNoSHA3_2x1_cbit2_u4", inputs: 2, outputs: 1, bytes: 64, cbit: true, kernel: mulNeonNoSHA3_2x1_cbit2_u4},
 	{name: "mulNeonNoSHA3_2x2_cbit2_u4", inputs: 2, outputs: 2, bytes: 64, cbit: true, kernel: mulNeonNoSHA3_2x2_cbit2_u4},
 	{name: "mulNeonNoSHA3_3x1_cbit2_u4", inputs: 3, outputs: 1, bytes: 64, cbit: true, kernel: mulNeonNoSHA3_3x1_cbit2_u4},
@@ -330,15 +333,16 @@ var gf256NeonNoSHA3Rows = []gf256Row{
 	{name: "mulNeonNoSHA3_10x10_mlir_u1l", inputs: 10, outputs: 10, bytes: 16, kernel: mulNeonNoSHA3_10x10_mlir_u1l},
 }
 
-// gf256Dispatches lists the two dispatch tables of arm64 in the order of preference: an encoder runs the
+// gf256Dispatches lists the two dispatch tables of arm64 in the order of preference. An encoder runs the
 // first of them whose features the CPU has, so the tables never compete. The table whose kernels hold the
-// ternary XOR of the SHA3 extension comes first, because one eor3 folds what two plain XORs fold and the
-// block loop of a kernel of that shape is short of the instructions the second XOR would cost.
+// ternary XOR of the SHA3 extension comes first. One eor3 folds what two plain XORs fold. The block loop
+// of such a kernel therefore needs fewer instructions than a loop that folds with two plain XORs.
 //
-// The isa field of a table names the instruction sets its kernels are built with, as the instruction set
-// options of the package name them. The readiness of a table asks the CPU for those same sets, so an
-// option only ever takes a table away from an encoder and never hands one out. The two tables differ in
-// the ternary XOR of the SHA3 extension, which no option names and which the CPU therefore decides.
+// The isa field of a table names the instruction sets that the kernels of that table are built with. The
+// instruction set options of this package name those sets the same way. The readiness of a table asks the
+// CPU for those same sets. An option therefore only ever takes a table away from an encoder. Whether the
+// CPU can run a table is a question for the readiness check. The two tables differ in the ternary XOR of
+// the SHA3 extension. No option names that extension, so the CPU decides between the two tables.
 var gf256Dispatches = [2]gf256Dispatch{
 	{name: "neon", ready: func() bool { return cpuSHA3 },
 		isa:  isaNEON,
@@ -351,19 +355,21 @@ var gf256Dispatches = [2]gf256Dispatch{
 }
 
 // gf256TableGoroutines is the largest count of goroutines one coding call of the kernels of the target
-// starts, which [New] caps the goroutine count of a codec with; see kernelSpread.
+// starts. The tuning of a codec caps its goroutine count at this count. See kernelSpread.
 const gf256TableGoroutines = 16
 
-// The dispatch table a test pins the choice of New to, so that one machine reaches both tables. The
-// test is responsible for pinning a table the CPU of the machine can run, which the ready function of the
-// table reports. gf256PinAuto leaves the choice to the order of preference above.
+// The dispatch table that a test pins the choice of New to. The pin lets one machine reach both tables.
+// The test is responsible for pinning a table that the CPU of the machine can run. The ready function of a
+// table tells whether the CPU can run that table. gf256PinAuto leaves the choice to the order of
+// preference above.
 const (
 	gf256PinNeon = iota + 1
 	gf256PinNoSHA3
 )
 
-// gf256Pinned is the pinned dispatch table of this run of the package. It is written by a test before
-// it builds an encoder and read by every New, so it holds no state a coding call depends on.
+// gf256Pinned is the pinned dispatch table of this run of the package. A test writes the pin before that
+// test builds an encoder. Every New reads the pin. The pin therefore holds no state that a coding call
+// depends on.
 var gf256Pinned = gf256PinAuto
 
 // gf256PinFirst is the pin of the first table of the architecture, the one that gf256Dispatches holds
@@ -377,9 +383,9 @@ func gf256DispatchOfPin(pin int) *gf256Dispatch {
 	return &gf256Dispatches[pin-gf256PinFirst]
 }
 
-// gf256Argument builds the coefficient argument that the kernel of a table row reads: the nibble blocks
-// of the vector length the table names. A coefficient-bit row holds its coefficients inside itself and
-// has no argument.
+// gf256Argument builds the coefficient argument that the kernel of a table row reads. The argument is the
+// nibble blocks of the vector length that the table names. A coefficient-bit row holds its coefficients
+// inside itself and has no argument.
 func gf256Argument(d *gf256Dispatch, r *gf256Row, rows matrix) []gf256Matrix {
 	if r.cbit {
 		return nil
@@ -388,13 +394,13 @@ func gf256Argument(d *gf256Dispatch, r *gf256Row, rows matrix) []gf256Matrix {
 		make([]gf256Matrix, r.inputs*r.outputs*gf256Block))
 }
 
-// genNeonMatrix fills matrix with the coefficient argument of the table kernels of the NEON targets: the
-// pair of nibble tables of the coefficient of inputs[j] in outputs[i] sits in the block of 64 bytes that
-// begins at byte 64*(j*outputs+i), in the layout gf256NibbleBlock describes.
+// genNeonMatrix fills matrix with the coefficient argument that the table kernels of the NEON targets
+// read. The pair of nibble tables of the coefficient of inputs[j] in outputs[i] sits in the block of 64
+// bytes that begins at byte 64*(j*outputs+i). The block is the one that gf256NibbleBlock fills.
 //
-// rows holds one coefficient row per output, add is the input where the coefficients of the call start,
-// and vectorLen is the vector length of the target, which is 32 for NEON. The caller gives room for
-// inputs times outputs blocks.
+// rows holds one coefficient row per output. add is the input where the coefficients of the call start.
+// vectorLen is the vector length of the target, which is 32 for NEON. The caller gives room for inputs
+// times outputs blocks.
 func genNeonMatrix(rows [][]byte, inputs, add, outputs, vectorLen int, matrix []gf256Matrix) []gf256Matrix {
 	matrix = matrix[:inputs*outputs*gf256Block]
 	for i := 0; i < outputs; i++ {
@@ -408,10 +414,10 @@ func genNeonMatrix(rows [][]byte, inputs, add, outputs, vectorLen int, matrix []
 	return matrix
 }
 
-// gf256GroupArgument builds the coefficient argument one group of a grouped coding reads: the blocks of
-// the coefficients of the inputs from inFrom on and of the outputs from outFrom on. rows holds one
-// coefficient row per output of the shape, as the coding matrix holds them, so the argument of a group
-// of outputs starts at the row of its first output.
+// gf256GroupArgument builds the coefficient argument that one group of a grouped coding reads. The
+// argument holds the blocks of the coefficients of the inputs from inFrom on and of the outputs from
+// outFrom on. rows holds one coefficient row per output of the shape, as the coding matrix holds them.
+// The argument of a group of outputs therefore starts at the row of the first output of that group.
 func gf256GroupArgument(d *gf256Dispatch, rows matrix, inputs, inFrom, outputs, outFrom int) []gf256Matrix {
 	return genNeonMatrix(rows[outFrom:], inputs, inFrom, outputs, d.nibble,
 		make([]gf256Matrix, inputs*outputs*gf256Block))

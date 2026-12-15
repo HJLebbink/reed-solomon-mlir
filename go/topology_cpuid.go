@@ -1,19 +1,19 @@
 package reedsolomon
 
-// The four numbers of the machine that [reedSolomon.tune] cuts its bytes with, read from the leaves of
-// the CPUID instruction. An Intel CPU and an AMD CPU both answer the two caches of a core and the shape
-// of its threads from that instruction, so one route serves every system that runs x86 code, and Linux
-// needs no route of its own. The numbers are the ones that the upstream package of Klaus Post reads on
-// the same processor, which is what makes a caller that moves between the two packages cut a block into
-// the same ranges.
+// This file reads the four numbers of the machine that [reedSolomon.tune] cuts its bytes with from the
+// leaves of the CPUID instruction. An Intel CPU and an AMD CPU both answer the two caches of a core and
+// the shape of its threads from that instruction. One route therefore serves every system that runs x86
+// code, and Linux needs no route of its own. The numbers are the ones upstream reads on the same
+// processor. A caller that moves between this package and upstream therefore cuts a block into the same
+// ranges.
 //
-// A CPU that has no leaf for a number leaves it unknown, and the tuning of a call then works with the
-// fixed size it holds for that number. The sizes are held as the instruction gives them, so an answer
-// of zero, which a CPU that describes its caches without naming a size for one level produces, stays
-// zero here as it does there. Both zero and [unknownCache] send the tuning to its fallback size.
+// A CPU that has no leaf for a number leaves that number unknown. The tuning of a call then works with
+// the fixed size the tuning holds for that number. The sizes are held as the instruction gives them, so
+// an answer of zero stays zero here. A CPU that describes its caches without naming a size for one level
+// produces such a zero. Both zero and [unknownCache] send the tuning to its fallback size.
 //
-// The reader of the leaves is an argument, so that a test can hand the answers of a CPU it wrote out
-// and check the reading of them on any machine. Only the x86 probe hands the instruction.
+// The reader of the leaves is an argument. A test can therefore hand the answers of a CPU the test wrote
+// out and check the reading of those answers on any machine. Only the x86 probe hands the instruction.
 
 // cpuIDReader runs CPUID with one leaf and one subleaf and returns the four registers of the answer.
 type cpuIDReader func(leaf, sub uint32) (eax, ebx, ecx, edx uint32)
@@ -32,8 +32,8 @@ const (
 	// each.
 	cpuidLeafCache = 0x04
 
-	// cpuidLeafSMT is the extended topology leaf of an Intel CPU, whose subleaf 0 counts the threads
-	// of one core and whose subleaf 1 counts the logical cores of the package.
+	// cpuidLeafSMT is the extended topology leaf of an Intel CPU. Subleaf 0 of the leaf counts the
+	// threads of one core, and subleaf 1 counts the logical cores of the package.
 	cpuidLeafSMT = 0x0b
 
 	// cpuidLeafExtMax is the leaf that reports the largest extended leaf the CPU answers.
@@ -71,11 +71,11 @@ const (
 	cpuidBitTOPEXT = 1 << 22
 
 	// cpuidBaseFamilyExt is the base family whose members add the extended family field to reach their
-	// family, which both makers use for every CPU past the first families of their own.
+	// family. Both makers use that base family for every CPU past the first families of their own.
 	cpuidBaseFamilyExt = 0xf
 
 	// cpuidAMDThreadFamily is the first AMD family that names the threads of a core in the extended
-	// core leaves, the count that the thread count of those leaves is gated on.
+	// core leaves. The thread count of those leaves is gated on that family.
 	cpuidAMDThreadFamily = 23
 
 	// cpuidCacheData is the kind a cache entry has where the cache holds the data of a core.
@@ -95,8 +95,8 @@ const (
 
 	// cpuidCacheEntries is the count of subleaves a walk of a cache leaf covers. The walk ends at the
 	// first entry that names no kind of cache, which is how a CPU says it described them all. The bound
-	// ends the walk where an answer keeps repeating the entry it already gave, which a hypervisor that
-	// ignores the subleaf does and no CPU that follows its specification does.
+	// ends the walk where an answer keeps repeating the entry the answer already gave. A hypervisor that
+	// ignores the subleaf does that, and no CPU that follows its specification does.
 	cpuidCacheEntries = 256
 )
 
@@ -113,8 +113,12 @@ const (
 )
 
 // topologyFromCPUID is the four numbers of the machine that the given reader of the CPUID leaves
-// describes: the bytes of the level one data cache of a core, the bytes of its level two cache, the
-// count of hardware threads that share one core, and the count of cores of the package.
+// describes. The four numbers are:
+//
+//   - the bytes of the level one data cache of a core.
+//   - the bytes of the level two cache of that core.
+//   - the count of hardware threads that share one core.
+//   - the count of cores of the package.
 func topologyFromCPUID(read cpuIDReader) cpuTopology {
 	maxLeaf, _, _, _ := read(cpuidLeafMax, 0)
 	vend := cpuIDVendorOf(read)
@@ -181,8 +185,8 @@ func cpuIDCacheSizes(read cpuIDReader, maxLeaf uint32, vend cpuIDVendor) (l1Data
 		}
 		_, _, ecx, _ = read(cpuidLeafAMDExt, 0)
 		l2 = int((ecx>>16)&0xffff) * cpuidKibibyte
-		// A CPU with the topology extension describes the same caches again, entry by entry, and the
-		// entry of a level says more about that level than the two fields above do.
+		// A CPU with the topology extension describes the same caches again, entry by entry. The entry
+		// of a level says more about that level than the two fields above do.
 		if maxExt < cpuidLeafAMDCache || !cpuIDHasTopology(read, maxExt) {
 			return l1Data, l2
 		}
@@ -210,9 +214,9 @@ func cpuIDHasTopology(read cpuIDReader, maxExt uint32) bool {
 }
 
 // cpuIDCacheWalk is the bytes of the level one data cache and the level two cache of the cache entries
-// that leaf names under its subleaves, where lineMask selects the bytes of one line out of the entry.
-// The walk covers [cpuidCacheEntries] subleaves and ends at the first entry that names no kind of
-// cache. A level that no entry of the walk describes answers zero.
+// that leaf names under its subleaves. lineMask selects the bytes of one line out of the entry. The walk
+// covers [cpuidCacheEntries] subleaves and ends at the first entry that names no kind of cache. A level
+// that no entry of the walk describes answers zero.
 func cpuIDCacheWalk(read cpuIDReader, leaf uint32, lineMask uint32) (l1Data int, l2 int) {
 	for sub := uint32(0); sub < cpuidCacheEntries; sub++ {
 		eax, ebx, ecx, _ := read(leaf, sub)
@@ -227,8 +231,9 @@ func cpuIDCacheWalk(read cpuIDReader, leaf uint32, lineMask uint32) (l1Data int,
 		size := line * partitions * ways * sets
 		switch (eax >> 5) & 7 {
 		case cpuidCacheLevel1:
-			// The entry of a level one cache that holds the instructions of a core, or both kinds,
-			// says nothing about the data cache, so only a data entry moves the number.
+			// The entry of a level one cache that holds the instructions of a core says nothing about
+			// the data cache. The same holds for an entry of both kinds. Only a data entry moves the
+			// number.
 			if kind == cpuidCacheData {
 				l1Data = size
 			}
@@ -246,7 +251,7 @@ func cpuIDThreadsPerCore(read cpuIDReader, maxLeaf uint32, vend cpuIDVendor) int
 		return 1
 	}
 	if maxLeaf < cpuidLeafSMT {
-		// Below the topology leaf, only an Intel CPU reports the split, and it reports it as the count
+		// Below the topology leaf, only an Intel CPU reports the split. That CPU reports it as the count
 		// of threads of the package over the count of cores of the package.
 		if vend != cpuIDVendorIntel {
 			return 1
@@ -269,8 +274,8 @@ func cpuIDThreadsPerCore(read cpuIDReader, maxLeaf uint32, vend cpuIDVendor) int
 	if ebx&0xffff != 0 {
 		return int(ebx & 0xffff)
 	}
-	// An AMD CPU of the extended core families answers the topology leaf with nothing in it and names
-	// the threads of a core in the extended topology core leaf instead.
+	// An AMD CPU of the extended core families answers the topology leaf with nothing in it. Such a CPU
+	// names the threads of a core in the extended topology core leaf instead.
 	if vend == cpuIDVendorAMD && cpuIDMayShareCore(read, maxLeaf) {
 		maxExt, _, _, _ := read(cpuidLeafExtMax, 0)
 		if maxExt >= cpuidLeafAMDThread {
@@ -283,8 +288,8 @@ func cpuIDThreadsPerCore(read cpuIDReader, maxLeaf uint32, vend cpuIDVendor) int
 }
 
 // cpuIDMayShareCore reports whether the CPU that the given reader describes is an AMD CPU whose
-// hyperthreading bit is set and whose family is the one that the extended core leaves describe, which
-// are the three conditions that the thread count of those leaves is gated on.
+// hyperthreading bit is set and whose family reaches [cpuidAMDThreadFamily]. The thread count of the
+// extended core leaves is gated on these conditions.
 func cpuIDMayShareCore(read cpuIDReader, maxLeaf uint32) bool {
 	family := cpuIDFamily(read, maxLeaf)
 	_, _, _, edx := read(cpuidLeafHints, 0)

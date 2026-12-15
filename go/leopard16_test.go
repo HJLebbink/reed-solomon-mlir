@@ -1,12 +1,12 @@
 package reedsolomon
 
-// The shape of the GF(2^16) Leopard codec as a caller sees it: the methods, their signatures, and
-// the behavior that belongs to them.
+// The shape of the GF(2^16) Leopard codec as a caller sees the codec: the method set, the signatures,
+// and the behavior that belongs to those methods.
 //
 // The byte-for-byte comparison of the codec lives in leopard16_vectors_test.go, which replays the
-// record file the Go codec wrote. What is checked here is the part a record cannot show: that the
-// codec answers through the method set a caller codes against, that the buffers it hands out are the
-// buffers it promised, and that its pools keep concurrent callers apart.
+// record file the Go codec wrote. The checks here cover the part a record cannot show. The codec
+// answers through the method set a caller codes against. The buffers the codec hands out are the
+// buffers the codec promised. The shared buffer pool of the codec keeps concurrent callers apart.
 
 import (
 	"bytes"
@@ -90,9 +90,10 @@ func TestLeopard16ShardSizeMultipleAndCounts(t *testing.T) {
 	}
 }
 
-// TestLeopard16AllocAligned checks the buffers the codec hands out for a caller that asks for them:
-// one buffer cut into the total shard count, every shard the size asked for, with room for the whole
-// 64-byte unit its elements come in, and each shard starting where the one before it ends.
+// TestLeopard16AllocAligned checks the buffers AllocAligned hands a caller. AllocAligned answers the
+// total shard count of the codec out of one allocation. Every shard has the length asked for. Every
+// shard has capacity with room for the whole 64-byte unit the elements of the codec come in. Each
+// shard starts where the capacity of the shard before it ends.
 func TestLeopard16AllocAligned(t *testing.T) {
 	for _, shape := range [][2]int{{4, 3}, {12, 4}, {300, 100}} {
 		enc := leo16Codec(t, shape[0], shape[1])
@@ -215,9 +216,11 @@ func TestLeopard16EncodeVerifyReconstruct(t *testing.T) {
 	}
 }
 
-// TestLeopard16ConcurrentCallers runs a whole block per goroutine over the same codec, which is
-// where the pools of the codec are read and written by more than one caller at a time. Every
-// goroutine has to reach the parity the single-threaded run reaches, which -race also checks.
+// TestLeopard16ConcurrentCallers runs one whole block per goroutine over the same codec. Concurrent
+// calls share the buffer pool of the default allocator of the codec. More than one caller takes
+// buffers from that pool and hands them back at the same time. Every goroutine must reach the parity
+// the single-threaded encode reached. Running the test with -race checks those buffers for a data
+// race.
 func TestLeopard16ConcurrentCallers(t *testing.T) {
 	const data, parity, size = 12, 4, 4096
 	enc := leo16Codec(t, data, parity)
@@ -259,9 +262,13 @@ func TestLeopard16ConcurrentCallers(t *testing.T) {
 	}
 }
 
-// TestLeopard16SplitLayout checks the shards Split returns: they are the data with the last one
-// padded, the parity is zeroed, every shard has a capacity equal to its length, and where the
-// caller's buffer has room for the whole block the shards are that buffer rather than new memory.
+// TestLeopard16SplitLayout checks the shards Split returns for each of five block lengths. The data
+// shards hold the block, with the last data shard padded with zeros. Every parity shard is zeroed.
+// Every shard has a capacity equal to its length, so an append to one shard cannot reach the next.
+// The test hands Split buffers with no spare room, half the room of a whole block, and a whole block
+// of spare room. With no spare room and with half the room of a whole block, some shards come from
+// memory the codec allocates itself. With a whole block of spare room, every shard stays inside the
+// buffer of the caller.
 func TestLeopard16SplitLayout(t *testing.T) {
 	const data, parity = 4, 3
 	enc := leo16Codec(t, data, parity)

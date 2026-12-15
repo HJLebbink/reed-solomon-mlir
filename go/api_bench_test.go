@@ -7,22 +7,23 @@ import (
 	"testing"
 )
 
-// The public calls that go/block_test.go leaves untimed are timed here: Verify, ReconstructSome,
-// Reconstruct of a rebuild that runs without the cache of inverted matrices, Update, EncodeIdx,
-// DecodeIdx, Join, the three calls of the streaming encoder, and the two Leopard codecs. Every row
-// counts the bytes of all the shards of the block, as the rows of go/block_test.go do. The shapes of
-// the coding calls are 4+2, 8+4 and 12+4 at the shard size that a 1 MiB block gives. The streaming
-// rows and the Leopard rows of 8+4 hold a whole 1 MiB in every shard of their shard list, which is
-// the length the streaming calls read their shards at.
+// The file times the public calls that go/block_test.go leaves untimed. The calls are Verify,
+// ReconstructSome, Reconstruct of a rebuild that runs without the cache of inverted matrices,
+// Update, EncodeIdx, DecodeIdx, and Join. The list also holds the three calls of the streaming
+// encoder and the two Leopard codecs. Every row counts the bytes of all the shards of the block,
+// as the rows of go/block_test.go do. The shapes of the coding calls are 4+2, 8+4 and 12+4 at the
+// shard size that a 1 MiB block gives. The streaming rows and the Leopard rows of 8+4 hold a whole
+// 1 MiB in every shard of their shard list. That length is the length a streaming call reads its
+// shards at.
 //
 // Most coding rows run their call on one goroutine, which is what [WithMaxGoroutines] with a count of
 // one asks for. The rows that carry the _auto suffix run the same call on the goroutines that
-// [WithAutoGoroutines] gives a shard of the block, which is the count a storage server gets when it
-// hands the codec the shard size it expects. The two rows of a call count the same bytes, so they
+// [WithAutoGoroutines] gives a shard of the block. A storage server gets that count when it hands
+// the codec the shard size it expects. The two rows of a call count the same bytes, so they
 // compare with each other and with the row of the same name in the other package.
 //
 // The file calls nothing but the exported API that the package of this repository and the upstream
-// package of Klaus Post share. Every helper of the file carries a name that upstream does not use.
+// package share. Every helper of the file carries a name that upstream does not use.
 // `cargo xtask bench --base upstream` therefore adds this same file to a copy of upstream and times the
 // two packages on the same rows under [BenchmarkAPI].
 
@@ -100,8 +101,8 @@ func apiCodec(b *testing.B, data, parity int, opts ...Option) Encoder {
 }
 
 // apiAutoCodec builds the codec of an _auto row: the shape of the row with the count of goroutines
-// that [WithAutoGoroutines] gives a shard of the block, which is the count a storage server gets when
-// it hands the codec the shard size it expects.
+// that [WithAutoGoroutines] gives a shard of the block. That count is what a storage server gets
+// when the server hands the codec the shard size it expects.
 func apiAutoCodec(b *testing.B, data, parity int) Encoder {
 	rs, err := New(data, parity, WithAutoGoroutines(benchShardSize(data)))
 	if err != nil {
@@ -177,8 +178,8 @@ func benchmarkAPIReconstructSome(b *testing.B, data, parity int) {
 	}
 }
 
-// benchmarkAPIReconstructNoCache times Reconstruct of a block that lost its first data shard with a
-// codec that keeps no cache of inverted matrices, which is the rebuild of a reader that meets one
+// benchmarkAPIReconstructNoCache times Reconstruct of a block that lost its first data shard. The
+// codec keeps no cache of inverted matrices. The row models the rebuild of a reader that meets one
 // pattern of lost shards once.
 func benchmarkAPIReconstructNoCache(b *testing.B, data, parity int) {
 	benchmarkAPIRebuild(b, data, parity, WithInversionCache(false), "reconstruct")
@@ -225,9 +226,9 @@ func apiUpdateOn(b *testing.B, data, parity int, rs Encoder) {
 	}
 }
 
-// benchmarkAPIEncodeIdx times EncodeIdx of one data shard into the parity shards of a block, which is
-// the parity a writer adds when it has one shard of the block in hand. The parity of the call is the
-// parity of that shard alone, and every further call adds the same bytes again.
+// benchmarkAPIEncodeIdx times EncodeIdx of one data shard into the parity shards of a block. That is
+// the parity a writer adds when the writer has one shard of the block in hand. The parity of the
+// call is the parity of that shard alone, and every further call adds the same bytes again.
 func benchmarkAPIEncodeIdx(b *testing.B, data, parity int) {
 	rs := apiCodec(b, data, parity)
 	full := apiBlockBytes(rs, b)
@@ -459,8 +460,9 @@ func apiStreamCodec(b *testing.B, data, parity int) StreamEncoder {
 	return enc
 }
 
-// apiStreamShards is the shard list of a streaming row: every data shard of the shape filled with the
-// bytes of one draw, and the parity that the codec of the shape codes over them.
+// apiStreamShards is the shard list of a streaming row. Every data shard of the shape holds the
+// bytes of one draw, and the parity shards hold the parity that the codec of the shape codes over
+// them.
 func apiStreamShards(b *testing.B, data, parity int) [][]byte {
 	all := make([][]byte, data+parity)
 	state := fnv1a("api-stream-shards")
@@ -496,9 +498,9 @@ func apiReaders(shards [][]byte) ([]io.Reader, []*bytes.Reader) {
 	return in, readers
 }
 
-// apiWriters is one reused buffer per shard index of the list write, and no writer for any other index
-// of the shard list, which is the shard a call neither reads nor writes. The buffers are returned beside
-// the writers so that [apiRewrite] can empty them again.
+// apiWriters is one reused buffer per shard index of the list write, and no writer for any other
+// index of the shard list. Such an index names a shard a call neither reads nor writes. apiWriters
+// returns the buffers beside the writers so that [apiRewrite] can empty them again.
 func apiWriters(write []int, shards int) ([]io.Writer, []*bytes.Buffer) {
 	out := make([]io.Writer, shards)
 	buffers := make([]*bytes.Buffer, shards)
@@ -573,9 +575,9 @@ func apiCheckShard(b *testing.B, shards, full [][]byte) {
 	}
 }
 
-// apiCheckParity fails the row when the parity that a call wrote into the shard list of got is not the
-// parity that rs codes over the data shards that the shard list of want holds. The data shards of want
-// are the ones the call was given.
+// apiCheckParity fails the row when the parity that a call wrote into the shard list of got is not
+// the parity that rs codes over the data shards of want. The data shards of want are the ones the
+// call was given.
 func apiCheckParity(b *testing.B, rs Encoder, data int, got, want [][]byte) {
 	size := len(want[0])
 	coded := make([][]byte, len(want))

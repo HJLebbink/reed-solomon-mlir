@@ -18,12 +18,11 @@ type shardRead struct {
 // readShards fills the shard buffers of dst from the readers of in, one shard after the other, and
 // is the sequential form of a round. A shard whose reader is nil is left empty, as a shard of a
 // reader that already had no byte left is. Only the readers that came to an end before the buffer was
-// full are compared with each other, because a reader that filled the buffer says nothing about where
-// the block of a shard ends. Where two of those readers stopped at different counts the round reports
-// [ErrShardSize], and the reader that failed for another reason reports itself with a
-// [StreamReadError], which is the answer of a round ahead of any other. A round in which no reader
-// handed over a byte reports [io.EOF], which is how a method of [StreamEncoder] learns that the
-// streams are done.
+// full are compared with each other. A reader that filled the buffer says nothing about where the
+// block of a shard ends. Where two of those readers stopped at different counts, the round reports
+// [ErrShardSize]. The reader that failed for another reason reports itself with a [StreamReadError],
+// which is the answer of a round ahead of any other. A round in which no reader handed over a byte
+// reports [io.EOF], which is how a method of [StreamEncoder] learns that the streams are done.
 func readShards(dst [][]byte, in []io.Reader) error {
 	if len(in) != len(dst) {
 		panic("the shard list and the reader list of a round are not of equal length")
@@ -56,7 +55,7 @@ func readShards(dst [][]byte, in []io.Reader) error {
 
 // readShardsAtOnce is the read of a round that every shard reads at a time: one goroutine per shard,
 // and the same answers as [readShards]. The anomaly of a round is the one of the lowest shard index,
-// whichever goroutine came to it first, so that the answer of a round does not depend on how the
+// whichever goroutine came to it first. The answer of a round therefore does not depend on how the
 // goroutines were scheduled.
 func readShardsAtOnce(dst [][]byte, in []io.Reader) error {
 	if len(in) != len(dst) {
@@ -98,9 +97,9 @@ func readShardsAtOnce(dst [][]byte, in []io.Reader) error {
 }
 
 // writeShards hands the shard buffers of in to the writers of out, one shard after the other, and is
-// the sequential form of a round. A shard whose writer is nil is dropped. The first writer that
-// fails ends the round with a [StreamWriteError] that names it, and so does a writer that takes
-// fewer bytes than the shard holds without reporting an error.
+// the sequential form of a round. A shard whose writer is nil is dropped. The first writer that fails
+// ends the round with a [StreamWriteError] that names the writer. A writer that takes fewer bytes than
+// the shard holds, without reporting an error, ends the round the same way.
 func writeShards(out []io.Writer, in [][]byte) error {
 	if len(out) != len(in) {
 		panic("the writer list and the shard list of a round are not of equal length")
@@ -121,9 +120,10 @@ func writeShards(out []io.Writer, in [][]byte) error {
 }
 
 // writeShardsAtOnce is the write of a round that every shard writes at a time: one goroutine per
-// shard, and the same answers as [writeShards]. Every writer of the round is handed its shard, also
-// when one of them fails, because the call cannot return before a goroutine stopped writing into a
-// buffer it no longer owns. The failure of the lowest shard index is the answer of the round.
+// shard, and the same answers as [writeShards]. The call hands every writer of the round its shard,
+// also when one of the writers fails. The call cannot return before a goroutine stopped writing into a
+// buffer the goroutine no longer owns. The failure of the lowest shard index is the answer of the
+// round.
 func writeShardsAtOnce(out []io.Writer, in [][]byte) error {
 	if len(out) != len(in) {
 		panic("the writer list and the shard list of a round are not of equal length")

@@ -1,15 +1,16 @@
 package reedsolomon
 
-// The cost of the two calls a caller of the GF(2^16) Leopard codec waits on: the encode of a block
-// and the rebuild of a block that lost as many shards as it has parity.
+// The cost of the two calls a caller of the GF(2^16) Leopard codec waits on. The first call is the
+// encode of a block. The second is the rebuild of a block that lost as many shards as the block has
+// parity.
 //
-// The shapes are a small one that fits a single transform group and one above 256 shards, which the
-// codec spreads over several groups and over several chunks of a shard, so both the plain path and
-// the chunked path of the transform are measured.
+// The shapes are a small one that fits a single transform group and one above 256 shards. The codec
+// spreads the wider shape over several groups and over several chunks of a shard. Both the plain path
+// and the chunked path of the transform are therefore measured.
 //
-// Every shape is timed under each of the ways of multiplying of leo16BenchWays, which a caller reaches
-// with the instruction set options of go/options_isa.go, so that the row names what the codec was told
-// to run. The codec is built through New, the way a caller builds it.
+// Every shape is timed under each of the ways of multiplying of leo16BenchWays. A caller reaches those
+// ways with the instruction set options of go/options_isa.go, so each row names what the codec was
+// told to run. The codec is built through New, the way a caller builds it.
 
 import (
 	"strconv"
@@ -30,8 +31,8 @@ var leo16BenchShapes = []struct {
 // that take the others away. The first way names no option, which leaves the widest set the CPU runs:
 // the set of GFNI kernels on a CPU that has the affine transform. The second takes the 512-bit register
 // set away, which leaves the set that multiplies with the affine transform on the 256-bit registers. The
-// third takes both GFNI sets away, which leaves the set of AVX2 kernels on a CPU that has AVX2, and the
-// Go loops of the package on a CPU that has neither. A build that installs no set runs the Go loops
+// third way takes both GFNI sets away. That leaves the set of AVX2 kernels on a CPU that has AVX2, and
+// the Go loops of the package on a CPU that has neither. A build that installs no set runs the Go loops
 // under every way. On arm64 the options name none of the sets of its kernels, because the CPU decides
 // between its two sets. So arm64 runs the same set under all three ways.
 var leo16BenchWays = []struct {
@@ -81,7 +82,7 @@ func BenchmarkLeopard16Reconstruct(b *testing.B) {
 						b.Fatalf("Encode: %v", err)
 					}
 					// The shards the call rebuilds are spread over the block and are as many as there
-					// is parity for, which is the most a block can lose and still be recoverable.
+					// is parity for. That is the most a block can lose and still be recoverable.
 					lost := make([]int, shape.parity)
 					for i := range lost {
 						lost[i] = i * (shape.data + shape.parity) / shape.parity % (shape.data + shape.parity)
@@ -94,8 +95,9 @@ func BenchmarkLeopard16Reconstruct(b *testing.B) {
 	}
 }
 
-// leo16BenchCodec answers the codec of GF(2^16) of the shape that New answers a caller under opts,
-// which is the way a caller asks for the field and for the instruction sets its codec may run.
+// leo16BenchCodec answers the codec of GF(2^16) of the shape that New answers a caller under opts.
+// New is the way a caller asks for the field and for the instruction sets the codec of the caller may
+// run.
 func leo16BenchCodec(b *testing.B, data, parity int, opts []Option) Encoder {
 	b.Helper()
 	enc, err := New(data, parity, append([]Option{WithLeopardGF16(true)}, opts...)...)

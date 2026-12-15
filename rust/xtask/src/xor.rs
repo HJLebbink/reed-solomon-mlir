@@ -1,26 +1,26 @@
-//! The binary XOR family: the loop that adds one buffer into another, and the loop that writes the
-//! binary XOR of two buffers into a third, written from the MLIR body `xor-body.mlir` with the steps
-//! every other kernel of this tool shares.
+//! The binary XOR family holds two loops: the loop that adds one buffer into another, and the loop
+//! that writes the binary XOR of two buffers into a third. The two loops are written from the MLIR
+//! body `xor-body.mlir`, with the steps that every other kernel of this tool shares.
 //!
-//! A codec needs the binary XOR of two buffers in four places: the transforms of GF(2^16) merge a
-//! difference into a shard, the transforms of GF(2^8) run the XOR of a butterfly layer and the layer
-//! that writes the XOR of two buffers into a third one, and the update of a shard turns the old
-//! version of a block into the difference of the two versions. Each of them runs the loop over a whole
-//! shard today, at the width of a machine word or of one byte, and the widest buffers of a block are
-//! those of a shard.
+//! A codec needs the binary XOR of two buffers in four places. The transforms of GF(2^16) merge a
+//! difference into a shard. The transforms of GF(2^8) run the XOR of a butterfly layer, and the
+//! layer that writes the XOR of two buffers into a third one. The update of a shard turns the old
+//! version of a block into the difference of the two versions. Each of these loops runs over a whole
+//! shard, at the width of a machine word or of one byte. The widest buffers of a block are those of
+//! a shard.
 //!
 //! Two forms share the body, and the two lines that name the source of each load pick which one a
-//! kernel is. The form that adds a buffer into what it writes reads the destination as one of its two
-//! sources, so one call hands the kernel two buffers. The form that writes into a third buffer reads
-//! neither of the two buffers it writes, so its call hands the kernel three. Both forms write whole
-//! groups of G bytes and leave the bytes a call holds below the last group to the caller, as the other
-//! families of this tool do.
+//! kernel is. The form that adds a buffer into what it writes reads the destination as one of its
+//! two sources, so one call hands the kernel two buffers. The form that writes into a third buffer
+//! reads neither of the two buffers it writes, so its call hands the kernel three. Both forms write
+//! whole groups of G bytes and leave the bytes a call holds below the last group to the caller, as
+//! the other families of this tool do.
 //!
-//! The lower command writes these kernels with the steps of the other kernels, into
-//! `galois_xor_amd64.s` and its Go file beside them for the two x86 targets, and into
-//! `galois_xor_arm64.s` and its Go file beside those for the NEON target. The file of the target of a
-//! family holds the two hooks the body names, which is where the loads and the stores of a data vector
-//! are written, so no family of this one needs a hook file of its own.
+//! The lower command writes these kernels with the steps of the other kernels. The two x86 targets
+//! go into `galois_xor_amd64.s` and its Go file beside that file, and the NEON target goes into
+//! `galois_xor_arm64.s` and its Go file beside that one. The file of the target of a family holds
+//! the two hooks that the body names, so the loads and the stores of a data vector are written
+//! there. No family of this one therefore needs a hook file of its own.
 
 use crate::kernels::{Kernel, KernelFamily, Target, AVX2, AVX512BW, NEON};
 use crate::lower::replace_after;
@@ -28,20 +28,20 @@ use crate::lower::replace_after;
 /// The start of the names of the generated files of the XOR family, one pair per architecture.
 pub(crate) const XOR_STEM: &str = "galois_xor";
 
-/// The body the kernels of the family share, beside the file of the target, whose two accesses of a
-/// data vector the body reads them through.
+/// The body the kernels of the family share. The file of the target supplies the two accesses of a
+/// data vector that the body calls.
 pub(crate) const XOR_BODY_FILE: &str = "xor-body.mlir";
 
 /// Starts the comment that names a line of the XOR body the lower command rewrites.
 pub(crate) const XOR_MARKER: &str = "// xor:";
 
-/// The Go arguments of a kernel of the form that writes into a third buffer, in the order of the
-/// registers of the target, at the offset of the argument frame where the compiler left each. A slice
-/// takes three words of that frame, the pointer, the length and the capacity, so the pointer of the
-/// buffer that follows one stands 24 bytes above the pointer of its neighbour. The byte count of a call
-/// is the length of the buffer the kernel writes, which the glue reads from the word beside its
-/// pointer: a call of the family is given buffers of one length, so that length is the count of bytes
-/// every one of its loads reaches.
+/// The Go arguments of a kernel of the form that writes into a third buffer. The list is in the
+/// order of the registers of the target, and each entry carries the offset in the argument frame
+/// where the compiler left that argument. A slice takes three words of that frame: the pointer, the
+/// length and the capacity. The pointer of a buffer therefore stands 24 bytes above the pointer of
+/// the buffer before it. The glue reads the byte count of a call from the word beside the pointer of
+/// the buffer the kernel writes. Every buffer of a call of the family has one length, so that length
+/// is the count of bytes that every load of the kernel reaches.
 const XOR_ARGS_TO: &[(&str, i32)] = &[
     ("dst_base", 0),
     ("left_base", 24),
@@ -53,17 +53,22 @@ const XOR_ARGS_TO: &[(&str, i32)] = &[
 /// the source beside it, and the length of the destination.
 const XOR_ARGS_INTO: &[(&str, i32)] = &[("dst_base", 0), ("src_base", 24), ("dst_len", 8)];
 
-/// One form of the family: the part of a kernel name that names it, the two pointers of the body that
-/// its loads read, the parameters those pointers give the kernel function, the arguments the glue
-/// loads, and the two sentences of the comment that say what the form writes.
+/// One form of the family. The fields carry:
+///
+/// - The part of a kernel name that names the form.
+/// - The two pointers of the body that the loads of the form read.
+/// - The parameters those pointers give the kernel function.
+/// - The arguments the glue loads.
+/// - The two sentences of the comment that say what the form writes.
 pub(crate) struct XorForm {
     pub name: &'static str,
     pub sources: [&'static str; 2],
     pub params: &'static str,
     pub decl: &'static str,
     pub args: &'static [(&'static str, i32)],
-    /// The size of the argument frame Go builds for the declaration, which the `TEXT` line of the glue
-    /// has to repeat: 24 bytes for every slice, whether or not the glue reads the word of its capacity.
+    /// The size of the argument frame Go builds for the declaration. The `TEXT` line of the glue has
+    /// to repeat that size: 24 bytes for every slice, whether or not the glue reads the word of the
+    /// capacity of that slice.
     pub frame: i32,
     /// Says what the form computes, after the name of one of its kernels.
     pub lead: &'static str,
@@ -104,8 +109,12 @@ pub(crate) struct XorKernel {
     pub form: &'static XorForm,
 }
 
-/// One target of the family: the target, the prefix of the names of its kernels, the words their
-/// comments use for the registers they write on, and the settings of the U knob the command writes.
+/// One target of the family. The fields carry:
+///
+/// - The target.
+/// - The prefix of the names of the kernels of the target.
+/// - The words the comments of those kernels use for the registers they write on.
+/// - The settings of the U knob that the command writes.
 pub(crate) struct XorFamily {
     pub t: &'static Target,
     pub prefix: &'static str,
@@ -113,26 +122,28 @@ pub(crate) struct XorFamily {
     pub vectors: &'static [i32],
 }
 
-/// The targets the kernels of the family are written for. A binary XOR needs no multiply and no table,
-/// so the widest target of an architecture is the one its family is written on: AVX-512 with no GFNI,
-/// because the widest XOR of x86 is one instruction of the AVX-512 foundation, and the 128-bit registers
-/// of Advanced SIMD, which is the vector base of every arm64 CPU this package runs on. The setting of
-/// the U knob of a family is the one that measured fastest on the machines of the target. The comment
-/// beside the setting names the setting, the sizes and the cores the setting was timed at.
+/// The targets the kernels of the family are written for. A binary XOR needs no multiply and no
+/// table, so the widest target of an architecture is the one its family is written on. The x86
+/// family takes AVX-512 without GFNI, because the widest XOR of x86 is one instruction of the
+/// AVX-512 foundation. The arm64 family takes the 128-bit registers of Advanced SIMD, which is the
+/// vector base of every arm64 CPU this package runs on. The setting of the U knob of a family is the
+/// one that measured fastest on the machines of the target. The comment beside the setting names the
+/// setting, the sizes and the cores the setting was timed at.
 pub(crate) static XOR_FAMILIES: &[&XorFamily] = &[
     &XorFamily {
         t: &AVX512BW,
         prefix: "xorAvx512",
         phrase: "on the 512-bit registers of AVX-512",
         // The setting of the U knob that ran fastest on core 2 of an Intel Core
-        // i9-11900K, at 4096 and at 87360 bytes: one data vector, so one iteration of the block loop
-        // covers 64 bytes. That is the unit of a shard of both Leopard codecs, which leaves no byte of a
-        // chunk of a shard to the loop of xor_kernel.go. The medians of five runs of the form that adds a
-        // buffer into what it writes were 163841 MB/s at 4096 bytes and 78546 at 87360, and of the form
-        // that writes into a third buffer 158749 and 55113; the eight-byte loop of this package gave
-        // 16580 and 17266. No setting of the knob lost more than 1.9 percent of any other at either size,
-        // because the loop already reads and writes a register of the width per instruction, so the
-        // family keeps the narrowest iteration, the one that hands no tail to the loop.
+        // i9-11900K, at 4096 and at 87360 bytes. The setting is one data vector, so one iteration of
+        // the block loop covers 64 bytes. That count is the unit of a shard of both Leopard codecs,
+        // which leaves no byte of a chunk of a shard to the loop of xor_kernel.go. The medians of
+        // five runs of the form that adds a buffer into what it writes were 163841 MB/s at 4096
+        // bytes and 78546 at 87360. The medians of the form that writes into a third buffer were
+        // 158749 and 55113. The eight-byte loop of this package gave 16580 and 17266. No setting of
+        // the knob lost more than 1.9 percent of any other at either size, because the loop already
+        // reads and writes a register of the width per instruction. The family therefore keeps the
+        // narrowest iteration, the one that hands no tail to the loop.
         vectors: &[1],
     },
     &XorFamily {
@@ -140,14 +151,15 @@ pub(crate) static XOR_FAMILIES: &[&XorFamily] = &[
         prefix: "xorAvx2",
         phrase: "on the 256-bit registers of AVX2",
         // The setting of the U knob that ran fastest on core 2 of an Intel Core
-        // i9-11900K, beside the AVX-512 family above, in the same five-run medians of the same two
-        // sizes: four data vectors, so one iteration of the block loop covers 128 bytes. The medians
-        // of the form that adds a buffer into what it writes were 102986 MB/s at 4096 bytes and 71867
-        // at 87360, and of the form that writes into a third buffer 101099 and 58288; the eight-byte
-        // loop of this package gave 16553 and 17376. One vector lost 7.11 percent of the widest
-        // setting at 4096 bytes of the first form, four vectors 0.76 percent of it at the same size
-        // of either form, and eight vectors 1.31 percent at 87360 bytes of the first form, so the
-        // family keeps the middle of the four.
+        // i9-11900K. The medians come from five runs at the same two sizes, taken beside the AVX-512
+        // family above. The setting is four data vectors, so one iteration of the block loop covers
+        // 128 bytes. The medians of the form that adds a buffer into what it writes were 102986 MB/s
+        // at 4096 bytes and 71867 at 87360. The medians of the form that writes into a third buffer
+        // were 101099 and 58288. The eight-byte loop of this package gave 16553 and 17376. One vector
+        // lost 7.11 percent of the widest setting at 4096 bytes of the first form. Four vectors lost
+        // 0.76 percent of the widest setting at the same size of either form. Eight vectors lost
+        // 1.31 percent of the widest setting at 87360 bytes of the first form. The family therefore
+        // keeps the middle of the four.
         vectors: &[4],
     },
     &XorFamily {
@@ -155,17 +167,19 @@ pub(crate) static XOR_FAMILIES: &[&XorFamily] = &[
         prefix: "xorNeon",
         phrase: "on the 128-bit registers of Advanced SIMD",
         // The setting of the U knob that ran fastest on both cores of the GB10 at 4096 and at 87360
-        // bytes: four data vectors, so one iteration of the block loop covers 64 bytes, which is the unit
-        // of a shard of both Leopard codecs and leaves no byte of a chunk of a shard to the loop of
-        // xor_kernel.go. The choice belongs to core 2 (the Cortex-A725), where the unroll is what carries
-        // the call: the medians of five runs of the form that adds a buffer into what it writes were
-        // 34379, 37354, 40254 and 40200 MB/s at 4096 bytes for one, two, four and eight vectors, and of
-        // the form that writes into a third buffer 31320, 34313, 37737 and 38630, so four vectors gave 17
-        // and 20 percent more than one of them. On core 8 (the Cortex-X925) the four settings of either
-        // form came within 1.3 percent of the widest of them at either size. Four vectors lost the least
-        // of the four settings wherever a call landed, 2.3 percent at 4096 bytes on core 2, where eight
-        // vectors lost 2.4 percent at 87360 bytes of the same core. The eight-byte loop of this package
-        // gave 10207 and 10604 MB/s on core 2 and 18829 and 19015 on core 8.
+        // bytes. The setting is four data vectors, so one iteration of the block loop covers 64
+        // bytes. That count is the unit of a shard of both Leopard codecs, and it leaves no byte of
+        // a chunk of a shard to the loop of xor_kernel.go. Core 2 (the Cortex-A725) decides the
+        // choice, because there the unroll is what carries the call. The medians of five runs of the
+        // form that adds a buffer into what it writes give the four settings at 4096 bytes. One
+        // vector gave 34379 MB/s, two gave 37354, four gave 40254 and eight gave 40200. The medians
+        // of the form that writes into a third buffer were 31320, 34313, 37737 and 38630 at the same
+        // size. Four vectors gave 17 and 20 percent more than one vector. On core 8 (the
+        // Cortex-X925) the four settings of either form came within 1.3 percent of the widest of
+        // them at either size. Four vectors lost the least of the four settings wherever a call
+        // landed: 2.3 percent at 4096 bytes on core 2. Eight vectors lost 2.4 percent at 87360 bytes
+        // on the same core. The eight-byte loop of this package gave 10207 and 10604 MB/s on core 2
+        // and 18829 and 19015 on core 8.
         vectors: &[4],
     },
 ];
@@ -181,9 +195,9 @@ pub(crate) fn xor_kernels_of(f: &'static XorFamily) -> Vec<Kernel> {
     out
 }
 
-/// The kernel of the family `f`, the form `form` and `vectors` data vectors of one target per group:
-/// the body, the arguments and the name of the family, with the bytes of a group set by the target and
-/// by the setting of the U knob.
+/// Builds the kernel of the family `f`, the form `form`, and `vectors` data vectors of the target
+/// per group. The body, the arguments and the name come from the family. The target and the setting
+/// of the U knob set the bytes of one group.
 pub(crate) fn xor_kernel(f: &'static XorFamily, form: &'static XorForm, vectors: i32) -> Kernel {
     let mut k = Kernel::blank(
         f.t,
@@ -206,9 +220,10 @@ pub(crate) fn xor_kernel(f: &'static XorFamily, form: &'static XorForm, vectors:
 fn xor_doc_text(k: &Kernel) -> String {
     let xor = k.xor().expect("a kernel of the XOR family names its form");
     format!(
-        "{} {}, {} bytes at a time, {}. One iteration of the block loop reads {} bytes of each source \
-         of the call and writes that count into the destination. {} A kernel writes whole groups of {} \
-         bytes, so the bytes a call leaves below one group, from n>>{}<<{} on, are left as they were.",
+        "{} {}. The kernel writes {} bytes at a time, {}. One iteration of the block loop reads {} \
+         bytes of each source of the call and writes that count into the destination. {} A kernel \
+         writes whole groups of {} bytes, so the bytes a call leaves below one group, from \
+         n>>{}<<{} on, are left as they were.",
         k.name,
         xor.form.lead,
         k.bytes(),
@@ -221,9 +236,9 @@ fn xor_doc_text(k: &Kernel) -> String {
     )
 }
 
-/// Returns the code of a marked line of the XOR body, as `k` wants it. The line keeps its own text and
-/// only the number or the name the marker stands for goes in, so the body stays the one place its loop
-/// and its constants are written.
+/// Returns the code of a marked line of the XOR body, as `k` wants it. The line keeps its own text,
+/// and only the number or the name the marker stands for goes in. The body therefore stays the one
+/// place that writes its loop and its constants.
 pub(crate) fn xor_marked(k: &Kernel, code: &str, mark: &str) -> Result<String, String> {
     let xor = k
         .xor()
@@ -248,8 +263,9 @@ pub(crate) fn xor_marked(k: &Kernel, code: &str, mark: &str) -> Result<String, S
     }
 }
 
-/// Returns the line with the parameters of its first function between the parentheses set to `params`,
-/// which is how a form of the family names the buffers and the length its kernel is entered with.
+/// Returns the line with the parameters of its first function, between the parentheses, set to
+/// `params`. A form of the family names the buffers and the length that its kernel is entered with
+/// in those parameters.
 fn replace_params(line: &str, params: &str) -> Result<String, String> {
     let open = line
         .find('(')
@@ -261,9 +277,10 @@ fn replace_params(line: &str, params: &str) -> Result<String, String> {
     Ok(format!("{}{params}{}", &line[..open + 1], &line[close..]))
 }
 
-/// Returns the line with the name that follows `anchor` set to `name`, which is how a form of the
-/// family says which buffer one of its two loads reads. The anchor ends at the percent of the name, so
-/// a line whose access changed fails the run instead of lowering a kernel that reads another buffer.
+/// Returns the line with the name that follows `anchor` set to `name`. That is how a form of the
+/// family says which buffer one of its two loads reads. The anchor ends at the percent of the name,
+/// so a line whose access changed fails the run instead of lowering a kernel that reads another
+/// buffer.
 fn replace_operand(line: &str, anchor: &str, name: &str) -> Result<String, String> {
     let at = line
         .find(anchor)
@@ -315,7 +332,8 @@ mod tests {
     }
 
     /// Checks that the arguments of a form name the buffers of its declaration at the offsets the
-    /// compiler leaves them, and that the frame the glue declares covers every argument it reads.
+    /// compiler leaves them. The test also checks that the frame the glue declares covers every
+    /// argument the glue reads.
     #[test]
     fn the_arguments_of_a_form_are_those_of_its_declaration() {
         for f in XOR_FAMILIES {
@@ -331,8 +349,9 @@ mod tests {
                         );
                     }
                     // The frame the `TEXT` line declares is the one the Go declaration of the form
-                    // builds: 24 bytes for every buffer of the call, whether or not the glue reads the
-                    // word of that buffer's capacity, and one length argument below the last pointer.
+                    // builds. The frame holds 24 bytes for every buffer of the call, whether or not
+                    // the glue reads the word of the capacity of that buffer. One length argument
+                    // stands below the last pointer.
                     let buffers = form.args.len() as i32 - 1;
                     assert_eq!(arg_size(&k), buffers * 24, "{}", k.name);
                     assert_eq!(arg_size(&k), form.frame, "{}", k.name);
@@ -341,8 +360,8 @@ mod tests {
         }
     }
 
-    /// Covers every marked line of the body with every kernel of the family, which is where a knob the
-    /// family does not carry shows up as an error of the lowering.
+    /// Covers every marked line of the body with every kernel of the family. A knob the family does
+    /// not carry shows up here as an error of the lowering.
     #[test]
     fn markers_of_the_body_name_a_knob() {
         let dir = mlir_dir();
@@ -374,8 +393,8 @@ mod tests {
         }
     }
 
-    /// The body of the form that adds a buffer into what it writes reads the destination as one of its
-    /// two sources, and the body of the form that writes into a third buffer reads neither source it
+    /// The body of the form that adds a buffer into what it writes reads the destination as one of
+    /// its two sources. The body of the form that writes into a third buffer reads neither source it
     /// writes.
     #[test]
     fn a_form_names_its_own_two_sources() {
@@ -456,7 +475,7 @@ mod tests {
     }
 
     /// Checks the MLIR of one kernel of each family for the constants the generator wrote into the
-    /// marked lines, which is where a knob the family carries wrongly shows up in the body.
+    /// marked lines. A knob that the family should not carry shows up in the body here.
     #[test]
     fn kernel_text_holds_the_constants_of_the_family() {
         for f in XOR_FAMILIES {

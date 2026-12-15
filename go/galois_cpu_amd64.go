@@ -6,9 +6,9 @@ package reedsolomon
 // the detection once at package start, and the dispatch reads the four plain variables back.
 //
 // A table runs only where the CPU reports the features of its kernels and the operating system keeps
-// the register state those features need. A CPU bit without its operating system state does not
-// count: a kernel that runs an instruction whose state the operating system neither saves nor
-// restores corrupts the program it runs in.
+// the register state those features need. A CPU bit without its operating system state does not count.
+// A kernel that runs an instruction whose state the operating system neither saves nor restores
+// corrupts the program the kernel runs in.
 
 var (
 	// cpuAvx2 is true where the CPU has AVX2 and the operating system keeps the AVX register state,
@@ -20,7 +20,8 @@ var (
 	cpuGfni256 bool
 
 	// cpuAvx512BW is true where the CPU has AVX-512 F, BW and VL and the two scalar bit-manipulation
-	// sets, and the operating system keeps the AVX-512 register state on top of cpuAvx2.
+	// sets. The check also requires that the operating system keeps the AVX-512 register state on top of
+	// cpuAvx2.
 	cpuAvx512BW bool
 
 	// cpuGfni512 is true where the CPU has GFNI on top of the AVX-512 of cpuAvx512BW, with AVX-512
@@ -86,13 +87,13 @@ const (
 	// registers and the upper halves of the wide vector registers.
 	xcrAVX512 = 1<<5 | 1<<6 | 1<<7
 
-	// cpuHintVector is the pair of bits of leaf 1 ECX that every table asks for: the AVX
-	// instructions, and OSXSAVE, which is what makes the read of the register state below legal.
+	// cpuHintVector is the pair of bits of leaf 1 ECX that every table asks for: the AVX instructions
+	// and OSXSAVE. The OSXSAVE bit is what makes the read of the register state below legal.
 	cpuHintVector = cpuHintAVX | cpuHintOSXSAVE
 
 	// cpuFeature512Gate is the feature set that the two tables of that width ask the CPU for: the
-	// AVX-512 triple, and the two scalar bit-manipulation sets that the masked tails of those tables
-	// run. The table with GFNI answers with DQ on top of it.
+	// AVX-512 triple and the two scalar bit-manipulation sets. The masked tails of those tables run the
+	// scalar sets. The table with GFNI answers with DQ on top of it.
 	cpuFeature512Gate = cpuFeature512F | cpuFeature512BW | cpuFeature512VL |
 		cpuFeatureBMI1 | cpuFeatureBMI2
 
@@ -126,7 +127,7 @@ func detectCPU() {
 	cpuGfni256 = gfni
 	// The two AVX-512 tables ask for their features of the CPU and for the register state of the
 	// operating system. macOS enables that state lazily, so XCR0 can lack the AVX-512 bits on a CPU
-	// that reports AVX-512; the check below then leaves both AVX-512 tables out, and an encoder runs
+	// that reports AVX-512. The check below then leaves both AVX-512 tables out. An encoder then runs
 	// one of the tables that need no AVX-512 state.
 	if ebx&cpuFeature512Gate != cpuFeature512Gate {
 		return

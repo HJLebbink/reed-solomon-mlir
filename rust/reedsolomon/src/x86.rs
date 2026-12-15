@@ -1,8 +1,9 @@
 //! The kernel that runs the generated machine code of the four dispatch tables of amd64.
 //!
-//! The four sibling files that `cargo xtask lower` wrote hold that machine code, from the one run of LLVM that
-//! wrote the Go assembly, so nothing here builds anything at build time. The module `machine` picks and runs
-//! the kernels of a coding. A coding walks the tables the CPU runs in the order of the Go package.
+//! The four sibling files that `cargo xtask lower` wrote hold that machine code. Those files come from
+//! the one run of LLVM that wrote the Go assembly, so nothing here builds anything at build time. The
+//! module `machine` picks and runs the kernels of a coding. A coding walks the tables the CPU runs in
+//! the order of the Go package.
 
 use crate::machine::{Dispatch, Kernels};
 use crate::Kernel;
@@ -225,9 +226,9 @@ impl X86Kernel {
         Self::pinned(Table::Auto)
     }
 
-    /// Builds the kernel that puts one table at the head of the order, which is how a test runs the table of a
-    /// narrower target on a CPU with wider ones. The features are read once here, so no call reads them per
-    /// block.
+    /// Builds the kernel that puts one table at the head of the order. A test uses this to run the
+    /// table of a narrower target on a CPU with wider ones. The features are read once here, so no
+    /// call reads them per block.
     ///
     /// # Panics
     ///

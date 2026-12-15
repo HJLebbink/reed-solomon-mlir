@@ -103,7 +103,7 @@ The tool stops with an error when a kernel:
 with one file per kernel step, named after the kernel. The flag
 `--work` names that directory, which is `target/xtask` under `rust/` when the flag names none. The
 check then compares every generated file of the run with the file of the same name in the package
-that `--out` names, and the check writes nothing into that package. The carriage returns of both
+that `--out` names. The check writes nothing into that package. The carriage returns of both
 texts go away before the comparison, because a Windows checkout can hold CRLF where the tool wrote
 LF. The check fails and names every file that differs, together with every generated file the
 package is missing. The directory of the run goes away when the run ends, whether the check passed
@@ -134,8 +134,9 @@ The first line of each file names this repository as the generator.
 
 The six files of the Rust crate hold the machine code of every kernel that a row, a kernel pair or a
 masked tail of the six dispatch tables names. A pair of the AVX2 table whose setting covers more than
-one piece of the work of upstream names four kernels: the two builds of its narrow pass and the two
-builds of its wide pass. Each kernel is one operand of a `core::arch::global_asm!` call. The bytes
+one piece of the work of upstream names four kernels. The pair names the two builds of the narrow
+pass and the two builds of the wide pass. Each kernel is one operand of a `core::arch::global_asm!`
+call. The bytes
 come from the same run that writes the Go files, so both languages always run the same build of a
 kernel.
 

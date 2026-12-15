@@ -14,7 +14,7 @@ import (
 // The cases, the generator and the calls are in minio_shapes_shared_test.go, which the writer
 // compiles too.
 //
-// A MinIO erasure set has at most 16 drives and allows at most half of them as parity, so the shapes
+// A MinIO erasure set has at most 16 drives and allows at most half of them as parity. The shapes
 // are those of 1 to 15 data shards and 1 to 8 parity shards with no more parity than data: 64
 // shapes. For every one of the 64 shapes the file holds the parity that Encode answers with at six
 // shard sizes. One of the six sizes is the size one shard of a 1 MiB block has. The file holds the
@@ -24,15 +24,16 @@ import (
 //
 // The bytes a call read are not in the file: minioShapeFill builds them here and in the writer the
 // same way, so a record holds only the answer. A rebuild record holds the digest of the whole shard
-// list as the caller sees it after the call, so two things fail the record: a shard the call wrote
-// when the call should have left the shard alone, and a shard the call left empty when the call
-// should have filled the shard.
+// list as the caller sees it after the call. Two things fail such a record. The first is a shard the
+// call wrote when the call should have left the shard alone. The second is a shard the call left
+// empty when the call should have filled the shard.
 //
 // The file lies under testdata of this directory, so no build of the package compiles anything
 // there. A copy of the package that travels without the file skips these tests.
 
 // minioShapesFile is the record file, relative to this directory, and minioShapeMagic the bytes that
-// start it. The flag names another file, which is how a run replays a file it just wrote.
+// start it. The minioShapesPath flag names another file, which is how a run replays a file it just
+// wrote.
 const minioShapesFile = "testdata/minio_shapes.bin"
 
 var minioShapesPath = flag.String("minio-shapes", "",
@@ -40,8 +41,8 @@ var minioShapesPath = flag.String("minio-shapes", "",
 
 // minioShapeCodec is the codec of a shape as the package builds it: New of the shape with no option.
 // The run of the portable kernel hands the codec the plain Go multiply instead of the kernel that
-// New picked, so that the same records answer on the table the CPU picked and on the kernel that
-// needs no instruction set beyond the base of the target.
+// New picked. The same records then answer on the table the CPU picked and on the kernel that needs
+// no instruction set beyond the base of the target.
 func minioShapeCodec(data, parity int, portable bool) Encoder {
 	enc, err := New(data, parity)
 	if err != nil {
@@ -148,8 +149,9 @@ func minioShapeReadAnswer(c *recordCursor, rec *minioShapeRecord, parity int) {
 	}
 }
 
-// minioShapeHeader is the table the records were written from, read from the file so that the replay
-// runs over what the writer recorded rather than over what this file alone would have chosen.
+// minioShapeHeader is the table the records were written from. The replay reads it from the file,
+// so the replay runs over what the writer recorded and not over what this file alone would have
+// chosen.
 type minioShapeHeader struct {
 	inlineLimit int
 	sample      int
@@ -163,8 +165,8 @@ type minioShapeHeader struct {
 // minioShapeReadHeader reads the header and checks every part of it against the rules that drew it.
 //
 // The invariant the test guards: the shapes, the shard sizes and the sampled loss patterns of the
-// file are those that the rules of this package give, so that the replay and the writer agree on the
-// call before they compare an answer.
+// file are those that the rules of this package give. The replay and the writer therefore agree on
+// the call before they compare an answer.
 func minioShapeReadHeader(c *recordCursor) minioShapeHeader {
 	var h minioShapeHeader
 	c.literal(minioShapeMagic)
@@ -374,11 +376,12 @@ func minioShapeReplay(t *testing.T, portable bool) {
 }
 
 // TestMinIOShapeRecordsOnTheCPUKernel replays the records of the shapes that a MinIO erasure set can
-// use on the codec that New builds for this CPU, with the kernel that its dispatch table picks.
+// use. The replay runs on the codec that New builds for this CPU, with the kernel that its dispatch
+// table picks.
 //
-// The invariant the test guards: for every shape of a MinIO erasure set and every shard size of a
-// block, the parity that this package writes is the parity upstream wrote, byte for byte, and a
-// shard the call was not told to write keeps its bytes.
+// The invariant the test guards: for every shape of a MinIO erasure set and every block shard size,
+// this package writes the parity upstream wrote, byte for byte. A shard
+// the call was not told to write keeps its bytes.
 func TestMinIOShapeRecordsOnTheCPUKernel(t *testing.T) {
 	minioShapeReplay(t, false)
 }
@@ -387,8 +390,8 @@ func TestMinIOShapeRecordsOnTheCPUKernel(t *testing.T) {
 // package.
 //
 // The invariant the test guards: the portable kernel alone answers the parity and the rebuild of
-// every shape with the bytes upstream answered with, so a shape without a dispatch row
-// loses speed and never correctness.
+// every shape with the bytes upstream answered with. A shape without a dispatch row therefore loses
+// speed and never correctness.
 func TestMinIOShapeRecordsOnThePortableKernel(t *testing.T) {
 	minioShapeReplay(t, true)
 }

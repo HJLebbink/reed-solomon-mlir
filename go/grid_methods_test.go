@@ -29,10 +29,10 @@ import (
 // +portable where the portable kernel writes them.
 //
 // The flag -no-sha3 has the name upstream gives the flag that takes its NEON kernels with the ternary
-// XOR out of the run; see the TestMain of reedsolomon_test.go of the upstream package. Here it pins the
-// choice of [New] to the dispatch table of the cores without SHA3, before the benchmark of a row builds
-// a codec, so every codec of the binary runs that table. The flag exists on both architectures and takes
-// a table away on arm64 only, because no table of amd64 is built with that extension.
+// XOR out of the run. Here it pins the choice of [New] to the dispatch table of the cores without SHA3,
+// before the benchmark of a row builds a codec, so every codec of the binary runs that table. The flag
+// exists on both architectures and takes a table away on arm64 only, because no table of amd64 is built
+// with that extension.
 
 // gridNoSHA3 is the test flag that takes the ternary XOR of the SHA3 extension out of the run, which is
 // the name the test flag of the upstream package carries.
@@ -105,17 +105,17 @@ func TestGF256GridMethods(t *testing.T) {
 	}
 	rows := gridMethodRows(t)
 	seen := make(map[string]bool, len(rows))
-	for _, r := range rows {
-		if seen[r.name] {
-			t.Errorf("the row %s is listed twice", r.name)
+	for _, row := range rows {
+		if seen[row.name] {
+			t.Errorf("the row %s is listed twice", row.name)
 		}
-		seen[r.name] = true
-		if r.method == "" {
-			t.Errorf("the row %s names no method", r.name)
+		seen[row.name] = true
+		if row.method == "" {
+			t.Errorf("the row %s names no method", row.name)
 		}
 	}
-	for _, sp := range benchGridShapes {
-		data, parity := sp[0], sp[1]
+	for _, shapePair := range benchGridShapes {
+		data, parity := shapePair[0], shapePair[1]
 		shape := benchShapeName(data, parity)
 		if !seen["BenchmarkBlock/"+shape] {
 			t.Errorf("the shape %s holds no encode row", shape)
@@ -132,12 +132,12 @@ func TestGF256GridMethods(t *testing.T) {
 	// The tables the CPU of the run serves, which is what tells the tool of the bench command which
 	// instruction sets the machine has before it answers what upstream runs on it.
 	for i := range gf256Dispatches {
-		if d := &gf256Dispatches[i]; d.ready() {
-			fmt.Println(gridTablePrefix + d.name)
+		if table := &gf256Dispatches[i]; table.ready() {
+			fmt.Println(gridTablePrefix + table.name)
 		}
 	}
-	for _, r := range rows {
-		fmt.Println(gridMethodPrefix + r.name + "\t" + r.method)
+	for _, row := range rows {
+		fmt.Println(gridMethodPrefix + row.name + "\t" + row.method)
 	}
 }
 
@@ -157,22 +157,22 @@ func gridMethodRows(t *testing.T) []gridMethodLine {
 	add := func(name, method string) {
 		rows = append(rows, gridMethodLine{name: name, method: method})
 	}
-	for _, sp := range benchGridShapes {
-		data, parity := sp[0], sp[1]
+	for _, shapePair := range benchGridShapes {
+		data, parity := shapePair[0], shapePair[1]
 		shape := benchShapeName(data, parity)
 		shard := benchShardSize(data)
 		// The codec of the rows of BenchmarkBlock and BenchmarkReconstruct carries no instruction set
 		// option, which is the state of a codec built without any of them.
-		rs := gridCodec(t, nil, data, parity)
-		add("BenchmarkBlock/"+shape, gridEncodeMethod(rs, shard))
+		codec := gridCodec(t, nil, data, parity)
+		add("BenchmarkBlock/"+shape, gridEncodeMethod(codec, shard))
 		for _, c := range benchRebuildCases(data, parity) {
-			add("BenchmarkReconstruct/"+shape+"/"+c.name, gridRebuildMethod(rs, data, parity, c, shard))
+			add("BenchmarkReconstruct/"+shape+"/"+c.name, gridRebuildMethod(codec, data, parity, c, shard))
 		}
 		for _, set := range isaBenchSets {
 			head := "BenchmarkISA/" + set.name + "/"
-			rs := gridCodec(t, set.opts, data, parity)
+			setCodec := gridCodec(t, set.opts, data, parity)
 			add(head+"split/"+shape+"/g1", gridNoCoding)
-			add(head+"encode/"+shape+"/g1", gridEncodeMethod(rs, shard))
+			add(head+"encode/"+shape+"/g1", gridEncodeMethod(setCodec, shard))
 			for _, call := range isaBenchCalls {
 				if !isaBenchFits(call, data, parity) || call.lost == 0 {
 					continue
@@ -183,7 +183,7 @@ func gridMethodRows(t *testing.T) []gridMethodLine {
 				}
 				dataOnly := call.mode == isaBenchReconstructData
 				add(head+call.name+"/"+shape+"/g1",
-					gridRebuildCodingMethod(rs, data, parity, lost, dataOnly, shard))
+					gridRebuildCodingMethod(setCodec, data, parity, lost, dataOnly, shard))
 			}
 		}
 	}
@@ -191,8 +191,8 @@ func gridMethodRows(t *testing.T) []gridMethodLine {
 }
 
 // gridShapeOf is the shape a codec was built for.
-func gridShapeOf(rs *reedSolomon) (data, parity int) {
-	return rs.dataShards, rs.parityShards
+func gridShapeOf(codec *reedSolomon) (data, parity int) {
+	return codec.dataShards, codec.parityShards
 }
 
 // gridCodec builds the codec of a row: the shape with the goroutine option every grid row carries and the
@@ -201,11 +201,11 @@ func gridCodec(t *testing.T, opts []Option, data, parity int) *reedSolomon {
 	all := make([]Option, 0, len(opts)+1)
 	all = append(all, opts...)
 	all = append(all, WithMaxGoroutines(1))
-	rs, err := New(data, parity, all...)
+	encoder, err := New(data, parity, all...)
 	if err != nil {
 		t.Fatalf("the shape %dx%d does not build: %v", data, parity, err)
 	}
-	codec, ok := rs.(*reedSolomon)
+	codec, ok := encoder.(*reedSolomon)
 	if !ok {
 		t.Fatalf("the codec of %dx%d is no *reedSolomon", data, parity)
 	}
@@ -216,48 +216,49 @@ func gridCodec(t *testing.T, opts []Option, data, parity int) *reedSolomon {
 // of kernel pairs that cover the shape where no row serves it, the copy that a coding of nothing but ones
 // is, or the portable kernel where no dispatch table serves the CPU. shard is the bytes one shard of the
 // block of the row holds, which is the range a coding of a grid row covers in one call.
-func gridEncodeMethod(rs *reedSolomon, shard int) string {
-	data, parity := gridShapeOf(rs)
-	if onesCoding(rs.parityCoefs, make([][]byte, data), make([][]byte, parity), true) {
+func gridEncodeMethod(codec *reedSolomon, shard int) string {
+	data, parity := gridShapeOf(codec)
+	if onesCoding(codec.parityCoefs, make([][]byte, data), make([][]byte, parity), true) {
 		return gridOnesCoding
 	}
-	k, ok := rs.kern.(*gf256Kernel)
+	kernel, ok := codec.kern.(*gf256Kernel)
 	if !ok {
 		return gridPortable
 	}
-	if k.row != nil {
+	if kernel.row != nil {
 		kind := "table"
-		if k.row.cbit {
+		if kernel.row.cbit {
 			kind = "cbit"
 		}
-		return gridRowMethod(gridTableNameOfRow(k.tables, k.row), kind, k.row.name, k.row.bytes,
-			k.row.tail != nil, shard)
+		return gridRowMethod(gridTableNameOfRow(kernel.tables, kernel.row), kind, kernel.row.name,
+			kernel.row.bytes, kernel.row.tail != nil, shard)
 	}
-	return gridGroupedMethod(k.tables, matrix(rs.parity), data, parity, rs.parityCoefs, true, shard)
+	return gridGroupedMethod(kernel.tables, matrix(codec.parity), data, parity, codec.parityCoefs,
+		true, shard)
 }
 
 // gridRebuildMethod is the method of one rebuild case of the codec.
-func gridRebuildMethod(rs *reedSolomon, data, parity int, c benchRebuildCase, shard int) string {
-	return gridRebuildCodingMethod(rs, data, parity, c.lost(data, parity), c.dataOnly, shard)
+func gridRebuildMethod(codec *reedSolomon, data, parity int, c benchRebuildCase, shard int) string {
+	return gridRebuildCodingMethod(codec, data, parity, c.lost(data, parity), c.dataOnly, shard)
 }
 
 // gridRebuildCodingMethod is the method of the coding a rebuild of the lost shards makes: the plan the
 // call of that matrix builds, or the portable kernel where no table holds the kernels that coding needs.
-func gridRebuildCodingMethod(rs *reedSolomon, data, parity int, lost []int, dataOnly bool,
+func gridRebuildCodingMethod(codec *reedSolomon, data, parity int, lost []int, dataOnly bool,
 	shard int) string {
-	coefs, outputs, err := gridRebuildCoefs(rs, lost, dataOnly)
+	coefs, outputs, err := gridRebuildCoefs(codec, lost, dataOnly)
 	if err != nil {
 		return "unrebuildable"
 	}
 	if onesCoding(coefs, make([][]byte, data), make([][]byte, outputs), true) {
 		return gridOnesCoding
 	}
-	k, ok := rs.kern.(*gf256Kernel)
+	kernel, ok := codec.kern.(*gf256Kernel)
 	if !ok {
 		return gridPortable
 	}
-	return gridGroupedMethod(k.tables, gridCoefRows(coefs, data, outputs), data, outputs, coefs, true,
-		shard)
+	return gridGroupedMethod(kernel.tables, gridCoefRows(coefs, data, outputs), data, outputs, coefs,
+		true, shard)
 }
 
 // gridGroupedMethod asks what the tables run for one coding of a matrix: the first table that holds the
@@ -265,15 +266,15 @@ func gridRebuildCodingMethod(rs *reedSolomon, data, parity int, lost []int, data
 // tables of the codec that codes the call, which are the tables a coding call looks its plan up in.
 func gridGroupedMethod(tables []*gf256Dispatch, rows matrix, inputs, outputs int, coefs []byte,
 	clear bool, shard int) string {
-	for _, d := range tables {
-		p := gf256CallPlanOfTable(d, rows, inputs, outputs, coefs, clear)
-		if p == nil {
+	for _, table := range tables {
+		plan := gf256CallPlanOfTable(table, rows, inputs, outputs, coefs, clear)
+		if plan == nil {
 			continue
 		}
-		if r := gf256PlanRow(d, inputs, outputs); r != nil && p.name == r.name {
-			return gridRowMethod(d.name, "table", p.name, p.bytes, p.tail != nil, shard)
+		if row := gf256PlanRow(table, inputs, outputs); row != nil && plan.name == row.name {
+			return gridRowMethod(table.name, "table", plan.name, plan.bytes, plan.tail != nil, shard)
 		}
-		return gridGroupsMethod(d.name, p, shard)
+		return gridGroupsMethod(table.name, plan, shard)
 	}
 	return gridPortable
 }
@@ -300,33 +301,33 @@ func gridTail(shard, block int, masked bool) string {
 
 // gridGroupsMethod is the method line of a coding that the kernel pairs of the grid code: the shape of
 // every part of the plan, with the corner of the coding each of them covers.
-func gridGroupsMethod(table string, p *gf256Plan, shard int) string {
-	corners := make([]string, 0, len(p.parts))
+func gridGroupsMethod(table string, plan *gf256Plan, shard int) string {
+	corners := make([]string, 0, len(plan.parts))
 	wide := false
-	for i := range p.parts {
-		part := &p.parts[i]
+	for i := range plan.parts {
+		part := &plan.parts[i]
 		corners = append(corners, fmt.Sprintf("%dx%d", part.inputs, part.outputs))
 		if part.wideKernel != nil {
 			wide = true
 		}
 	}
-	if len(p.parts) == 0 {
+	if len(plan.parts) == 0 {
 		return table + " adds nothing"
 	}
 	line := table + " groups " + strings.Join(corners, "+")
 	if wide {
 		line += " +wide"
 	}
-	return line + gridTail(shard, p.bytes, p.tail != nil)
+	return line + gridTail(shard, plan.bytes, plan.tail != nil)
 }
 
 // gridTableNameOfRow answers the table that holds a row of a dispatch table. The rows of a codec point
 // into the table they came from, which is what names the table without another walk of the rule.
 func gridTableNameOfRow(tables []*gf256Dispatch, row *gf256Row) string {
-	for _, d := range tables {
-		for i := range d.rows {
-			if &d.rows[i] == row {
-				return d.name
+	for _, table := range tables {
+		for i := range table.rows {
+			if &table.rows[i] == row {
+				return table.name
 			}
 		}
 	}
@@ -347,11 +348,11 @@ func gridCoefRows(coefs []byte, inputs, outputs int) matrix {
 // [reedSolomon.reconstruct] does: the row of the inverted data matrix for every lost data shard, and that
 // row folded into the parity row for every lost parity shard. It answers the flat coefficients and the
 // count of outputs the call writes.
-func gridRebuildCoefs(rs *reedSolomon, lost []int, dataOnly bool) ([]byte, int, error) {
-	data, _ := gridShapeOf(rs)
-	missing := make([]bool, rs.totalShards)
+func gridRebuildCoefs(codec *reedSolomon, lost []int, dataOnly bool) ([]byte, int, error) {
+	data, _ := gridShapeOf(codec)
+	missing := make([]bool, codec.totalShards)
 	for _, index := range lost {
-		if index < 0 || index >= rs.totalShards || (dataOnly && index >= data) {
+		if index < 0 || index >= codec.totalShards || (dataOnly && index >= data) {
 			return nil, 0, fmt.Errorf("the shard %d is no shard to rebuild", index)
 		}
 		missing[index] = true
@@ -359,7 +360,7 @@ func gridRebuildCoefs(rs *reedSolomon, lost []int, dataOnly bool) ([]byte, int, 
 	// The first data shards that hold bytes are the rows the decoder inverts, as in the call.
 	valid := make([]int, data)
 	filled := 0
-	for index := 0; index < rs.totalShards && filled < data; index++ {
+	for index := 0; index < codec.totalShards && filled < data; index++ {
 		if missing[index] {
 			continue
 		}
@@ -369,7 +370,7 @@ func gridRebuildCoefs(rs *reedSolomon, lost []int, dataOnly bool) ([]byte, int, 
 	if filled < data {
 		return nil, 0, fmt.Errorf("too few shards stand to rebuild %v", lost)
 	}
-	decode, err := rs.decodeMatrix(valid)
+	decode, err := codec.decodeMatrix(valid)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -380,12 +381,12 @@ func gridRebuildCoefs(rs *reedSolomon, lost []int, dataOnly bool) ([]byte, int, 
 		}
 	}
 	if !dataOnly {
-		for index := data; index < rs.totalShards; index++ {
+		for index := data; index < codec.totalShards; index++ {
 			if !missing[index] {
 				continue
 			}
 			row := make([]byte, data)
-			multiplyRowWithMatrix(row, rs.parity[index-data], decode)
+			multiplyRowWithMatrix(row, codec.parity[index-data], decode)
 			coefs = append(coefs, row...)
 		}
 	}

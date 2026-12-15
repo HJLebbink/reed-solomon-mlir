@@ -23,10 +23,10 @@ var gf256Amd64IsaWanted = map[string]isaMask{
 }
 
 // TestGf256Amd64TablesNameTheirInstructionSets checks the instruction sets that every table of amd64
-// names. The invariant it guards is the mapping the instruction set options of the package are
-// documented by: [WithGFNI] takes the widest table away, [WithAVXGFNI] the narrower GFNI table,
-// [WithAVX512] both tables of that width, and [WithAVX2] all four, because every kernel of them
-// multiplies on the AVX register file that AVX2 brings.
+// names. The invariant of the test is the mapping the instruction set options of the package are
+// documented by. [WithGFNI] takes the widest table away. [WithAVXGFNI] takes the narrower GFNI
+// table. [WithAVX512] takes both tables of that width. [WithAVX2] takes all four, because every
+// kernel of the four multiplies on the AVX register file that AVX2 brings.
 func TestGf256Amd64TablesNameTheirInstructionSets(t *testing.T) {
 	if len(gf256Dispatches) != len(gf256Amd64IsaWanted) {
 		t.Fatalf("amd64 holds %d dispatch tables, the test knows %d",
@@ -55,10 +55,10 @@ func TestGf256Amd64TablesNameTheirInstructionSets(t *testing.T) {
 }
 
 // TestGf256Amd64OptionsWalkTheLadder reports the table that the choice of New reaches when the wider
-// instruction sets of amd64 are taken away one at a time and in batches. The invariant it guards is the
-// order of preference of the four tables: each step reaches the table behind the one that was taken
-// away and never a table that names a taken-away set, and the step that takes AVX2 away reaches the
-// portable kernel.
+// instruction sets of amd64 are taken away one at a time and in batches. The invariant of the test
+// is the order of preference of the four tables. Each step reaches the table behind the one the
+// option took away, and never a table that names a taken-away set. The step that takes AVX2 away
+// reaches the portable kernel.
 func TestGf256Amd64OptionsWalkTheLadder(t *testing.T) {
 	if gf256Chosen(0) == nil {
 		t.Skip("the CPU of this run reports none of the four tables, so the ladder cannot be walked here")
@@ -96,8 +96,8 @@ func TestGf256Amd64OptionsWalkTheLadder(t *testing.T) {
 	}
 }
 
-// isaOffOption hands an option that takes the instruction sets of the mask away from a codec, which
-// lets a test name a combination of them without spelling out every option.
+// isaOffOption hands an option that takes the instruction sets of the mask away from a codec. A
+// test can name a combination of them with this option, without spelling out every option.
 func isaOffOption(off isaMask) Option {
 	return func(c *config) {
 		c.isaOff |= off

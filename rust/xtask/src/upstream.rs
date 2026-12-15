@@ -138,10 +138,10 @@ const GROUPS: [Group; 3] = [
     },
 ];
 
-/// One kernel pair of a table: the shape, the bytes of one pass of its block loop, and the names of
-/// the kernel that writes the outputs and of the kernel that XORs into them. A pair whose setting codes
-/// more than `GRID_BLOCK` bytes per pass carries that wide pass and its two kernels beside the narrow
-/// ones, and a pair without such kernels names none and gives 0 for the wide pass.
+/// One kernel pair of a table. The pair names the shape, the bytes of one pass of its block loop, the
+/// kernel that writes the outputs and the kernel that XORs into them. A pair whose setting codes more
+/// than `GRID_BLOCK` bytes per pass carries that wide pass and its two kernels beside the narrow ones.
+/// A pair without such kernels names none and gives 0 for the wide pass.
 #[derive(Debug, PartialEq)]
 struct Pair {
     inputs: usize,
@@ -328,8 +328,8 @@ fn export(go: &Path) -> Result<Vec<(String, String)>, String> {
     Ok(files)
 }
 
-/// The line that starts the constant pool of a kernel: a block of data after the block of its machine
-/// code, which the code reads by loads relative to the instruction pointer.
+/// The line that starts the constant pool of a kernel. The pool is a block of data after the block of
+/// machine code. The code reads the pool by loads relative to the instruction pointer.
 const POOL_HEAD: &str = "// The constant pool";
 
 /// Splits a generated assembly file into its blocks of lines between empty lines, and returns them by
@@ -433,8 +433,8 @@ static LACK_PATTERNS: LazyLock<HashMap<&'static str, Regex>> = LazyLock::new(|| 
         .collect()
 });
 
-/// Fails when the machine code of the kernel `name` uses an instruction of an extension that some
-/// CPU of the table `t` lacks, because upstream would then run it on that CPU.
+/// Fails when the machine code of the kernel `name` uses an instruction of an extension that some CPU of
+/// the table `t` lacks. The dispatch of upstream would still run the kernel on such a CPU.
 fn check_lacks(block: &str, name: &str, t: &Table) -> Result<(), String> {
     for lack in t.lacks {
         let re = &LACK_PATTERNS[lack.pattern];
@@ -471,8 +471,9 @@ const NAMES: &str = "A kernel codes the bytes from start up to start+n, rounded 
                      as znver4 names the scheduling model of LLVM. A name that ends in _xor XORs the \
                      products into out.";
 
-/// The comment above the kernels of the table `t`, in the words `xtask lower` gives each of them in
-/// `go/`: what they multiply with and what matrix holds, then what they code and what their names say.
+/// The comment above the kernels of the table `t`. The words are the ones `xtask lower` gives each
+/// kernel in `go/`. The comment says what the kernels multiply with, what matrix holds, what they code
+/// and what their names say.
 fn kernels_doc(t: &Table) -> Result<String, String> {
     let k = t.target;
     let mut matrix = k.matrix.replace("{o}", "outputs");
@@ -499,8 +500,9 @@ fn kernels_doc(t: &Table) -> Result<String, String> {
     Ok(format!("\n// {}\n", wrap(&text, WIDTH).join("\n// ")))
 }
 
-/// The declaration of the kernel `name` of the pair `p`, which codes `bytes` per pass: one sentence of
-/// comment and the signature of its declaration `decl` in `go/`, with the coefficient type of its table.
+/// The declaration of the kernel `name` of the pair `p`. The kernel codes `bytes` per pass. The text is
+/// one sentence of comment and the signature of the declaration `decl` in `go/`, with the coefficient
+/// type of the table of `p`.
 fn stub(p: &Pair, name: &str, decl: &str, bytes: usize, gfni: bool) -> Result<String, String> {
     let sig = decl
         .lines()
@@ -568,8 +570,9 @@ fn read_pairs(text: &str, literal: &str) -> Result<Vec<Pair>, String> {
     Ok(pairs)
 }
 
-/// Fails when the pair `p` names wide kernels that do not belong to it: a pair codes its wide pass with
-/// two kernels of that pass, and a pair whose narrow pass already stays within `GRID_BLOCK` names none.
+/// Fails when the pair `p` names wide kernels that do not belong to it. A pair codes its wide pass with
+/// two kernels of that pass. A pair whose narrow pass already stays within `GRID_BLOCK` names no wide
+/// kernel.
 fn check_wide(p: &Pair, literal: &str) -> Result<(), String> {
     let named = p.wide_kernel != NO_KERNEL || p.wide_add != NO_KERNEL;
     if p.wide == 0 {
@@ -599,13 +602,14 @@ fn check_wide(p: &Pair, literal: &str) -> Result<(), String> {
 /// The text a row of the pair table gives a kernel the pair does not hold.
 const NO_KERNEL: &str = "nil";
 
-/// The bytes the functions of a table round the count down to: the largest pass of the narrow kernels of
-/// its pairs. Every pass is a power of two, so a count that is a multiple of the largest pass is a
-/// multiple of every pass, and a narrow kernel then codes exactly that count. Every call of one coding
-/// returns the same count, which upstream relies on when it codes a matrix in groups. The block stays
-/// within `GRID_BLOCK`, because upstream gives a kernel the bytes of one piece of its work and codes the
-/// bytes a kernel leaves with its own loop. The wide kernels of a pair are no part of the block: a call
-/// rounds the count down to a multiple of their pass on its own, and the rest is a multiple of the block.
+/// The bytes the functions of a table round the count down to. The block is the largest pass of the
+/// narrow kernels of its pairs. Every pass is a power of two. A count that is a multiple of the largest
+/// pass is therefore a multiple of every pass, and a narrow kernel then codes exactly that count. Every
+/// call of one coding returns the same count, which upstream relies on when it codes a matrix in groups.
+/// The block stays within `GRID_BLOCK`, because upstream gives a kernel the bytes of one piece of its
+/// work and codes the bytes a kernel leaves with its own loop. The wide kernels of a pair are no part of
+/// the block. A call rounds the count down to a multiple of their pass on its own and the rest is a
+/// multiple of the block.
 fn largest_block(pairs: &[Pair], literal: &str) -> Result<usize, String> {
     if let Some(p) = pairs.iter().find(|p| !p.bytes.is_power_of_two()) {
         return Err(format!(
@@ -688,8 +692,11 @@ fn switch(t: &Table, pairs: &[Pair], block: usize, xor: bool) -> String {
                 continue;
             }
             let wide_kernel = if xor { &p.wide_add } else { &p.wide_kernel };
-            // The count n is a multiple of the block of the table, so n - w is 0 or GRID_BLOCK bytes,
-            // which the narrow kernel of the pair codes in whole passes of its own.
+            // The count n is a multiple of the block of the table. The narrow pass of the pair divides
+            // the block. The check of the pair makes the wide pass a multiple of the narrow pass, so w
+            // is a multiple of the narrow pass too. The narrow kernel of the pair sees whole passes of
+            // its own. In the table that holds wide pairs the wide pass is twice GRID_BLOCK and the
+            // block is GRID_BLOCK, so that count is 0 or GRID_BLOCK bytes.
             s.push_str(&format!(
                 "\t\tcase {o}:\n\
                  \t\t\tw := n & (maxInt - ({wide} - 1))\n\
@@ -910,8 +917,9 @@ mod tests {
     }
 
     /// A pair whose wide pass is above `GRID_BLOCK` keeps the block of its table within the count that
-    /// upstream codes in one piece, and the exported function codes such a pair in two calls: the wide
-    /// kernel over the largest multiple of its pass and the narrow kernel over what that leaves.
+    /// upstream gives a kernel for one piece of its work. The exported function codes such a pair in two
+    /// calls. It runs the wide kernel over the largest multiple of its pass and the narrow kernel over
+    /// what that leaves.
     #[test]
     fn a_wide_pair_codes_the_head_of_the_count_and_the_narrow_kernel_the_rest() {
         let text = grid_literal_wide(
@@ -1015,8 +1023,8 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("\tBYTE"))
             .all(|l| lines.contains(l)));
-        // One hundred shapes in two builds, plus the wide builds of the nine pairs of a pass above the
-        // block of upstream, each of them a wrapper and a kernel body.
+        // One hundred shapes in two builds. Nine pairs of a pass above the block of upstream add a wide
+        // build each, and every build is a wrapper and a kernel body.
         assert_eq!(s.matches("\nTEXT ·").count(), 2 * (2 * 100 + 2 * 9));
         // The AVX2 kernels read their nibble mask out of their constant pool.
         assert!(s.contains(POOL_HEAD));

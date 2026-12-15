@@ -1,10 +1,10 @@
-// The replay half of the Leopard API comparison. It reads the record file that the writer in
-// testdata/leopard_api_writer_test.go wrote inside a copy of the upstream package, and it compares
+// The replay half of the Leopard API comparison. The test reads the record file that the writer in
+// testdata/leopard_api_writer_test.go wrote inside a copy of the upstream package. The test compares
 // every record with the answer of this package. The cases, the generator and the calls are in
 // leopard_api_shared_test.go.
 //
-// go/testdata/leopard_api_writer_test.go says how to regenerate go/testdata/leopard_api.bin. A
-// plain run of this test never rewrites it.
+// go/testdata/leopard_api_writer_test.go says how to regenerate go/testdata/leopard_api.bin. A plain
+// run of this test never rewrites the record file.
 
 package reedsolomon
 
@@ -16,15 +16,15 @@ import (
 	"testing"
 )
 
-// leoAPISkipped reports whether the replay skips the record of c: a route record of a shape of
-// leoAPIWideShapes, on a build whose int cannot hold its counts.
+// leoAPISkipped reports whether the replay skips the record of c. The replay skips a route record of a
+// shape of leoAPIWideShapes on a build whose int cannot hold the shard counts of that shape.
 func leoAPISkipped(c leoAPICase) bool {
 	return leoAPIIntBits < 64 && c.kind == leoKindRoute &&
 		c.i >= len(leoAPIRouteShapes)-len(leoAPIWideShapes)
 }
 
-// leoAPIRecord is one record as the file holds it: which case it is, and the fields that case answered
-// with, beside the tag that the file stored above each of them.
+// leoAPIRecord is one record as the file holds it. The record names which case it is and the fields
+// that case answered with. The record keeps the tag the file stored above each field.
 type leoAPIRecord struct {
 	kind   byte
 	i      int
@@ -73,9 +73,10 @@ func leoAPIReadRecord(c *recordCursor) leoAPIRecord {
 // therefore makes the very call again rather than reading arguments out of the file. The test runs the
 // same New with the same shard counts and the same option script, and the same Encode or Reconstruct of
 // the same block. The test runs the same low level call with the same elements. The test hands the
-// codec the same allocator that keeps or breaks its contract. What it compares is what each call left
-// behind: the error and the message of it, the shard counts and the shard size multiple of a codec, the
-// bytes of a block, the bytes of a slice, the message of a panic.
+// codec the same allocator that keeps or breaks the allocator contract. The test compares what each
+// call left behind. The comparison covers the error of a call and the message of that error. The
+// comparison covers the shard counts and the shard size multiple of a codec. The comparison covers the
+// bytes of a block, the bytes of a slice, and the message of a panic.
 //
 // The test reads go/testdata/leopard_api.bin unless a run names another file with
 // -args -leopard-api=<path>, which is also the flag that makes the writer in go/testdata write one.
@@ -134,9 +135,10 @@ func TestReplayLeopardAPIRecords(t *testing.T) {
 	t.Logf("replayed %d records of %s", replays, path)
 }
 
-// leoAPIDiff answers the reason that the fields a package built are not the fields a record holds, or
-// the empty string where the two agree. A field of a record stored as a digest agrees with a field of
-// bytes whose digest is the same, which is how a whole shard is compared without keeping it.
+// leoAPIDiff answers the reason that the fields this package built are not the fields a record holds,
+// or the empty string where the two agree. A field of a record stored as a digest agrees with a field
+// of bytes whose digest is the same. The digest comparison is how the test compares a whole shard
+// without keeping the bytes of that shard.
 func leoAPIDiff(rec leoAPIRecord, got []leoAPIField) string {
 	if len(got) != len(rec.fields) {
 		return fmt.Sprintf("the call answered %d fields where the record holds %d: %v",

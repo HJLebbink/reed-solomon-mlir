@@ -12,7 +12,7 @@ import (
 // and the choice the instruction set options make.
 
 // xorGuardBytes is the count of bytes a check leaves untouched on either side of the range a call
-// writes, which is where a kernel that runs past the length it is handed leaves a trace.
+// writes. A kernel that runs past the length it is handed leaves a trace there.
 const xorGuardBytes = 64
 
 // xorMaxChecked is the largest length of the plain run of a check, which reaches past the first group of
@@ -43,9 +43,9 @@ func (f xorForm) name() string {
 	return "xorSlicesTo"
 }
 
-// run calls the entry of the form with the set of kernels the check forces, over the bytes [0, n) of the
-// buffers. The destination of both forms is dst, the one source of the form that adds into a buffer is
-// left, and the second source of the form that writes into a third buffer is right.
+// run calls the entry of the form with the set of kernels the check forces, over the bytes [0, n) of
+// the buffers. The destination of both forms is dst. The one source of the form that adds into a
+// buffer is left. The second source of the form that writes into a third buffer is right.
 func (f xorForm) run(kernels *xorKernelSet, dst, left, right []byte, n int) {
 	if f == xorIntoForm {
 		xorSlices(kernels, dst[:n], left[:n])
@@ -71,10 +71,10 @@ func xorWaysOfAdding() []xorWay {
 	return ways
 }
 
-// xorCheckedLengths are the byte counts a check covers: every count from 0 to xorMaxChecked, and beside
-// them the counts that leave a tail behind the last whole group of every set this CPU runs. A kernel
-// whose loop ends one group early, or that runs one group past the length it is handed, shows up on both
-// sides of the boundary of its own target.
+// xorCheckedLengths are the byte counts a check covers. It covers every count from 0 to
+// xorMaxChecked, and beside them the counts that leave a tail behind the last whole group of every
+// set this CPU runs. A kernel whose loop ends one group early shows up on both sides of the boundary
+// of its own target. The same holds for a kernel that runs one group past the length it is handed.
 func xorCheckedLengths() []int {
 	seen := make(map[int]bool)
 	var out []int
@@ -135,8 +135,9 @@ func (b *xorBuffers) clone() *xorBuffers {
 		dst: bytes.Clone(b.dst), left: bytes.Clone(b.left), right: bytes.Clone(b.right)}
 }
 
-// check guards that the run of the case with the set of kernels wrote the bytes the loop wrote, over the
-// range the call covers, and no byte outside it. A failure names the set the entry reached.
+// check guards that the run of the case with the set of kernels wrote the bytes the loop wrote, over
+// the range the call covers. The run writes no byte outside that range. A failure names the set the
+// entry reached.
 func (b *xorBuffers) check(t *testing.T, way xorWay, form xorForm, pristine *xorBuffers) {
 	t.Helper()
 	want := pristine.clone()
@@ -202,16 +203,16 @@ func TestXorKernelsMatchTheGoLoop(t *testing.T) {
 		calls, len(lengths), xorMaxOffset+1, len(ways)-1)
 }
 
-// TestXorEntryHandsTheKernelItsWholeGroups guards the promise a set of kernels is built on: the entry
-// hands the kernel of the set the bytes of the call that fill whole groups and nothing else, so a kernel
-// that writes whole groups never reaches a byte the loop is not left to finish. A kernel is given nothing
-// at all for a call shorter than one group of its set.
+// TestXorEntryHandsTheKernelItsWholeGroups guards the promise a set of kernels is built on. The entry
+// hands the kernel of the set the bytes of the call that fill whole groups and nothing else. A kernel
+// that writes whole groups therefore never reaches a byte the loop is not left to finish. A kernel is
+// given nothing at all for a call shorter than one group of its set.
 func TestXorEntryHandsTheKernelItsWholeGroups(t *testing.T) {
 	cases := []int{0, 1, 7, 8, 15, 16, 31, 63, 64, 65, 127, 128, 129, 255, 256, 257, 383, 512, 1023, 1024}
 	for i := range xorKernelSetsOfCPU {
 		set := xorKernelSetsOfCPU[i]
-		// The set of the check is a copy of the one this CPU runs, given kernels of its own that
-		// record what the entry handed them and then run the kernel they stand for.
+		// The set of the check is a copy of the one this CPU runs. Each of its own kernels records
+		// what the entry handed to it and then runs the kernel it stands for.
 		into, to := set.into, set.to
 		handed, calls := 0, 0
 		set.into = func(dst, src []byte) {
@@ -266,7 +267,7 @@ func TestXorKernelOfFollowsTheInstructionSetOptions(t *testing.T) {
 	}
 
 	// Every choice an option can make: the walk of the entry has to answer the widest set that no
-	// option took away, which is the set this check walks to from the other end of the list.
+	// option took away. This check walks to that set from the other end of the list.
 	bits := []isaMask{0, isaSSE2, isaSSSE3, isaAVX2, isaAVX512, isaAVX2 | isaAVX512, isaNEON, isaSVE}
 	for _, off := range bits {
 		want := (*xorKernelSet)(nil)

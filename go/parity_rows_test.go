@@ -8,10 +8,11 @@ import (
 // TestNewLaysTheParityRowsOutOfTheCodingMatrix compares the parity rows of a codec with the coding matrix
 // of the same codec, for every shape the property tests run.
 //
-// The invariant the test guards: the parity rows of a codec are the rows of its coding matrix below the
-// identity and not a copy of them, and its flat coefficients hold those rows one behind the other, so the
-// rows the codec codes with and the matrix it carries cannot say different bytes. A shape without a parity
-// shard carries no row, and the flat form of no row is empty.
+// The invariant the test guards: the parity rows of a codec are the rows of its coding matrix below
+// the identity and not a copy of them. The flat coefficients of the codec hold those rows one
+// behind the other. The rows the codec codes with and the matrix the codec carries cannot say
+// different bytes. A shape without a parity shard carries no row, and the flat form of no row is
+// empty.
 func TestNewLaysTheParityRowsOutOfTheCodingMatrix(t *testing.T) {
 	for _, sp := range shapes {
 		data, parity := sp[0], sp[1]

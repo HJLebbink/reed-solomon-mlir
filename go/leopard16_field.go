@@ -9,18 +9,19 @@ import (
 // read, and the table its multiplies come from.
 //
 // The elements are the 16 bit values. Adding two of them is the binary XOR, so every element is its
-// own negative, and multiplying them multiplies the polynomials over GF(2) and reduces the result by
-// reduce16. The non-zero elements are a cyclic group of q16 of them under multiplication, counted as
-// powers of the element x, so the product of two non-zero elements is a sum of exponents modulo q16.
+// own negative. Multiplying them multiplies the polynomials over GF(2) and reduces the result by
+// reduce16. The non-zero elements are a cyclic group under multiplication. The group holds q16
+// elements, counted as powers of the element x. The product of two non-zero elements is therefore a
+// sum of exponents modulo q16.
 //
-// A shard holds its elements as bytes, the low byte of an element first, and the product of an
-// element with a constant is read from the two bytes of that element in mul16LUTs: the row of the
-// constant has one table for the low byte of an element and one for its high byte, and the product
-// is the binary XOR of the two entries they name.
+// A shard holds its elements as bytes, the low byte of an element first. The product of an element
+// with a constant is read from the two bytes of that element in mul16LUTs. The row of the constant
+// has one table for the low byte of an element and one for its high byte. The product is the binary
+// XOR of the two entries they name.
 //
-// The exponents the transforms multiply with are the entries of expLUT16 and logLUT16, which are
-// written in the Cantor basis of cantor16: entry v of those tables speaks of the element whose
-// coordinates in that basis are the bits of v, not of the element v read as a value.
+// The exponents the transforms multiply with are the entries of expLUT16 and logLUT16. Those tables
+// are written in the Cantor basis of cantor16. Entry v of those tables speaks of the element whose
+// coordinates in that basis are the bits of v. It does not speak of the element v read as a value.
 
 // ffe16 is one element of GF(2^16).
 type ffe16 uint16
@@ -33,12 +34,12 @@ const (
 	// exponent, and the count of entries of the skew table.
 	q16 = order16 - 1
 
-	// reduce16 is the reduction polynomial x^16 + x^5 + x^3 + x^2 + 1 with its x^16 term kept, so
-	// that one XOR of it clears the bit a shift left has just carried into position 16.
+	// reduce16 is the reduction polynomial x^16 + x^5 + x^3 + x^2 + 1 with its x^16 term kept. One
+	// XOR of it clears the bit a shift left has just carried into position 16.
 	reduce16 = 0x1002D
 
-	// shardUnit16 is the count of bytes a shard is dealt in. One unit holds 32 elements: the low
-	// byte of the element at coordinate j sits at offset j of the unit and its high byte at offset
+	// shardUnit16 is the count of bytes a shard is dealt in. One unit holds 32 elements. The low
+	// byte of the element at coordinate j sits at offset j of the unit, and its high byte at offset
 	// 32 + j. Every stride of the transforms and every chunk of a shard is a multiple of it.
 	shardUnit16 = 64
 
@@ -47,9 +48,9 @@ const (
 	leoSide16 = shardUnit16 / 2
 )
 
-// cantor16 is the Cantor basis the tables of the field are indexed in: cantor16[i] is the element
-// that carries coordinate i, and the element an index stands for is the binary XOR of the elements
-// whose coordinate the index has set.
+// cantor16 is the Cantor basis the tables of the field are indexed in. cantor16[i] is the element
+// that carries coordinate i. The element an index stands for is the binary XOR of the elements whose
+// coordinate the index has set.
 var cantor16 = [16]ffe16{
 	0x0001, 0xACCA, 0x3C0E, 0x163E, 0xC582, 0xED2E, 0x914C, 0x4012,
 	0x6C98, 0x10D8, 0x6A72, 0xB900, 0xFDB8, 0xFB34, 0xFF38, 0x991E,
@@ -59,8 +60,8 @@ var cantor16 = [16]ffe16{
 // transform of every codec reads the same copies.
 var (
 	// expLUT16 maps an exponent to the element that carries it. Entry q16 names the same multiplier
-	// as entry 0, which is the element 1, so an exponent that comes out 0 modulo q16 is a legal row
-	// of the multiply table.
+	// as entry 0, which is the element 1. An exponent that comes out 0 modulo q16 is therefore a
+	// legal row of the multiply table.
 	expLUT16 [order16]ffe16
 
 	// logLUT16 maps an index in the Cantor basis to the exponent of the element it stands for. The
@@ -82,9 +83,9 @@ var (
 	mul16LUTs [order16]leoMul16
 )
 
-// leoMul16 is the multiply table of one field constant: Lo takes the low byte of an element and Hi
-// its high byte, and the product of the element with the constant is the binary XOR of the two
-// entries those bytes name.
+// leoMul16 is the multiply table of one field constant. Lo takes the low byte of an element and Hi
+// its high byte. The product of the element with the constant is the binary XOR of the two entries
+// those bytes name.
 type leoMul16 struct {
 	Lo [256]ffe16
 	Hi [256]ffe16
@@ -111,9 +112,9 @@ func buildFF16() {
 	buildMul16()
 }
 
-// buildExpLog16 fills the exponent table and the logarithm table. The two are built in this order
-// because the second half of the exponent table is read out of the logarithm table, which itself is
-// read out of the first half.
+// buildExpLog16 fills the exponent table and the logarithm table. The two are built in this order.
+// The second half of the exponent table is read out of the logarithm table. The logarithm table is
+// read out of the first half of the exponent table.
 func buildExpLog16() {
 	// The walk of the generator writes the power of x that an element is, and it visits every
 	// non-zero element exactly once. The zero element is written afterwards, with the sentinel.
@@ -139,8 +140,8 @@ func buildExpLog16() {
 }
 
 // buildSkew16 fills the skew vector one layer of the transform at a time. The vector is built as
-// field elements, which the last step turns into exponents, so that the layers can XOR elements into
-// one another before any of them is read as an exponent.
+// field elements. The last step turns them into exponents. This lets the layers XOR elements into one
+// another before any of them is read as an exponent.
 func buildSkew16() {
 	// helper holds the elements the layers mix: helper[i] starts as x^(i+1), and the layer that
 	// passes an index turns it into the exponent the next layer mixes with.
@@ -162,8 +163,9 @@ func buildSkew16() {
 				fftSkew16[j+s] = fftSkew16[j] ^ helper[i]
 			}
 		}
-		// Every read of helper above happens before these two loops, so the layers see the elements
-		// and the tail they leave behind is the exponents the next layer mixes with.
+		// Every read of helper above happens before these two loops, so the layers see the
+		// elements. The tail those two loops leave behind is the exponents the next layer mixes
+		// with.
 		helper[layer] = q16 - logLUT16[mulExp16(helper[layer], logLUT16[helper[layer]^1])]
 		for i := layer + 1; i < len(helper); i++ {
 			helper[i] = mulExp16(helper[i], addQ16(logLUT16[helper[i]^1], helper[layer]))
@@ -184,9 +186,9 @@ func buildWalsh16() {
 }
 
 // buildMul16 fills the multiply tables, one row per exponent. Each row is laid out from the four
-// nibbles of an element: a nibble position and a nibble value give the product of the element that
-// holds nothing but that nibble, and the two bytes of an element are read back out of the nibble
-// pairs that make them.
+// nibbles of an element. A nibble position and a nibble value give the product of the element that
+// holds nothing but that nibble. The two bytes of an element are read back out of the nibble pairs
+// that make them.
 func buildMul16() {
 	var nib [4][16]ffe16
 	for l := 0; l <= q16; l++ {
@@ -206,8 +208,8 @@ func buildMul16() {
 	}
 }
 
-// timesX16 is v multiplied by the generator x of the group: the value shifted up one place, with the
-// reduction polynomial added in where the shift carried a bit out of the field.
+// timesX16 is v multiplied by the generator x of the group. The product is the value shifted up one
+// place, with the reduction polynomial added in where the shift carried a bit out of the field.
 func timesX16(v ffe16) ffe16 {
 	u := uint32(v) << 1
 	if u&0x10000 != 0 {
@@ -228,24 +230,26 @@ func basis16(v int) ffe16 {
 	return e
 }
 
-// addQ16 is the sum of two exponents modulo q16, and subQ16 their difference. Both keep the value q16
-// where the true result is 0 modulo q16, and every reader of them takes q16 and 0 for the same
-// exponent because it only ever feeds arithmetic modulo q16.
+// addQ16 is the sum of two exponents modulo q16, and subQ16 their difference. Both fold the high
+// half of the unsigned result into the low half. Where a result is 0 modulo q16 it can come out as
+// q16 or as 0. Every reader takes the two for the same exponent, because it only ever feeds
+// arithmetic modulo q16.
 func addQ16(a, b ffe16) ffe16 {
 	s := uint32(a) + uint32(b)
 	return ffe16(s + (s >> 16))
 }
 
-// subQ16 is the difference of two exponents modulo q16, holding q16 where the true difference is 0.
-// The difference is taken as an unsigned value, so a negative one wraps and the fold of its high
-// half is what brings the result back into the group.
+// subQ16 is the difference of two exponents modulo q16. The difference is taken as an unsigned
+// value, so a negative one wraps. The fold of its high half is what brings the result back into the
+// group.
 func subQ16(a, b ffe16) ffe16 {
 	d := uint32(a) - uint32(b)
 	return ffe16(d + (d >> 16))
 }
 
-// mulExp16 is the product of the element a with the element whose exponent is l: 0 for the zero
-// element, which has no exponent of its own, and the element of the summed exponents otherwise.
+// mulExp16 is the product of the element a with the element whose exponent is l. The answer is 0 for
+// the zero element, which has no exponent of its own. Otherwise mulExp16 answers the element of the
+// summed exponents.
 func mulExp16(a, l ffe16) ffe16 {
 	if a == 0 {
 		return 0
@@ -254,8 +258,8 @@ func mulExp16(a, l ffe16) ffe16 {
 }
 
 // walshTransform16 replaces the entries a holds by their Walsh-Hadamard transform over the exponents
-// modulo q16. The transform visits the blocks of four entries whose start lies before live, which is
-// how many entries from the front of a may be non-zero; a block wholly behind it holds nothing that
+// modulo q16. The transform visits the blocks of four quarters whose start lies before live. live is
+// how many entries from the front of a may be non-zero. A block wholly behind live holds nothing that
 // a later layer can read and is left as it was.
 func walshTransform16(a []ffe16, live int) {
 	for dist := 1; dist <= len(a)/4; dist *= 4 {

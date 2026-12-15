@@ -337,11 +337,11 @@ fn split_lays_the_shards_like_the_go_package() {
     }
 }
 
-/// `split` keeps the shards back to back in three cases:
+/// `split` keeps the shards back to back in three cases.
 ///
-/// - the shape has no parity shard to move,
-/// - the shard size is not a multiple of the page size,
-/// - the buffer has no room for the padding.
+/// - The shape has no parity shard to move.
+/// - The shard size is not a multiple of the page size.
+/// - The buffer has no room for the padding.
 #[test]
 fn split_keeps_the_shards_back_to_back_without_padding() {
     // The shards of this block are 16 KiB long, a size that gets padding where the shape has parity
@@ -563,8 +563,8 @@ fn calls_report_a_shard_list_that_does_not_fit() {
         "a verify of nothing"
     );
 
-    // A reconstruct of nothing has too few shards, which is what the Go package reports there: it
-    // counts the shards that hold the block before it looks for data in them.
+    // A reconstruct of nothing has too few shards, which is what the Go package reports there. The Go
+    // package counts the shards that hold the block before it looks for data in them.
     let mut missing: Vec<Option<Vec<u8>>> = (0..6).map(|_| None).collect();
     assert_eq!(rs.reconstruct(&mut missing), Err(Error::TooFewShards));
 

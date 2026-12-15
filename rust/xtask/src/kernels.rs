@@ -2003,20 +2003,28 @@ fn settings(t: &Target, inputs: i32, outputs: i32, partial: bool) -> Vec<Knob> {
 /// holds the data vector of the input in hand with its two nibble copies. The loop holds the two tables
 /// of the coefficient it reads inside itself. It holds the mask of `0x0F` that splits a byte, and the
 /// product of the two lookups that the XOR of the multiply consumes. What is left holds two tables
-/// apiece. For 10x2 at two data vectors that is the half of the 40 tables of the shape, 18 of them. The
-/// hand-written kernel of the same shape and setting keeps that count in registers on the same machine.
+/// apiece. For 10x2 at two data vectors that is 18 of the 40 tables of the shape, 9 of its 20
+/// coefficients. The hand-written kernel of upstream of the same shape and setting keeps that count in
+/// registers on the same machine.
 pub(crate) fn held_tables(t: &Target, inputs: i32, outputs: i32, vectors: i32) -> i32 {
     let coef_regs = (t.coef_bytes + t.width - 1) / t.width;
     if coef_regs < 2 {
         return 0;
     }
-    let held_for = outputs * vectors + 3 * vectors + coef_regs + 2;
+    let held_for =
+        outputs * vectors + DATA_VECTOR_WITH_NIBBLES * vectors + coef_regs + MASK_AND_PRODUCT;
     let free = t.vector_regs - held_for;
     if free < coef_regs {
         return 0;
     }
     (free / coef_regs).min(inputs * outputs)
 }
+
+/// The vector registers the data vector in hand and its two nibble copies fill, per data vector.
+const DATA_VECTOR_WITH_NIBBLES: i32 = 3;
+
+/// The vector registers the mask of `0x0F` and the product of the two lookups fill.
+const MASK_AND_PRODUCT: i32 = 2;
 
 /// One setting of the two knobs of the body.
 pub(crate) const fn knob_h(vectors: i32, hoist: Hoist) -> Knob {
@@ -3179,7 +3187,7 @@ mod tests {
     fn held_tables_counts_what_the_block_loop_holds() {
         // The iteration holds the accumulators of the two outputs and the two data vectors with their
         // nibble copies. With the tables of one coefficient, the mask and the product, these take 14 of
-        // the 32 registers. The 18 left hold the half of the 40 tables of the shape: 9 coefficients.
+        // the 32 registers. The 18 left hold 18 of the 40 tables of the shape: 9 of its 20 coefficients.
         assert_eq!(held_tables(&NEON, 10, 2, 2), 9);
         // The widest iteration of 8x4 holds 16 accumulators and 12 registers of data.
         assert_eq!(held_tables(&NEON, 8, 4, 4), 0);

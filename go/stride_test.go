@@ -9,20 +9,20 @@ import (
 
 // The layout of the shards of one block: where a shard starts, how far a shard may be written to, and
 // that no shard reaches into the memory of another. [AllocAligned] builds such a block of its own
-// memory and [reedSolomon.Split] cuts it out of the buffer of a caller; both follow the rule of
-// strideGap, and these tests check both against the rule written out again below.
+// memory. [reedSolomon.Split] cuts such a block out of the buffer of a caller. Both calls follow the
+// rule of strideGap, and these tests check both calls against the rule written out again below.
 
-// layoutSizes are the shard sizes the allocation tests run at: sizes below the smallest one that is
-// padded apart, multiples of the page size, and sizes that 64 does not divide.
+// layoutSizes are the shard sizes the allocation tests run at. The list holds sizes below the smallest
+// one that is padded apart, multiples of the page size, and sizes that 64 does not divide.
 var layoutSizes = []int{0, 1, 63, 64, 65, 4096, 8192, 16000, 16384, 16448, 65535, 65536}
 
 // layoutCounts are the shard counts the allocation tests run at.
 var layoutCounts = []int{1, 2, 4, 12}
 
 // strideOfBlock is the distance between the starts of two shards of a block of shards shards that each
-// hold each bytes, spelled out here so that the tests of the layout do not lean on the arithmetic of
-// stride.go. A block is padded apart only where the rule of strideGap asks for it, and the distance one
-// shard strides by is its capacity plus that padding.
+// hold each bytes. The function spells the arithmetic out here so that the tests of the layout do not
+// lean on the arithmetic of stride.go. A block is padded apart only where the rule of strideGap asks for
+// it, and the distance one shard strides by is its capacity plus that padding.
 func strideOfBlock(shards, each int) int {
 	stride := (each + alignStart - 1) / alignStart * alignStart
 	if shards > 1 && stride >= minPadded && stride&(pageSize-1) == 0 {
@@ -31,10 +31,11 @@ func strideOfBlock(shards, each int) int {
 	return stride
 }
 
-// TestAllocAlignedLaysTheShardsOfABlockApart checks the block AllocAligned hands a caller: the count of
-// shards, their length, the capacity of one shard, the alignment of every start where the build aligns,
-// and the distance between two starts. The invariant it guards is that a shard of the block holds each
-// bytes, can be written to the end of its cache-line-rounded capacity, and never further.
+// TestAllocAlignedLaysTheShardsOfABlockApart checks the block AllocAligned hands a caller. The test
+// checks the count of shards, the length and capacity of one shard, the alignment of every start where
+// the build aligns, and the distance between two starts. The invariant it guards is that a shard of the
+// block holds each bytes, can be written to the end of its cache-line-rounded capacity, and never
+// further.
 func TestAllocAlignedLaysTheShardsOfABlockApart(t *testing.T) {
 	for _, each := range layoutSizes {
 		for _, shards := range layoutCounts {
@@ -47,8 +48,8 @@ func TestAllocAlignedLaysTheShardsOfABlockApart(t *testing.T) {
 
 // TestAllocAlignedGapLaysTheShardsApart checks the same block at a padding the caller of allocAlignedGap
 // chose, including the paddings AllocAligned itself never picks. The invariant it guards is that the
-// builder lays out any padding of whole cache lines the same way the rule does: every start aligned
-// where the build aligns, and every capacity ending before the next shard.
+// builder lays out any padding of whole cache lines the same way the rule does. Every start is aligned
+// where the build aligns, and every capacity ends before the next shard.
 func TestAllocAlignedGapLaysTheShardsApart(t *testing.T) {
 	const shards = 12
 	for _, each := range []int{64, 16384, 16448, 65536} {
@@ -61,9 +62,10 @@ func TestAllocAlignedGapLaysTheShardsApart(t *testing.T) {
 	}
 }
 
-// checkShardBlock checks a block of shards shards of each bytes: the count, the length and the capacity
-// of a shard, which is each rounded up to a whole cache line and never more than the distance to the
-// next shard, the alignment of every start where the build aligns, and that distance itself.
+// checkShardBlock checks a block of shards shards of each bytes. The checks cover the count, the
+// length and the capacity of a shard, the alignment of every start where the build aligns, and that
+// distance itself. The capacity of a shard is each rounded up to a whole cache line and never more
+// than the distance to the next shard.
 func checkShardBlock(t *testing.T, got [][]byte, shards, each, stride int) {
 	t.Helper()
 	if len(got) != shards {
@@ -94,15 +96,15 @@ func checkShardBlock(t *testing.T, got [][]byte, shards, each, stride int) {
 
 // TestAllocAlignedShardsStayInTheirOwnMemory checks that writing a shard to the end of its capacity, and
 // past its length, leaves every other shard as it was. The invariant it guards is that the capacity of
-// a shard ends before the next shard starts, so an append that has no room left copies the shard it
-// grew instead of writing over its neighbor.
+// a shard ends before the next shard starts. An append that has no room left copies the shard it grew
+// instead of writing over its neighbor.
 func TestAllocAlignedShardsStayInTheirOwnMemory(t *testing.T) {
 	const shards = 8
 	for _, each := range []int{4096, 16000, 16384, 65535, 65536} {
 		t.Run(fmt.Sprintf("%dx%d", shards, each), func(t *testing.T) {
 			got := AllocAligned(shards, each)
-			// marked holds a fresh marking of the block: shard i and the room behind it carry the
-			// value i+1, so a write that reaches from one shard into the next shows as a wrong byte.
+			// marked holds a fresh marking of the block. Shard i and the room behind it carry the
+			// value i+1. A write that reaches from one shard into the next shows as a wrong byte.
 			marked := make([][]byte, shards)
 			mark := func() {
 				for i, shard := range got {
@@ -159,10 +161,11 @@ func writeOver(b []byte, v byte) {
 	}
 }
 
-// splitShapes are the layouts of a 1 MiB block that the tests of the shard layout run: the shapes whose
-// shard size is a multiple of the page size, where the distance of strideGap matters, and the shapes whose
-// shard size is not, where the parity shards of the block go to starts a cache line begins at. 4x4 stands
-// for the shapes whose block fills the buffer, leaving no room a shard could move into.
+// splitShapes are the layouts of a 1 MiB block that the tests of the shard layout run. One set of shapes
+// has a shard size that is a multiple of the page size, and there the distance of strideGap matters. The
+// other set has a shard size that is not a multiple of the page size, and there the parity shards go to
+// starts a cache line begins at. 4x4 stands for the shapes whose block fills the buffer, leaving no room
+// a shard could move into.
 var splitShapes = []struct {
 	name         string
 	data, parity int
@@ -177,8 +180,9 @@ var splitShapes = []struct {
 }
 
 // blockLayouts are the three layouts of the shards of a block, reached through the options of an
-// encoder. back lays every shard where the buffer holds it, which only a test asks for; parity is the
-// default, which moves the parity shards alone; spaced moves every shard of the block.
+// encoder. The back layout lays every shard where the buffer holds it, which only a test asks for. The
+// parity layout is the default, and it moves the parity shards alone. The spaced layout moves every
+// shard of the block.
 var blockLayouts = []struct {
 	name    string
 	opt     Option
@@ -190,10 +194,10 @@ var blockLayouts = []struct {
 }
 
 // TestSplitLaysTheShardsOfABlockApart checks where Split puts the shards of a 1 MiB block inside the
-// buffer it is given, for each of the three layouts and for a buffer with room and a buffer without it.
-// The invariant it guards is that the layout follows the rule of strideGap and the rule of linedApart,
-// that the shards keep the order of the block, that every data shard holds the bytes of the block at its
-// offset, and that every parity shard came back empty.
+// buffer it is given. The rows cover each of the three layouts, in a buffer with room and in a buffer
+// without room. The invariant it guards is that the layout follows the rule of strideGap and the rule
+// of linedApart. The shards keep the order of the block. Every data shard holds the bytes of the block
+// at its offset, and every parity shard came back empty.
 func TestSplitLaysTheShardsOfABlockApart(t *testing.T) {
 	const block = 1 << 20
 	for _, layout := range blockLayouts {
@@ -220,11 +224,11 @@ func TestSplitLaysTheShardsOfABlockApart(t *testing.T) {
 					}
 
 					// The rule written out again: the padding the block is worth, and the two strides
-					// the layout of this option gives them, where each layout stands or falls on the
-					// capacity of the buffer reaching past its last shard. A block whose shard size is
-					// a multiple of the page is moved apart by strideGap; one whose shard size leaves
-					// a start off a cache line has only its parity shards moved to line starts, in
-					// every layout but the back-to-back one.
+					// that the layout of this option gives them. Each layout stands or falls on the
+					// capacity of the buffer reaching past its last shard. A block whose shard size
+					// is a multiple of the page is moved apart by strideGap. A block whose shard
+					// size leaves a start off a cache line has only its parity shards moved to line
+					// starts, in every layout but the back-to-back one.
 					gap := 0
 					if total > 1 && per >= minPadded && per&(pageSize-1) == 0 {
 						gap = shardPad
@@ -359,8 +363,8 @@ func TestEveryLayoutEncodesAndRebuildsTheSameBytes(t *testing.T) {
 }
 
 // checkShardsStayApart checks that the shards Split handed out of one buffer never reach into each
-// other: they follow each other in the order of the list, the room of one ends at or before the start of
-// the next, and an append to one shard leaves every other shard as it was.
+// other. The shards follow each other in the order of the list. The room of one shard ends at or before
+// the start of the next shard. An append to one shard leaves every other shard as it was.
 func checkShardsStayApart(t *testing.T, buf []byte, shards [][]byte) {
 	t.Helper()
 	wide := buf[:cap(buf)]

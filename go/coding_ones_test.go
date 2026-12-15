@@ -9,15 +9,15 @@ import (
 )
 
 // The coding of a matrix whose every coefficient is 1 is a copy instead of a multiply; see
-// coding_ones.go. These tests hold that to two things: the bytes are those the portable kernel of the
-// same matrix writes, which is what the tests here check, and the calls reach that copy rather than a
-// kernel, which is what TestOnesCodingRunsNoMultiplyKernel of coding_ones_kernel_test.go checks. The
-// same file holds the other side, that a coding the copy does not answer runs its kernel, so that the
-// boundary of the fast path is fixed by tests and not by the shape of the code.
+// coding_ones.go. These tests hold that copy to two things. The bytes are those the portable kernel of
+// the same matrix writes, and the tests here check them. The calls reach that copy rather than a kernel.
+// TestOnesCodingRunsNoMultiplyKernel of coding_ones_kernel_test.go checks the calls. The same file holds
+// the other side of the boundary. A coding that the copy does not answer runs its kernel. Tests fix the
+// boundary of the fast path, not the shape of the code.
 //
-// The bytes are compared with the portable kernel rather than with another codec of the package,
-// because the copy sits above the kernel, in the coding call, so a second codec would take the same
-// fast path and agree with the first whatever it wrote.
+// These tests compare the bytes with the portable kernel rather than with another codec of the package.
+// The copy sits above the kernel, in the coding call. A second codec would take the same fast path, so it
+// would agree with the first codec whatever both of them wrote.
 
 // onesShape is one shape and set of options, named, for the tables of the cases below.
 type onesShape struct {
@@ -29,11 +29,13 @@ type onesShape struct {
 	name string
 }
 
-// onesShapes are the shapes whose coding multiplies with nothing but the coefficient 1: every shape of
-// one data shard, whose parity rows are the coefficient [1] and whose rebuild inverts to [1], and the
-// one-parity shapes of [WithFastOneParityMatrix], whose parity row is a coefficient of one per data
-// shard. The two shapes of the matrices that build that row themselves, PAR1 and Jerasure, are beside
-// them, because a caller gets the same coding from those options without asking for the fast one.
+// onesShapes are the shapes whose coding multiplies with nothing but the coefficient 1.
+//   - Every shape of one data shard has parity rows of [1]. The inverse of [1] is [1], so a rebuild of
+//     the shape is a coding of ones too.
+//   - The one-parity shapes of [WithFastOneParityMatrix] have a parity row of one coefficient 1 per data
+//     shard.
+//   - The PAR1 and Jerasure shapes sit beside them, because those two matrices build the row of ones
+//     themselves. A caller of those two options gets the same coding without asking for the fast one.
 var onesShapes = buildOnesShapes()
 
 func buildOnesShapes() []onesShape {
@@ -67,9 +69,8 @@ func buildOnesShapes() []onesShape {
 	return out
 }
 
-// copyShapes are the shapes of onesShapes whose coding is the plain copy of one shard, which is what
-// [onesCoding] answers true for: one input, a coefficient of one per output, and outputs the call
-// clears.
+// copyShapes are the shapes of onesShapes whose coding is the plain copy of one shard. [onesCoding]
+// answers true for one input, a coefficient of one per output, and outputs that the call clears.
 var copyShapes = buildCopyShapes()
 
 func buildCopyShapes() []onesShape {
@@ -82,12 +83,11 @@ func buildCopyShapes() []onesShape {
 	return out
 }
 
-// kernelShapes are the shapes a coding of which the copy is not the answer, where the kernel of the
-// shape has to run: a matrix that is not all ones, and a matrix of ones that several inputs share.
-// Several coefficients of one add every input into one output, and that coding is what the vector
-// multiply-add of a kernel is the answer to. The first parity row of the PAR1 and Jerasure matrices is
-// all ones and the rows under it are not, and the Cauchy matrix makes the shape of one data shard
-// something other than ones.
+// kernelShapes are the shapes whose coding the copy does not answer, so the kernel of the shape has to
+// run. Two kinds sit here: a matrix that is not all ones, and a matrix of ones that several inputs share.
+// Several coefficients of one add every input into one output, and the vector multiply-add of a kernel is
+// the answer to that coding. The first parity row of the PAR1 and Jerasure matrices is all ones, and the
+// rows under it are not. The Cauchy matrix makes a shape of one data shard something other than ones.
 var kernelShapes = []onesShape{
 	{data: 3, parity: 1, name: "default-3x1"},
 	{data: 5, parity: 1, opts: []Option{WithFastOneParityMatrix()}, name: "fast-one-5x1"},
@@ -102,14 +102,15 @@ var kernelShapes = []onesShape{
 	{data: 1, parity: 8, opts: []Option{WithCauchyMatrix()}, name: "cauchy-1x8"},
 }
 
-// onesSizes are the shard lengths the codings are checked at: bytes below one iteration of a kernel,
-// bytes around a cache line, and the shard a small core keeps in its first level cache.
+// onesSizes are the shard lengths the codings are checked at. The list holds bytes below one iteration of
+// a kernel and bytes around a cache line. The list holds the shard size that a small core keeps in its
+// first level cache.
 var onesSizes = []int{1, 17, 63, 64, 1000, 4096}
 
-// TestOnesCodingWritesPortableKernelBytes codes, checks, rebuilds and updates every shape whose coding
-// is a copy, at every size of onesSizes and both on one goroutine and on several. The invariant it
-// guards is that the bytes are those the portable kernel writes for the same matrix over the same
-// shards, whether the call ran a generated kernel or not.
+// TestOnesCodingWritesPortableKernelBytes codes, checks, rebuilds and updates every shape whose coding is
+// a copy, at every size of onesSizes and both on one goroutine and on several. The invariant is that the
+// bytes are those the portable kernel writes for the same matrix over the same shards. The call may have
+// run a generated kernel or not.
 func TestOnesCodingWritesPortableKernelBytes(t *testing.T) {
 	for _, sh := range onesShapes {
 		t.Run(sh.name, func(t *testing.T) {
@@ -129,8 +130,8 @@ func onesCheck(t *testing.T, sh onesShape, size int, parallel bool) {
 	t.Helper()
 	opts := slices.Clone(sh.opts)
 	if parallel {
-		// A range is shared out only where the codec may start more than one goroutine and the bytes
-		// of a call pass the byte minimum of the codec, so both are named here.
+		// The codec shares a range out only when it may start more than one goroutine and the bytes of a
+		// call pass the byte minimum of the codec. The options name both settings here.
 		opts = append(opts, WithMaxGoroutines(4), WithMinSplitSize(64))
 	} else {
 		opts = append(opts, WithMaxGoroutines(1))
@@ -192,8 +193,8 @@ func onesCheck(t *testing.T, sh onesShape, size int, parallel bool) {
 	// coding of ones the new parity is the old parity with the difference of the two versions of that
 	// shard added.
 	changed := 0
-	// Only the shard the call changed is handed to it; the rest stand in the list empty, which is how a
-	// caller reports a data shard that did not change.
+	// Only the shard that the call changed is handed to Update. The rest stand in the list empty, the way
+	// a caller reports a data shard that did not change.
 	newData := make([][]byte, sh.data)
 	newData[changed] = rnd.bytes(size)
 	diff := newData[changed]
@@ -210,8 +211,8 @@ func onesCheck(t *testing.T, sh onesShape, size int, parallel bool) {
 	}
 	onesCompare(t, "Update", size, updated[sh.data:], wantUpdated)
 
-	// The rebuild of the single data shard of a shape codes it from one parity shard, which is the copy
-	// the parity of that shape is.
+	// The rebuild of the single data shard of a shape codes the shard from one parity shard. That coding is
+	// the copy that the parity of the shape is.
 	if sh.data == 1 {
 		rebuilt := cloneShards(shards)
 		rebuilt[0] = nil
@@ -224,8 +225,8 @@ func onesCheck(t *testing.T, sh onesShape, size int, parallel bool) {
 	}
 }
 
-// portableParity returns the parity shards the portable kernel of the codec writes for the data shards
-// of shards: the multiply of the parity rows of the codec, byte by byte through the table of each
+// portableParity returns the parity shards the portable kernel of the codec writes for the data shards of
+// shards. The multiply runs over the parity rows of the codec, byte by byte through the table of each
 // coefficient.
 func portableParity(rs *reedSolomon, shards [][]byte) [][]byte {
 	size := len(shards[0])
@@ -259,7 +260,7 @@ func onesCompare(t *testing.T, what string, size int, got, want [][]byte) {
 }
 
 // TestOnesCodingGuard checks the answer [onesCoding] gives for every shape of coefficients, input and
-// output that the fast path is bounded by, and the range a coding of ones keeps itself to.
+// output that bounds the fast path. The test also checks the range that a coding of ones keeps itself to.
 func TestOnesCodingGuard(t *testing.T) {
 	one := [][]byte{make([]byte, 8)}
 	two := [][]byte{make([]byte, 8), make([]byte, 8)}
@@ -288,8 +289,8 @@ func TestOnesCodingGuard(t *testing.T) {
 		}
 	}
 
-	// A coding of ones writes no byte outside the range and stops where the shorter of the input and
-	// the output it copies stops, which is where the portable kernel stops.
+	// A coding of ones writes no byte outside the range. The copy stops where the shorter of the input and
+	// the output stops. The portable kernel stops at the same place.
 	input := make([]byte, 32)
 	rnd := &xorshift{state: 0xC0FFEE}
 	for i := range input {
@@ -308,8 +309,8 @@ func TestOnesCodingGuard(t *testing.T) {
 			t.Fatalf("byte %d of the output changed outside the range of the call", i)
 		}
 	}
-	// An input shorter than the output copies only the bytes the two of them share, which is where the
-	// portable kernel stops too.
+	// An input shorter than the output copies only the bytes that the two of them share. The portable
+	// kernel stops at the same place.
 	short := make([]byte, 6)
 	for i := range short {
 		short[i] = byte(rnd.nextU64())

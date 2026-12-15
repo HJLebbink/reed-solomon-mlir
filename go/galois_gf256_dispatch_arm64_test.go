@@ -4,10 +4,10 @@ package reedsolomon
 
 import "testing"
 
-// The tests of the dispatch of the generated GF(2^8) matrix kernels of arm64 that belong to one
-// architecture: the list of tables the shared tests of galois_gf256_dispatch_test.go walk, the report of
-// what the CPU detection found, the relation between the two tables, and the form of the coefficient
-// argument the NEON kernels read.
+// This file tests the dispatch of the generated GF(2^8) matrix kernels of arm64 that belong to one
+// architecture. The shared tests of galois_gf256_dispatch_test.go walk the list of tables this file
+// names. The file reports what the CPU detection found, and it holds the relation between the two
+// tables. The NEON kernels read the coefficient argument in one form.
 
 // gf256TestTables names the two dispatch tables of arm64 and the value that pins New to each, in the
 // order of preference the dispatch tries them in.
@@ -29,9 +29,9 @@ func gf256NibbleTargets() []gf256NibbleTarget {
 }
 
 // TestGf256ReportsTheDetectedFeatures logs the feature the arm64 detection reads and the table that
-// choice gives the encoders of this program. The invariant it guards is that a table always serves: the
-// one without SHA3 needs no feature beyond the Advanced SIMD that every arm64 CPU that Go runs on has,
-// so a run that reports no table has lost that table out of the list.
+// choice gives the encoders of this program. The invariant of the test is that a table always serves.
+// The table without SHA3 needs no feature beyond the Advanced SIMD that every arm64 CPU that Go runs
+// on has. A run that reports no table has therefore lost that table out of the list.
 func TestGf256ReportsTheDetectedFeatures(t *testing.T) {
 	for i := range gf256Dispatches {
 		d := &gf256Dispatches[i]
@@ -44,9 +44,10 @@ func TestGf256ReportsTheDetectedFeatures(t *testing.T) {
 	t.Logf("the CPU reports SHA3: %t; the encoders of this program run the %s table", cpuSHA3, d.name)
 }
 
-// TestGf256NoSHA3TableMirrorsTheSHA3Table compares the two tables row by row. The invariant it guards is
-// that a CPU without the SHA3 extension codes exactly the shapes a CPU with it codes, with the kernel of
-// the same shape and the same knobs built for a core that has no ternary XOR.
+// TestGf256NoSHA3TableMirrorsTheSHA3Table compares the two tables row by row. The invariant of the
+// test is that a CPU without the SHA3 extension codes exactly the shapes a CPU with SHA3 codes. The
+// table without SHA3 runs the kernels of the same shapes and the same knobs, built for a core that
+// has no ternary XOR.
 func TestGf256NoSHA3TableMirrorsTheSHA3Table(t *testing.T) {
 	const sha3Prefix = "mulNeon_"
 	const noSHA3Prefix = "mulNeonNoSHA3_"
@@ -68,12 +69,12 @@ func TestGf256NoSHA3TableMirrorsTheSHA3Table(t *testing.T) {
 	}
 }
 
-// TestNeonMatrixBlocksHoldTheNibbleTables checks the coefficient argument of the table kernels of the
-// NEON targets: every block of 64 bytes holds the two tables of one coefficient, the low-nibble table at
-// the head of the block and the high-nibble table 32 bytes into it, each repeated to the width of the
-// vector the target multiplies with. The invariant it guards is that a lookup of either nibble of a byte
-// in its half of the block gives the product of that nibble with the coefficient, which is the layout the
-// doc comments of the generated files name.
+// TestNeonMatrixBlocksHoldTheNibbleTables checks the coefficient argument of the table kernels of
+// the NEON targets. Every block of 64 bytes holds the two tables of one coefficient. The low-nibble
+// table sits at the head of the block, and the high-nibble table sits at byte 32 of the block. Each
+// table is repeated to the width of the vector the target multiplies with. The invariant of the test is
+// that a lookup of either nibble of a byte in its half of the block gives the product of that nibble
+// with the coefficient. That is the layout the doc comments of the generated files name.
 func TestNeonMatrixBlocksHoldTheNibbleTables(t *testing.T) {
 	rnd := &xorshift{state: 0x2468ACE013579BDF}
 	for _, vectorLen := range []int{gf256NeonVector, 16} {

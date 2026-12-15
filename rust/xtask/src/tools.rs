@@ -106,9 +106,9 @@ pub(crate) fn passes() -> Vec<&'static str> {
 }
 
 /// The pass list of the lowering. The constant loops of the body go first, so that the block loop
-/// holds straight-line code the way the kernels written by hand do, and `lower-affine` then takes
-/// the affine dialect to the standard ones. The rest takes the lowered dialects to the LLVM dialect
-/// and reconciles the casts the lowering leaves.
+/// holds straight-line code the way the kernels written by hand do. `lower-affine` then takes the
+/// affine dialect to the standard ones. The rest takes the lowered dialects to the LLVM dialect and
+/// reconciles the casts the lowering leaves.
 static PIPELINE: OnceLock<String> = OnceLock::new();
 
 /// The `--pass-pipeline=` argument of `mlir-opt`, built once per process.

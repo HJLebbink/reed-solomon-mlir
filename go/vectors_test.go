@@ -9,13 +9,14 @@ import (
 
 // Compares the codec against the vectors upstream wrote.
 //
-// testdata/vectors.bin of the Rust crate holds the field tables of the Go codec, the parity
-// shards it computes for every shape, shard size and matrix kind, and the block it reconstructs
-// for every lost shard set. This test rebuilds each case here and compares the bytes: a shard of
-// a record holds its bytes, or its SHA-256 digest when the shard is too big to commit.
+// testdata/vectors.bin of the Rust crate holds the field tables of the Go codec. It also holds the
+// parity shards the codec computes for every shape, shard size and matrix kind, and the block the
+// codec reconstructs for every lost shard set. This test rebuilds each case here and compares the
+// bytes: a shard of a record holds its bytes, or its SHA-256 digest when the shard is too big to
+// commit.
 //
-// The file lies beside the module in the repository, so a copy of the module that travels alone
-// does not carry it; the test skips there and runs where the file is present.
+// The file lies beside the module in the repository. A copy of the module that travels alone does
+// not carry it. The test skips there and runs where the file is present.
 
 // vectorFile is the Rust crate's vector file, relative to this directory.
 const vectorFile = "../rust/reedsolomon/testdata/vectors.bin"
@@ -305,8 +306,9 @@ func dataShardsOf(h vecHeader) [][]byte {
 	return out
 }
 
-// seedOf is the 16 label bytes of one shard of one record folded into a seed: the tag of the
-// record type, the shape, the shard size, the matrix kind, the case number and the shard index.
+// seedOf is the 16 label bytes of one shard of one record folded into a seed. The label holds the
+// tag of the record type, the shape, the shard size, the matrix kind, the case number and the shard
+// index.
 func seedOf(h vecHeader, shard int) uint64 {
 	var label [16]byte
 	label[0] = recordEncode

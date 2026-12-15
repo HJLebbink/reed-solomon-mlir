@@ -9,29 +9,31 @@ import (
 	"testing"
 )
 
-// The harness of the kernel search: the test that checks the kernel variants that
-// `cargo xtask search gen` lowered and the benchmark that times them on the machine that is to be
-// timed. gen writes the table of variants into galois_gf256search_<arch>_test.go of this package, and
-// `cargo xtask search pick` reads the benchmark output that this file writes. The name of this file
-// stays clear of the galois_gf256search_ prefix, because the .gitignore of the package keeps every
-// file of that prefix out of it, and the harness of the search is committed.
+// The harness of the kernel search holds a test and a benchmark. The test checks the kernel variants
+// that `cargo xtask search gen` lowered. The benchmark times those variants on the machine that is to
+// be timed. gen writes the table of variants into galois_gf256search_<arch>_test.go of this package,
+// and `cargo xtask search pick` reads the benchmark output that this file writes. The name of this
+// file stays clear of the galois_gf256search_ prefix. The .gitignore of the package keeps every file
+// of that prefix out of the package, and the harness of the search is committed.
 //
-// A variant is checked against the portable kernel of the same coefficients: over the whole iterations
-// that the block loop of the variant covers it has to write what the portable kernel writes, and every
-// other byte of every shard the call hands it has to stay as it was.
+// The test checks a variant against the portable kernel of the same coefficients. Over the whole
+// iterations that the block loop of the variant covers, the variant has to write what the portable
+// kernel writes. Every other byte of every shard the call hands the variant has to stay as it was.
 //
-// The benchmark times every variant of a shape beside the code this package runs for that shape without
-// the variant, which is the kernel that the dispatch table of this machine chose for the shape, or the
-// portable kernel where no table holds a row of it. A variant takes a shape only by beating that code.
+// The benchmark times every variant of a shape beside the code this package runs for that shape
+// without the variant. The base is the kernel that the dispatch table of this machine chose for the
+// shape, or the portable kernel where no table holds a row of the shape. A variant takes a shape only
+// by beating that code.
 
-// gf256SearchVariant is one kernel variant of the table that gen writes: the name the test and the
-// benchmark give it, the bytes one iteration of its block loop covers, the vector length the nibble
-// blocks of its coefficient argument are built at, the gate of the CPU features the target of the kernel
-// is built with, and the kernel. A variant of a target that reads the GFNI word of a coefficient instead
-// of a nibble block names no vector length, and a variant of a target that needs no CPU feature beyond
-// the base of the architecture names no gate. A variant of the coefficient-bit family names cbit and no
-// vector length: the coefficients of the default encode matrix of its shape stand in the code of its
-// kernel, which therefore reads no coefficient argument.
+// gf256SearchVariant is one kernel variant of the table that gen writes. name is the name the test and
+// the benchmark give the variant. bytes is the bytes one iteration of the block loop of the variant
+// covers. nibble is the vector length the nibble blocks of the coefficient argument of the variant are
+// built at. ready is the gate of the CPU features the target of the kernel is built with. kernel is
+// the kernel of the variant. A target that reads the GFNI word of a coefficient instead of a nibble
+// block leaves nibble empty. A target that needs no CPU feature beyond the base of the architecture
+// leaves ready empty. A variant of the coefficient-bit family names cbit and no vector length. The
+// code of the kernel of such a variant holds the coefficients of the default encode matrix of the
+// shape, so that kernel reads no coefficient argument.
 type gf256SearchVariant struct {
 	name   string
 	bytes  int
@@ -42,9 +44,9 @@ type gf256SearchVariant struct {
 }
 
 // gf256SearchShape is one shape of the multiply with the variants that gen kept for it, in the order gen
-// lowered them. The base of the shape is none of them: the harness takes it from the dispatch table of
-// the machine that runs the benchmark, so that every variant is timed against the code this package
-// runs for the shape today.
+// lowered them. The base of the shape is none of them. The harness takes the base from the dispatch
+// table of the machine that runs the benchmark. Every variant is therefore timed against the code this
+// package runs for the shape today.
 type gf256SearchShape struct {
 	name     string
 	inputs   int
@@ -52,9 +54,9 @@ type gf256SearchShape struct {
 	variants []gf256SearchVariant
 }
 
-// gf256SearchServerShard is the large shard size of the search: 1365 times the 64 bytes of a cache line,
-// which is the shard that a 1 MiB block gives the server of 12 data shards, rounded down to a whole
-// count of cache lines.
+// gf256SearchServerShard is the large shard size of the search: 1365 times the 64 bytes of a cache
+// line. That is the shard that a 1 MiB block gives the server of 12 data shards, rounded down to a
+// whole count of cache lines.
 const gf256SearchServerShard = 87360
 
 // gf256SearchShortShard is the short call of the search: one shard of 4096 bytes, which the small cores
@@ -67,11 +69,11 @@ const gf256SearchShortShard = 4096
 // as one shard, which is the shard of the set of two drives.
 var gf256SearchSizes = []int{gf256SearchShortShard, gf256SearchServerShard, 1 << 20}
 
-// gf256SearchBlockSizes are the two sizes BenchmarkGF256SearchBlock times a shape at: the short call, and
-// the shard that a block of 1 MiB of the shape gives every shard of the block, which is the size a
-// storage server of that layout codes at a time and the size a row of a dispatch table is pinned for.
-// The shard is that of the block path itself, so the two benchmarks of the search and BenchmarkBlock
-// round one and the same byte count.
+// gf256SearchBlockSizes are the two sizes BenchmarkGF256SearchBlock times a shape at. The first size is
+// the short call. The second is the shard that a block of 1 MiB of the shape gives every shard of the
+// block. That shard is the size a storage server of that layout codes at a time, and the size a row of
+// a dispatch table is pinned for. The shard is that of the block path itself, so the two benchmarks of
+// the search and BenchmarkBlock round one and the same byte count.
 func gf256SearchBlockSizes(sh gf256SearchShape) []int {
 	return []int{gf256SearchShortShard, benchShardSize(sh.inputs)}
 }
@@ -79,8 +81,9 @@ func gf256SearchBlockSizes(sh gf256SearchShape) []int {
 // gf256SearchBase is the code that this package runs for a searched shape when no variant of the search
 // replaces it, with the coefficients an encoder of the shape codes with.
 type gf256SearchBase struct {
-	// kernel is the kernel that an encoder of the shape runs, which is a row of the dispatch table of
-	// this machine where the table holds a row of the shape and the portable kernel otherwise.
+	// kernel is the kernel that an encoder of the shape runs. That kernel is a row of the dispatch
+	// table of this machine where the table holds a row of the shape, and the portable kernel
+	// otherwise.
 	kernel kernel
 	// rows are the parity rows of the default matrix of the shape, the rows that produce the parity
 	// shards an encoder of the shape writes.
@@ -89,18 +92,21 @@ type gf256SearchBase struct {
 	coefs []byte
 }
 
-// TestGF256Search runs every variant of every searched shape against the portable kernel, at the
-// lengths and the offsets of gf256RowLengths and gf256RowStarts, on the parity rows of the default
-// matrix of the shape and on a random matrix beside them, and runs the base of the shape over the whole
-// range. The invariant it guards is that a variant writes the whole iterations of its own block loop as
-// the portable kernel writes them and leaves every byte below the range and above the last whole
-// iteration alone. The base codes the tail of the range too, with the masked kernel of its row or with
-// the portable kernel, so its range is coded whole. The check is the widest of the tests of the package
-// by a wide margin: nine shapes, every variant kept for each of them, every length and every offset of
-// the row check, and two matrices per variant. A variant of the coefficient-bit family carries the
-// default parity rows of its shape in its code and reads no matrix, so it is checked against those rows
-// alone: a random matrix would be handed to a kernel that never looks at one. A short run of the package
-// leaves it to a run that takes the flag away, the way the other long checks of the package do.
+// TestGF256Search runs every variant of every searched shape against the portable kernel. The lengths
+// and the offsets of a run are those of gf256RowLengths and gf256RowStarts. A variant is checked on the
+// parity rows of the default matrix of the shape and on a random matrix beside them. The test runs the
+// base of the shape over the whole range. The test guards one invariant: a variant writes the whole
+// iterations of its own block loop as the portable kernel writes them. The variant leaves every byte
+// below the range and above the last whole iteration alone. The base codes the tail of the range too.
+// The base uses the masked kernel of its row or the portable kernel, so the range of the base is coded
+// whole.
+//
+// The check is the widest of the tests of the package by a wide margin. It walks nine shapes, every
+// variant kept for each of them, every length and every offset of the row check, and two matrices per
+// variant. A variant of the coefficient-bit family carries the default parity rows of its shape in its
+// code and reads no matrix, so the check covers those rows alone. A random matrix would be handed to a
+// kernel that never looks at one. A short run of the package leaves this check to a run that takes the
+// flag away, the way the other long checks of the package do.
 func TestGF256Search(t *testing.T) {
 	if testing.Short() {
 		t.Skip("the check of the variants of the search is left to a run without -short")
@@ -122,9 +128,10 @@ func TestGF256Search(t *testing.T) {
 					}
 					gf256SearchCheck(t, sh, v.name, base, &v, base.rows, base.coefs, lengths)
 					if v.cbit {
-						// The coefficients of the default matrix of the shape are the ones the levels of
-						// the kernel were built for, so a matrix that is not that matrix is no code path
-						// of it: the check of the default rows is the whole of its check.
+						// The levels of the kernel were built for the coefficients of the
+						// default matrix of the shape. A matrix that is not that matrix
+						// is no code path of the kernel. The check of the default rows
+						// is the whole of the check of such a kernel.
 						t.Logf("%s: the kernel carries the default parity rows of %s", v.name, sh.name)
 					} else {
 						rows, coefs := gf256SearchRandomRows(rnd, sh)
@@ -141,9 +148,9 @@ func TestGF256Search(t *testing.T) {
 
 // BenchmarkGF256Search times every variant of every searched shape beside the base of the shape, at the
 // shard sizes of gf256SearchSizes, under the name BenchmarkGF256Search/<shape>/<variant>/<size>. The
-// invariant it guards is that the runs `cargo xtask search pick` reads are runs of one byte count per
-// shape: every call of a shape covers the bytes of the shard that the widest block loop of the shape
-// fills, so a variant is never timed over fewer bytes than the code it has to beat.
+// benchmark guards one invariant: the runs `cargo xtask search pick` reads are runs of one byte count
+// per shape. Every call of a shape covers the bytes of the shard that the widest block loop of the shape
+// fills. A variant is therefore never timed over fewer bytes than the code it has to beat.
 func BenchmarkGF256Search(b *testing.B) {
 	for _, sh := range searchShapes {
 		b.Run(sh.name, func(b *testing.B) { gf256SearchBenchShape(b, sh) })
@@ -151,7 +158,7 @@ func BenchmarkGF256Search(b *testing.B) {
 }
 
 // gf256SearchBenchShape times the base of one shape and every variant kept for it, each of them at every
-// shard size, on inputs that never change and on outputs that the call overwrites.
+// shard size. The inputs never change, and the outputs are the ones the call overwrites.
 func gf256SearchBenchShape(b *testing.B, sh gf256SearchShape) {
 	base := gf256SearchBaseOf(b, sh)
 	block := gf256SearchBlock(b, sh, base)
@@ -169,9 +176,9 @@ func gf256SearchBenchShape(b *testing.B, sh gf256SearchShape) {
 	}
 }
 
-// gf256SearchBenchBase times the code this package runs for a shape today at every size of sizes: the
-// kernel the dispatch of this machine chose for the shape, with the coefficients of the default matrix of
-// that shape, which is the code every variant of the shape is timed against.
+// gf256SearchBenchBase times the code this package runs for a shape today at every size of sizes. That
+// code is the kernel the dispatch of this machine chose for the shape, with the coefficients of the
+// default matrix of that shape. Every variant of the shape is timed against this code.
 func gf256SearchBenchBase(b *testing.B, sh gf256SearchShape, block int, sizes []int,
 	base *gf256SearchBase) {
 	code := base.kernel.code
@@ -182,7 +189,7 @@ func gf256SearchBenchBase(b *testing.B, sh gf256SearchShape, block int, sizes []
 }
 
 // gf256SearchBenchCall times one call of a shape at every shard size of sizes, under the name of the
-// shard size, and counts the bytes of every shard of the shape, so that the MB/s of the sizes of one
+// shard size. The row counts the bytes of every shard of the shape, so the MB/s of the sizes of one
 // variant are numbers of the same work. The call covers the range that starts at 0 of the shards it is
 // handed.
 func gf256SearchBenchCall(b *testing.B, sh gf256SearchShape, block int, sizes []int,
@@ -209,30 +216,31 @@ const gf256SearchShard12 = 87382
 const gf256SearchShard8 = 131072
 
 // gf256SearchTableSizes are the shard sizes that BenchmarkGF256SearchTableBase times the code of a
-// dispatch table at: one shard of 4096 bytes, which is the short call; the shard of a block of 12 data
-// shards; the shard of a block of 8 data shards; and the whole of one block as one shard, which is the
-// long call. The two middle sizes are the sizes that the codings of a storage server run.
+// dispatch table at. The first size is one shard of 4096 bytes, which is the short call. The second is
+// the shard of a block of 12 data shards, and the third is the shard of a block of 8 data shards. The
+// last is the whole of one block as one shard, which is the long call. The two middle sizes are the
+// sizes that the codings of a storage server run.
 var gf256SearchTableSizes = []int{4096, gf256SearchShard12, gf256SearchShard8, 1 << 20}
 
 // BenchmarkGF256SearchTableBase times the code that one dispatch table of this architecture runs for a
 // searched shape, at the sizes of gf256SearchTableSizesOf, under the name
 // BenchmarkGF256SearchTableBase/<table>/<shape>/<form>/<size>. The table stands first, because the
 // benchmark pins one table per branch of its walk, so one benchmark filter names the whole of a table.
-// BenchmarkGF256Search takes the base of a shape from the table that the machine chose by itself, which
-// is one table for every shape of the run, so a variant of a narrower table has no row of its own table
-// beside it. This benchmark pins one table, takes the code that an encoder of the shape runs on that
-// table, and times it. A shape that the pinned table has no row for runs the kernel pairs of the grid or
-// the grouped coding that the dispatch answers for it, so the row of that table is the code that the
-// package runs for the shape today.
+// BenchmarkGF256Search takes the base of a shape from the table that the machine chose by itself. That
+// choice is one table for every shape of one run, so a variant of a narrower table has no row of its
+// own table beside it. This benchmark pins one table instead, takes the code that an encoder of the
+// shape runs on that table, and times it. A shape that the pinned table has no row for runs the kernel
+// pairs of the grid or the grouped coding that the dispatch answers for the shape. The row of that
+// table is then the code that the package runs for the shape today.
 //
-// The form names the entry of the coding that is timed. The row form is the kernel of the encoder, which
-// is the row that the table holds for the parity matrix, including a row of the coefficient-bit family.
-// The plan form is the entry that a coding of another matrix takes, timed on the parity rows of the
-// Cauchy matrix of the shape: it reaches a row of the shape that is not of the coefficient-bit family,
-// and the grouped coding of the grid pairs where the table holds no such row. A table whose row of the
-// shape is not of the coefficient-bit family answers both entries with that row, and a table with no row
-// of the shape answers both of them with the grouped coding, so only a row of the coefficient-bit family
-// has a plan form beside its row form.
+// The form names the entry of the coding that is timed. The row form is the kernel of the encoder, that
+// is the row the table holds for the parity matrix, including a row of the coefficient-bit family. The
+// plan form is the entry that a coding of another matrix takes, timed on the parity rows of the Cauchy
+// matrix of the shape. The plan form reaches a row of the shape that is not of the coefficient-bit
+// family. Where the table holds no such row, the plan form reaches the grouped coding of the grid
+// pairs. A table whose row of the shape is not of the coefficient-bit family answers both entries with
+// that row. A table with no row of the shape answers both entries with the grouped coding. Only a row
+// of the coefficient-bit family has a plan form beside its row form.
 //
 // The range of every call is rounded down to a whole count of the widest block loop of the shape. That
 // rounding is the same for every code of one shape of one run. The rounding comes from the variants that
@@ -274,10 +282,10 @@ func BenchmarkGF256SearchTableBase(b *testing.B) {
 	}
 }
 
-// gf256SearchTableSizesOf answers the sizes BenchmarkGF256SearchTableBase times a shape at: those of
-// gf256SearchTableSizes, and the shard that a block of 1 MiB gives the shape where that shard is none of
-// them. A row of a pinned table then has a time at the size BenchmarkGF256SearchBlock times the variants
-// of the shape at, which is the size a storage server of that layout codes at.
+// gf256SearchTableSizesOf answers the sizes BenchmarkGF256SearchTableBase times a shape at. The list
+// holds those of gf256SearchTableSizes, and the shard that a block of 1 MiB gives the shape where that
+// shard is none of them. A row of a pinned table then has a time at the size BenchmarkGF256SearchBlock
+// times the variants of the shape at. That size is the size a storage server of that layout codes at.
 func gf256SearchTableSizesOf(sh gf256SearchShape) []int {
 	shard := benchShardSize(sh.inputs)
 	if slices.Contains(gf256SearchTableSizes, shard) {
@@ -287,7 +295,7 @@ func gf256SearchTableSizesOf(sh gf256SearchShape) []int {
 }
 
 // gf256SearchBenchSizes times one call of a shape at every size of gf256SearchTableSizesOf, under the
-// name of the form and the size, and counts the bytes of every shard of the shape, so that the MB/s of
+// name of the form and the size. The row counts the bytes of every shard of the shape, so the MB/s of
 // the sizes of one code are numbers of the same work.
 func gf256SearchBenchSizes(b *testing.B, sh gf256SearchShape, block int, form string,
 	call func(in, out [][]byte, n int)) {
@@ -304,9 +312,9 @@ func gf256SearchBenchSizes(b *testing.B, sh gf256SearchShape, block int, form st
 	}
 }
 
-// gf256SearchBaseOf returns the code that this package runs for a searched shape, which is the kernel
-// that New chose for an encoder of the shape, with the parity rows of the default matrix those
-// coefficients are made of.
+// gf256SearchBaseOf returns the code that this package runs for a searched shape. The code is the
+// kernel that New chose for an encoder of the shape. The result carries the parity rows of the default
+// matrix those coefficients are made of.
 func gf256SearchBaseOf(t testing.TB, sh gf256SearchShape) *gf256SearchBase {
 	t.Helper()
 	rs := codecOf(t, mustNew(t, sh.inputs, sh.outputs, WithMaxGoroutines(1)))
@@ -314,19 +322,20 @@ func gf256SearchBaseOf(t testing.TB, sh gf256SearchShape) *gf256SearchBase {
 }
 
 // gf256SearchOtherOf returns the code that the table this benchmark pinned runs for a searched shape
-// for a matrix that no coefficient-bit row holds, with the parity rows those coefficients are made of.
-// The Cauchy matrix of the shape is the one a rebuild of the shape carries when it is not the default
-// one, and it is the same matrix in every tree of a comparison, so the two trees time one coding.
+// for a matrix that no coefficient-bit row holds. The result carries the parity rows those coefficients
+// are made of. The Cauchy matrix of the shape is the matrix a rebuild of the shape carries when the
+// rebuild does not use the default one. The Cauchy matrix is the same in every tree of a comparison, so
+// the two trees time one coding.
 func gf256SearchOtherOf(t testing.TB, sh gf256SearchShape) *gf256SearchBase {
 	t.Helper()
 	rs := codecOf(t, mustNew(t, sh.inputs, sh.outputs, WithCauchyMatrix(), WithMaxGoroutines(1)))
 	return &gf256SearchBase{kernel: rs.kern, rows: rs.m[sh.inputs:], coefs: rs.parityCoefs}
 }
 
-// gf256SearchBlock is the bytes one iteration of the widest block loop of a shape covers, which is the
-// length that the call of every kernel of the shape is rounded down to. Every iteration count is a power
-// of two at least 1, because a kernel rounds the length of its own call down by dropping the low bits of
-// it, and the dispatch of a row does the same.
+// gf256SearchBlock is the bytes one iteration of the widest block loop of a shape covers. That count is
+// the length the call of every kernel of the shape is rounded down to. Every iteration count is a power
+// of two at least 1. A kernel rounds the length of its own call down by dropping the low bits of the
+// length, and the dispatch of a row does the same.
 func gf256SearchBlock(t testing.TB, sh gf256SearchShape, base *gf256SearchBase) int {
 	t.Helper()
 	block := 0
@@ -353,15 +362,15 @@ func gf256SearchBlock(t testing.TB, sh gf256SearchShape, base *gf256SearchBase) 
 	return block
 }
 
-// isIterationBytes reports whether n is a power of two at least 1, which is what lets a kernel round the
-// length of a call down to whole iterations of its block loop.
+// isIterationBytes reports whether n is a power of two at least 1. Such a length lets a kernel round a
+// call down to whole iterations of the block loop of the kernel.
 func isIterationBytes(n int) bool {
 	return n >= 1 && n&(n-1) == 0
 }
 
-// gf256SearchCase returns the shards of one timed call of a shape over a shard of size bytes and the
-// length of its range: the inputs filled with the same bytes every run draws, the outputs ready for the
-// call, and the range rounded down to a whole count of the widest block loop of the shape.
+// gf256SearchCase returns the shards of one timed call of a shape over a shard of size bytes, and the
+// length of the range of that call. The inputs hold the same bytes every run draws. The outputs are
+// ready for the call. The range is rounded down to a whole count of the widest block loop of the shape.
 func gf256SearchCase(t testing.TB, sh gf256SearchShape, size, block int) (in, out [][]byte, n int) {
 	t.Helper()
 	rnd := &xorshift{state: uint64(size)*8 + uint64(sh.inputs*16+sh.outputs) + 0x5eed}
@@ -376,10 +385,10 @@ func gf256SearchCase(t testing.TB, sh gf256SearchShape, size, block int) (in, ou
 	return in, out, size &^ (block - 1)
 }
 
-// gf256SearchCheck runs one kernel of a shape at every length and at every offset of the check on the
-// coefficient rows it is given. With a variant the call covers the whole iterations of the block loop of
-// that variant and leaves the bytes those iterations do not reach as they were; without one the base of
-// the shape codes the whole range.
+// gf256SearchCheck runs one kernel of a shape at every length and at every offset of the check, on the
+// coefficient rows the call is given. With a variant, the call covers the whole iterations of the block
+// loop of that variant. The call leaves the bytes those iterations do not reach as they were. Without a
+// variant the base of the shape codes the whole range.
 func gf256SearchCheck(t *testing.T, sh gf256SearchShape, what string, base *gf256SearchBase,
 	v *gf256SearchVariant, rows matrix, coefs []byte, lengths []int) {
 	t.Helper()
@@ -437,21 +446,22 @@ func gf256SearchRandomRows(rnd *xorshift, sh gf256SearchShape) (rows matrix, coe
 	return rows, coefs
 }
 
-// gf256SearchArgument builds the coefficient argument that the kernel of a variant reads, in the form its
-// target wants: the nibble blocks built at the vector length of the target, or the GFNI word of every
-// coefficient where the variant names no vector length. The rows are the parity rows the call codes with.
+// gf256SearchArgument builds the coefficient argument that the kernel of a variant reads. The form is
+// the one the target of the variant wants. A target of the nibble family gets nibble blocks built at the
+// vector length of the target. A variant that names no vector length gets the GFNI word of every
+// coefficient. The rows are the parity rows the call codes with.
 func gf256SearchArgument(sh gf256SearchShape, v *gf256SearchVariant, rows matrix) []gf256Matrix {
 	d := &gf256Dispatch{nibble: v.nibble}
 	r := &gf256Row{inputs: sh.inputs, outputs: sh.outputs}
 	return gf256Argument(d, r, rows)
 }
 
-// gf256SearchCallOf returns the call of one variant of a shape over a range of the shards it is handed:
-// the kernel of the variant with the coefficient argument its target reads, built at the rows the call
-// codes with. A variant of the coefficient-bit family is handed no argument at all, because the
-// coefficients of the default encode matrix of its shape are the ones its levels were built for and its
-// kernel reads none. The argument of the rows of a shape is built once here, before the loop of the check
-// or of the timing that calls the kernel.
+// gf256SearchCallOf returns the call of one variant of a shape over a range of the shards the call is
+// handed. The call is the kernel of the variant with the coefficient argument the target of the variant
+// reads, built at the rows the call codes with. A variant of the coefficient-bit family is handed no
+// argument at all. The levels of such a kernel were built for the coefficients of the default encode
+// matrix of the shape, so the kernel reads none. The argument of the rows of a shape is built once here,
+// before the loop of the check or of the timing that calls the kernel.
 func gf256SearchCallOf(sh gf256SearchShape, v *gf256SearchVariant, rows matrix) func(in, out [][]byte,
 	start, n int) {
 	kernel := v.kernel

@@ -2,10 +2,10 @@
 //! kernel.
 //!
 //! The rows and the kernel pairs of the four tables come from the four files that `cargo xtask lower`
-//! writes into the crate, so the test walks exactly what the dispatch of the crate walks. Each row and
-//! each pair codes a call of its own shape, both in the form that writes its outputs and in the form
-//! that binary XORs into them, and the bytes are compared with those the portable kernel gives for the
-//! same coefficients and the same shards.
+//! writes into the crate. The test therefore walks exactly what the dispatch of the crate walks. Each
+//! row and each pair codes a call of its own shape, in the form that writes its outputs and in the
+//! form that binary XORs into them. The bytes are compared with those the portable kernel gives for
+//! the same coefficients and the same shards.
 //!
 //! The two tables of the AVX-512 targets also hold a masked build of their shapes, which codes the
 //! bytes a block loop leaves below its last whole pass. The test names the build that coded every call:
@@ -165,9 +165,9 @@ fn every_row_and_pair_of_the_amd64_tables_codes_like_the_portable_kernel() {
     }
 }
 
-/// The invariant this guards: the encode of a 1 MiB block and the rebuild of one lost data shard of it
-/// give the same bytes through the generated machine code of every table the CPU runs as they give
-/// through the portable kernel.
+/// The invariant this guards: the generated machine code of every table the CPU runs gives the same
+/// bytes as the portable kernel. Both the encode of a 1 MiB block and the rebuild of one lost data
+/// shard of it are checked.
 #[test]
 fn a_mebiblock_encodes_and_rebuilds_like_the_portable_kernel() {
     a_mebiblock_codes_like_the_portable_kernel(b"amd64 mebiblock of the block path", || {
@@ -209,8 +209,8 @@ struct Tally {
 
 impl Tally {
     /// Records one call, made at the size of [`SIZES`] at `position`. `tail` says that the row of the
-    /// call has a masked kernel and coded the form that kernel serves, which is what lets a call the
-    /// portable kernel coded alone count as the outcome it is instead of as a missing build.
+    /// call has a masked kernel and coded the form that kernel serves. A call that the portable kernel
+    /// coded alone then counts as `Ran::NoKernel` and not as `Ran::NoBuild`.
     fn count(&mut self, ran: Ran, tail: bool, position: usize) {
         self.calls_at[position] += 1;
         match ran {

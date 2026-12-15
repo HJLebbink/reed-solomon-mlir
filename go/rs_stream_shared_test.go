@@ -2,15 +2,16 @@
 // stream_replay_test.go and the writer in testdata/rs_stream_writer_test.go. The writer runs inside
 // a copy of the upstream package and records what that package answers for every case of the table.
 // The replay rebuilds the same calls in this package and compares the answers. A record therefore
-// carries only what a call answered. The shape, the option set, the block size, the byte count, the
-// case and the bytes of every stream all follow from the case it names and from the generator
-// below.
+// carries only what a call answered. The shape, the option set, the block size, the byte count and the
+// case all follow from the name of the case. The bytes of every stream follow from the generator below.
 //
-// The cases name the streams a caller hands a stream method, including the ones that do not fit: a
-// reader that stops at a chosen byte, a writer that takes a chosen count and reports an error for
-// the rest, a list that is short by one, a shard that is nil. The file pins down which error and
-// which shard index each of those answers with. It also pins down the number of bytes a round reads
-// in and the bytes every writer was handed.
+// The cases name the streams a caller hands a stream method, including the ones that do not fit.
+//   - A reader stops at a chosen byte.
+//   - A writer takes a chosen count and reports an error for the rest.
+//   - A list is short by one.
+//   - A shard is nil.
+// The file pins down which error and which shard index each of those answers with. It also pins down the
+// number of bytes a round reads in and the bytes every writer was handed.
 //
 // The writer copies this file into the upstream package, so the file uses only the exported API and
 // names that upstream does not use.
@@ -76,19 +77,19 @@ var stxOptNames = []string{
 }
 
 // stxShapes and stxNewShapes are the shapes the records run over. Every shape of a method that works
-// on a block has at least one data shard and one parity shard, because a shape without a parity shard
-// hands out no parity stream to record. The shapes of NewStream include the ones a call cannot build.
+// on a block has at least one data shard and one parity shard. A shape without a parity shard hands out
+// no parity stream to record. The shapes of NewStream include the ones a call cannot build.
 var (
 	stxShapes    = [][2]int{{1, 1}, {4, 2}, {8, 4}, {12, 4}}
 	stxWide      = [2]int{12, 4}
 	stxNewShapes = [][2]int{{0, 1}, {1, -1}, {3, 3}, {1, 0}, {255, 1}, {256, 0}, {200, 100}}
 )
 
-// stxRound is one entry of the size table of a method: block is the stream block size the options
-// asked for, or 0 for the default of the package, and size is the number of bytes one shard of a
-// block holds, or for [StreamEncoder.Split] and [StreamEncoder.Join] the number of bytes of the whole
-// object. The entries reach below, up to and above the block size they name, and the ones that are not
-// a whole multiple of it leave a short last round.
+// stxRound is one entry of the size table of a method. block is the stream block size that the options
+// asked for, or 0 for the default of the package. size is the number of bytes that one shard of a block
+// holds. For [StreamEncoder.Split] and [StreamEncoder.Join], size is the number of bytes of the whole
+// object. The entries reach below, up to and above the block size that they name. An entry whose size is
+// not a whole multiple of the block size leaves a short last round.
 type stxRound struct{ block, size int }
 
 var (
@@ -157,11 +158,11 @@ func (c stxCase) name() string {
 // stxSweep walks every case of the table, in the order the file holds them, and calls visit for each.
 // It stops when visit reports false.
 func stxSweep(visit func(stxCase) bool) {
-	// Every case hands its stream encoder a pool of buffers the size of a whole block, and the default
-	// block of the package is 4 MiB a shard, so the sweep of the table leaves gigabytes of collectable
-	// buffers behind between collections. The lower collection target costs a little time and keeps the
-	// sweep inside the memory a test is asked to stay within. The target a sweep leaves is the one it
-	// found, which the deferred call puts back.
+	// Every case hands its stream encoder a pool of buffers the size of a whole block. The default block
+	// of the package is 4 MiB a shard, so the sweep of the table leaves gigabytes of collectable buffers
+	// behind between collections. The lower collection target costs a little time and keeps the sweep
+	// inside the memory a test is asked to stay within. The target that a sweep leaves is the one the
+	// sweep found, which the deferred call puts back.
 	defer debug.SetGCPercent(debug.SetGCPercent(30))
 	for _, method := range stxMethods {
 		for _, shape := range stxShapesOf(method) {
@@ -181,7 +182,7 @@ func stxSweep(visit func(stxCase) bool) {
 }
 
 // stxErrSink and stxErrSource are the errors that the failing writer and the failing reader of a case
-// hand back, so that a record pins the shard a failure was reported on also for an error the package
+// hand back. A record pins the shard that a failure was reported on, also for an error the package
 // does not know.
 var (
 	stxErrSink   = errors.New("the sink would take no more bytes")
@@ -223,8 +224,9 @@ const (
 // then carries.
 const stxErrOther = 255
 
-// stxFault is what a call answered: which kind of error it was, which error of the table it carries,
-// which shard of the call it names, and the message of an error the table does not name.
+// stxFault is what a call answered. The fault holds the kind of error, the error of the table that the
+// fault carries, and the shard of the call that the fault names. The fault also holds the message of an
+// error that the table does not name.
 type stxFault struct {
 	kind   byte
 	code   int
@@ -314,11 +316,11 @@ func stxFaultName(kind byte, code int) string {
 	return "an unknown code"
 }
 
-// stxReader is the reader of one shard of a case. It hands out the bytes it was given, as many as a
-// caller asks for at a time, and it keeps what a record needs of a round: how often it was called, how
-// many bytes the first call was asked for, and how many bytes it handed over in all. Where failsAt
-// names a count of bytes it has reached, the next Read reports stxErrSource instead of a byte. A count
-// below zero never fails.
+// stxReader is the reader of one shard of a case. stxReader hands out the bytes it was given, as many as
+// a caller asks for at a time. stxReader keeps what a record needs of a round. The reader counts how
+// often it was called and how many bytes the first call was asked for. The reader counts the bytes it
+// handed over in all. Where failsAt names a count of bytes the reader has reached, the next Read reports
+// stxErrSource instead of a byte. A count below zero never fails.
 type stxReader struct {
 	data    []byte
 	pos     int
@@ -345,10 +347,11 @@ func (r *stxReader) Read(p []byte) (int, error) {
 	return n, nil
 }
 
-// stxWriter is the writer of one shard of a case. It takes limit bytes in all and reports stxErrSink
-// for the bytes above that count, or no error at all where quiet is set, which is what leaves a call
-// with a write that came up short. It keeps the count of the writes it was handed, the number of bytes
-// it took, and what it took: the bytes themselves while they are few, and their digest always.
+// stxWriter is the writer of one shard of a case. stxWriter takes limit bytes in all and reports
+// stxErrSink for the bytes above that count. Where quiet is set, stxWriter reports no error at all. A
+// call then ends with a write that came up short. stxWriter keeps the count of the writes it was handed
+// and the number of bytes it took. The writer also keeps what it took: the bytes themselves while they are
+// few, and their digest always.
 type stxWriter struct {
 	limit  int
 	quiet  bool
@@ -535,9 +538,9 @@ func stxObject(c stxCase) []byte { return stxBytes(c, stxRoleObject, 0, c.size) 
 
 func stxPerShard(c stxCase) int { return (c.size + c.data - 1) / c.data }
 
-// stxDataShards is the list of data shards that the object of a case is cut into, the last of them
-// padded with zeros to the length of a shard, which is the layout [StreamEncoder.Split] writes and
-// [StreamEncoder.Join] reads back.
+// stxDataShards is the list of data shards that the object of a case is cut into. The last shard is
+// padded with zeros to the length of a shard. [StreamEncoder.Split] writes that layout, and
+// [StreamEncoder.Join] reads it back.
 func stxDataShards(c stxCase, object []byte) [][]byte {
 	per, shards := stxPerShard(c), make([][]byte, c.data)
 	for i := range shards {
@@ -572,8 +575,8 @@ func stxWriters(out []*stxWriter) []io.Writer {
 	return list
 }
 
-// stxHalf is the byte count that the cases which fail in the middle of a shard work from: a stream
-// that reached it handed over or took some, but not all, of a shard.
+// stxHalf is the byte count that the cases which fail in the middle of a shard work from. A stream that
+// reached stxHalf handed over or took some of a shard, but not all of it.
 func stxHalf(size int) int {
 	if size <= 2 {
 		return 1
@@ -741,9 +744,9 @@ func stxRunReconstruct(c stxCase) stxResult {
 
 	switch c.caseIdx {
 	case 5: // the reader of the highest shard index fails at the same byte of its shard
-		// One reader of a round fails, and no other. A round in which several readers fail at once has
-		// no fixed answer when the shards are read at the same time, because the shard that a call names
-		// then depends on which goroutine reached its failure first.
+		// One reader of a round fails, and no other. A round in which several readers fail at once has no
+		// fixed answer when the shards are read at the same time. The shard that a call names then depends
+		// on which goroutine reached its failure first.
 		for i := total - 1; i >= 0; i-- {
 			if valid[i] != nil {
 				valid[i].failsAt = stxHalf(c.size)

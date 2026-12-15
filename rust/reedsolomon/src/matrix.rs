@@ -45,9 +45,9 @@ pub(crate) fn build_matrix(data_shards: usize, total_shards: usize) -> Option<Ma
     Some(matrix)
 }
 
-/// `build_matrix_cauchy(data_shards, total_shards)` returns the coding matrix of the Cauchy variant:
-/// the identity on top of a Cauchy matrix, whose entry at r and c is 1 over the exclusive-or of r
-/// and c.
+/// `build_matrix_cauchy(data_shards, total_shards)` returns the coding matrix of the Cauchy variant.
+/// The matrix is the identity on top of a Cauchy matrix. The entry of the Cauchy matrix at r and c is
+/// 1 over the exclusive-or of r and c.
 pub(crate) fn build_matrix_cauchy(data_shards: usize, total_shards: usize) -> Matrix {
     let mut matrix = identity(data_shards);
     for r in data_shards..total_shards {

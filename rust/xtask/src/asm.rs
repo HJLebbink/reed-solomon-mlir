@@ -1,7 +1,7 @@
 //! The assembly steps of the lowering: run `llvm-mc` over a listing, take its bytes and its
-//! instructions, and write them as the byte-holding lines of Go assembly. The rules a kernel follows
-//! for the registers of its architecture are here: the System V ones for the x86-64 targets and the
-//! Arm procedure call standard ones for the arm64 targets.
+//! instructions, and write them as the byte-holding lines of Go assembly. The rules a kernel
+//! follows for the registers of its architecture are here too. The x86-64 targets follow the
+//! System V rules and the arm64 targets follow the Arm procedure call standard.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -12,14 +12,14 @@ use regex::Regex;
 use crate::kernels::Target;
 use crate::tools::Llvm;
 
-/// Names the byte where the code of a listing ends, so that the object file can report where the
-/// constant pool the listing puts after the `ret` of the function begins.
+/// Names the byte where the code of a listing ends. The object file reports from that byte where the
+/// constant pool begins, the pool the listing puts after the `ret` of the function.
 const END_LABEL: &str = "GoKernelCodeEnd";
 
 /// The registers a kernel of this target may not write. The list is empty. Go leaves R14 and X15
-/// undefined in ABI0 code and restores both on the way back to ABIInternal code, and every amd64
-/// signal handler of the runtime loads g from thread-local storage instead of from R14, so an ABI0
-/// kernel may write either. The vector registers are all caller saved.
+/// undefined in ABI0 code and restores both on the way back to ABIInternal code. Every amd64 signal
+/// handler of the runtime loads g from thread-local storage instead of from R14. An ABI0 kernel may
+/// therefore write either register. The vector registers are all caller saved.
 pub(crate) const RESERVED_AMD64: &[&str] = &[];
 
 /// One instruction of a kernel: its address in `.text` and the text `objdump` read of it.
@@ -45,8 +45,8 @@ fn code_of(text: &str) -> Option<String> {
     Some(lines[..=last as usize].join("\n"))
 }
 
-/// Runs `llvm-mc` over the text of a listing of the target and returns the bytes of its `.text`
-/// section with the length of the code in it, the part before that constant pool.
+/// Runs `llvm-mc` over the text of a listing of the target. The return holds the bytes of the
+/// `.text` section and the length of the code in it, the part before the constant pool.
 pub(crate) fn assemble_text(
     llvm: &Llvm,
     text: &str,
@@ -89,8 +89,8 @@ pub(crate) fn assemble_text(
     text_bytes(&obj)
 }
 
-/// Returns the `.text` of an object file with the length of the code in it, and fails if the object
-/// needs any relocation: a kernel that does cannot be copied as bytes, it needs a loader.
+/// Returns the `.text` of an object file with the length of the code in it. The call fails when the
+/// object needs any relocation. A kernel that needs a loader cannot be copied as bytes.
 pub(crate) fn text_bytes(obj: &Path) -> Result<(Vec<u8>, usize), String> {
     let bytes = fs::read(obj).map_err(|e| format!("{}: {e}", obj.display()))?;
     let file = Elf::parse(&bytes).ok_or_else(|| format!("{}: not an ELF object", obj.display()))?;
@@ -302,12 +302,12 @@ fn re_reg_arm64() -> &'static Regex {
 
 /// Fails when a kernel of the arm64 target touches the register that holds g: a signal handler reads
 /// that register while the kernel runs. Fails as well when the kernel changes a register of the Go
-/// runtime or of the Arm procedure call standard and does not put it back before it returns. A kernel
-/// gets its frame record from the call of its glue, so the store of R29 and R30 of its prologue is the
-/// save the check asks for and the load of its epilogue puts them back.
+/// runtime or of the Arm procedure call standard and does not put it back before it returns. A
+/// kernel gets its frame record from the call of its glue. The store of R29 and R30 in the prologue
+/// of the kernel is the save the check asks for, and the load of its epilogue puts both back.
 pub(crate) fn check_aapcs(insns: &[Insn]) -> Result<(), String> {
-    // The lower case text of every instruction is read once, because the check of a register a kernel
-    // writes walks the whole listing looking for the save and the load of it.
+    // The lower case text of every instruction is read once. The check of a register that a kernel
+    // writes walks the whole listing, looking for the save of that register and the load of it.
     let lows: Vec<String> = insns.iter().map(|in_| in_.text.to_lowercase()).collect();
     for (i, low) in lows.iter().enumerate() {
         if re_writes_g().is_match(low) {
@@ -349,9 +349,9 @@ pub(crate) fn check_aapcs(insns: &[Insn]) -> Result<(), String> {
 }
 
 /// Reports whether the number is one of the registers a kernel may only change by putting it back,
-/// R18 to R30. R18 is the platform register, R19 to R28 are the registers the Arm procedure call
-/// standard saves, and R26 to R28 also belong to the Go runtime, with R28 holding g. R29 and R30 are
-/// the frame pointer and the link register.
+/// R18 to R30. R18 is the platform register. R19 to R28 are the registers the Arm procedure call
+/// standard saves. R26 to R28 also belong to the Go runtime, and R28 holds g. R29 and R30 are the
+/// frame pointer and the link register.
 fn kept_arm64(n: &str) -> bool {
     matches!(n.parse::<u32>(), Ok(v) if (18..=30).contains(&v))
 }
@@ -369,10 +369,11 @@ fn mentions_arm64(text: &str, n: &str) -> bool {
     })
 }
 
-/// Returns the registers an instruction of a kernel writes. That is its first operand, and for the
-/// load of a pair also its second, except for the instructions that read their operands and write no
-/// register: the stores, the comparisons, the branches and the prefetches. A store exclusive writes
-/// its status into its first operand, so it counts as a write of that register.
+/// Returns the registers an instruction of a kernel writes. That register is the first operand of
+/// the instruction, and for the load of a pair also its second. The instructions that read their
+/// operands and write no register are the stores, the comparisons, the branches and the prefetches.
+/// A store exclusive writes its status into its first operand, so it counts as a write of that
+/// register.
 fn written_arm64(text: &str) -> Vec<&str> {
     let Some((mnemonic, rest)) = text.split_once(' ') else {
         return Vec::new();
@@ -571,8 +572,8 @@ fn re_pop() -> &'static Regex {
     R.get_or_init(|| Regex::new(r"^\s*pop(?:q)?\b").expect("pop"))
 }
 
-/// The verb of the move is the first group and the amount the second, so that one pattern holds both
-/// the form that takes the pointer down and the form that brings it back.
+/// The verb of the move is the first group and the amount the second. One pattern therefore holds
+/// both the form that takes the pointer down and the form that brings the pointer back.
 fn re_rsp_move() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
     R.get_or_init(|| {
@@ -594,12 +595,12 @@ fn re_rsp_disp() -> &'static Regex {
     })
 }
 
-/// Returns the deepest byte of the stack the x86-64 code reaches below the stack pointer it is
-/// entered with. The glue makes a frame deep enough to hold it, because Go looks at the size of the
-/// stack only where a function begins, and the stack of a goroutine can be small.
+/// Returns the deepest byte of the stack that the x86-64 code reaches below the stack pointer it is
+/// entered with. The glue makes a frame deep enough to hold it. Go looks at the size of the stack
+/// only where a function begins, and the stack of a goroutine can be small.
 ///
-/// The pointer is followed as the code runs: pushes and pops and sub and add of the pointer move it,
-/// and every access that names it reaches as deep as the address it reads.
+/// The follow walks the pointer as the code runs. Pushes and pops and sub and add of the pointer
+/// move it. Every access that names the pointer reaches as deep as the address it reads.
 pub(crate) fn max_stack_amd64(code: &str) -> Result<i64, String> {
     let mut f = StackFollow::default();
     for ln in asm_lines(code) {
@@ -619,16 +620,20 @@ pub(crate) fn max_stack_amd64(code: &str) -> Result<i64, String> {
     Ok(f.deepest)
 }
 
-/// The number of bytes an access of the stack is read as being wide: the widest thing an arm64 kernel
-/// moves there is one data vector; the pair of a store pair is two of them. The follow reads an access
-/// by the address it names, and an access of that width reaches that many bytes above it.
+/// The number of bytes that an access of the stack is read as being wide. The widest thing an arm64
+/// kernel moves on the stack is one data vector. The pair of a store pair is two of them. The follow
+/// reads an access by the address it names, and an access of that width reaches that many bytes
+/// above it.
 pub(crate) const STACK_ACCESS: i64 = 16;
 
-/// The shapes with which an arm64 kernel moves or reaches its own stack. A pre-index write moves the
-/// pointer down by the negative immediate it names and works the space it skipped, a post-index read
-/// gives that space back, and a displacement names an address above the pointer, growing up towards
-/// the entry. The pointer of aarch64 is sp, written with and without the x that names it a 64-bit
-/// register.
+/// The shapes with which an arm64 kernel moves or reaches its own stack.
+///
+/// - A pre-index write moves the pointer down by the negative immediate it names and works the
+///   space that it skipped.
+/// - A post-index read gives that space back.
+/// - A displacement names an address above the pointer, growing up towards the entry.
+///
+/// The pointer of aarch64 is sp, written with and without the x that names it a 64-bit register.
 fn re_pre_index() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
     R.get_or_init(|| {
@@ -711,8 +716,8 @@ fn signed(caps: &regex::Captures) -> Option<i64> {
     Some(n)
 }
 
-/// Returns the number of bytes an instruction of the stack reaches above the address it names: a pair
-/// of a store pair or a load pair is two data vectors, anything else one.
+/// Returns the number of bytes that an instruction of the stack reaches above the address it names.
+/// A pair of a store pair or a load pair is two data vectors, and anything else is one.
 fn width_of(low: &str) -> i64 {
     if low.starts_with("stp") || low.starts_with("ldp") {
         2 * STACK_ACCESS
@@ -816,9 +821,9 @@ mod tests {
     /// register of that target is free for a kernel of it.
     const RESERVED_FOR_TEST: &[&str] = &["r12", "r12d", "r12w", "r12b"];
 
-    /// Walks an object file of each kind past the check that keeps a kernel free of relocations: one
-    /// that needs none, which the tool copies as bytes, and one that reaches outside its own bytes,
-    /// which it cannot.
+    /// Walks an object file of each kind past the check that keeps a kernel free of relocations. One
+    /// object needs no relocation, and the tool copies it as bytes. The second object reaches
+    /// outside its own bytes, which the check rejects.
     #[test]
     fn text_bytes_keeps_relocations_out() {
         let text: Vec<u8> = vec![0x90, 0xf4, 0x48, 0x8b, 0x04, 0x25, 0x00, 0x00];
@@ -865,9 +870,9 @@ mod tests {
         );
     }
 
-    /// Runs the instructions a kernel may hold past the same check: the stack pointer moved, memory
-    /// written, a comparison, a push, and the registers Go leaves undefined in ABI0 code, among them
-    /// R14, which a kernel of this target writes freely.
+    /// Runs the instructions a kernel may hold past the same check. The set holds a moved stack
+    /// pointer, written memory, a comparison and a push. It also holds the registers that Go leaves
+    /// undefined in ABI0 code, among them R14. A kernel of this target writes R14 freely.
     #[test]
     fn check_registers_passes_free_writes() {
         let texts = [
@@ -896,9 +901,9 @@ mod tests {
             .expect("instructions that write no reserved register failed the check");
     }
 
-    /// Checks that the amd64 list keeps no register back for the runtime: R14 holds g, but an ABI0
-    /// kernel may write it, because the runtime restores it on the way back to ABIInternal code and
-    /// reads it from thread-local storage in a signal handler.
+    /// Checks that the amd64 list keeps no register back for the runtime. R14 holds g, but an ABI0
+    /// kernel may write R14. The runtime restores R14 on the way back to ABIInternal code, and its
+    /// amd64 signal handler reads g from thread-local storage.
     #[test]
     fn reserved_amd64_is_free() {
         assert!(
@@ -935,10 +940,10 @@ mod tests {
         }
     }
 
-    /// The prologue, the body and the epilogue of an arm64 kernel that spills two callee-saved
-    /// registers and the vector registers it has no room for: the pre-index store of the prologue
-    /// opens the frame, the reads and writes of the body work it, and the post-index load of the
-    /// epilogue gives the space back.
+    /// The prologue, the body and the epilogue of an arm64 kernel. The kernel spills two
+    /// callee-saved registers and the vector registers it has no room for. The pre-index store of
+    /// the prologue opens the frame, and the reads and writes of the body work it. The post-index
+    /// load of the epilogue gives the space back.
     const ARM_LISTING: &str = r#"
 	stp	x29, x30, [sp, #-0x40]!
 	str	q8, [sp, #0x10]
@@ -950,19 +955,19 @@ mod tests {
 	ret
 "#;
 
-    /// Follows the stack pointer of arm64 code: the pre-index store of the prologue opens a frame of
-    /// 0x40 below the pointer the kernel is entered with, the writes of the body work it, and the
-    /// post-index load of the epilogue gives it back, so the deepest byte is the bottom of that frame,
-    /// read as the pair of vector registers a store pair leaves there.
+    /// Follows the stack pointer of arm64 code. The pre-index store of the prologue opens a frame of
+    /// 0x40 below the pointer the kernel is entered with. The writes of the body work that frame,
+    /// and the post-index load of the epilogue gives the space back. The deepest byte is the bottom
+    /// of that frame, read as the pair of vector registers that a store pair leaves there.
     #[test]
     fn max_stack_arm64_follows_the_frame_of_the_prologue() {
         let depth = max_stack_arm64(ARM_LISTING).expect("the listing failed the follow");
         assert_eq!(depth, 0x40 + 2 * STACK_ACCESS);
     }
 
-    /// Reads every shape with which an arm64 kernel moves or reaches its own stack: the pointer moves
-    /// with a pre-index write, a post-index read and sub and add of the pointer, and a displacement
-    /// names an address above it.
+    /// Reads every shape with which an arm64 kernel moves or reaches its own stack. The pointer
+    /// moves with a pre-index write, a post-index read and sub and add of the pointer. A
+    /// displacement names an address above the pointer.
     #[test]
     fn max_stack_arm64_reads_every_form_of_a_stack_access() {
         let cases = [
@@ -1013,10 +1018,10 @@ mod tests {
     }
 
     /// Runs the arm64 check over the pieces of code each of which breaks one of its rules, and over
-    /// the code that breaks none of them. A kernel runs with the registers of its caller intact,
-    /// because the glue that calls it is plain Go and saves nothing, and a signal can arrive while it
-    /// runs, so the registers of the Go runtime and those the Arm procedure call standard saves must
-    /// be the same on both sides of the kernel.
+    /// the code that breaks none of them. A kernel runs with the registers of its caller intact.
+    /// The glue that calls the kernel is plain Go and saves nothing. A signal can arrive while the
+    /// kernel runs. The registers of the Go runtime and the registers the Arm procedure call
+    /// standard saves must therefore be the same on both sides of the kernel.
     #[test]
     fn check_aapcs_fails_the_kernel_that_keeps_no_register() {
         let cases: [(&str, &str, &str); 10] = [

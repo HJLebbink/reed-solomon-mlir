@@ -6,21 +6,21 @@ import (
 )
 
 // The scratch memory of the two Leopard codecs. A transform of one of these codecs holds a whole
-// block of buffers at once and walks a shard through them chunk by chunk, so the buffers of a call
-// are as wide as the chunk and as many as the transform is deep. They are private to the call that
-// took them and are handed back when it returns, which is what keeps a run of encodes from asking
-// the allocator for the block again per call.
+// block of buffers at once. The transform walks a shard through the buffers chunk by chunk, so the
+// buffers of a call match the chunk in width and the depth of the transform in count. The buffers are
+// private to the call that took them. The call hands them back when that call returns, which keeps a
+// run of encodes from asking the allocator for the block again per call.
 //
-// A caller that wants that memory on its own terms, because it recycles buffers of its own or wants
-// them aligned by its rules, names an allocator with [WithWorkAllocator]. The codecs of the matrix
-// family keep no scratch of this kind and ignore the option.
+// A caller that recycles buffers of its own, or that wants the buffers aligned by its own rules,
+// names an allocator with [WithWorkAllocator]. The codecs of the matrix family keep no scratch of
+// this kind and ignore the option.
 
 // WorkAllocator hands out and takes back the scratch buffers a Leopard call transforms in.
 //
-// Get has to answer with n buffers that each hold at least size bytes, and a call writes every byte
-// of them, so a buffer may not carry bytes a caller wants kept. The buffers are the call's alone
-// until the same call hands them back with Put, and Put takes the list a Get answered with, or a
-// part of it, which is where a caller keeps buffers for the next call.
+// Get has to answer with n buffers that each hold at least size bytes. A call writes every byte of
+// those buffers, so a buffer may not carry bytes a caller wants kept. The buffers are the call's alone
+// until the same call hands them back with Put. Put takes the list a Get answered with, or a part of
+// that list, which is where a caller keeps buffers for the next call.
 //
 // One codec serves any count of goroutines, so Get and Put of one allocator can be called at the
 // same time from several of them and have to stay correct.
@@ -44,9 +44,9 @@ func WithWorkAllocator(alloc WorkAllocator) Option {
 }
 
 // getWork takes n buffers of size bytes each from a. The buffers go straight into the kernels of a
-// transform, which never look at a length, so an allocator that breaks the contract of
-// [WorkAllocator] is reported instead of being written through. A list that breaks it goes back to a
-// before the error is returned.
+// transform, and those kernels never look at a length. getWork therefore reports an allocator that
+// breaks the contract of [WorkAllocator], instead of writing through it. A list that breaks the contract
+// goes back to a before getWork returns the error.
 func getWork(a WorkAllocator, n, size int) ([][]byte, error) {
 	work := a.Get(n, size)
 	if len(work) > n {
@@ -59,9 +59,9 @@ func getWork(a WorkAllocator, n, size int) ([][]byte, error) {
 	return work, nil
 }
 
-// workFault reports how the list work breaks the contract of [WorkAllocator] for a call that asked
-// for n buffers of size bytes, or nil when it keeps it. The texts are those of upstream, which the
-// records of leopard_api.bin compare byte for byte.
+// workFault reports how the list work breaks the contract of [WorkAllocator] for a call that asked for
+// n buffers of size bytes. workFault answers nil where the list keeps the contract. The texts are those
+// of upstream, which the records of leopard_api.bin compare byte for byte.
 func workFault(work [][]byte, n, size int) error {
 	have := len(work)
 	if have < n {
@@ -75,14 +75,15 @@ func workFault(work [][]byte, n, size int) error {
 	return nil
 }
 
-// defaultWorkAllocator is the allocator of a Leopard codec that no option named one for. It keeps the
-// lists of buffers that finished calls handed back, so that the next call of the same shape takes its
-// block from the pool and writes it again.
+// defaultWorkAllocator is the allocator of a Leopard codec that no option named one for.
+// defaultWorkAllocator keeps the lists of buffers that finished calls handed back. The next call of the
+// same shape therefore takes its block from the pool and writes it again.
 //
-// A buffer is kept whenever it is already as wide as the call wants it, which is what lets one pool
-// serve the chunk widths of one codec instead of one pool per width. A list that is shorter than a
-// call wants grows, and the buffers a grown list lacks are allocated, which is the only case where a
-// call takes memory from the runtime rather than from the pool.
+// The allocator keeps a buffer whenever the buffer is already as wide as the call wants. One pool
+// can therefore serve the chunk widths of one codec instead of one pool per width. A list that is
+// shorter than a call wants grows, and the allocator then allocates the buffers the grown list
+// lacks. That is the only case where a call takes memory from the runtime rather than from the
+// pool.
 type defaultWorkAllocator struct {
 	pool sync.Pool
 }

@@ -7,10 +7,11 @@ import (
 // TestVerifyOfAReusedSizeAllocatesNothing checks the parity check of Verify called again for the same
 // block size, and called for a smaller size beside that.
 //
-// The invariant the test guards: the output shards of the check come from the pool of the codec, so a
-// caller that verifies block after block of one reused size allocates nothing after its first call, at
-// that size and at every smaller one. The race detector drops what a [sync.Pool] holds, so the count of a
-// call is not stable under it and the check is left to the builds without it.
+// The invariant the test guards: the output shards of the check come from the pool of the codec. A
+// caller that verifies block after block of one reused size therefore allocates nothing after its
+// first call, at that size and at every smaller one. The race detector drops what a [sync.Pool]
+// holds, so the count of a call is not stable under it and the check is left to the builds without
+// it.
 func TestVerifyOfAReusedSizeAllocatesNothing(t *testing.T) {
 	if raceDetectorOn {
 		t.Skip("the race detector drops what the pool holds, so an allocation count is not stable")
@@ -35,13 +36,14 @@ func TestVerifyOfAReusedSizeAllocatesNothing(t *testing.T) {
 	}
 }
 
-// TestVerifyPoolKeepsTheParityOfABlockOfEveryShape checks the parity check of a block of 1 MiB in shapes
-// whose parity shards hold a few bytes more than 1 MiB together, because Split rounds each shard up.
+// TestVerifyPoolKeepsTheParityOfABlockOfEveryShape checks the parity check of a block of 1 MiB. The
+// shapes of the test have parity shards that hold a few bytes more than 1 MiB together, because
+// Split rounds each shard up.
 //
-// The invariant the test guards: the pool of a codec keeps the output shards of a block of 1 MiB in every
-// shape with no more parity shards than data shards, so a reader of such blocks allocates nothing for the
-// check after its first call. A shape of 3+3 cuts 1 MiB into shards of 349526 bytes, and its three parity
-// shards hold two bytes more than 1 MiB.
+// The invariant the test guards: the pool of a codec keeps the output shards of a block of 1 MiB.
+// The kept shapes are those with no more parity shards than data shards. A reader of such blocks
+// therefore allocates nothing for the check after its first call. A shape of 3+3 cuts 1 MiB into
+// shards of 349526 bytes, and its three parity shards hold two bytes more than 1 MiB.
 func TestVerifyPoolKeepsTheParityOfABlockOfEveryShape(t *testing.T) {
 	if raceDetectorOn {
 		t.Skip("the race detector drops what the pool holds, so an allocation count is not stable")
@@ -70,8 +72,9 @@ func TestVerifyPoolKeepsTheParityOfABlockOfEveryShape(t *testing.T) {
 // TestVerifyOfAPooledBufferChecksEveryByte checks that a parity check that took its output shards from
 // the pool still compares the bytes of this call against parity computed here.
 //
-// The invariant the test guards: the memory a pooled check reuses is written anew over the whole of its
-// length before it is compared, so a shard that holds the parity of an older block is reported.
+// The invariant the test guards: the memory a pooled check reuses is written anew over the whole of
+// its length before it is compared. The check therefore reports a shard that holds the parity of an
+// older block.
 func TestVerifyOfAPooledBufferChecksEveryByte(t *testing.T) {
 	const data, parity, size = 4, 2, 8192
 	rs := mustNew(t, data, parity, WithMaxGoroutines(1))
@@ -94,8 +97,8 @@ func TestVerifyOfAPooledBufferChecksEveryByte(t *testing.T) {
 		t.Fatalf("the parity of the half block does not verify (ok %v, err %v)", ok, err)
 	}
 
-	// A parity byte that no longer matches its data has to be found, whatever the pooled memory held
-	// where the computed parity is written.
+	// The check has to find a parity byte that does not match its data, whatever the pooled memory
+	// held where the computed parity is written.
 	got := cloneShards(shards)
 	got[data][size/2] ^= 1
 	if ok, err := rs.Verify(got); ok || err != nil {
@@ -107,9 +110,9 @@ func TestVerifyOfAPooledBufferChecksEveryByte(t *testing.T) {
 }
 
 // BenchmarkVerifyReusedBlock times the parity check of a codec over one block that stays put, which is
-// the call a reader makes for every block of an object it reads back. The check takes its output shards
-// from the pool of the codec, so the memory of the parity is allocated once and the run reports the
-// allocations of the calls that follow the first.
+// the call a reader makes for every block of an object it reads back. The check takes its output
+// shards from the pool of the codec. The memory of the parity is therefore allocated once, and the
+// run reports the allocations of the calls that follow the first.
 func BenchmarkVerifyReusedBlock(b *testing.B) {
 	const data, parity = 8, 4
 	shardSize := benchShardSize(data)

@@ -165868,15 +165868,20 @@ TEXT ·mulNeonNoSHA3_10x10_mlir_u1l_xor(SB), $624-88
 	SUB	$256, RSP
 	RET
 
-// The slice entry of mulNeon_1x1_mlir_u2h takes the two shards as plain slices and hands the
-// machine code of its kernel the address of its own in argument as the list of one shard
-// the kernel reads it in, and the same for its out argument: a slice header holds the base
-// pointer, the count and the capacity of its bytes in the three words one entry of such a
-// list holds, so the entry builds no list and no caller of it builds one either. The
-// kernel is entered at its start with the range starting at zero.
-// The kernel reaches no stack, so the entry keeps none either and reaches the kernel
-// with a jump of its own: the stack pointer the entry was started with is the one the
-// kernel runs on, and the return of the kernel goes back to the caller of the entry.
+// The slice entry of mulNeon_1x1_mlir_u2h takes the two shards as plain slices.
+// The kernel of the entry reads its two shards as lists of one entry each. One entry
+// of such a list holds the three words of a slice header. A slice header holds the base
+// pointer, the count and the capacity of the bytes of the shard. The header of a plain
+// slice is such a list entry, so the entry builds no shard list. The entry hands the
+// machine code of its kernel the address of the entry's own in argument as the input
+// shard list. The entry hands the address of the entry's own out argument as the
+// output shard list. No caller of the entry builds a shard list either. The entry
+// enters its kernel at the start of the code of the kernel. The entry hands the kernel
+// the constant zero for the start of the range.
+// The kernel reaches no stack, so the entry keeps no stack of its own. The entry
+// reaches its kernel with a jump of its own. The kernel runs on the stack pointer
+// that the entry was started with. The return of the kernel goes back to the caller
+// of the entry.
 TEXT ·mulNeon_1x1_mlir_u2h_slice(SB), $0-80
 	MOVD	matrix_base+0(FP), R0
 	MOVD	$in_base+24(FP), R1
@@ -165885,15 +165890,20 @@ TEXT ·mulNeon_1x1_mlir_u2h_slice(SB), $0-80
 	MOVD	n+72(FP), R4
 	B	·mulNeon_1x1_mlir_u2hKernel(SB)
 
-// The slice entry of mulNeon_1x1_mlir_u2h_xor takes the two shards as plain slices and hands the
-// machine code of its kernel the address of its own in argument as the list of one shard
-// the kernel reads it in, and the same for its out argument: a slice header holds the base
-// pointer, the count and the capacity of its bytes in the three words one entry of such a
-// list holds, so the entry builds no list and no caller of it builds one either. The
-// kernel is entered at its start with the range starting at zero.
-// The kernel reaches no stack, so the entry keeps none either and reaches the kernel
-// with a jump of its own: the stack pointer the entry was started with is the one the
-// kernel runs on, and the return of the kernel goes back to the caller of the entry.
+// The slice entry of mulNeon_1x1_mlir_u2h_xor takes the two shards as plain slices.
+// The kernel of the entry reads its two shards as lists of one entry each. One entry
+// of such a list holds the three words of a slice header. A slice header holds the base
+// pointer, the count and the capacity of the bytes of the shard. The header of a plain
+// slice is such a list entry, so the entry builds no shard list. The entry hands the
+// machine code of its kernel the address of the entry's own in argument as the input
+// shard list. The entry hands the address of the entry's own out argument as the
+// output shard list. No caller of the entry builds a shard list either. The entry
+// enters its kernel at the start of the code of the kernel. The entry hands the kernel
+// the constant zero for the start of the range.
+// The kernel reaches no stack, so the entry keeps no stack of its own. The entry
+// reaches its kernel with a jump of its own. The kernel runs on the stack pointer
+// that the entry was started with. The return of the kernel goes back to the caller
+// of the entry.
 TEXT ·mulNeon_1x1_mlir_u2h_xor_slice(SB), $0-80
 	MOVD	matrix_base+0(FP), R0
 	MOVD	$in_base+24(FP), R1
@@ -165902,15 +165912,20 @@ TEXT ·mulNeon_1x1_mlir_u2h_xor_slice(SB), $0-80
 	MOVD	n+72(FP), R4
 	B	·mulNeon_1x1_mlir_u2h_xorKernel(SB)
 
-// The slice entry of mulNeonNoSHA3_1x1_mlir_u2h takes the two shards as plain slices and hands the
-// machine code of its kernel the address of its own in argument as the list of one shard
-// the kernel reads it in, and the same for its out argument: a slice header holds the base
-// pointer, the count and the capacity of its bytes in the three words one entry of such a
-// list holds, so the entry builds no list and no caller of it builds one either. The
-// kernel is entered at its start with the range starting at zero.
-// The kernel reaches no stack, so the entry keeps none either and reaches the kernel
-// with a jump of its own: the stack pointer the entry was started with is the one the
-// kernel runs on, and the return of the kernel goes back to the caller of the entry.
+// The slice entry of mulNeonNoSHA3_1x1_mlir_u2h takes the two shards as plain slices.
+// The kernel of the entry reads its two shards as lists of one entry each. One entry
+// of such a list holds the three words of a slice header. A slice header holds the base
+// pointer, the count and the capacity of the bytes of the shard. The header of a plain
+// slice is such a list entry, so the entry builds no shard list. The entry hands the
+// machine code of its kernel the address of the entry's own in argument as the input
+// shard list. The entry hands the address of the entry's own out argument as the
+// output shard list. No caller of the entry builds a shard list either. The entry
+// enters its kernel at the start of the code of the kernel. The entry hands the kernel
+// the constant zero for the start of the range.
+// The kernel reaches no stack, so the entry keeps no stack of its own. The entry
+// reaches its kernel with a jump of its own. The kernel runs on the stack pointer
+// that the entry was started with. The return of the kernel goes back to the caller
+// of the entry.
 TEXT ·mulNeonNoSHA3_1x1_mlir_u2h_slice(SB), $0-80
 	MOVD	matrix_base+0(FP), R0
 	MOVD	$in_base+24(FP), R1
@@ -165919,15 +165934,20 @@ TEXT ·mulNeonNoSHA3_1x1_mlir_u2h_slice(SB), $0-80
 	MOVD	n+72(FP), R4
 	B	·mulNeonNoSHA3_1x1_mlir_u2hKernel(SB)
 
-// The slice entry of mulNeonNoSHA3_1x1_mlir_u2h_xor takes the two shards as plain slices and hands the
-// machine code of its kernel the address of its own in argument as the list of one shard
-// the kernel reads it in, and the same for its out argument: a slice header holds the base
-// pointer, the count and the capacity of its bytes in the three words one entry of such a
-// list holds, so the entry builds no list and no caller of it builds one either. The
-// kernel is entered at its start with the range starting at zero.
-// The kernel reaches no stack, so the entry keeps none either and reaches the kernel
-// with a jump of its own: the stack pointer the entry was started with is the one the
-// kernel runs on, and the return of the kernel goes back to the caller of the entry.
+// The slice entry of mulNeonNoSHA3_1x1_mlir_u2h_xor takes the two shards as plain slices.
+// The kernel of the entry reads its two shards as lists of one entry each. One entry
+// of such a list holds the three words of a slice header. A slice header holds the base
+// pointer, the count and the capacity of the bytes of the shard. The header of a plain
+// slice is such a list entry, so the entry builds no shard list. The entry hands the
+// machine code of its kernel the address of the entry's own in argument as the input
+// shard list. The entry hands the address of the entry's own out argument as the
+// output shard list. No caller of the entry builds a shard list either. The entry
+// enters its kernel at the start of the code of the kernel. The entry hands the kernel
+// the constant zero for the start of the range.
+// The kernel reaches no stack, so the entry keeps no stack of its own. The entry
+// reaches its kernel with a jump of its own. The kernel runs on the stack pointer
+// that the entry was started with. The return of the kernel goes back to the caller
+// of the entry.
 TEXT ·mulNeonNoSHA3_1x1_mlir_u2h_xor_slice(SB), $0-80
 	MOVD	matrix_base+0(FP), R0
 	MOVD	$in_base+24(FP), R1

@@ -2,24 +2,24 @@ package reedsolomon
 
 // Replays the record file the Go codec wrote for the GF(2^16) Leopard codec.
 //
-// testdata/leopard16/vectors.bin holds the field tables of that codec and, for a table of shapes,
-// shard sizes and loss patterns, what its calls answer: the parity of an encode, the shards a
-// rebuild writes, the layout Split produces, the bytes Join writes, and the error message a call
-// reports. The file is written by the writer beside it, which runs inside a copy of the Go package
-// rather than here, so this test is the other half of the comparison: the portable codec has to
-// reach every byte of that file with the same calls.
+// testdata/leopard16/vectors.bin holds the field tables of that codec. For a table of shapes, shard
+// sizes and loss patterns, the file holds what the calls of the codec answer. The records cover the
+// parity of an encode, the shards a rebuild writes, the layout Split produces, the bytes Join writes,
+// and the error message a call reports. The file is written by the writer beside it. That writer runs
+// inside a copy of the Go package rather than here, so this test is the other half of the comparison.
+// The portable codec has to reach every byte of that file with the same calls.
 //
 // The file names the generator that filled the input shards of a record, so this test fills the
 // same bytes itself and hands the codec the same call. An input shard whose fill is the encode case
-// of the shape is the block of that case, which the test builds by encoding the generated data
+// of the shape is the block of that case. The test builds that block by encoding the generated data
 // shards with the codec under test.
 //
 // A shard the file holds as bytes is compared byte for byte, and a bigger shard by its SHA-256
 // digest. An error is compared by its message, so a codec that reports the right problem in other
 // words fails here.
 //
-// The file lies beside the module in the kernels repository, so a copy of the module that travels
-// alone does not carry it; the tests skip there and run where the file is present.
+// The file lies beside the module in the kernels repository. A copy of the module that travels alone
+// does not carry the file. The tests skip there and run where the file is present.
 
 import (
 	"bytes"
@@ -272,8 +272,8 @@ func leoReadExpects(c *recordCursor, n int) []leoExpect {
 	return list
 }
 
-// matches reports whether a shard is the one the record expects: the same length, and the same bytes
-// where the file holds the bytes or the same digest where it holds a digest.
+// matches reports whether a shard is the one the record expects. The shard has to hold the length the
+// record names, and its bytes or its digest have to be the ones the record holds.
 func (e leoExpect) matches(got []byte) bool {
 	return len(got) == e.length && e.recordBytes.matches(got)
 }
@@ -289,8 +289,8 @@ func TestLeopard16DigestImplementationMatchesTheGoCodec(t *testing.T) {
 }
 
 // TestLeopard16FieldTablesMatchTheGoCodec compares the tables of GF(2^16) against the tables the Go
-// codec multiplies with, so that a difference in the field, the basis or the skew vector shows up
-// here rather than as a parity byte somewhere.
+// codec multiplies with. A difference in the field, the basis or the skew vector shows up here.
+// Otherwise such a difference would show up as a parity byte somewhere.
 func TestLeopard16FieldTablesMatchTheGoCodec(t *testing.T) {
 	v := readLeoVectors(t)
 	initFF16()
@@ -607,15 +607,15 @@ func leoMessage(err error) string {
 // leoShards fills the shard list a record hands over.
 //
 // The fill fields of a record name the generator of its input shards. A record whose generator is the
-// encode case of the shape stands for a block: the data shards hold the bytes that generator draws,
-// and the parity shards hold what the codec computes for them, which is the half the codec under test
-// has to reach itself. Every other record hands over shards the generator filled straight away, which
-// is also how the records of a refused call get their bytes.
+// encode case of the shape stands for a block. The data shards of that block hold the bytes that
+// generator draws. The parity shards hold what the codec computes for the data shards, and that is the
+// half the codec under test has to reach itself. Every other record hands over shards the generator
+// filled straight away, which is also how the records of a refused call get their bytes.
 //
-// The lengths of the record then shape that list for the call, where a length of 0 is a shard the
-// caller left out and a short list is a list the caller cut short. A block is built complete before
-// that, because the shard list of a rebuild is a block with holes cut in it and the parity of those
-// holes has to come from the block while it was still whole.
+// The lengths of the record then shape that list for the call. A length of 0 is a shard the caller
+// left out, and a short list is a list the caller cut short. A block is built complete before the
+// lengths are applied. A rebuild gets a shard list that is a block with holes. The parity of those
+// holes has to come from the block while the block was still whole.
 func leoShards(enc *leopardFF16, rec leoCall) [][]byte {
 	shards := make([][]byte, len(rec.lengths))
 	if !leoIsBlock(rec) {
@@ -664,8 +664,8 @@ func leoFill(rec leoCall, shardIdx int, b []byte) {
 	(&splitmix{state: leoSeed(rec.fillMethod, rec.data, rec.parity, rec.fillSize, rec.fillCase, shardIdx)}).fill(b)
 }
 
-// leoLayoutDigest is the digest of a whole shard list, with the length of every shard in front of its
-// bytes so that two layouts of the same bytes cannot share a digest.
+// leoLayoutDigest is the digest of a whole shard list. The digest puts the length of every shard in
+// front of the bytes of that shard, so two layouts of the same bytes cannot share a digest.
 func leoLayoutDigest(shards [][]byte) []byte {
 	h := sha256.New()
 	var lenBuf [4]byte

@@ -42,10 +42,10 @@ a row or a set of groups, and the choice between them.
 
 ## When a call runs a generated kernel
 
-`New` chooses the kernel of an encoder once: the row of the shape data shards x parity shards, with
-the coefficient argument of that row built from the parity rows of the encoder. A shape without a
-row runs as groups of kernel pairs, which [Kernel pairs and groups](#kernel-pairs-and-groups)
-describes. `Encode` and `Verify` run that kernel.
+`New` chooses the kernel of an encoder once. The choice is the row of the shape data shards x parity
+shards. The coefficient argument of that row comes from the parity rows of the encoder. A
+shape without a row runs as groups of kernel pairs, which [Kernel pairs and
+groups](#kernel-pairs-and-groups) describes. `Encode` and `Verify` run that kernel.
 
 The other coding calls multiply another matrix: the rebuilds (`Reconstruct`, `ReconstructData` and
 `ReconstructSome`), `DecodeIdx`, `EncodeIdx` and `Update`. Such a call looks up the row or the
@@ -121,18 +121,18 @@ has AVX2.
 
 The Rows column counts the entries of the Go literal that holds the table.
 
-| Table      | Rows | Table kernels                     | Coefficient-bit kernels          |
-| ---------- | ---- | --------------------------------- | -------------------------------- |
-| `gfni512`  | 91   | see [AVX-512 GFNI](#avx-512-gfni) | 7x4, 9x4 to 12x4, 14x2           |
-| `gfni256`  | 46   | see [256-bit GFNI](#256-bit-gfni) | 12x4                             |
-| `avx512bw` | 35   | see [AVX-512 BW](#avx-512-bw)     | 12x4                             |
-| `avx2`     | 44   | see [AVX2](#avx2)                 | 3x3, 5x3, 6x2, 6x3, 7x2, 12x4    |
-| `neon`     | 114  | see [NEON](#neon)                 | 12x4, 13x3, 14x2                 |
-| `nosha3`   | 114  | the same shapes as `neon`         | 12x4, 13x3, 14x2                 |
+| Table      | Rows | Table kernels                     | Coefficient-bit kernels             |
+| ---------- | ---- | --------------------------------- | ----------------------------------- |
+| `gfni512`  | 91   | see [AVX-512 GFNI](#avx-512-gfni) | 7x4, 9x4 to 12x4, 14x2              |
+| `gfni256`  | 46   | see [256-bit GFNI](#256-bit-gfni) | 12x4                                |
+| `avx512bw` | 35   | see [AVX-512 BW](#avx-512-bw)     | 12x4                                |
+| `avx2`     | 44   | see [AVX2](#avx2)                 | 3x3, 5x3, 6x2, 6x3, 7x2, 12x4       |
+| `neon`     | 133  | see [NEON](#neon)                 | 22 rows, listed under [NEON](#neon) |
+| `nosha3`   | 133  | the same shapes as `neon`         | the 22 shapes `neon` lists          |
 
-The counts of the coefficient-bit column are part of the Rows count of the same row: the `gfni512`
-table holds 6 coefficient-bit rows and 85 table rows, and the `avx2` table holds 6 of the former and
-38 of the latter.
+The counts of the coefficient-bit column are part of the Rows count of the same row. The `gfni512`
+table holds 6 coefficient-bit rows and 85 table rows. The `avx2` table holds 6 of the former and 38
+of the latter. Each arm64 table holds 22 of the former and 111 of the latter.
 
 Forty-seven rows also name the `_xor` form of their kernel, the form that XORs into the outputs:
 
@@ -185,11 +185,12 @@ before the loop. 9x1 is the exception: 9x1 needs four data vectors to reach the 
 target. The one remaining variant reads the coefficients inside the loop. That variant measures 0.84
 and 0.52 of the avo kernel at 4096 bytes.
 
-The four rows of 8, 9, 10 and 11 inputs with four parity shards, and the rows of 8 and 10 inputs with
-six of them, read their coefficients inside the loop, which is all the registers of the target leave
-over once the data is held. The block search of [xtask.md](xtask.md) timed the two scheduling models
-of the architecture for each of them and kept the build of the model that ran most MB/s at the shard
-a block of 1 MiB gives the shape; `MODELS_GFNI256` in the lowering holds those models.
+Six rows read their coefficients inside the loop. Four of them are the rows of 8, 9, 10 and 11
+inputs with four parity shards. The other two are the rows of 8 and 10 inputs with six parity
+shards. Those coefficients fill all the registers of the target that the data leaves over. The
+block search of [xtask.md](xtask.md) timed the two scheduling models of the architecture for each
+of those rows. The search kept the build of the model that ran most MB/s at the shard a block of 1
+`MODELS_GFNI256` in the lowering holds those models.
 
 The generator fixes one variant per shape of this target, so the generated files hold exactly one
 variant per shape.
@@ -231,13 +232,14 @@ of the loop covers 64 bytes for one data vector, 128 for two and 256 for four.
 
 Each of the 35 rows also has a masked kernel. `tail_rows_avx512bw` in the lowering holds the
 settings of the 34 table rows, which are the settings of their rows. The field `tail_avx512bw` of
-the 12x4 shape in `cbit.rs` asks for the masked kernel of the coefficient-bit row. The shard of a 1 MiB
-block of 12+4 is 87382 bytes, which leaves 86 bytes to a masked kernel. A row of 8 inputs covers the
-131072-byte shard of 8+4 in whole passes, so its masked kernel runs only on a shorter block. A masked
-kernel stays in its row only while the row runs at least as fast as without it, within 1%, at a size
-that leaves a tail and at 4096 bytes. `BenchmarkGF256RowTail` measures the table rows at both sizes,
-and `BenchmarkGF256CbitRowTail` measures the coefficient-bit row. On an Intel Core
-i9-11900K, the masked kernel of the coefficient-bit row makes the encode of a 1 MiB block of 12+4
+the 12x4 shape in `cbit.rs` asks for the masked kernel of the coefficient-bit row. The shard of a
+1 MiB block of 12+4 is 87382 bytes, which leaves 86 bytes to a masked kernel. A row of 8 inputs
+covers the 131072-byte shard of 8+4 in whole passes, so its masked kernel runs only on a shorter
+block. A masked kernel stays in its row only while the row runs at least as fast as the same row
+without a masked kernel. The check allows 1% and runs at a size that leaves a tail and at 4096
+bytes. `BenchmarkGF256RowTail` measures the table rows at both sizes, and
+`BenchmarkGF256CbitRowTail` measures the coefficient-bit row. On an Intel Core i9-11900K, the
+masked kernel of the coefficient-bit row makes the encode of a 1 MiB block of 12+4
 (`BenchmarkISA/avx512bw/encode/12x4/g1`) 8.5% faster: 52,754.71 MB/s against 48,635.60 MB/s.
 
 ### AVX2
@@ -257,12 +259,12 @@ The table kernels of `avx2` cover these shapes:
 The table holds six coefficient-bit rows beside these: those of 3x3, 5x3, 6x2, 6x3, 7x2 and 12x4.
 Each codes the default parity matrix of its shape from bits built into the code, and a row applies
 only to an encoder whose parity rows are that matrix. The rows of 6x2, 7x2 and 12x4 stand beside the
-table row of the same shape rather than in place of it, because a rebuild brings its own matrix and
-needs the table kernel; the other three shapes have only the coefficient-bit row.
+table row of the same shape rather than in place of it. The reason is that a rebuild brings its own
+matrix and needs the table kernel. The other three shapes have only the coefficient-bit row.
 
 12x4 has no table kernel. That kernel gave 2.0
-percent fewer MB/s than the two grouped calls of the grid at the rebuild of four lost shards, where the
-rows of 12x1 and 12x2 gave 5.1 and 10.3 percent more.
+percent fewer MB/s than the two grouped calls of the grid at the rebuild of four lost shards. At the
+same rebuild the rows of 12x1 and 12x2 gave 5.1 and 10.3 percent more.
 
 ### NEON
 
@@ -272,6 +274,14 @@ The table kernels of both arm64 tables cover these shapes:
 - 2 or 3 outputs: 1 to 14 inputs.
 - 4 outputs: 1 to 12 inputs.
 - 5 to 10 outputs: 1 to 10 inputs.
+
+The two arm64 tables hold these 22 coefficient-bit rows beside the 111 table rows above:
+
+- 1 output: 2, 3, 5, 6, 7, 11, 13, 14, 15 inputs.
+- 2 outputs: 2, 3, 5, 6, 13, 14 inputs.
+- 3 outputs: 3, 5, 11, 12, 13 inputs.
+- 4 outputs: 12 inputs.
+- 5 outputs: 11 inputs.
 
 ## What still runs the portable kernel
 

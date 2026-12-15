@@ -104,7 +104,7 @@ var rsOptCases = []rsOptCaseDef{
 	{method: rsOptReconstructSome, defects: []int{rsOptLostOne, rsOptLostSome}, sizes: rsOptSizesByte},
 }
 
-// rsOptShapes are the shapes the records run over, which reach a shape with no parity shard, the two
+// rsOptShapes are the shapes the records run over. They reach a shape with no parity shard, the two
 // shapes a storage server encodes, and a shape of one shard each side.
 var rsOptShapes = [][2]int{{1, 1}, {2, 1}, {4, 0}, {8, 1}, {4, 2}, {5, 3}, {8, 4}, {12, 4}}
 
@@ -181,10 +181,10 @@ var rsOptSets = []rsOptSet{
 	}},
 }
 
-// rsOptRows draws the parity rows of a hand-written matrix. The kind picks the rows: nought is one row
-// of ones repeated per parity shard, one is random coefficients, two is a random matrix with spare rows
-// and spare columns that the shape ignores, three holds one row too few for the shape, and four holds
-// rows that are one coefficient too short.
+// rsOptRows draws the parity rows of a hand-written matrix. The kind picks the rows. Kind 0 repeats
+// one row of ones per parity shard. Kind 1 draws random coefficients. Kind 2 builds a random matrix
+// with spare rows and spare columns that the shape ignores. Kind 3 holds one row too few for the
+// shape. Kind 4 holds rows that are one coefficient too short.
 func rsOptRows(data, parity, kind, width int) [][]byte {
 	rows := parity
 	if kind == 2 {
@@ -220,9 +220,9 @@ func rsOptRows(data, parity, kind, width int) [][]byte {
 	return out
 }
 
-// rsOptCauchyRows returns the parity rows of the Cauchy matrix of the shape, computed here over a table
-// of the field that this file builds for itself, so that a record pins that a hand-written matrix and
-// the matrix option of the same shape give the same bytes.
+// rsOptCauchyRows returns the parity rows of the Cauchy matrix of the shape. This file builds a
+// table of the field on its own and computes the rows from that table. A record thereby pins that a
+// hand-written matrix and the matrix option of the same shape give the same bytes.
 func rsOptCauchyRows(data, parity int) [][]byte {
 	var inv [256]byte
 	var exp [256]byte
@@ -534,9 +534,9 @@ func rsOptRun(c rsOptCase) rsOptResult {
 	panic(fmt.Sprintf("no method %d", c.method))
 }
 
-// rsOptRequired is the required list of a ReconstructSome case: one as long as the shape that asks for
-// every missing shard, or one as long as the data shards that asks only for the data shard the case
-// dropped.
+// rsOptRequired is the required list of a ReconstructSome case. One list is as long as the shape
+// and asks for every missing shard. The other is as long as the data shards and asks only for the
+// data shard the case dropped.
 func rsOptRequired(c rsOptCase, block [][]byte) []bool {
 	total := c.data + c.parity
 	list := make([]bool, total)

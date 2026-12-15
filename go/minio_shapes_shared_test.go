@@ -19,8 +19,12 @@ import (
 	"math/bits"
 )
 
-// The magic of the file, the largest shard the file stores as whole bytes, the count of triple loss
-// patterns sampled per shape, and the count of shapes of the set.
+// The constants of the record file:
+//
+//   - minioShapeMagic starts the file.
+//   - minioShapeInlineLimit is the largest shard that the file stores as whole bytes.
+//   - minioShapeSample is the count of triple loss patterns sampled per shape.
+//   - minioShapeShapeCount is the count of shapes of the set.
 const (
 	minioShapeMagic       = "RSMINIO1"
 	minioShapeInlineLimit = 64
@@ -28,8 +32,8 @@ const (
 	minioShapeShapeCount  = 64
 )
 
-// minioShapeBlock is the size of one block of an object, in bytes, which is what MinIO encodes at a
-// time and what sets the fifth shard size of a shape.
+// minioShapeBlock is the size of one block of an object, in bytes. The block is what MinIO encodes at
+// a time, and its size sets the fifth shard size of a shape.
 const minioShapeBlock = 1 << 20
 
 // minioShapeDrawTries is the count of times a seeded draw repeats before it gives up on a pattern.
@@ -56,7 +60,8 @@ var minioKindNames = []string{
 }
 
 // minioShapeKinds and minioShapeOverKinds are the rebuild kinds of a shape in the order the file
-// holds them: the call that fills the data shards only and the call that fills every shard.
+// holds them. The first kind is the call that fills the data shards only, and the second is the call
+// that fills every shard.
 var (
 	minioShapeKinds     = []byte{minioKindRebuildData, minioKindRebuild}
 	minioShapeOverKinds = []byte{minioKindOverData, minioKindOver}
@@ -87,9 +92,9 @@ const (
 	minioRoleOver                   // one shard index of the over loss pattern
 )
 
-// minioShapeErrs is the error table of the records: index 0 is no error, and every other entry is an
-// error variable that both packages define and that a call may answer with. A record stores the
-// index, and the replay compares with errors.Is, so a joined error is found by its sentinel.
+// minioShapeErrs is the error table of the records. Index 0 is no error, and every other entry is an
+// error variable that both packages define and that a call may answer with. A record stores the index, and
+// the replay compares with errors.Is, so a joined error is found by its sentinel.
 var minioShapeErrs = []error{
 	nil,
 	ErrTooFewShards,
@@ -167,9 +172,9 @@ func minioShapeShapes() [][2]int {
 	return shapes
 }
 
-// minioShapeSizes are the shard sizes Encode is recorded with for a shape: the sizes every shape
-// shares and the size of one shard of a 1 MiB block, which is the block divided by the data shards
-// and rounded up, as the split of a block does it.
+// minioShapeSizes are the shard sizes Encode is recorded with for a shape. The list holds the sizes that
+// every shape shares and the size of one shard of a 1 MiB block. The size of a block shard is the block
+// divided by the data shards and rounded up, which is how the split of a block computes it.
 func minioShapeSizes(data int) []int {
 	sizes := make([]int, 0, len(minioShapeBaseSizes)+1)
 	sizes = append(sizes, minioShapeBaseSizes...)
@@ -177,8 +182,9 @@ func minioShapeSizes(data int) []int {
 }
 
 // minioShapeDraw is the candidate of one draw of a seeded stream: the value in [0, total) that the
-// label names. The 16 label bytes hold the role of the stream, the index of the shape, the index of
-// the draw within a pattern, the number of the attempt and the count of shards of the block.
+// label names. The 16 label bytes hold five fields. They hold the role of the stream, the index of the
+// shape, and the index of the draw within a pattern. They also hold the number of the attempt and the count
+// of shards of the block.
 func minioShapeDraw(role byte, shape, pick, attempt, total int) int {
 	var label [16]byte
 	label[0] = role
@@ -233,8 +239,8 @@ func minioShapeOverPattern(shape, data, parity int) int {
 	return set[0]
 }
 
-// minioShapePatterns are the loss patterns a rebuild is recorded with for a shape, in the order the
-// file holds them: every single shard of the block, then every pair of shards, then the sampled
+// minioShapePatterns are the loss patterns a rebuild is recorded with for a shape, in the order the file
+// holds them. Every single shard of the block comes first, then every pair of shards, then the sampled
 // triples.
 func minioShapePatterns(shape, data, parity int) []int {
 	total := data + parity
@@ -273,8 +279,8 @@ func (c minioShapeCase) name() string {
 // minioShapeSweep walks every case of the record set, in the order the file holds them, and calls
 // visit for each. It stops when visit reports false.
 //
-// The order is part of the file. The replay compares the coordinates of every record with what this
-// walk hands it, so a rule changed on one side only shows up as a mismatch instead of as silence.
+// The order is part of the file. The replay compares the coordinates of every record with what this walk
+// hands it. A rule that changed on one side only therefore shows up as a mismatch instead of as silence.
 func minioShapeSweep(visit func(c minioShapeCase) bool) {
 	shapes := minioShapeShapes()
 	for s, sp := range shapes {
@@ -308,10 +314,10 @@ func minioShapeSweep(visit func(c minioShapeCase) bool) {
 	}
 }
 
-// minioShapeFill fills dst with the bytes of the seeded stream that the role, the shape, the shard
-// size and the shard index name: the SHA-256 digest of the label with a block counter, one digest
-// per 32 bytes. The writer of the records and the test that replays them fill every input shard this
-// way, which is why the file carries no input bytes.
+// minioShapeFill fills dst with the bytes of the seeded stream that the role, the shape, the shard size
+// and the shard index name. The stream is the SHA-256 digest of the label with a block counter, one digest
+// per 32 bytes. The writer of the records and the test that replays them fill every input shard this way,
+// which is why the file carries no input bytes.
 func minioShapeFill(dst []byte, role byte, shape, size, shardIdx int) {
 	var label [16]byte
 	label[0] = role
@@ -325,10 +331,10 @@ func minioShapeFill(dst []byte, role byte, shape, size, shardIdx int) {
 	}
 }
 
-// minioShapeImage writes the shard list of a case into the hash handed to it: the count of shards,
-// and for each shard a marker of whether it holds anything, its length, and its bytes. The capacity
-// of a shard is left out, because a codec that reuses the room a caller handed is free to hand back
-// more room than the shard uses, and the room a call allocated is not what the records compare.
+// minioShapeImage writes the shard list of a case into the hash handed to it. The hash takes the count of
+// shards, and then a marker of whether each shard holds anything, its length, and its bytes. The capacity
+// of a shard is left out. A codec that reuses the room a caller handed may hand back more room than the
+// shard uses. The room a call allocated is not what the records compare.
 func minioShapeImage(list [][]byte, h hash.Hash) {
 	var head [2]byte
 	binary.LittleEndian.PutUint16(head[:], uint16(len(list)))
@@ -401,10 +407,10 @@ func (r *minioShapeRunner) use(c minioShapeCase) (Encoder, [][]byte) {
 	return r.codec, r.block
 }
 
-// list is the shard list a case hands its call: the block of the group, with the shards the pattern
-// lost left out and a copy of every shard that stays, so that one call cannot write into the block
-// the records of its group still read. An encode call gets parity shards that hold nothing yet,
-// because it writes all of them.
+// list is the shard list a case hands its call. The list is the block of the group with the shards that
+// the pattern lost left out, and with a copy of every shard that stays. One call therefore cannot write
+// into the block that the records of its group still read. An encode call gets parity shards that hold
+// nothing yet, because it writes all of them.
 func (r *minioShapeRunner) list(c minioShapeCase, freshParity bool) [][]byte {
 	_, block := r.use(c)
 	sp := minioShapeShapes()[c.shape]

@@ -4,25 +4,30 @@ import (
 	"testing"
 )
 
-// The block calls of a storage server are timed here once per x86 instruction set that the CPU of a
-// server can have: the affine transform of GFNI on the 512-bit registers, AVX-512 without GFNI, AVX2
-// without AVX-512 or GFNI, and GFNI on the 256-bit registers. The four sets of isaBenchSets name such
-// a CPU with the instruction set options that this package and the upstream package of Klaus Post
-// share, so the rows of a set measure the code each of the two packages runs on such a CPU.
+// This file times the block calls of a storage server once per x86 instruction set that the CPU of a
+// server can have. The four sets of isaBenchSets name such a CPU.
+//   - gfni512 has the affine transform of GFNI on the 512-bit registers.
+//   - avx512bw has AVX-512 without GFNI.
+//   - avx2 has AVX2 without AVX-512 or GFNI.
+//   - gfni256 has GFNI on the 256-bit registers.
 //
-// The calls are the Split and the Encode of a 1 MiB block, the Reconstruct of one lost data shard,
-// and the ReconstructData of four lost data shards, which is the heal of a server that lost a whole
-// set of parity. Every call runs on the two shapes of a storage server, 8x4 and 12x4, and on the two
-// goroutine settings a server knows: one goroutine and the goroutines that [WithAutoGoroutines]
-// picks for the shard size of the block.
+// Each set names such a CPU with instruction set options that this package and the upstream package of
+// Klaus Post both share. The rows of a set therefore measure the code that each of the two packages runs
+// on such a CPU.
+//
+// The calls are the Split and the Encode of a 1 MiB block, the Reconstruct of one lost data shard, and
+// the ReconstructData of four lost data shards. The last call is the heal of a server that lost a whole
+// set of parity. Every call runs on the two shapes of a storage server, 8x4 and 12x4. Every call also
+// runs on the two goroutine settings a server knows: one goroutine, and the goroutines that
+// [WithAutoGoroutines] picks for the shard size of the block.
 //
 // The option set stands at the head of every row name, which is
 // BenchmarkISA/<option set>/<call>/<shape>/<goroutines>. A run therefore hands the benchmark filter of
-// one process the option set alone and times the whole block path of that CPU in a process of its
-// own, so that no row is the last row of a process that the other package never ran.
+// one process the option set alone. The run then times the whole block path of that CPU in a process of
+// its own. No row is the last row of a process that the other package never ran.
 //
-// Every row counts the bytes of all the shards of the block, as the rows of go/block_test.go do, so
-// the rows of this file and those of that file compare with each other.
+// Every row counts the bytes of all the shards of the block, as the rows of go/block_test.go do. The
+// rows of this file and the rows of that file therefore compare with each other.
 //
 // The file calls nothing but the exported API that the package of this repository and the upstream
 // package of Klaus Post share. Every helper of the file carries a name that upstream does not use.
@@ -35,9 +40,8 @@ type isaBenchSet struct {
 	// name is the head of the benchmark name of the rows of the set.
 	name string
 	// opts are the instruction set options the rows hand to New ahead of the goroutine option. Each
-	// option names an instruction set such a CPU lacks, and an option that names nothing a CPU of
-	// this table has is left out, because leaving an option out is the state of a codec built
-	// without it.
+	// option names an instruction set that such a CPU lacks. An option that names nothing a CPU of this
+	// table has is left out. Leaving an option out is the state of a codec built without that option.
 	opts []Option
 }
 
@@ -86,10 +90,9 @@ type isaBenchCall struct {
 	lost int
 }
 
-// isaBenchCalls are the four calls of the report, in the order of their names. The rebuild of one
-// lost data shard is the read of a server that lost one drive, and the rebuild of four lost data
-// shards is the heal of a server that lost a whole set of parity: four is the parity count of both
-// shapes of benchShapes.
+// isaBenchCalls are the four calls of the report, in the order of their names. The rebuild of one lost
+// data shard is the read of a server that lost one drive. The rebuild of four lost data shards is the heal
+// of a server that lost a whole set of parity. Four is the parity count of both shapes of benchShapes.
 var isaBenchCalls = []isaBenchCall{
 	{name: "split", mode: isaBenchSplit},
 	{name: "encode", mode: isaBenchEncode},
@@ -97,9 +100,9 @@ var isaBenchCalls = []isaBenchCall{
 	{name: "reconstructdata", mode: isaBenchReconstructData, lost: 4},
 }
 
-// isaBenchGoroutineRows are the goroutine settings of the rows: the two of a normal run, and the single
-// goroutine setting alone with -grid, because the run of a grid is pinned to one core and would put all
-// the goroutines of an automatic row on that core.
+// isaBenchGoroutineRows are the goroutine settings of the rows. A normal run takes both settings. With
+// -grid, isaBenchGoroutineRows gives the single goroutine setting alone. The run of a grid is pinned to
+// one core, and that core would carry all the goroutines of an automatic row.
 func isaBenchGoroutineRows() []isaBenchGoroutine {
 	if *benchGrid {
 		return isaBenchGoroutines[:1]
@@ -108,8 +111,8 @@ func isaBenchGoroutineRows() []isaBenchGoroutine {
 }
 
 // isaBenchFits reports whether a call has rows for a shape. A call that reports shards as unread rebuilds
-// as many shards as it names, which no shape does past the count of its parity shards, and it names no
-// shard the shape does not have.
+// as many shards as the call names. A shape does not lose more shards than its count of parity shards, and
+// the call names no shard that the shape does not have.
 func isaBenchFits(call isaBenchCall, data, parity int) bool {
 	return call.lost == 0 || (call.lost <= parity && call.lost <= data)
 }
@@ -155,9 +158,9 @@ func isaBenchCodec(b *testing.B, set isaBenchSet, g isaBenchGoroutine, data, par
 	return rs
 }
 
-// isaBenchPrepare codes the block of a row and checks the answer a row starts from: the parity of
-// the coded block checks out, and one rebuild of the lost shards of the row gives back every shard
-// the block held. The checks run before the timer of the row.
+// isaBenchPrepare codes the block of a row and checks the answer that a row starts from. The parity of the
+// coded block checks out. One rebuild of the lost shards of the row gives back every shard that the block
+// held. The checks run before the timer of the row.
 func isaBenchPrepare(b *testing.B, rs Encoder, lost []int, dataOnly bool) *reconstructCaller {
 	blk, err := newReconstructCaller(rs)
 	if err != nil {
@@ -176,8 +179,8 @@ func isaBenchPrepare(b *testing.B, rs Encoder, lost []int, dataOnly bool) *recon
 	return blk
 }
 
-// isaBenchRow times one row: the call of the row on the block of its shape, under the code that the
-// options of its CPU leave standing and on the goroutines of its setting.
+// isaBenchRow times one row. The row runs its call on the block of its shape, under the code that the
+// options of its CPU leave standing, and on the goroutines of its setting.
 func isaBenchRow(b *testing.B, set isaBenchSet, call isaBenchCall, g isaBenchGoroutine, data, parity int) {
 	shardSize := benchShardSize(data)
 	rs := isaBenchCodec(b, set, g, data, parity, shardSize)

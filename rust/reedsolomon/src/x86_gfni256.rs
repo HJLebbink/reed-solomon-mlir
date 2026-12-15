@@ -7,12 +7,13 @@
 //! literal `gf256Gfni256Rows` of `galois_gf256_dispatch_amd64.go`.
 //! The pairs are the grid pairs of the target.
 //!
-//! The arguments come in the registers of the System V convention: the coefficient argument
-//! in RDI, the input slice headers in RSI, the output slice headers in RDX, the start offset
-//! in RCX and the byte count in R8. The block loop codes the whole iterations of that count,
-//! and the kernel calls nothing. It lowers the stack pointer before it stores anything, so
-//! the caller needs no frame of its own. No kernel reaches deeper than the guard page of a
-//! Windows stack, which `xtask lower` checks.
+//! The arguments come in the registers of the System V convention. The coefficient
+//! argument is in RDI, the input slice headers in RSI and the output slice headers in RDX.
+//! The start offset is in RCX and the byte count is in R8. The block loop codes the whole
+//! iterations of that count, and the kernel calls nothing. The kernel lowers the stack
+//! pointer before any store. The caller therefore needs no frame of its own. No kernel
+//! reaches deeper than the guard page of a Windows stack. `xtask lower` checks the depth of
+//! every kernel against that guard page.
 
 use crate::machine::{Pair, Row, SliceHeader};
 

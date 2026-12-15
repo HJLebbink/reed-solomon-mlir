@@ -110,8 +110,9 @@ func rsOptReadShard(c *recordCursor, pinned bool) rsOptShardValue {
 }
 
 // TestReplayRSOptionsRecords compares the codec against the answers the upstream package gave for the
-// same calls made with the same options: the error New and every method answered with, the parity a
-// call wrote, the shards a rebuild wrote back, and whether Verify found a block intact.
+// same calls made with the same options. The recorded answers are the error New and every method
+// answered with, the parity a call wrote, the shards a rebuild wrote back, and whether Verify found
+// a block intact.
 func TestReplayRSOptionsRecords(t *testing.T) {
 	path := *rsOptOut
 	if path == "" {

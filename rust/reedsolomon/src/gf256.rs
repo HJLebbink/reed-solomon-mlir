@@ -1,9 +1,8 @@
 //! The arithmetic of GF(2^8) that the codec multiplies with.
 //!
 //! The field has 256 elements and comes from the polynomial 0x11d, which is x^8 + x^4 + x^3 + x^2 +
-//! 1. Every table here is built at compile time from that polynomial, and the test in
-//! `tests/vectors.rs` compares each one against the table of the Go package, which the vector file
-//! carries.
+//! 1. Every table here is built at compile time from that polynomial. The test in `tests/vectors.rs`
+//! compares each table against the table of the Go package, which the vector file carries.
 
 /// The number of elements in the field, and the largest number of data and parity shards.
 pub const FIELD_SIZE: usize = 256;

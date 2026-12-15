@@ -7,12 +7,12 @@ import (
 
 // A codec may keep the error locators it has evaluated, because the factors of a rebuild depend on the
 // shape and on which shards are missing alone. A cache keyed on part of the loss pattern joins two calls
-// that need different factors: a data-only rebuild of one data loss asks for the entry of an earlier
-// data-only rebuild that had also lost parity shards, multiplies its inputs by those factors, and writes
-// the bytes of a block that lost other shards.
+// that need different factors. A data-only rebuild of one data loss then asks for the entry of an
+// earlier data-only rebuild that had also lost parity shards. The call multiplies its inputs by the
+// factors of that entry and writes the bytes of a block that lost other shards.
 //
-// The tests below run such a sequence on one codec and compare every rebuilt byte with what a codec that
-// never saw the earlier call returns, which is also the byte the block was coded with.
+// The tests below run such a sequence on one codec. The tests compare every rebuilt byte with what a
+// codec that never saw the earlier call returns. That byte is also the byte the block was coded with.
 
 // leo8CacheShapes are shapes of 64 shards or fewer, which are the shapes whose codec keeps locators.
 var leo8CacheShapes = [][2]int{{5, 3}, {8, 8}, {16, 16}, {32, 32}}
@@ -103,8 +103,8 @@ func TestLeopard8RebuildAfterASmallerRebuild(t *testing.T) {
 }
 
 // TestLeopard8DataOnlyRebuildLeavesParityEmpty checks the one thing that tells a data-only rebuild from a
-// full one from the outside: a parity shard the call was not asked for stays the empty shard it was handed
-// as, and takes no bytes and no length.
+// full one from the outside. A parity shard the call was not asked for stays the empty shard the call
+// was handed. The parity shard takes no bytes and no length.
 func TestLeopard8DataOnlyRebuildLeavesParityEmpty(t *testing.T) {
 	const data, parity = 5, 3
 	for _, size := range leo8CacheSizes {
@@ -133,9 +133,9 @@ func leo8TestBlock(t testing.TB, data, parity, size int) [][]byte {
 	return leo8Block(t, leo8Codec(t, data, parity), data, parity, size, 7)
 }
 
-// leo8TestRebuild drops the shards lost names from a copy of block and rebuilds them on enc, with
-// Reconstruct for a call that takes the parity shards too and ReconstructData for one that leaves them
-// empty. The list it returns holds what the call wrote.
+// leo8TestRebuild drops the shards lost names from a copy of block. The rebuild runs on enc, with
+// Reconstruct where the call takes the parity shards too and ReconstructData where the call leaves the
+// parity shards empty. The list leo8TestRebuild returns holds what the call wrote.
 func leo8TestRebuild(t testing.TB, enc *leopardFF8, block [][]byte, data, parity, size int, lost []int, all bool) [][]byte {
 	t.Helper()
 	shards := cloneShards(block)

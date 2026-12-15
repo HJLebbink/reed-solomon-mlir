@@ -1,5 +1,5 @@
-// The graph command draws the network of the coefficient-bit family as a Graphviz document, so that
-// a reader can see which work the network shares and which work it does twice.
+// The graph command draws the network of the coefficient-bit family as a Graphviz document. A reader
+// then sees which work the network shares and which work the network does twice.
 //
 // The command writes one document for each sharing level that --reuse names. At none, every row and
 // every Horner step is built again for the output that asks for it. At naive, identical rows are
@@ -109,9 +109,9 @@ impl GraphCmd {
     }
 }
 
-/// The shape the command draws: the shape of the table when its inputs and its beta match one, so
-/// that the committed network of that shape is found, and a shape of the same beta on every output
-/// otherwise.
+/// The shape the command draws. When the table holds a shape of those counts and that beta on every
+/// output, the answer is the shape of the table. The command then finds the committed network of that
+/// shape. Otherwise the answer is a shape of the same beta on every output.
 fn graph_shape(name: &str, beta: i64) -> Result<&'static CbitShape, String> {
     let (inputs, outputs) = parse_shape_name(name.trim())
         .ok_or_else(|| format!("--shape wants inputs and outputs as 12x4, not {name:?}"))?;
@@ -202,8 +202,8 @@ fn graph_net(
 /// The Graphviz document of a network. The network flows from left to right: the inputs, then one
 /// node per operation with its operands feeding it, then the outputs. An XOR node is an ellipse and
 /// a multiply node a box. The name of a node lists the row sums y and the Horner steps h that its
-/// signal serves, so that shared work shows as a node with more than one name. The document leaves
-/// out the gates that no output reaches, because they cost nothing.
+/// signal serves. Shared work then shows as a node with more than one name. The document leaves out
+/// the gates that no output reaches, because they cost nothing.
 fn cbit_dot(n: &CbitNet, title: &str) -> String {
     // Labels hold only names and operators. A line break in a label is a backslash and an n in the
     // document, so the label is not run through a quoting formatter, which would escape the
@@ -259,8 +259,8 @@ fn cbit_dot(n: &CbitNet, title: &str) -> String {
     }
     b.push_str("\t}\n");
 
-    // The operations come in the order that produces their signals, so that every edge runs from a
-    // lower signal to a higher one and the layout never works against the flow.
+    // The operations come in the order that produces their signals. Every edge therefore runs from a
+    // lower signal to a higher one, and the layout never works against the flow.
     let node = |signal: i32| {
         if signal < n.inputs {
             format!("in{signal}")
@@ -363,9 +363,12 @@ mod tests {
         assert!(graph_shape("12x4", 256).is_err());
     }
 
-    /// The document of the network the greedy builder holds: the header names the counts, the inputs
-    /// stand in one rank, the gates follow the order of their signals, and the gates no output reaches
-    /// are left out.
+    /// The document of the network the greedy builder holds.
+    ///
+    /// - The header names the counts.
+    /// - The inputs stand in one rank.
+    /// - The gates follow the order of their signals.
+    /// - The gates that no output reaches are left out.
     #[test]
     fn the_document_holds_the_network_of_a_level() {
         let s = graph_shape("6x2", 2).unwrap();

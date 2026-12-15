@@ -2,8 +2,8 @@ package reedsolomon
 
 // The coding matrices of the codec and the arithmetic over them.
 //
-// Both matrices here are the ones the Go package builds for the same shape, so the two codecs
-// agree on every parity byte. The tests compare them against the vectors the Go package wrote.
+// The two matrices here are the ones upstream builds for the same shape, so the two codecs agree on
+// every parity byte. The tests compare them against the vectors upstream wrote.
 
 // matrix is a matrix of field elements, one slice per row.
 type matrix [][]byte
@@ -13,8 +13,8 @@ type matrix [][]byte
 func vandermonde(rows, cols int) matrix {
 	m := make(matrix, rows)
 	for r := 0; r < rows; r++ {
-		// One table of the field gives the whole row: the entry of column c is the entry of
-		// column c minus one times r, and the first entry is r to the power of zero, which is 1.
+		// One table of the field gives the whole row. The entry of column c is the entry of
+		// column c minus one times r. The first entry is r to the power of zero, which is 1.
 		table := &mulTable[byte(r)]
 		row := make([]byte, cols)
 		x := byte(1)
@@ -27,10 +27,9 @@ func vandermonde(rows, cols int) matrix {
 	return m
 }
 
-// buildMatrix returns the coding matrix of a shape, which is the default matrix of the Go package: a
-// Vandermonde matrix scaled so that its top square became the identity. The data shards therefore
-// pass the encoder unchanged. It reports the error of [invert] when the top square cannot be
-// inverted.
+// buildMatrix returns the coding matrix of a shape, the default matrix of upstream. The matrix is a
+// Vandermonde matrix scaled until its top square is the identity. The data shards therefore pass the
+// encoder unchanged. buildMatrix reports the error of [invert] when the top square cannot be inverted.
 func buildMatrix(dataShards, totalShards int) (matrix, error) {
 	vm := vandermonde(totalShards, dataShards)
 	// invert reads the rows it is given and works on copies of them, so the top square needs no
@@ -43,8 +42,8 @@ func buildMatrix(dataShards, totalShards int) (matrix, error) {
 }
 
 // buildMatrixCauchy returns the coding matrix of the Cauchy variant: the identity on top of a Cauchy
-// matrix, whose entry at r and c is 1 over the exclusive-or of r and c. Every square part of that
-// matrix can be inverted, so the shape it codes can lose any of its shards.
+// matrix. The entry of that matrix at r and c is 1 over the exclusive-or of r and c. Every square part
+// of that matrix can be inverted, so the shape it codes can lose any of its shards.
 func buildMatrixCauchy(dataShards, totalShards int) (matrix, error) {
 	m := make(matrix, totalShards)
 	for r := 0; r < totalShards; r++ {
@@ -64,9 +63,8 @@ func buildMatrixCauchy(dataShards, totalShards int) (matrix, error) {
 }
 
 // multiplyMatrices is the product of two matrices over the field, where adding is the binary
-// exclusive-or. The caller builds both operands from one shape, so every row of the left operand is
-// as long as the right operand has rows, and every row of the right operand is as long as the answer
-// is wide.
+// exclusive-or. The caller builds both operands from one shape. Every row of the left operand is then as
+// long as the right operand has rows. Every row of the right operand is as long as the answer is wide.
 func multiplyMatrices(left, right matrix) matrix {
 	out := make(matrix, len(left))
 	for r, leftRow := range left {
@@ -83,11 +81,12 @@ func multiplyMatrices(left, right matrix) matrix {
 	return out
 }
 
-// multiplyRowWithMatrix writes into dst the product of one row with a matrix: entry j is the sum over
-// i of row[i] times m[i][j], and dst holds as many entries as the matrix has columns. The
-// reconstruction of a parity shard uses it to fold the inverted data matrix into a parity row. The
-// caller takes both from one inverted data matrix, so the row is as long as the matrix has rows, and
-// it hands memory it owns, which is what lets a rebuild write its coefficients where they will stay.
+// multiplyRowWithMatrix writes into dst the product of one row with a matrix. Entry j of the
+// product is the sum over i of row[i] times m[i][j], and dst holds as many entries as the matrix
+// has columns. The reconstruction of a parity shard uses multiplyRowWithMatrix to fold the inverted
+// data matrix into a parity row. The caller takes both from one inverted data matrix, so the row is
+// as long as the matrix has rows. The caller also hands the memory that the caller owns, which lets
+// a rebuild write its coefficients where they will stay.
 func multiplyRowWithMatrix(dst, row []byte, m matrix) []byte {
 	clear(dst)
 	for i, coef := range row {
@@ -101,9 +100,9 @@ func multiplyRowWithMatrix(dst, row []byte, m matrix) []byte {
 }
 
 // invert returns the inverse of a square matrix over the field, by Gaussian elimination with the
-// identity augmented on the right. It reports errSingular when the matrix holds no rows, is not
-// square, or is singular, which for a coding matrix means that the shards it was built from do not
-// determine the block.
+// identity augmented on the right. invert reports errSingular when the matrix holds no rows, is not
+// square, or is singular. For a coding matrix, a singular matrix means that the shards the matrix was
+// built from do not determine the block.
 func invert(m matrix) (matrix, error) {
 	size := len(m)
 	if size == 0 {

@@ -5,19 +5,22 @@ import (
 	"fmt"
 )
 
-// DecodeIdx adds the shards that input holds to the partial decoding in dst, which is how a reader
-// rebuilds the shards of a block as its shards arrive instead of in one call.
+// DecodeIdx adds the shards that input holds to the partial decoding in dst. A reader uses DecodeIdx to
+// rebuild the shards of a block as the shards arrive, instead of in one call.
 //
-// expectInput names the shards that will be handed in, one entry per shard of the shape, and the
-// caller hands every one of them exactly once, in any order, each in its own call. dst holds nil
+// expectInput names the shards that will be handed in, one entry per shard of the shape. The caller
+// hands every one of those shards exactly once, in any order, each in its own call. dst holds nil
 // where a shard is to be rebuilt and the bytes a reader already has elsewhere. Where expectInput is
-// nil, the call merges instead: input then holds the very slices that dst holds, and each pair is
-// added together.
+// nil, the call merges instead. input then holds the very slices that dst holds, and the call adds
+// each pair together.
 //
-// It reports a joined [ErrInvalidInput] where an argument does not have the shape the call was told
-// to be given, a joined [ErrTooFewShards] where expectInput marks fewer shards than the shape has
-// data shards, a joined [ErrInvalidShardSize] where the shards of one call are not all as long as
-// each other, and the error of [invert] where the expected shards do not determine the block.
+// DecodeIdx reports:
+//
+//   - a joined [ErrInvalidInput] where an argument does not have the shape the call was told to be
+//     given.
+//   - a joined [ErrTooFewShards] where expectInput marks fewer shards than the shape has data shards.
+//   - a joined [ErrInvalidShardSize] where the shards of one call are not all as long as each other.
+//   - the error of [invert] where the expected shards do not determine the block.
 func (rs *reedSolomon) DecodeIdx(dst [][]byte, expectInput []bool, input [][]byte) error {
 	if expectInput == nil {
 		return rs.mergeDecoded(dst, input)
@@ -45,8 +48,8 @@ func (rs *reedSolomon) DecodeIdx(dst [][]byte, expectInput []bool, input [][]byt
 		}
 	}
 
-	// The lists of the coding come from the pool of the package, so that a reader that decodes block
-	// after block of one pattern allocates nothing for the coding of a block.
+	// The lists of the coding come from the pool of the package. A reader that decodes block after block
+	// of one pattern therefore allocates nothing for the coding of a block.
 	scratch := gf256ScratchTake(rs.totalShards, rs.totalShards*rs.dataShards)
 	defer scratch.put()
 
@@ -67,8 +70,8 @@ func (rs *reedSolomon) DecodeIdx(dst [][]byte, expectInput []bool, input [][]byt
 		return err
 	}
 
-	// The length of the block is the length of an input, tracked apart from the length itself so that
-	// an input cut to zero length is a shard of zero length and not a shard that is missing.
+	// The length of the block is the length of an input, tracked apart from the length itself. An input
+	// cut to zero length is then a shard of zero length, not a shard that is missing.
 	size := 0
 	known := false
 	for i, shard := range input {
@@ -91,8 +94,8 @@ func (rs *reedSolomon) DecodeIdx(dst [][]byte, expectInput []bool, input [][]byt
 		}
 	}
 
-	// Only the shards this call carries are inputs, so the rows keep the columns of those and drop
-	// the rest, which is what lets one call add one shard of the block.
+	// Only the shards this call carries are inputs. The rows of the coding therefore keep the columns of
+	// those inputs and drop the rest. One call can then add one shard of the block.
 	inputs := scratch.inputs[:0]
 	columns := scratch.columns[:0]
 	for col, index := range valid {
@@ -105,11 +108,11 @@ func (rs *reedSolomon) DecodeIdx(dst [][]byte, expectInput []bool, input [][]byt
 		return nil
 	}
 
-	// Every input the call carries is one column of the matrix of the coding, so the coefficients of
-	// the coding are the kept columns of one row per shard dst wants to hold, laid out one row behind
-	// the other. row holds one of those rows of the full width of valid while its kept columns are
-	// copied, and the bytes behind them stay zero because the shards behind the ones that determine
-	// the block contribute nothing.
+	// Every input the call carries is one column of the matrix of the coding. The coefficients of the
+	// coding are the kept columns of one row per shard dst wants to hold, laid out one row behind the
+	// other. row holds one of those rows at the full width of valid while the kept columns of the row are
+	// copied. The entries of row behind the first dataShards stay zero, because the shards behind the ones
+	// that determine the block contribute nothing.
 	toWrite := 0
 	for _, shard := range dst {
 		if shard != nil {

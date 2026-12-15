@@ -326,8 +326,9 @@ func TestReconstructDataFillsTheDataShardsOnly(t *testing.T) {
 }
 
 // TestSplitKeepsTheBlockInTheBufferItIsGiven checks the layout of Split where the capacity of the
-// buffer reaches past the block: every shard of the shape, the parity included, is a view into the
-// buffer the caller gave, the shards follow each other, and the call writes no byte outside them.
+// buffer reaches past the block. Every shard of the shape is a view into the buffer the caller gave,
+// the parity shards included. The shards follow each other in that buffer. The call writes no byte
+// outside the shards.
 func TestSplitKeepsTheBlockInTheBufferItIsGiven(t *testing.T) {
 	type splitCase struct {
 		data, parity, blockLen int
@@ -366,8 +367,8 @@ func TestSplitKeepsTheBlockInTheBufferItIsGiven(t *testing.T) {
 			}
 		}
 
-		// Every byte of the buffer either holds the mark of the shard it belongs to, or is a byte
-		// the call left alone: the room behind the last shard, which the block does not reach.
+		// Every byte of the buffer carries the mark of the shard that covers it. The shards of the
+		// shape cover the whole buffer, because the buffer holds exactly blockRoom bytes.
 		expect := append([]byte(nil), before...)
 		for index := range shards {
 			marker := byte(0x10 + index)
@@ -384,15 +385,15 @@ func TestSplitKeepsTheBlockInTheBufferItIsGiven(t *testing.T) {
 	}
 }
 
-// blockRoom is the room a buffer needs to hold a block of blockLen bytes and every shard of the
-// shape behind it, which is the room that lets Split take all its shards from the caller's memory.
+// blockRoom is the room a buffer needs to hold a block of blockLen bytes and every shard of the shape
+// behind it. A buffer of that room lets Split take all its shards from the caller's memory.
 func blockRoom(data, parity, blockLen int) int {
 	return (data + parity) * perShard(blockLen, data)
 }
 
-// TestSplitZeroesTheTailAndEncodeKeepsTheDataShards checks that the bytes a block is short of a
-// full last data shard are zeroed, that every parity shard starts empty, and that Encode leaves
-// the data shards alone.
+// TestSplitZeroesTheTailAndEncodeKeepsTheDataShards checks three claims about a block that is short of
+// a full last data shard. The bytes the block is short by are zeroed. Every parity shard starts empty.
+// Encode leaves the data shards alone.
 func TestSplitZeroesTheTailAndEncodeKeepsTheDataShards(t *testing.T) {
 	for _, sp := range shapes {
 		data, parity := sp[0], sp[1]
@@ -448,9 +449,9 @@ func TestSplitZeroesTheTailAndEncodeKeepsTheDataShards(t *testing.T) {
 	}
 }
 
-// TestJoinReturnsTheBlockAndReportsShortInput checks that Join writes the data shards back in order,
-// stops inside the shard that carries the last bytes of the block, and names what is missing when it
-// cannot write the bytes it was asked for.
+// TestJoinReturnsTheBlockAndReportsShortInput checks how Join returns a block and how it reports short
+// input. Join writes the data shards back in order. Join stops inside the shard that carries the last
+// bytes of the block. Join names what is missing when it cannot write the bytes it was asked for.
 func TestJoinReturnsTheBlockAndReportsShortInput(t *testing.T) {
 	for _, sp := range shapes {
 		data, parity := sp[0], sp[1]
@@ -601,8 +602,8 @@ func TestCallsReportAShardListThatDoesNotFit(t *testing.T) {
 		t.Fatalf("three of six shards for a 4x2 shape (err %v)", err)
 	}
 
-	// A block shorter than a shard still fills the shards it has bytes for, and the parity shards
-	// behind them come from memory of their own, because the buffer holds no room for them.
+	// A block shorter than a shard still fills the shards it has bytes for. The parity shards behind
+	// them come from memory that Split allocated, because the caller's buffer holds no room for them.
 	blockLen := 4*32 + 1
 	short, err := rs.Split(bytes.Repeat([]byte{9}, blockLen))
 	if err != nil {
@@ -616,8 +617,8 @@ func TestCallsReportAShardListThatDoesNotFit(t *testing.T) {
 			t.Fatalf("shard %d holds %d bytes, the block needs 33", index, len(shard))
 		}
 	}
-	// The first three shards are views into the buffer, and the fourth one holds the last bytes of
-	// the block in the memory Split allocated for it, followed by the zeros that fill the shard up.
+	// The first three shards are views into the caller's buffer. The fourth shard holds the last bytes
+	// of the block in the memory Split allocated for it, followed by the zeros that fill the shard up.
 	for index := 0; index < 3; index++ {
 		if !bytes.Equal(short[index], bytes.Repeat([]byte{9}, 33)) {
 			t.Fatalf("shard %d does not hold the bytes of the block", index)
@@ -635,9 +636,10 @@ func TestCallsReportAShardListThatDoesNotFit(t *testing.T) {
 	}
 }
 
-// TestNewRefusesTheShapesTheFieldCannotHold checks that the constructor refuses the shapes no field of
-// the package holds, that the codec of GF(2^16) takes the shapes above the 256 where the field of eight
-// bits ends, and that the codec it builds for a shape reads that shape back.
+// TestNewRefusesTheShapesTheFieldCannotHold checks the shapes that the shard count of the field decides.
+// The constructor refuses the shapes no field of the package holds. The codec of GF(2^16) takes the
+// shapes above the 256 where the field of eight bits ends. The codec that New builds for a shape reads
+// that shape back.
 func TestNewRefusesTheShapesTheFieldCannotHold(t *testing.T) {
 	for _, shape := range [][2]int{{0, 1}, {0, 3}, {-1, 2}, {5, -1}, {0, 0}} {
 		if _, err := New(shape[0], shape[1]); !errors.Is(err, ErrInvShardNum) {
@@ -653,9 +655,9 @@ func TestNewRefusesTheShapesTheFieldCannotHold(t *testing.T) {
 			t.Fatalf("the shape %dx%d (err %v)", shape[0], shape[1], err)
 		}
 	}
-	// Past the 256 shards of the field of eight bits the matrix codec cannot reach, so the shape of 257
-	// shards is coded by the codec of GF(2^16), which reads its shape back and asks that a shard be a
-	// whole count of the 64 byte units its transform deals in.
+	// The matrix codec cannot reach past the 256 shards of the field of eight bits. The codec of
+	// GF(2^16) codes the shape of 257 shards. That codec reads its shape back, and it asks that a
+	// shard be a whole count of the 64 byte units its transform deals in.
 	wide, err := New(200, 57)
 	if err != nil {
 		t.Fatalf("the codec of GF(2^16) refuses the shape of 257 shards: %v", err)
@@ -682,9 +684,10 @@ func TestNewRefusesTheShapesTheFieldCannotHold(t *testing.T) {
 	if concrete.ShardSizeMultiple() != 1 {
 		t.Fatalf("the codec limits a shard length to a multiple of %d", concrete.ShardSizeMultiple())
 	}
-	// The widest shape the field holds has no row of a dispatch table, so it runs the groups of the
-	// kernel pairs of a table where one of them serves the CPU and the portable kernel where none does.
-	// The tests of the dispatch pin each table in turn and check the choice.
+	// The widest shape the field holds has no row of a dispatch table. The shape runs the groups of the
+	// kernel pairs of a table where one of them serves the CPU. The shape runs the portable kernel
+	// where no table serves the CPU. The tests of the dispatch pin each table in turn and check the
+	// choice.
 	if name := concrete.kern.name(); name != "table" && name != "groups of 200x56" {
 		t.Fatalf("the widest shape runs the kernel %q", name)
 	}

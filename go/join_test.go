@@ -12,7 +12,7 @@ var joinZeroErr = errors.New("a write of no byte")
 
 // joinWriter is a writer that counts its calls, keeps the byte count of each one, and takes back a
 // write of no byte. Where a block ends on the byte a shard ends on, Join hands the shard behind it a
-// write of no byte and returns the error of that write, so this writer tells apart the codecs that do
+// write of no byte and returns the error of that write. This writer tells apart the codecs that do
 // that from one that stops at the last byte of the block.
 type joinWriter struct {
 	// sizes is the byte count of every write, in the order the calls were made.
@@ -43,10 +43,10 @@ func codecKind(enc Encoder) string {
 // TestJoinOfTheThreeCodecsFollowsOneRule checks the edge cases of Join of the matrix codec and of the
 // two Leopard codecs, whose blocks end at the same byte of the same shard list.
 //
-// The invariant the test guards: the three codecs make the same sequence of writes and answer the same
-// error for the same shard list and output size, because Join of each of them follows one rule. The call
-// that reaches the shard behind the one the block ends in hands that shard a write of no byte, and the
-// error of that write is the error of the call.
+// The invariant of the test is that the three codecs make the same sequence of writes and answer the
+// same error for the same shard list and output size. The reason is that Join of each of them follows
+// one rule. A Join call that reaches the shard behind the one the block ends in hands that shard a
+// write of no byte. The error of that write is the error of the call.
 func TestJoinOfTheThreeCodecsFollowsOneRule(t *testing.T) {
 	const (
 		data       = 4
