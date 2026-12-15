@@ -4,9 +4,11 @@
 
 #include "textflag.h"
 
-// The machine code llc wrote for mulNeon_12x4_cbit_u1 of neon.mlir: 720 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 56 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeon_12x4_cbit_u1 of neon.mlir.
+// The machine code holds 720 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 56 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeon_12x4_cbit_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd344fc88	// lsr x8, x4, #4
@@ -191,10 +193,10 @@ TEXT ·mulNeon_12x4_cbit_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeon_12x4_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 56 bytes of stack the kernel reaches below the pointer it is
-// entered with. The glue moves the pointer up 80 bytes before the call, so that
-// all of that stack is inside the frame, and 128 more is there for the register
-// save of the prologue and the alignment.
+// The frame holds the 56 bytes of stack the kernel reaches below the stack
+// pointer at entry. The glue moves the pointer up 80 bytes before the call.
+// The move puts all of the stack of the kernel inside the frame. The frame holds
+// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulNeon_12x4_cbit_u1(SB), $272-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -206,9 +208,11 @@ TEXT ·mulNeon_12x4_cbit_u1(SB), $272-88
 	SUB	$80, RSP
 	RET
 
-// The machine code llc wrote for mulNeon_12x4_cbit_u2 of neon.mlir: 1436 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 184 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeon_12x4_cbit_u2 of neon.mlir.
+// The machine code holds 1436 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 184 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeon_12x4_cbit_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd345fc89	// lsr x9, x4, #5
@@ -572,10 +576,10 @@ TEXT ·mulNeon_12x4_cbit_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeon_12x4_cbit_u2(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 184 bytes of stack the kernel reaches below the pointer it is
-// entered with. The glue moves the pointer up 208 bytes before the call, so that
-// all of that stack is inside the frame, and 128 more is there for the register
-// save of the prologue and the alignment.
+// The frame holds the 184 bytes of stack the kernel reaches below the stack
+// pointer at entry. The glue moves the pointer up 208 bytes before the call.
+// The move puts all of the stack of the kernel inside the frame. The frame holds
+// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulNeon_12x4_cbit_u2(SB), $528-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -587,9 +591,11 @@ TEXT ·mulNeon_12x4_cbit_u2(SB), $528-88
 	SUB	$208, RSP
 	RET
 
-// The machine code llc wrote for mulNeon_12x4_cbit_u4 of neon.mlir: 2448 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 192 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeon_12x4_cbit_u4 of neon.mlir.
+// The machine code holds 2448 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 192 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeon_12x4_cbit_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc89	// lsr x9, x4, #6
@@ -1206,10 +1212,10 @@ TEXT ·mulNeon_12x4_cbit_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeon_12x4_cbit_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 192 bytes of stack the kernel reaches below the pointer it is
-// entered with. The glue moves the pointer up 208 bytes before the call, so that
-// all of that stack is inside the frame, and 128 more is there for the register
-// save of the prologue and the alignment.
+// The frame holds the 192 bytes of stack the kernel reaches below the stack
+// pointer at entry. The glue moves the pointer up 208 bytes before the call.
+// The move puts all of the stack of the kernel inside the frame. The frame holds
+// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulNeon_12x4_cbit_u4(SB), $528-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -1221,9 +1227,11 @@ TEXT ·mulNeon_12x4_cbit_u4(SB), $528-88
 	SUB	$208, RSP
 	RET
 
-// The machine code llc wrote for mulNeon_14x2_cbit_u1 of neon.mlir: 356 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 32 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeon_14x2_cbit_u1 of neon.mlir.
+// The machine code holds 356 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 32 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeon_14x2_cbit_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd344fc88	// lsr x8, x4, #4
@@ -1317,10 +1325,10 @@ TEXT ·mulNeon_14x2_cbit_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeon_14x2_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 32 bytes of stack the kernel reaches below the pointer it is
-// entered with. The glue moves the pointer up 48 bytes before the call, so that
-// all of that stack is inside the frame, and 128 more is there for the register
-// save of the prologue and the alignment.
+// The frame holds the 32 bytes of stack the kernel reaches below the stack
+// pointer at entry. The glue moves the pointer up 48 bytes before the call.
+// The move puts all of the stack of the kernel inside the frame. The frame holds
+// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulNeon_14x2_cbit_u1(SB), $208-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -1332,9 +1340,11 @@ TEXT ·mulNeon_14x2_cbit_u1(SB), $208-88
 	SUB	$48, RSP
 	RET
 
-// The machine code llc wrote for mulNeon_14x2_cbit_u2 of neon.mlir: 660 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 160 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeon_14x2_cbit_u2 of neon.mlir.
+// The machine code holds 660 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 160 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeon_14x2_cbit_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd345fc89	// lsr x9, x4, #5
@@ -1504,10 +1514,10 @@ TEXT ·mulNeon_14x2_cbit_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeon_14x2_cbit_u2(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 160 bytes of stack the kernel reaches below the pointer it is
-// entered with. The glue moves the pointer up 176 bytes before the call, so that
-// all of that stack is inside the frame, and 128 more is there for the register
-// save of the prologue and the alignment.
+// The frame holds the 160 bytes of stack the kernel reaches below the stack
+// pointer at entry. The glue moves the pointer up 176 bytes before the call.
+// The move puts all of the stack of the kernel inside the frame. The frame holds
+// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulNeon_14x2_cbit_u2(SB), $464-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -1519,9 +1529,11 @@ TEXT ·mulNeon_14x2_cbit_u2(SB), $464-88
 	SUB	$176, RSP
 	RET
 
-// The machine code llc wrote for mulNeon_13x3_cbit_u1 of neon.mlir: 508 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 32 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeon_13x3_cbit_u1 of neon.mlir.
+// The machine code holds 508 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 32 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeon_13x3_cbit_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd344fc88	// lsr x8, x4, #4
@@ -1653,10 +1665,10 @@ TEXT ·mulNeon_13x3_cbit_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeon_13x3_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 32 bytes of stack the kernel reaches below the pointer it is
-// entered with. The glue moves the pointer up 48 bytes before the call, so that
-// all of that stack is inside the frame, and 128 more is there for the register
-// save of the prologue and the alignment.
+// The frame holds the 32 bytes of stack the kernel reaches below the stack
+// pointer at entry. The glue moves the pointer up 48 bytes before the call.
+// The move puts all of the stack of the kernel inside the frame. The frame holds
+// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulNeon_13x3_cbit_u1(SB), $208-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -1668,9 +1680,11 @@ TEXT ·mulNeon_13x3_cbit_u1(SB), $208-88
 	SUB	$48, RSP
 	RET
 
-// The machine code llc wrote for mulNeon_13x3_cbit_u2 of neon.mlir: 992 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 144 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeon_13x3_cbit_u2 of neon.mlir.
+// The machine code holds 992 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 144 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeon_13x3_cbit_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd345fc89	// lsr x9, x4, #5
@@ -1923,10 +1937,10 @@ TEXT ·mulNeon_13x3_cbit_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeon_13x3_cbit_u2(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 144 bytes of stack the kernel reaches below the pointer it is
-// entered with. The glue moves the pointer up 160 bytes before the call, so that
-// all of that stack is inside the frame, and 128 more is there for the register
-// save of the prologue and the alignment.
+// The frame holds the 144 bytes of stack the kernel reaches below the stack
+// pointer at entry. The glue moves the pointer up 160 bytes before the call.
+// The move puts all of the stack of the kernel inside the frame. The frame holds
+// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulNeon_13x3_cbit_u2(SB), $432-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -1938,9 +1952,11 @@ TEXT ·mulNeon_13x3_cbit_u2(SB), $432-88
 	SUB	$160, RSP
 	RET
 
-// The machine code llc wrote for mulNeon_2x1_cbit2_u4 of neon.mlir: 192 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeon_2x1_cbit2_u4 of neon.mlir.
+// The machine code holds 192 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeon_2x1_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc88	// lsr x8, x4, #6
@@ -1993,8 +2009,9 @@ TEXT ·mulNeon_2x1_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeon_2x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·mulNeon_2x1_cbit2_u4(SB), $128-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -2004,9 +2021,11 @@ TEXT ·mulNeon_2x1_cbit2_u4(SB), $128-88
 	CALL	·mulNeon_2x1_cbit2_u4Kernel(SB)
 	RET
 
-// The machine code llc wrote for mulNeon_2x2_cbit2_u4 of neon.mlir: 252 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeon_2x2_cbit2_u4 of neon.mlir.
+// The machine code holds 252 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeon_2x2_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc88	// lsr x8, x4, #6
@@ -2074,8 +2093,9 @@ TEXT ·mulNeon_2x2_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeon_2x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·mulNeon_2x2_cbit2_u4(SB), $128-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -2085,9 +2105,11 @@ TEXT ·mulNeon_2x2_cbit2_u4(SB), $128-88
 	CALL	·mulNeon_2x2_cbit2_u4Kernel(SB)
 	RET
 
-// The machine code llc wrote for mulNeon_3x1_cbit2_u4 of neon.mlir: 152 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeon_3x1_cbit2_u4 of neon.mlir.
+// The machine code holds 152 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeon_3x1_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc88	// lsr x8, x4, #6
@@ -2130,8 +2152,9 @@ TEXT ·mulNeon_3x1_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeon_3x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·mulNeon_3x1_cbit2_u4(SB), $128-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -2141,9 +2164,11 @@ TEXT ·mulNeon_3x1_cbit2_u4(SB), $128-88
 	CALL	·mulNeon_3x1_cbit2_u4Kernel(SB)
 	RET
 
-// The machine code llc wrote for mulNeon_3x2_cbit2_u4 of neon.mlir: 416 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeon_3x2_cbit2_u4 of neon.mlir.
+// The machine code holds 416 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeon_3x2_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc88	// lsr x8, x4, #6
@@ -2252,8 +2277,9 @@ TEXT ·mulNeon_3x2_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeon_3x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·mulNeon_3x2_cbit2_u4(SB), $128-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -2263,9 +2289,11 @@ TEXT ·mulNeon_3x2_cbit2_u4(SB), $128-88
 	CALL	·mulNeon_3x2_cbit2_u4Kernel(SB)
 	RET
 
-// The machine code llc wrote for mulNeon_3x3_cbit2_u2 of neon.mlir: 252 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeon_3x3_cbit2_u2 of neon.mlir.
+// The machine code holds 252 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeon_3x3_cbit2_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd345fc88	// lsr x8, x4, #5
@@ -2333,8 +2361,9 @@ TEXT ·mulNeon_3x3_cbit2_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeon_3x3_cbit2_u2(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·mulNeon_3x3_cbit2_u2(SB), $128-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -2344,9 +2373,11 @@ TEXT ·mulNeon_3x3_cbit2_u2(SB), $128-88
 	CALL	·mulNeon_3x3_cbit2_u2Kernel(SB)
 	RET
 
-// The machine code llc wrote for mulNeon_5x1_cbit2_u4 of neon.mlir: 372 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeon_5x1_cbit2_u4 of neon.mlir.
+// The machine code holds 372 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeon_5x1_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc88	// lsr x8, x4, #6
@@ -2444,8 +2475,9 @@ TEXT ·mulNeon_5x1_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeon_5x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·mulNeon_5x1_cbit2_u4(SB), $128-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -2455,9 +2487,11 @@ TEXT ·mulNeon_5x1_cbit2_u4(SB), $128-88
 	CALL	·mulNeon_5x1_cbit2_u4Kernel(SB)
 	RET
 
-// The machine code llc wrote for mulNeon_5x2_cbit2_u4 of neon.mlir: 560 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeon_5x2_cbit2_u4 of neon.mlir.
+// The machine code holds 560 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeon_5x2_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc88	// lsr x8, x4, #6
@@ -2602,8 +2636,9 @@ TEXT ·mulNeon_5x2_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeon_5x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·mulNeon_5x2_cbit2_u4(SB), $128-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -2613,9 +2648,11 @@ TEXT ·mulNeon_5x2_cbit2_u4(SB), $128-88
 	CALL	·mulNeon_5x2_cbit2_u4Kernel(SB)
 	RET
 
-// The machine code llc wrote for mulNeon_5x3_cbit2_u4 of neon.mlir: 716 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeon_5x3_cbit2_u4 of neon.mlir.
+// The machine code holds 716 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeon_5x3_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc88	// lsr x8, x4, #6
@@ -2799,8 +2836,9 @@ TEXT ·mulNeon_5x3_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeon_5x3_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·mulNeon_5x3_cbit2_u4(SB), $128-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -2810,9 +2848,11 @@ TEXT ·mulNeon_5x3_cbit2_u4(SB), $128-88
 	CALL	·mulNeon_5x3_cbit2_u4Kernel(SB)
 	RET
 
-// The machine code llc wrote for mulNeon_6x1_cbit2_u2 of neon.mlir: 236 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeon_6x1_cbit2_u2 of neon.mlir.
+// The machine code holds 236 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeon_6x1_cbit2_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd345fc88	// lsr x8, x4, #5
@@ -2876,8 +2916,9 @@ TEXT ·mulNeon_6x1_cbit2_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeon_6x1_cbit2_u2(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·mulNeon_6x1_cbit2_u2(SB), $128-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -2887,9 +2928,11 @@ TEXT ·mulNeon_6x1_cbit2_u2(SB), $128-88
 	CALL	·mulNeon_6x1_cbit2_u2Kernel(SB)
 	RET
 
-// The machine code llc wrote for mulNeon_6x2_cbit2_u4 of neon.mlir: 508 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeon_6x2_cbit2_u4 of neon.mlir.
+// The machine code holds 508 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeon_6x2_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc88	// lsr x8, x4, #6
@@ -3021,8 +3064,9 @@ TEXT ·mulNeon_6x2_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeon_6x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·mulNeon_6x2_cbit2_u4(SB), $128-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -3032,9 +3076,11 @@ TEXT ·mulNeon_6x2_cbit2_u4(SB), $128-88
 	CALL	·mulNeon_6x2_cbit2_u4Kernel(SB)
 	RET
 
-// The machine code llc wrote for mulNeon_7x1_cbit2_u4 of neon.mlir: 296 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeon_7x1_cbit2_u4 of neon.mlir.
+// The machine code holds 296 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeon_7x1_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc88	// lsr x8, x4, #6
@@ -3113,8 +3159,9 @@ TEXT ·mulNeon_7x1_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeon_7x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·mulNeon_7x1_cbit2_u4(SB), $128-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -3124,9 +3171,11 @@ TEXT ·mulNeon_7x1_cbit2_u4(SB), $128-88
 	CALL	·mulNeon_7x1_cbit2_u4Kernel(SB)
 	RET
 
-// The machine code llc wrote for mulNeon_11x1_cbit2_u4 of neon.mlir: 764 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 96 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeon_11x1_cbit2_u4 of neon.mlir.
+// The machine code holds 764 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 96 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeon_11x1_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc88	// lsr x8, x4, #6
@@ -3322,10 +3371,10 @@ TEXT ·mulNeon_11x1_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeon_11x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 96 bytes of stack the kernel reaches below the pointer it is
-// entered with. The glue moves the pointer up 112 bytes before the call, so that
-// all of that stack is inside the frame, and 128 more is there for the register
-// save of the prologue and the alignment.
+// The frame holds the 96 bytes of stack the kernel reaches below the stack
+// pointer at entry. The glue moves the pointer up 112 bytes before the call.
+// The move puts all of the stack of the kernel inside the frame. The frame holds
+// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulNeon_11x1_cbit2_u4(SB), $336-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -3337,9 +3386,11 @@ TEXT ·mulNeon_11x1_cbit2_u4(SB), $336-88
 	SUB	$112, RSP
 	RET
 
-// The machine code llc wrote for mulNeon_11x3_cbit2_u1 of neon.mlir: 564 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeon_11x3_cbit2_u1 of neon.mlir.
+// The machine code holds 564 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeon_11x3_cbit2_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd344fc88	// lsr x8, x4, #4
@@ -3485,8 +3536,9 @@ TEXT ·mulNeon_11x3_cbit2_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeon_11x3_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·mulNeon_11x3_cbit2_u1(SB), $128-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -3496,9 +3548,11 @@ TEXT ·mulNeon_11x3_cbit2_u1(SB), $128-88
 	CALL	·mulNeon_11x3_cbit2_u1Kernel(SB)
 	RET
 
-// The machine code llc wrote for mulNeon_11x5_cbit2_u1 of neon.mlir: 832 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 80 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeon_11x5_cbit2_u1 of neon.mlir.
+// The machine code holds 832 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 80 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeon_11x5_cbit2_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd344fc88	// lsr x8, x4, #4
@@ -3711,10 +3765,10 @@ TEXT ·mulNeon_11x5_cbit2_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeon_11x5_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 80 bytes of stack the kernel reaches below the pointer it is
-// entered with. The glue moves the pointer up 96 bytes before the call, so that
-// all of that stack is inside the frame, and 128 more is there for the register
-// save of the prologue and the alignment.
+// The frame holds the 80 bytes of stack the kernel reaches below the stack
+// pointer at entry. The glue moves the pointer up 96 bytes before the call.
+// The move puts all of the stack of the kernel inside the frame. The frame holds
+// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulNeon_11x5_cbit2_u1(SB), $304-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -3726,9 +3780,11 @@ TEXT ·mulNeon_11x5_cbit2_u1(SB), $304-88
 	SUB	$96, RSP
 	RET
 
-// The machine code llc wrote for mulNeon_12x3_cbit2_u1 of neon.mlir: 612 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 48 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeon_12x3_cbit2_u1 of neon.mlir.
+// The machine code holds 612 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 48 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeon_12x3_cbit2_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd344fc88	// lsr x8, x4, #4
@@ -3886,10 +3942,10 @@ TEXT ·mulNeon_12x3_cbit2_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeon_12x3_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 48 bytes of stack the kernel reaches below the pointer it is
-// entered with. The glue moves the pointer up 64 bytes before the call, so that
-// all of that stack is inside the frame, and 128 more is there for the register
-// save of the prologue and the alignment.
+// The frame holds the 48 bytes of stack the kernel reaches below the stack
+// pointer at entry. The glue moves the pointer up 64 bytes before the call.
+// The move puts all of the stack of the kernel inside the frame. The frame holds
+// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulNeon_12x3_cbit2_u1(SB), $240-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -3901,9 +3957,11 @@ TEXT ·mulNeon_12x3_cbit2_u1(SB), $240-88
 	SUB	$64, RSP
 	RET
 
-// The machine code llc wrote for mulNeon_13x1_cbit2_u1 of neon.mlir: 312 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeon_13x1_cbit2_u1 of neon.mlir.
+// The machine code holds 312 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeon_13x1_cbit2_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd344fc88	// lsr x8, x4, #4
@@ -3986,8 +4044,9 @@ TEXT ·mulNeon_13x1_cbit2_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeon_13x1_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·mulNeon_13x1_cbit2_u1(SB), $128-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -3997,9 +4056,11 @@ TEXT ·mulNeon_13x1_cbit2_u1(SB), $128-88
 	CALL	·mulNeon_13x1_cbit2_u1Kernel(SB)
 	RET
 
-// The machine code llc wrote for mulNeon_13x2_cbit2_u1 of neon.mlir: 392 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeon_13x2_cbit2_u1 of neon.mlir.
+// The machine code holds 392 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeon_13x2_cbit2_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd344fc88	// lsr x8, x4, #4
@@ -4102,8 +4163,9 @@ TEXT ·mulNeon_13x2_cbit2_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeon_13x2_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·mulNeon_13x2_cbit2_u1(SB), $128-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -4113,9 +4175,11 @@ TEXT ·mulNeon_13x2_cbit2_u1(SB), $128-88
 	CALL	·mulNeon_13x2_cbit2_u1Kernel(SB)
 	RET
 
-// The machine code llc wrote for mulNeon_14x1_cbit2_u1 of neon.mlir: 320 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeon_14x1_cbit2_u1 of neon.mlir.
+// The machine code holds 320 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeon_14x1_cbit2_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd344fc88	// lsr x8, x4, #4
@@ -4200,8 +4264,9 @@ TEXT ·mulNeon_14x1_cbit2_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeon_14x1_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·mulNeon_14x1_cbit2_u1(SB), $128-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -4211,9 +4276,11 @@ TEXT ·mulNeon_14x1_cbit2_u1(SB), $128-88
 	CALL	·mulNeon_14x1_cbit2_u1Kernel(SB)
 	RET
 
-// The machine code llc wrote for mulNeon_15x1_cbit2_u1 of neon.mlir: 276 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 32 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeon_15x1_cbit2_u1 of neon.mlir.
+// The machine code holds 276 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 32 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeon_15x1_cbit2_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd344fc88	// lsr x8, x4, #4
@@ -4287,10 +4354,10 @@ TEXT ·mulNeon_15x1_cbit2_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeon_15x1_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 32 bytes of stack the kernel reaches below the pointer it is
-// entered with. The glue moves the pointer up 48 bytes before the call, so that
-// all of that stack is inside the frame, and 128 more is there for the register
-// save of the prologue and the alignment.
+// The frame holds the 32 bytes of stack the kernel reaches below the stack
+// pointer at entry. The glue moves the pointer up 48 bytes before the call.
+// The move puts all of the stack of the kernel inside the frame. The frame holds
+// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulNeon_15x1_cbit2_u1(SB), $208-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -4302,9 +4369,11 @@ TEXT ·mulNeon_15x1_cbit2_u1(SB), $208-88
 	SUB	$48, RSP
 	RET
 
-// The machine code llc wrote for mulNeonNoSHA3_12x4_cbit_u1 of neon.mlir: 840 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 56 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeonNoSHA3_12x4_cbit_u1 of neon.mlir.
+// The machine code holds 840 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 56 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeonNoSHA3_12x4_cbit_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd344fc88	// lsr x8, x4, #4
@@ -4519,10 +4588,10 @@ TEXT ·mulNeonNoSHA3_12x4_cbit_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeonNoSHA3_12x4_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 56 bytes of stack the kernel reaches below the pointer it is
-// entered with. The glue moves the pointer up 80 bytes before the call, so that
-// all of that stack is inside the frame, and 128 more is there for the register
-// save of the prologue and the alignment.
+// The frame holds the 56 bytes of stack the kernel reaches below the stack
+// pointer at entry. The glue moves the pointer up 80 bytes before the call.
+// The move puts all of the stack of the kernel inside the frame. The frame holds
+// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulNeonNoSHA3_12x4_cbit_u1(SB), $272-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -4534,9 +4603,11 @@ TEXT ·mulNeonNoSHA3_12x4_cbit_u1(SB), $272-88
 	SUB	$80, RSP
 	RET
 
-// The machine code llc wrote for mulNeonNoSHA3_12x4_cbit_u2 of neon.mlir: 1652 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 168 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeonNoSHA3_12x4_cbit_u2 of neon.mlir.
+// The machine code holds 1652 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 168 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeonNoSHA3_12x4_cbit_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd345fc89	// lsr x9, x4, #5
@@ -4954,10 +5025,10 @@ TEXT ·mulNeonNoSHA3_12x4_cbit_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeonNoSHA3_12x4_cbit_u2(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 168 bytes of stack the kernel reaches below the pointer it is
-// entered with. The glue moves the pointer up 192 bytes before the call, so that
-// all of that stack is inside the frame, and 128 more is there for the register
-// save of the prologue and the alignment.
+// The frame holds the 168 bytes of stack the kernel reaches below the stack
+// pointer at entry. The glue moves the pointer up 192 bytes before the call.
+// The move puts all of the stack of the kernel inside the frame. The frame holds
+// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulNeonNoSHA3_12x4_cbit_u2(SB), $496-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -4969,9 +5040,11 @@ TEXT ·mulNeonNoSHA3_12x4_cbit_u2(SB), $496-88
 	SUB	$192, RSP
 	RET
 
-// The machine code llc wrote for mulNeonNoSHA3_12x4_cbit_u4 of neon.mlir: 2908 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 176 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeonNoSHA3_12x4_cbit_u4 of neon.mlir.
+// The machine code holds 2908 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 176 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeonNoSHA3_12x4_cbit_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc89	// lsr x9, x4, #6
@@ -5703,10 +5776,10 @@ TEXT ·mulNeonNoSHA3_12x4_cbit_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeonNoSHA3_12x4_cbit_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 176 bytes of stack the kernel reaches below the pointer it is
-// entered with. The glue moves the pointer up 192 bytes before the call, so that
-// all of that stack is inside the frame, and 128 more is there for the register
-// save of the prologue and the alignment.
+// The frame holds the 176 bytes of stack the kernel reaches below the stack
+// pointer at entry. The glue moves the pointer up 192 bytes before the call.
+// The move puts all of the stack of the kernel inside the frame. The frame holds
+// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulNeonNoSHA3_12x4_cbit_u4(SB), $496-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -5718,9 +5791,11 @@ TEXT ·mulNeonNoSHA3_12x4_cbit_u4(SB), $496-88
 	SUB	$192, RSP
 	RET
 
-// The machine code llc wrote for mulNeonNoSHA3_14x2_cbit_u1 of neon.mlir: 404 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 32 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeonNoSHA3_14x2_cbit_u1 of neon.mlir.
+// The machine code holds 404 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 32 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeonNoSHA3_14x2_cbit_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd344fc88	// lsr x8, x4, #4
@@ -5826,10 +5901,10 @@ TEXT ·mulNeonNoSHA3_14x2_cbit_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeonNoSHA3_14x2_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 32 bytes of stack the kernel reaches below the pointer it is
-// entered with. The glue moves the pointer up 48 bytes before the call, so that
-// all of that stack is inside the frame, and 128 more is there for the register
-// save of the prologue and the alignment.
+// The frame holds the 32 bytes of stack the kernel reaches below the stack
+// pointer at entry. The glue moves the pointer up 48 bytes before the call.
+// The move puts all of the stack of the kernel inside the frame. The frame holds
+// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulNeonNoSHA3_14x2_cbit_u1(SB), $208-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -5841,9 +5916,11 @@ TEXT ·mulNeonNoSHA3_14x2_cbit_u1(SB), $208-88
 	SUB	$48, RSP
 	RET
 
-// The machine code llc wrote for mulNeonNoSHA3_14x2_cbit_u2 of neon.mlir: 744 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 160 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeonNoSHA3_14x2_cbit_u2 of neon.mlir.
+// The machine code holds 744 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 160 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeonNoSHA3_14x2_cbit_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd345fc89	// lsr x9, x4, #5
@@ -6034,10 +6111,10 @@ TEXT ·mulNeonNoSHA3_14x2_cbit_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeonNoSHA3_14x2_cbit_u2(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 160 bytes of stack the kernel reaches below the pointer it is
-// entered with. The glue moves the pointer up 176 bytes before the call, so that
-// all of that stack is inside the frame, and 128 more is there for the register
-// save of the prologue and the alignment.
+// The frame holds the 160 bytes of stack the kernel reaches below the stack
+// pointer at entry. The glue moves the pointer up 176 bytes before the call.
+// The move puts all of the stack of the kernel inside the frame. The frame holds
+// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulNeonNoSHA3_14x2_cbit_u2(SB), $464-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -6049,9 +6126,11 @@ TEXT ·mulNeonNoSHA3_14x2_cbit_u2(SB), $464-88
 	SUB	$176, RSP
 	RET
 
-// The machine code llc wrote for mulNeonNoSHA3_13x3_cbit_u1 of neon.mlir: 568 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 32 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeonNoSHA3_13x3_cbit_u1 of neon.mlir.
+// The machine code holds 568 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 32 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeonNoSHA3_13x3_cbit_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd344fc88	// lsr x8, x4, #4
@@ -6198,10 +6277,10 @@ TEXT ·mulNeonNoSHA3_13x3_cbit_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeonNoSHA3_13x3_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 32 bytes of stack the kernel reaches below the pointer it is
-// entered with. The glue moves the pointer up 48 bytes before the call, so that
-// all of that stack is inside the frame, and 128 more is there for the register
-// save of the prologue and the alignment.
+// The frame holds the 32 bytes of stack the kernel reaches below the stack
+// pointer at entry. The glue moves the pointer up 48 bytes before the call.
+// The move puts all of the stack of the kernel inside the frame. The frame holds
+// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulNeonNoSHA3_13x3_cbit_u1(SB), $208-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -6213,9 +6292,11 @@ TEXT ·mulNeonNoSHA3_13x3_cbit_u1(SB), $208-88
 	SUB	$48, RSP
 	RET
 
-// The machine code llc wrote for mulNeonNoSHA3_13x3_cbit_u2 of neon.mlir: 1108 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 152 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeonNoSHA3_13x3_cbit_u2 of neon.mlir.
+// The machine code holds 1108 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 152 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeonNoSHA3_13x3_cbit_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd345fc89	// lsr x9, x4, #5
@@ -6497,10 +6578,10 @@ TEXT ·mulNeonNoSHA3_13x3_cbit_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeonNoSHA3_13x3_cbit_u2(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 152 bytes of stack the kernel reaches below the pointer it is
-// entered with. The glue moves the pointer up 176 bytes before the call, so that
-// all of that stack is inside the frame, and 128 more is there for the register
-// save of the prologue and the alignment.
+// The frame holds the 152 bytes of stack the kernel reaches below the stack
+// pointer at entry. The glue moves the pointer up 176 bytes before the call.
+// The move puts all of the stack of the kernel inside the frame. The frame holds
+// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulNeonNoSHA3_13x3_cbit_u2(SB), $464-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -6512,9 +6593,11 @@ TEXT ·mulNeonNoSHA3_13x3_cbit_u2(SB), $464-88
 	SUB	$176, RSP
 	RET
 
-// The machine code llc wrote for mulNeonNoSHA3_2x1_cbit2_u4 of neon.mlir: 208 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeonNoSHA3_2x1_cbit2_u4 of neon.mlir.
+// The machine code holds 208 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeonNoSHA3_2x1_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc88	// lsr x8, x4, #6
@@ -6571,8 +6654,9 @@ TEXT ·mulNeonNoSHA3_2x1_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeonNoSHA3_2x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·mulNeonNoSHA3_2x1_cbit2_u4(SB), $128-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -6582,9 +6666,11 @@ TEXT ·mulNeonNoSHA3_2x1_cbit2_u4(SB), $128-88
 	CALL	·mulNeonNoSHA3_2x1_cbit2_u4Kernel(SB)
 	RET
 
-// The machine code llc wrote for mulNeonNoSHA3_2x2_cbit2_u4 of neon.mlir: 268 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeonNoSHA3_2x2_cbit2_u4 of neon.mlir.
+// The machine code holds 268 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeonNoSHA3_2x2_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc88	// lsr x8, x4, #6
@@ -6656,8 +6742,9 @@ TEXT ·mulNeonNoSHA3_2x2_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeonNoSHA3_2x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·mulNeonNoSHA3_2x2_cbit2_u4(SB), $128-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -6667,9 +6754,11 @@ TEXT ·mulNeonNoSHA3_2x2_cbit2_u4(SB), $128-88
 	CALL	·mulNeonNoSHA3_2x2_cbit2_u4Kernel(SB)
 	RET
 
-// The machine code llc wrote for mulNeonNoSHA3_3x1_cbit2_u4 of neon.mlir: 168 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeonNoSHA3_3x1_cbit2_u4 of neon.mlir.
+// The machine code holds 168 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeonNoSHA3_3x1_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc88	// lsr x8, x4, #6
@@ -6716,8 +6805,9 @@ TEXT ·mulNeonNoSHA3_3x1_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeonNoSHA3_3x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·mulNeonNoSHA3_3x1_cbit2_u4(SB), $128-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -6727,9 +6817,11 @@ TEXT ·mulNeonNoSHA3_3x1_cbit2_u4(SB), $128-88
 	CALL	·mulNeonNoSHA3_3x1_cbit2_u4Kernel(SB)
 	RET
 
-// The machine code llc wrote for mulNeonNoSHA3_3x2_cbit2_u4 of neon.mlir: 464 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeonNoSHA3_3x2_cbit2_u4 of neon.mlir.
+// The machine code holds 464 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeonNoSHA3_3x2_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc88	// lsr x8, x4, #6
@@ -6850,8 +6942,9 @@ TEXT ·mulNeonNoSHA3_3x2_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeonNoSHA3_3x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·mulNeonNoSHA3_3x2_cbit2_u4(SB), $128-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -6861,9 +6954,11 @@ TEXT ·mulNeonNoSHA3_3x2_cbit2_u4(SB), $128-88
 	CALL	·mulNeonNoSHA3_3x2_cbit2_u4Kernel(SB)
 	RET
 
-// The machine code llc wrote for mulNeonNoSHA3_3x3_cbit2_u2 of neon.mlir: 276 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeonNoSHA3_3x3_cbit2_u2 of neon.mlir.
+// The machine code holds 276 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeonNoSHA3_3x3_cbit2_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd345fc88	// lsr x8, x4, #5
@@ -6937,8 +7032,9 @@ TEXT ·mulNeonNoSHA3_3x3_cbit2_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeonNoSHA3_3x3_cbit2_u2(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·mulNeonNoSHA3_3x3_cbit2_u2(SB), $128-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -6948,9 +7044,11 @@ TEXT ·mulNeonNoSHA3_3x3_cbit2_u2(SB), $128-88
 	CALL	·mulNeonNoSHA3_3x3_cbit2_u2Kernel(SB)
 	RET
 
-// The machine code llc wrote for mulNeonNoSHA3_5x1_cbit2_u4 of neon.mlir: 420 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeonNoSHA3_5x1_cbit2_u4 of neon.mlir.
+// The machine code holds 420 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeonNoSHA3_5x1_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc88	// lsr x8, x4, #6
@@ -7060,8 +7158,9 @@ TEXT ·mulNeonNoSHA3_5x1_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeonNoSHA3_5x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·mulNeonNoSHA3_5x1_cbit2_u4(SB), $128-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -7071,9 +7170,11 @@ TEXT ·mulNeonNoSHA3_5x1_cbit2_u4(SB), $128-88
 	CALL	·mulNeonNoSHA3_5x1_cbit2_u4Kernel(SB)
 	RET
 
-// The machine code llc wrote for mulNeonNoSHA3_5x2_cbit2_u4 of neon.mlir: 624 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeonNoSHA3_5x2_cbit2_u4 of neon.mlir.
+// The machine code holds 624 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeonNoSHA3_5x2_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc88	// lsr x8, x4, #6
@@ -7234,8 +7335,9 @@ TEXT ·mulNeonNoSHA3_5x2_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeonNoSHA3_5x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·mulNeonNoSHA3_5x2_cbit2_u4(SB), $128-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -7245,9 +7347,11 @@ TEXT ·mulNeonNoSHA3_5x2_cbit2_u4(SB), $128-88
 	CALL	·mulNeonNoSHA3_5x2_cbit2_u4Kernel(SB)
 	RET
 
-// The machine code llc wrote for mulNeonNoSHA3_5x3_cbit2_u4 of neon.mlir: 780 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeonNoSHA3_5x3_cbit2_u4 of neon.mlir.
+// The machine code holds 780 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeonNoSHA3_5x3_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc88	// lsr x8, x4, #6
@@ -7447,8 +7551,9 @@ TEXT ·mulNeonNoSHA3_5x3_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeonNoSHA3_5x3_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·mulNeonNoSHA3_5x3_cbit2_u4(SB), $128-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -7458,9 +7563,11 @@ TEXT ·mulNeonNoSHA3_5x3_cbit2_u4(SB), $128-88
 	CALL	·mulNeonNoSHA3_5x3_cbit2_u4Kernel(SB)
 	RET
 
-// The machine code llc wrote for mulNeonNoSHA3_6x1_cbit2_u2 of neon.mlir: 276 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeonNoSHA3_6x1_cbit2_u2 of neon.mlir.
+// The machine code holds 276 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeonNoSHA3_6x1_cbit2_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd345fc88	// lsr x8, x4, #5
@@ -7534,8 +7641,9 @@ TEXT ·mulNeonNoSHA3_6x1_cbit2_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeonNoSHA3_6x1_cbit2_u2(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·mulNeonNoSHA3_6x1_cbit2_u2(SB), $128-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -7545,9 +7653,11 @@ TEXT ·mulNeonNoSHA3_6x1_cbit2_u2(SB), $128-88
 	CALL	·mulNeonNoSHA3_6x1_cbit2_u2Kernel(SB)
 	RET
 
-// The machine code llc wrote for mulNeonNoSHA3_6x2_cbit2_u4 of neon.mlir: 588 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeonNoSHA3_6x2_cbit2_u4 of neon.mlir.
+// The machine code holds 588 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeonNoSHA3_6x2_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc88	// lsr x8, x4, #6
@@ -7699,8 +7809,9 @@ TEXT ·mulNeonNoSHA3_6x2_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeonNoSHA3_6x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·mulNeonNoSHA3_6x2_cbit2_u4(SB), $128-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -7710,9 +7821,11 @@ TEXT ·mulNeonNoSHA3_6x2_cbit2_u4(SB), $128-88
 	CALL	·mulNeonNoSHA3_6x2_cbit2_u4Kernel(SB)
 	RET
 
-// The machine code llc wrote for mulNeonNoSHA3_7x1_cbit2_u4 of neon.mlir: 344 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeonNoSHA3_7x1_cbit2_u4 of neon.mlir.
+// The machine code holds 344 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeonNoSHA3_7x1_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc88	// lsr x8, x4, #6
@@ -7803,8 +7916,9 @@ TEXT ·mulNeonNoSHA3_7x1_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeonNoSHA3_7x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·mulNeonNoSHA3_7x1_cbit2_u4(SB), $128-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -7814,9 +7928,11 @@ TEXT ·mulNeonNoSHA3_7x1_cbit2_u4(SB), $128-88
 	CALL	·mulNeonNoSHA3_7x1_cbit2_u4Kernel(SB)
 	RET
 
-// The machine code llc wrote for mulNeonNoSHA3_11x1_cbit2_u4 of neon.mlir: 876 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 96 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeonNoSHA3_11x1_cbit2_u4 of neon.mlir.
+// The machine code holds 876 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 96 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeonNoSHA3_11x1_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc88	// lsr x8, x4, #6
@@ -8040,10 +8156,10 @@ TEXT ·mulNeonNoSHA3_11x1_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeonNoSHA3_11x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 96 bytes of stack the kernel reaches below the pointer it is
-// entered with. The glue moves the pointer up 112 bytes before the call, so that
-// all of that stack is inside the frame, and 128 more is there for the register
-// save of the prologue and the alignment.
+// The frame holds the 96 bytes of stack the kernel reaches below the stack
+// pointer at entry. The glue moves the pointer up 112 bytes before the call.
+// The move puts all of the stack of the kernel inside the frame. The frame holds
+// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulNeonNoSHA3_11x1_cbit2_u4(SB), $336-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -8055,9 +8171,11 @@ TEXT ·mulNeonNoSHA3_11x1_cbit2_u4(SB), $336-88
 	SUB	$112, RSP
 	RET
 
-// The machine code llc wrote for mulNeonNoSHA3_11x3_cbit2_u1 of neon.mlir: 656 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeonNoSHA3_11x3_cbit2_u1 of neon.mlir.
+// The machine code holds 656 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeonNoSHA3_11x3_cbit2_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd344fc88	// lsr x8, x4, #4
@@ -8226,8 +8344,9 @@ TEXT ·mulNeonNoSHA3_11x3_cbit2_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeonNoSHA3_11x3_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·mulNeonNoSHA3_11x3_cbit2_u1(SB), $128-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -8237,9 +8356,11 @@ TEXT ·mulNeonNoSHA3_11x3_cbit2_u1(SB), $128-88
 	CALL	·mulNeonNoSHA3_11x3_cbit2_u1Kernel(SB)
 	RET
 
-// The machine code llc wrote for mulNeonNoSHA3_11x5_cbit2_u1 of neon.mlir: 992 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 72 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeonNoSHA3_11x5_cbit2_u1 of neon.mlir.
+// The machine code holds 992 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 72 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeonNoSHA3_11x5_cbit2_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd344fc88	// lsr x8, x4, #4
@@ -8492,10 +8613,10 @@ TEXT ·mulNeonNoSHA3_11x5_cbit2_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeonNoSHA3_11x5_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 72 bytes of stack the kernel reaches below the pointer it is
-// entered with. The glue moves the pointer up 96 bytes before the call, so that
-// all of that stack is inside the frame, and 128 more is there for the register
-// save of the prologue and the alignment.
+// The frame holds the 72 bytes of stack the kernel reaches below the stack
+// pointer at entry. The glue moves the pointer up 96 bytes before the call.
+// The move puts all of the stack of the kernel inside the frame. The frame holds
+// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulNeonNoSHA3_11x5_cbit2_u1(SB), $304-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -8507,9 +8628,11 @@ TEXT ·mulNeonNoSHA3_11x5_cbit2_u1(SB), $304-88
 	SUB	$96, RSP
 	RET
 
-// The machine code llc wrote for mulNeonNoSHA3_12x3_cbit2_u1 of neon.mlir: 712 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 32 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeonNoSHA3_12x3_cbit2_u1 of neon.mlir.
+// The machine code holds 712 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 32 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeonNoSHA3_12x3_cbit2_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd344fc88	// lsr x8, x4, #4
@@ -8692,10 +8815,10 @@ TEXT ·mulNeonNoSHA3_12x3_cbit2_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeonNoSHA3_12x3_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 32 bytes of stack the kernel reaches below the pointer it is
-// entered with. The glue moves the pointer up 48 bytes before the call, so that
-// all of that stack is inside the frame, and 128 more is there for the register
-// save of the prologue and the alignment.
+// The frame holds the 32 bytes of stack the kernel reaches below the stack
+// pointer at entry. The glue moves the pointer up 48 bytes before the call.
+// The move puts all of the stack of the kernel inside the frame. The frame holds
+// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulNeonNoSHA3_12x3_cbit2_u1(SB), $208-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -8707,9 +8830,11 @@ TEXT ·mulNeonNoSHA3_12x3_cbit2_u1(SB), $208-88
 	SUB	$48, RSP
 	RET
 
-// The machine code llc wrote for mulNeonNoSHA3_13x1_cbit2_u1 of neon.mlir: 348 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeonNoSHA3_13x1_cbit2_u1 of neon.mlir.
+// The machine code holds 348 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeonNoSHA3_13x1_cbit2_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd344fc88	// lsr x8, x4, #4
@@ -8801,8 +8926,9 @@ TEXT ·mulNeonNoSHA3_13x1_cbit2_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeonNoSHA3_13x1_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·mulNeonNoSHA3_13x1_cbit2_u1(SB), $128-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -8812,9 +8938,11 @@ TEXT ·mulNeonNoSHA3_13x1_cbit2_u1(SB), $128-88
 	CALL	·mulNeonNoSHA3_13x1_cbit2_u1Kernel(SB)
 	RET
 
-// The machine code llc wrote for mulNeonNoSHA3_13x2_cbit2_u1 of neon.mlir: 440 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeonNoSHA3_13x2_cbit2_u1 of neon.mlir.
+// The machine code holds 440 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeonNoSHA3_13x2_cbit2_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd344fc88	// lsr x8, x4, #4
@@ -8929,8 +9057,9 @@ TEXT ·mulNeonNoSHA3_13x2_cbit2_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeonNoSHA3_13x2_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·mulNeonNoSHA3_13x2_cbit2_u1(SB), $128-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -8940,9 +9069,11 @@ TEXT ·mulNeonNoSHA3_13x2_cbit2_u1(SB), $128-88
 	CALL	·mulNeonNoSHA3_13x2_cbit2_u1Kernel(SB)
 	RET
 
-// The machine code llc wrote for mulNeonNoSHA3_14x1_cbit2_u1 of neon.mlir: 360 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeonNoSHA3_14x1_cbit2_u1 of neon.mlir.
+// The machine code holds 360 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeonNoSHA3_14x1_cbit2_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd344fc88	// lsr x8, x4, #4
@@ -9037,8 +9168,9 @@ TEXT ·mulNeonNoSHA3_14x1_cbit2_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeonNoSHA3_14x1_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·mulNeonNoSHA3_14x1_cbit2_u1(SB), $128-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1
@@ -9048,9 +9180,11 @@ TEXT ·mulNeonNoSHA3_14x1_cbit2_u1(SB), $128-88
 	CALL	·mulNeonNoSHA3_14x1_cbit2_u1Kernel(SB)
 	RET
 
-// The machine code llc wrote for mulNeonNoSHA3_15x1_cbit2_u1 of neon.mlir: 304 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 32 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel mulNeonNoSHA3_15x1_cbit2_u1 of neon.mlir.
+// The machine code holds 304 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 32 bytes of stack below the stack pointer at entry.
 TEXT ·mulNeonNoSHA3_15x1_cbit2_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd344fc88	// lsr x8, x4, #4
@@ -9131,10 +9265,10 @@ TEXT ·mulNeonNoSHA3_15x1_cbit2_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func mulNeonNoSHA3_15x1_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 32 bytes of stack the kernel reaches below the pointer it is
-// entered with. The glue moves the pointer up 48 bytes before the call, so that
-// all of that stack is inside the frame, and 128 more is there for the register
-// save of the prologue and the alignment.
+// The frame holds the 32 bytes of stack the kernel reaches below the stack
+// pointer at entry. The glue moves the pointer up 48 bytes before the call.
+// The move puts all of the stack of the kernel inside the frame. The frame holds
+// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulNeonNoSHA3_15x1_cbit2_u1(SB), $208-88
 	MOVD	matrix_base+0(FP), R0
 	MOVD	in_base+24(FP), R1

@@ -4,9 +4,11 @@
 
 #include "textflag.h"
 
-// The machine code llc wrote for xorAvx512_to_64_u1 of avx512bw.mlir: 226 bytes of code and 0
-// of constant pool, entered with the arguments in the registers of the System V
-// calling convention, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel xorAvx512_to_64_u1 of avx512bw.mlir.
+// The machine code holds 226 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the registers of the System V
+// calling convention.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·xorAvx512_to_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0x8949	// mov r8, rcx
@@ -88,8 +90,9 @@ TEXT ·xorAvx512_to_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0xc3	// ret
 
 // func xorAvx512_to_64_u1(dst []byte, left []byte, right []byte)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·xorAvx512_to_64_u1(SB), $128-72
 	MOVQ	dst_base+0(FP), DI
 	MOVQ	left_base+24(FP), SI
@@ -101,9 +104,11 @@ TEXT ·xorAvx512_to_64_u1(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// The machine code llc wrote for xorAvx512_into_64_u1 of avx512bw.mlir: 226 bytes of code and 0
-// of constant pool, entered with the arguments in the registers of the System V
-// calling convention, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel xorAvx512_into_64_u1 of avx512bw.mlir.
+// The machine code holds 226 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the registers of the System V
+// calling convention.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·xorAvx512_into_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0x8949	// mov r8, rdx
@@ -185,8 +190,9 @@ TEXT ·xorAvx512_into_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0xc3	// ret
 
 // func xorAvx512_into_64_u1(dst []byte, src []byte)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·xorAvx512_into_64_u1(SB), $128-48
 	MOVQ	dst_base+0(FP), DI
 	MOVQ	src_base+24(FP), SI
@@ -197,9 +203,11 @@ TEXT ·xorAvx512_into_64_u1(SB), $128-48
 	MOVQ	BX, SP
 	RET
 
-// The machine code llc wrote for xorAvx2_to_32_u4 of avx2.mlir: 98 bytes of code and 0
-// of constant pool, entered with the arguments in the registers of the System V
-// calling convention, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel xorAvx2_to_32_u4 of avx2.mlir.
+// The machine code holds 98 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the registers of the System V
+// calling convention.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·xorAvx2_to_32_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	LONG	$0x07e9c148	// shr rcx, 0x7
@@ -241,8 +249,9 @@ TEXT ·xorAvx2_to_32_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0xc3	// ret
 
 // func xorAvx2_to_32_u4(dst []byte, left []byte, right []byte)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·xorAvx2_to_32_u4(SB), $128-72
 	MOVQ	dst_base+0(FP), DI
 	MOVQ	left_base+24(FP), SI
@@ -254,9 +263,11 @@ TEXT ·xorAvx2_to_32_u4(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// The machine code llc wrote for xorAvx2_into_32_u4 of avx2.mlir: 98 bytes of code and 0
-// of constant pool, entered with the arguments in the registers of the System V
-// calling convention, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel xorAvx2_into_32_u4 of avx2.mlir.
+// The machine code holds 98 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the registers of the System V
+// calling convention.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·xorAvx2_into_32_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	LONG	$0x07eac148	// shr rdx, 0x7
@@ -298,8 +309,9 @@ TEXT ·xorAvx2_into_32_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0xc3	// ret
 
 // func xorAvx2_into_32_u4(dst []byte, src []byte)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·xorAvx2_into_32_u4(SB), $128-48
 	MOVQ	dst_base+0(FP), DI
 	MOVQ	src_base+24(FP), SI

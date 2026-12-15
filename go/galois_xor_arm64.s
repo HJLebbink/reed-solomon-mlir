@@ -4,9 +4,11 @@
 
 #include "textflag.h"
 
-// The machine code llc wrote for xorNeon_to_16_u4 of neon.mlir: 120 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel xorNeon_to_16_u4 of neon.mlir.
+// The machine code holds 120 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·xorNeon_to_16_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc68	// lsr x8, x3, #6
@@ -41,8 +43,9 @@ TEXT ·xorNeon_to_16_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func xorNeon_to_16_u4(dst []byte, left []byte, right []byte)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·xorNeon_to_16_u4(SB), $128-72
 	MOVD	dst_base+0(FP), R0
 	MOVD	left_base+24(FP), R1
@@ -51,9 +54,11 @@ TEXT ·xorNeon_to_16_u4(SB), $128-72
 	CALL	·xorNeon_to_16_u4Kernel(SB)
 	RET
 
-// The machine code llc wrote for xorNeon_into_16_u4 of neon.mlir: 108 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel xorNeon_into_16_u4 of neon.mlir.
+// The machine code holds 108 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·xorNeon_into_16_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc48	// lsr x8, x2, #6
@@ -85,8 +90,9 @@ TEXT ·xorNeon_into_16_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func xorNeon_into_16_u4(dst []byte, src []byte)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·xorNeon_into_16_u4(SB), $128-48
 	MOVD	dst_base+0(FP), R0
 	MOVD	src_base+24(FP), R1

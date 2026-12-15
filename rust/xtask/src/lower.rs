@@ -14,10 +14,10 @@
 //!
 //! The kernel gets a NOSPLIT function of its own. The calling convention of the target names the
 //! registers that hold the arguments at entry. x86-64 uses the System V registers, and arm64 uses
-//! R0 to R4 of the Arm procedure call standard. The glue is a normal Go function. The frame of the
-//! glue holds the deepest byte of stack the kernel reaches plus 128 more. The glue loads the Go
-//! arguments into those registers and calls the kernel with the stack pointer moved, so that all of
-//! that stack sits inside the frame.
+//! the argument registers of the Arm procedure call standard. The glue is a normal Go function. The
+//! frame of the glue holds all of the stack that the kernel and its call reach, plus at least 128
+//! more bytes. The glue loads the Go arguments into those registers and calls the kernel with the
+//! stack pointer moved, so that all of that stack sits inside the frame.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -890,15 +890,16 @@ impl Lowering {
 
         let mut s = String::new();
         s.push_str(&format!(
-            "\n// The machine code llc wrote for {} of {}: {} bytes of code and {}\n",
+            "\n// llc wrote the machine code below for the kernel {} of {}.\n\
+             // The machine code holds {} bytes and the constant pool holds {} bytes.\n\
+             // {}\n\
+             // The kernel reaches {} bytes of stack below the stack pointer at entry.\n",
             k.name,
             k.target.file,
             code_len,
-            full.len() - code_len
-        ));
-        s.push_str(&format!(
-            "// of constant pool, {} and {} bytes of stack below the pointer it is entered with.\n",
-            k.target.entry, depth
+            full.len() - code_len,
+            k.target.entry,
+            depth
         ));
         s.push_str(&format!(
             "TEXT ·{}Kernel(SB), NOSPLIT|NOFRAME, $0-0\n",
@@ -919,20 +920,17 @@ impl Lowering {
         s.push_str(&format!("\n// func {}\n", k.sig));
         if spare > 0 {
             s.push_str(&format!(
-                "// The frame holds the {depth} bytes of stack the kernel reaches below the pointer it is\n"
+                "// The frame holds the {depth} bytes of stack the kernel reaches below the stack\n\
+                 // pointer at entry. The glue moves the pointer up {spare} bytes before the call.\n\
+                 // The move puts all of the stack of the kernel inside the frame. The frame holds\n\
+                 // {FRAME_MARGIN} more bytes for the register save of the prologue and the alignment.\n"
             ));
-            s.push_str(&format!(
-                "// entered with. The glue moves the pointer up {spare} bytes before the call, so that\n"
-            ));
-            s.push_str(&format!(
-                "// all of that stack is inside the frame, and {FRAME_MARGIN} more is there for the register\n"
-            ));
-            s.push_str("// save of the prologue and the alignment.\n");
         } else {
             s.push_str(&format!(
-                "// The frame holds the {depth} bytes of stack the kernel reaches, plus {FRAME_MARGIN} more for the\n"
+                "// The frame holds the {depth} bytes of stack the kernel reaches below the stack\n\
+                 // pointer at entry. The frame holds {FRAME_MARGIN} more bytes for the return\n\
+                 // address of the call, the register save of the prologue and the alignment.\n"
             ));
-            s.push_str("// return address of the call, the register save of the prologue and the alignment.\n");
         }
         s.push_str(&format!("TEXT ·{}(SB), ${frame}-{}\n", k.name, arg_size(k)));
         s.push_str(&glue(k.target, k, spare));

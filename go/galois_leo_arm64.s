@@ -4,9 +4,11 @@
 
 #include "textflag.h"
 
-// The machine code llc wrote for leoNeon_fftDIT2_16_u2 of neon.mlir: 296 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel leoNeon_fftDIT2_16_u2 of neon.mlir.
+// The machine code holds 296 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·leoNeon_fftDIT2_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc68	// lsr x8, x3, #6
@@ -85,8 +87,9 @@ TEXT ·leoNeon_fftDIT2_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func leoNeon_fftDIT2_16_u2(x []byte, y []byte, table *[8 * 16]byte)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoNeon_fftDIT2_16_u2(SB), $128-56
 	MOVD	x_base+0(FP), R0
 	MOVD	y_base+24(FP), R1
@@ -95,9 +98,11 @@ TEXT ·leoNeon_fftDIT2_16_u2(SB), $128-56
 	CALL	·leoNeon_fftDIT2_16_u2Kernel(SB)
 	RET
 
-// The machine code llc wrote for leoNeon_ifftDIT2_16_u2 of neon.mlir: 264 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel leoNeon_ifftDIT2_16_u2 of neon.mlir.
+// The machine code holds 264 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·leoNeon_ifftDIT2_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc68	// lsr x8, x3, #6
@@ -168,8 +173,9 @@ TEXT ·leoNeon_ifftDIT2_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func leoNeon_ifftDIT2_16_u2(x []byte, y []byte, table *[8 * 16]byte)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoNeon_ifftDIT2_16_u2(SB), $128-56
 	MOVD	x_base+0(FP), R0
 	MOVD	y_base+24(FP), R1
@@ -178,9 +184,11 @@ TEXT ·leoNeon_ifftDIT2_16_u2(SB), $128-56
 	CALL	·leoNeon_ifftDIT2_16_u2Kernel(SB)
 	RET
 
-// The machine code llc wrote for leoNeon_mulgf16Xor_16_u2 of neon.mlir: 224 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel leoNeon_mulgf16Xor_16_u2 of neon.mlir.
+// The machine code holds 224 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·leoNeon_mulgf16Xor_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc68	// lsr x8, x3, #6
@@ -241,8 +249,9 @@ TEXT ·leoNeon_mulgf16Xor_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func leoNeon_mulgf16Xor_16_u2(x []byte, y []byte, table *[8 * 16]byte)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoNeon_mulgf16Xor_16_u2(SB), $128-56
 	MOVD	x_base+0(FP), R0
 	MOVD	y_base+24(FP), R1
@@ -251,9 +260,11 @@ TEXT ·leoNeon_mulgf16Xor_16_u2(SB), $128-56
 	CALL	·leoNeon_mulgf16Xor_16_u2Kernel(SB)
 	RET
 
-// The machine code llc wrote for leoNeon_mulgf16_16_u2 of neon.mlir: 216 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel leoNeon_mulgf16_16_u2 of neon.mlir.
+// The machine code holds 216 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·leoNeon_mulgf16_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc68	// lsr x8, x3, #6
@@ -312,8 +323,9 @@ TEXT ·leoNeon_mulgf16_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func leoNeon_mulgf16_16_u2(x []byte, y []byte, table *[8 * 16]byte)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoNeon_mulgf16_16_u2(SB), $128-56
 	MOVD	x_base+0(FP), R0
 	MOVD	y_base+24(FP), R1
@@ -322,9 +334,11 @@ TEXT ·leoNeon_mulgf16_16_u2(SB), $128-56
 	CALL	·leoNeon_mulgf16_16_u2Kernel(SB)
 	RET
 
-// The machine code llc wrote for leoNeon_ifftDIT4_16_u2 of neon.mlir: 1020 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 496 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel leoNeon_ifftDIT4_16_u2 of neon.mlir.
+// The machine code holds 1020 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 496 bytes of stack below the stack pointer at entry.
 TEXT ·leoNeon_ifftDIT4_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc48	// lsr x8, x2, #6
@@ -584,10 +598,10 @@ TEXT ·leoNeon_ifftDIT4_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func leoNeon_ifftDIT4_16_u2(shards [][]byte, n int, consts *[3 * 8 * 16]byte)
-// The frame holds the 496 bytes of stack the kernel reaches below the pointer it is
-// entered with. The glue moves the pointer up 512 bytes before the call, so that
-// all of that stack is inside the frame, and 128 more is there for the register
-// save of the prologue and the alignment.
+// The frame holds the 496 bytes of stack the kernel reaches below the stack
+// pointer at entry. The glue moves the pointer up 512 bytes before the call.
+// The move puts all of the stack of the kernel inside the frame. The frame holds
+// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·leoNeon_ifftDIT4_16_u2(SB), $1136-40
 	MOVD	shards_base+0(FP), R0
 	MOVD	consts+32(FP), R1
@@ -597,9 +611,11 @@ TEXT ·leoNeon_ifftDIT4_16_u2(SB), $1136-40
 	SUB	$512, RSP
 	RET
 
-// The machine code llc wrote for leoNeon_ifftDIT4No12_16_u2 of neon.mlir: 400 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 32 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel leoNeon_ifftDIT4No12_16_u2 of neon.mlir.
+// The machine code holds 400 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 32 bytes of stack below the stack pointer at entry.
 TEXT ·leoNeon_ifftDIT4No12_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc48	// lsr x8, x2, #6
@@ -704,10 +720,10 @@ TEXT ·leoNeon_ifftDIT4No12_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func leoNeon_ifftDIT4No12_16_u2(shards [][]byte, n int, consts *[3 * 8 * 16]byte)
-// The frame holds the 32 bytes of stack the kernel reaches below the pointer it is
-// entered with. The glue moves the pointer up 48 bytes before the call, so that
-// all of that stack is inside the frame, and 128 more is there for the register
-// save of the prologue and the alignment.
+// The frame holds the 32 bytes of stack the kernel reaches below the stack
+// pointer at entry. The glue moves the pointer up 48 bytes before the call.
+// The move puts all of the stack of the kernel inside the frame. The frame holds
+// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·leoNeon_ifftDIT4No12_16_u2(SB), $208-40
 	MOVD	shards_base+0(FP), R0
 	MOVD	consts+32(FP), R1
@@ -717,9 +733,11 @@ TEXT ·leoNeon_ifftDIT4No12_16_u2(SB), $208-40
 	SUB	$48, RSP
 	RET
 
-// The machine code llc wrote for leoNeon_fftDIT4_16_u2 of neon.mlir: 1116 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 496 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel leoNeon_fftDIT4_16_u2 of neon.mlir.
+// The machine code holds 1116 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 496 bytes of stack below the stack pointer at entry.
 TEXT ·leoNeon_fftDIT4_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc48	// lsr x8, x2, #6
@@ -1003,10 +1021,10 @@ TEXT ·leoNeon_fftDIT4_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func leoNeon_fftDIT4_16_u2(shards [][]byte, n int, consts *[3 * 8 * 16]byte)
-// The frame holds the 496 bytes of stack the kernel reaches below the pointer it is
-// entered with. The glue moves the pointer up 512 bytes before the call, so that
-// all of that stack is inside the frame, and 128 more is there for the register
-// save of the prologue and the alignment.
+// The frame holds the 496 bytes of stack the kernel reaches below the stack
+// pointer at entry. The glue moves the pointer up 512 bytes before the call.
+// The move puts all of the stack of the kernel inside the frame. The frame holds
+// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·leoNeon_fftDIT4_16_u2(SB), $1136-40
 	MOVD	shards_base+0(FP), R0
 	MOVD	consts+32(FP), R1
@@ -1016,9 +1034,11 @@ TEXT ·leoNeon_fftDIT4_16_u2(SB), $1136-40
 	SUB	$512, RSP
 	RET
 
-// The machine code llc wrote for leoNeon_fftDIT4No12_16_u2 of neon.mlir: 432 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 48 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel leoNeon_fftDIT4No12_16_u2 of neon.mlir.
+// The machine code holds 432 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 48 bytes of stack below the stack pointer at entry.
 TEXT ·leoNeon_fftDIT4No12_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc48	// lsr x8, x2, #6
@@ -1131,10 +1151,10 @@ TEXT ·leoNeon_fftDIT4No12_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func leoNeon_fftDIT4No12_16_u2(shards [][]byte, n int, consts *[3 * 8 * 16]byte)
-// The frame holds the 48 bytes of stack the kernel reaches below the pointer it is
-// entered with. The glue moves the pointer up 64 bytes before the call, so that
-// all of that stack is inside the frame, and 128 more is there for the register
-// save of the prologue and the alignment.
+// The frame holds the 48 bytes of stack the kernel reaches below the stack
+// pointer at entry. The glue moves the pointer up 64 bytes before the call.
+// The move puts all of the stack of the kernel inside the frame. The frame holds
+// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·leoNeon_fftDIT4No12_16_u2(SB), $240-40
 	MOVD	shards_base+0(FP), R0
 	MOVD	consts+32(FP), R1
@@ -1144,9 +1164,11 @@ TEXT ·leoNeon_fftDIT4No12_16_u2(SB), $240-40
 	SUB	$64, RSP
 	RET
 
-// The machine code llc wrote for leoNeonNoSHA3_fftDIT2_16_u2 of neon.mlir: 296 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel leoNeonNoSHA3_fftDIT2_16_u2 of neon.mlir.
+// The machine code holds 296 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·leoNeonNoSHA3_fftDIT2_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc68	// lsr x8, x3, #6
@@ -1225,8 +1247,9 @@ TEXT ·leoNeonNoSHA3_fftDIT2_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func leoNeonNoSHA3_fftDIT2_16_u2(x []byte, y []byte, table *[8 * 16]byte)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoNeonNoSHA3_fftDIT2_16_u2(SB), $128-56
 	MOVD	x_base+0(FP), R0
 	MOVD	y_base+24(FP), R1
@@ -1235,9 +1258,11 @@ TEXT ·leoNeonNoSHA3_fftDIT2_16_u2(SB), $128-56
 	CALL	·leoNeonNoSHA3_fftDIT2_16_u2Kernel(SB)
 	RET
 
-// The machine code llc wrote for leoNeonNoSHA3_ifftDIT2_16_u2 of neon.mlir: 296 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel leoNeonNoSHA3_ifftDIT2_16_u2 of neon.mlir.
+// The machine code holds 296 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·leoNeonNoSHA3_ifftDIT2_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc68	// lsr x8, x3, #6
@@ -1316,8 +1341,9 @@ TEXT ·leoNeonNoSHA3_ifftDIT2_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func leoNeonNoSHA3_ifftDIT2_16_u2(x []byte, y []byte, table *[8 * 16]byte)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoNeonNoSHA3_ifftDIT2_16_u2(SB), $128-56
 	MOVD	x_base+0(FP), R0
 	MOVD	y_base+24(FP), R1
@@ -1326,9 +1352,11 @@ TEXT ·leoNeonNoSHA3_ifftDIT2_16_u2(SB), $128-56
 	CALL	·leoNeonNoSHA3_ifftDIT2_16_u2Kernel(SB)
 	RET
 
-// The machine code llc wrote for leoNeonNoSHA3_mulgf16Xor_16_u2 of neon.mlir: 256 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel leoNeonNoSHA3_mulgf16Xor_16_u2 of neon.mlir.
+// The machine code holds 256 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·leoNeonNoSHA3_mulgf16Xor_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc68	// lsr x8, x3, #6
@@ -1397,8 +1425,9 @@ TEXT ·leoNeonNoSHA3_mulgf16Xor_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func leoNeonNoSHA3_mulgf16Xor_16_u2(x []byte, y []byte, table *[8 * 16]byte)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoNeonNoSHA3_mulgf16Xor_16_u2(SB), $128-56
 	MOVD	x_base+0(FP), R0
 	MOVD	y_base+24(FP), R1
@@ -1407,9 +1436,11 @@ TEXT ·leoNeonNoSHA3_mulgf16Xor_16_u2(SB), $128-56
 	CALL	·leoNeonNoSHA3_mulgf16Xor_16_u2Kernel(SB)
 	RET
 
-// The machine code llc wrote for leoNeonNoSHA3_mulgf16_16_u2 of neon.mlir: 232 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel leoNeonNoSHA3_mulgf16_16_u2 of neon.mlir.
+// The machine code holds 232 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·leoNeonNoSHA3_mulgf16_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc68	// lsr x8, x3, #6
@@ -1472,8 +1503,9 @@ TEXT ·leoNeonNoSHA3_mulgf16_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func leoNeonNoSHA3_mulgf16_16_u2(x []byte, y []byte, table *[8 * 16]byte)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoNeonNoSHA3_mulgf16_16_u2(SB), $128-56
 	MOVD	x_base+0(FP), R0
 	MOVD	y_base+24(FP), R1
@@ -1482,9 +1514,11 @@ TEXT ·leoNeonNoSHA3_mulgf16_16_u2(SB), $128-56
 	CALL	·leoNeonNoSHA3_mulgf16_16_u2Kernel(SB)
 	RET
 
-// The machine code llc wrote for leoNeonNoSHA3_ifftDIT4_16_u2 of neon.mlir: 1144 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 496 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel leoNeonNoSHA3_ifftDIT4_16_u2 of neon.mlir.
+// The machine code holds 1144 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 496 bytes of stack below the stack pointer at entry.
 TEXT ·leoNeonNoSHA3_ifftDIT4_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc48	// lsr x8, x2, #6
@@ -1775,10 +1809,10 @@ TEXT ·leoNeonNoSHA3_ifftDIT4_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func leoNeonNoSHA3_ifftDIT4_16_u2(shards [][]byte, n int, consts *[3 * 8 * 16]byte)
-// The frame holds the 496 bytes of stack the kernel reaches below the pointer it is
-// entered with. The glue moves the pointer up 512 bytes before the call, so that
-// all of that stack is inside the frame, and 128 more is there for the register
-// save of the prologue and the alignment.
+// The frame holds the 496 bytes of stack the kernel reaches below the stack
+// pointer at entry. The glue moves the pointer up 512 bytes before the call.
+// The move puts all of the stack of the kernel inside the frame. The frame holds
+// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·leoNeonNoSHA3_ifftDIT4_16_u2(SB), $1136-40
 	MOVD	shards_base+0(FP), R0
 	MOVD	consts+32(FP), R1
@@ -1788,9 +1822,11 @@ TEXT ·leoNeonNoSHA3_ifftDIT4_16_u2(SB), $1136-40
 	SUB	$512, RSP
 	RET
 
-// The machine code llc wrote for leoNeonNoSHA3_ifftDIT4No12_16_u2 of neon.mlir: 432 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 32 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel leoNeonNoSHA3_ifftDIT4No12_16_u2 of neon.mlir.
+// The machine code holds 432 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 32 bytes of stack below the stack pointer at entry.
 TEXT ·leoNeonNoSHA3_ifftDIT4No12_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc48	// lsr x8, x2, #6
@@ -1903,10 +1939,10 @@ TEXT ·leoNeonNoSHA3_ifftDIT4No12_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func leoNeonNoSHA3_ifftDIT4No12_16_u2(shards [][]byte, n int, consts *[3 * 8 * 16]byte)
-// The frame holds the 32 bytes of stack the kernel reaches below the pointer it is
-// entered with. The glue moves the pointer up 48 bytes before the call, so that
-// all of that stack is inside the frame, and 128 more is there for the register
-// save of the prologue and the alignment.
+// The frame holds the 32 bytes of stack the kernel reaches below the stack
+// pointer at entry. The glue moves the pointer up 48 bytes before the call.
+// The move puts all of the stack of the kernel inside the frame. The frame holds
+// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·leoNeonNoSHA3_ifftDIT4No12_16_u2(SB), $208-40
 	MOVD	shards_base+0(FP), R0
 	MOVD	consts+32(FP), R1
@@ -1916,9 +1952,11 @@ TEXT ·leoNeonNoSHA3_ifftDIT4No12_16_u2(SB), $208-40
 	SUB	$48, RSP
 	RET
 
-// The machine code llc wrote for leoNeonNoSHA3_fftDIT4_16_u2 of neon.mlir: 1144 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 480 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel leoNeonNoSHA3_fftDIT4_16_u2 of neon.mlir.
+// The machine code holds 1144 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 480 bytes of stack below the stack pointer at entry.
 TEXT ·leoNeonNoSHA3_fftDIT4_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc48	// lsr x8, x2, #6
@@ -2209,10 +2247,10 @@ TEXT ·leoNeonNoSHA3_fftDIT4_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func leoNeonNoSHA3_fftDIT4_16_u2(shards [][]byte, n int, consts *[3 * 8 * 16]byte)
-// The frame holds the 480 bytes of stack the kernel reaches below the pointer it is
-// entered with. The glue moves the pointer up 496 bytes before the call, so that
-// all of that stack is inside the frame, and 128 more is there for the register
-// save of the prologue and the alignment.
+// The frame holds the 480 bytes of stack the kernel reaches below the stack
+// pointer at entry. The glue moves the pointer up 496 bytes before the call.
+// The move puts all of the stack of the kernel inside the frame. The frame holds
+// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·leoNeonNoSHA3_fftDIT4_16_u2(SB), $1104-40
 	MOVD	shards_base+0(FP), R0
 	MOVD	consts+32(FP), R1
@@ -2222,9 +2260,11 @@ TEXT ·leoNeonNoSHA3_fftDIT4_16_u2(SB), $1104-40
 	SUB	$496, RSP
 	RET
 
-// The machine code llc wrote for leoNeonNoSHA3_fftDIT4No12_16_u2 of neon.mlir: 432 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 32 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel leoNeonNoSHA3_fftDIT4No12_16_u2 of neon.mlir.
+// The machine code holds 432 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 32 bytes of stack below the stack pointer at entry.
 TEXT ·leoNeonNoSHA3_fftDIT4No12_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc48	// lsr x8, x2, #6
@@ -2337,10 +2377,10 @@ TEXT ·leoNeonNoSHA3_fftDIT4No12_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func leoNeonNoSHA3_fftDIT4No12_16_u2(shards [][]byte, n int, consts *[3 * 8 * 16]byte)
-// The frame holds the 32 bytes of stack the kernel reaches below the pointer it is
-// entered with. The glue moves the pointer up 48 bytes before the call, so that
-// all of that stack is inside the frame, and 128 more is there for the register
-// save of the prologue and the alignment.
+// The frame holds the 32 bytes of stack the kernel reaches below the stack
+// pointer at entry. The glue moves the pointer up 48 bytes before the call.
+// The move puts all of the stack of the kernel inside the frame. The frame holds
+// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·leoNeonNoSHA3_fftDIT4No12_16_u2(SB), $208-40
 	MOVD	shards_base+0(FP), R0
 	MOVD	consts+32(FP), R1
@@ -2350,9 +2390,11 @@ TEXT ·leoNeonNoSHA3_fftDIT4No12_16_u2(SB), $208-40
 	SUB	$48, RSP
 	RET
 
-// The machine code llc wrote for leoNeon_fftDIT28_16_u2 of neon.mlir: 188 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel leoNeon_fftDIT28_16_u2 of neon.mlir.
+// The machine code holds 188 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·leoNeon_fftDIT28_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc68	// lsr x8, x3, #6
@@ -2404,8 +2446,9 @@ TEXT ·leoNeon_fftDIT28_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func leoNeon_fftDIT28_16_u2(x []byte, y []byte, table *[2 * 16]byte)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoNeon_fftDIT28_16_u2(SB), $128-56
 	MOVD	x_base+0(FP), R0
 	MOVD	y_base+24(FP), R1
@@ -2414,9 +2457,11 @@ TEXT ·leoNeon_fftDIT28_16_u2(SB), $128-56
 	CALL	·leoNeon_fftDIT28_16_u2Kernel(SB)
 	RET
 
-// The machine code llc wrote for leoNeon_ifftDIT28_16_u2 of neon.mlir: 172 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel leoNeon_ifftDIT28_16_u2 of neon.mlir.
+// The machine code holds 172 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·leoNeon_ifftDIT28_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc68	// lsr x8, x3, #6
@@ -2464,8 +2509,9 @@ TEXT ·leoNeon_ifftDIT28_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func leoNeon_ifftDIT28_16_u2(x []byte, y []byte, table *[2 * 16]byte)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoNeon_ifftDIT28_16_u2(SB), $128-56
 	MOVD	x_base+0(FP), R0
 	MOVD	y_base+24(FP), R1
@@ -2474,9 +2520,11 @@ TEXT ·leoNeon_ifftDIT28_16_u2(SB), $128-56
 	CALL	·leoNeon_ifftDIT28_16_u2Kernel(SB)
 	RET
 
-// The machine code llc wrote for leoNeon_ifftDIT48_16_u2 of neon.mlir: 524 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel leoNeon_ifftDIT48_16_u2 of neon.mlir.
+// The machine code holds 524 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·leoNeon_ifftDIT48_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc48	// lsr x8, x2, #6
@@ -2612,8 +2660,9 @@ TEXT ·leoNeon_ifftDIT48_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func leoNeon_ifftDIT48_16_u2(shards [][]byte, n int, consts *[3 * 2 * 16]byte)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoNeon_ifftDIT48_16_u2(SB), $128-40
 	MOVD	shards_base+0(FP), R0
 	MOVD	consts+32(FP), R1
@@ -2621,9 +2670,11 @@ TEXT ·leoNeon_ifftDIT48_16_u2(SB), $128-40
 	CALL	·leoNeon_ifftDIT48_16_u2Kernel(SB)
 	RET
 
-// The machine code llc wrote for leoNeon_ifftDIT48No12_16_u2 of neon.mlir: 276 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel leoNeon_ifftDIT48No12_16_u2 of neon.mlir.
+// The machine code holds 276 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·leoNeon_ifftDIT48No12_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc48	// lsr x8, x2, #6
@@ -2697,8 +2748,9 @@ TEXT ·leoNeon_ifftDIT48No12_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func leoNeon_ifftDIT48No12_16_u2(shards [][]byte, n int, consts *[3 * 2 * 16]byte)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoNeon_ifftDIT48No12_16_u2(SB), $128-40
 	MOVD	shards_base+0(FP), R0
 	MOVD	consts+32(FP), R1
@@ -2706,9 +2758,11 @@ TEXT ·leoNeon_ifftDIT48No12_16_u2(SB), $128-40
 	CALL	·leoNeon_ifftDIT48No12_16_u2Kernel(SB)
 	RET
 
-// The machine code llc wrote for leoNeon_fftDIT48_16_u2 of neon.mlir: 572 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel leoNeon_fftDIT48_16_u2 of neon.mlir.
+// The machine code holds 572 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·leoNeon_fftDIT48_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc48	// lsr x8, x2, #6
@@ -2856,8 +2910,9 @@ TEXT ·leoNeon_fftDIT48_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func leoNeon_fftDIT48_16_u2(shards [][]byte, n int, consts *[3 * 2 * 16]byte)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoNeon_fftDIT48_16_u2(SB), $128-40
 	MOVD	shards_base+0(FP), R0
 	MOVD	consts+32(FP), R1
@@ -2865,9 +2920,11 @@ TEXT ·leoNeon_fftDIT48_16_u2(SB), $128-40
 	CALL	·leoNeon_fftDIT48_16_u2Kernel(SB)
 	RET
 
-// The machine code llc wrote for leoNeon_fftDIT48No12_16_u2 of neon.mlir: 292 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel leoNeon_fftDIT48No12_16_u2 of neon.mlir.
+// The machine code holds 292 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·leoNeon_fftDIT48No12_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc48	// lsr x8, x2, #6
@@ -2945,8 +3002,9 @@ TEXT ·leoNeon_fftDIT48No12_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func leoNeon_fftDIT48No12_16_u2(shards [][]byte, n int, consts *[3 * 2 * 16]byte)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoNeon_fftDIT48No12_16_u2(SB), $128-40
 	MOVD	shards_base+0(FP), R0
 	MOVD	consts+32(FP), R1
@@ -2954,9 +3012,11 @@ TEXT ·leoNeon_fftDIT48No12_16_u2(SB), $128-40
 	CALL	·leoNeon_fftDIT48No12_16_u2Kernel(SB)
 	RET
 
-// The machine code llc wrote for leoNeonNoSHA3_fftDIT28_16_u2 of neon.mlir: 188 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel leoNeonNoSHA3_fftDIT28_16_u2 of neon.mlir.
+// The machine code holds 188 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·leoNeonNoSHA3_fftDIT28_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc68	// lsr x8, x3, #6
@@ -3008,8 +3068,9 @@ TEXT ·leoNeonNoSHA3_fftDIT28_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func leoNeonNoSHA3_fftDIT28_16_u2(x []byte, y []byte, table *[2 * 16]byte)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoNeonNoSHA3_fftDIT28_16_u2(SB), $128-56
 	MOVD	x_base+0(FP), R0
 	MOVD	y_base+24(FP), R1
@@ -3018,9 +3079,11 @@ TEXT ·leoNeonNoSHA3_fftDIT28_16_u2(SB), $128-56
 	CALL	·leoNeonNoSHA3_fftDIT28_16_u2Kernel(SB)
 	RET
 
-// The machine code llc wrote for leoNeonNoSHA3_ifftDIT28_16_u2 of neon.mlir: 188 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel leoNeonNoSHA3_ifftDIT28_16_u2 of neon.mlir.
+// The machine code holds 188 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·leoNeonNoSHA3_ifftDIT28_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc68	// lsr x8, x3, #6
@@ -3072,8 +3135,9 @@ TEXT ·leoNeonNoSHA3_ifftDIT28_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func leoNeonNoSHA3_ifftDIT28_16_u2(x []byte, y []byte, table *[2 * 16]byte)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoNeonNoSHA3_ifftDIT28_16_u2(SB), $128-56
 	MOVD	x_base+0(FP), R0
 	MOVD	y_base+24(FP), R1
@@ -3082,9 +3146,11 @@ TEXT ·leoNeonNoSHA3_ifftDIT28_16_u2(SB), $128-56
 	CALL	·leoNeonNoSHA3_ifftDIT28_16_u2Kernel(SB)
 	RET
 
-// The machine code llc wrote for leoNeonNoSHA3_ifftDIT48_16_u2 of neon.mlir: 588 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel leoNeonNoSHA3_ifftDIT48_16_u2 of neon.mlir.
+// The machine code holds 588 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·leoNeonNoSHA3_ifftDIT48_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc48	// lsr x8, x2, #6
@@ -3236,8 +3302,9 @@ TEXT ·leoNeonNoSHA3_ifftDIT48_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func leoNeonNoSHA3_ifftDIT48_16_u2(shards [][]byte, n int, consts *[3 * 2 * 16]byte)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoNeonNoSHA3_ifftDIT48_16_u2(SB), $128-40
 	MOVD	shards_base+0(FP), R0
 	MOVD	consts+32(FP), R1
@@ -3245,9 +3312,11 @@ TEXT ·leoNeonNoSHA3_ifftDIT48_16_u2(SB), $128-40
 	CALL	·leoNeonNoSHA3_ifftDIT48_16_u2Kernel(SB)
 	RET
 
-// The machine code llc wrote for leoNeonNoSHA3_ifftDIT48No12_16_u2 of neon.mlir: 292 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel leoNeonNoSHA3_ifftDIT48No12_16_u2 of neon.mlir.
+// The machine code holds 292 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·leoNeonNoSHA3_ifftDIT48No12_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc48	// lsr x8, x2, #6
@@ -3325,8 +3394,9 @@ TEXT ·leoNeonNoSHA3_ifftDIT48No12_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func leoNeonNoSHA3_ifftDIT48No12_16_u2(shards [][]byte, n int, consts *[3 * 2 * 16]byte)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoNeonNoSHA3_ifftDIT48No12_16_u2(SB), $128-40
 	MOVD	shards_base+0(FP), R0
 	MOVD	consts+32(FP), R1
@@ -3334,9 +3404,11 @@ TEXT ·leoNeonNoSHA3_ifftDIT48No12_16_u2(SB), $128-40
 	CALL	·leoNeonNoSHA3_ifftDIT48No12_16_u2Kernel(SB)
 	RET
 
-// The machine code llc wrote for leoNeonNoSHA3_fftDIT48_16_u2 of neon.mlir: 588 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel leoNeonNoSHA3_fftDIT48_16_u2 of neon.mlir.
+// The machine code holds 588 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·leoNeonNoSHA3_fftDIT48_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc48	// lsr x8, x2, #6
@@ -3488,8 +3560,9 @@ TEXT ·leoNeonNoSHA3_fftDIT48_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func leoNeonNoSHA3_fftDIT48_16_u2(shards [][]byte, n int, consts *[3 * 2 * 16]byte)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoNeonNoSHA3_fftDIT48_16_u2(SB), $128-40
 	MOVD	shards_base+0(FP), R0
 	MOVD	consts+32(FP), R1
@@ -3497,9 +3570,11 @@ TEXT ·leoNeonNoSHA3_fftDIT48_16_u2(SB), $128-40
 	CALL	·leoNeonNoSHA3_fftDIT48_16_u2Kernel(SB)
 	RET
 
-// The machine code llc wrote for leoNeonNoSHA3_fftDIT48No12_16_u2 of neon.mlir: 292 bytes of code and 0
-// of constant pool, entered with the arguments in R0 to R4 of the Arm procedure call
-// standard, and 0 bytes of stack below the pointer it is entered with.
+// llc wrote the machine code below for the kernel leoNeonNoSHA3_fftDIT48No12_16_u2 of neon.mlir.
+// The machine code holds 292 bytes and the constant pool holds 0 bytes.
+// The glue hands the arguments to the kernel in the argument registers of the Arm
+// procedure call standard.
+// The kernel reaches 0 bytes of stack below the stack pointer at entry.
 TEXT ·leoNeonNoSHA3_fftDIT48No12_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc48	// lsr x8, x2, #6
@@ -3577,8 +3652,9 @@ TEXT ·leoNeonNoSHA3_fftDIT48No12_16_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func leoNeonNoSHA3_fftDIT48No12_16_u2(shards [][]byte, n int, consts *[3 * 2 * 16]byte)
-// The frame holds the 0 bytes of stack the kernel reaches, plus 128 more for the
-// return address of the call, the register save of the prologue and the alignment.
+// The frame holds the 0 bytes of stack the kernel reaches below the stack
+// pointer at entry. The frame holds 128 more bytes for the return
+// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoNeonNoSHA3_fftDIT48No12_16_u2(SB), $128-40
 	MOVD	shards_base+0(FP), R0
 	MOVD	consts+32(FP), R1
