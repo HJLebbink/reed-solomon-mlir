@@ -11,9 +11,8 @@ import (
 //   - avx2 has AVX2 without AVX-512 or GFNI.
 //   - gfni256 has GFNI on the 256-bit registers.
 //
-// Each set names such a CPU with instruction set options that this package and the upstream package of
-// Klaus Post both share. The rows of a set therefore measure the code that each of the two packages runs
-// on such a CPU.
+// Each set names such a CPU with instruction set options that this package and upstream both share.
+// The rows of a set therefore measure the code that each of the two packages runs on such a CPU.
 //
 // The calls are the Split and the Encode of a 1 MiB block, the Reconstruct of one lost data shard, and
 // the ReconstructData of four lost data shards. The last call is the heal of a server that lost a whole
@@ -29,10 +28,10 @@ import (
 // Every row counts the bytes of all the shards of the block, as the rows of go/block_test.go do. The
 // rows of this file and the rows of that file therefore compare with each other.
 //
-// The file calls nothing but the exported API that the package of this repository and the upstream
-// package of Klaus Post share. Every helper of the file carries a name that upstream does not use.
-// `cargo xtask bench --base upstream` therefore adds this same file to a copy of upstream and times the
-// two packages on the same rows under [BenchmarkISA].
+// The file calls nothing but the exported API that the package of this repository and upstream share.
+// Every helper of the file carries a name that upstream does not use. `cargo xtask bench --base
+// upstream` therefore adds this same file to a copy of upstream and times the two packages on the same
+// rows under [BenchmarkISA].
 
 // isaBenchSet is one CPU of the table this file walks: the name its rows carry and the options that
 // leave a codec the code of that CPU.

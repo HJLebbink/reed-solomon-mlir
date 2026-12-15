@@ -13,14 +13,14 @@
 //! nibble targets of that field multiply both vectors by the two nibble tables of one constant, and the
 //! GFNI targets apply one 8x8 bit matrix to both.
 //!
-//! Fourteen forms share the body. The X knob of the body picks the butterfly of the forward FFT, the
-//! butterfly of the inverse one, or the multiply of a constant with a second shard. The A knob picks
-//! whether that multiply writes the product above the bytes the second shard held or in place of them.
-//! The eight butterflies of four buffers carry the pair of layers of one group of a transform. The
-//! lower command writes these kernels with the steps of the other kernels. The command writes the
-//! kernels of the two GFNI targets into `galois_leo_amd64.s` and the Go file beside that assembly. The
-//! command writes the kernels of the two NEON targets into `galois_leo_arm64.s` and the Go file beside
-//! that assembly.
+//! Fourteen forms share the body. The X knob of the body picks the butterfly of the forward FFT,
+//! the butterfly of the inverse one, or the multiply of a constant with a second shard. The A knob
+//! picks whether that multiply writes the product above the bytes the first shard x held or in
+//! place of them. The eight butterflies of four buffers carry the pair of layers of one group of a
+//! transform. The lower command writes these kernels with the steps of the other kernels. The
+//! command writes the kernels of the two GFNI targets into `galois_leo_amd64.s` and the Go file
+//! beside that assembly. The command writes the kernels of the two NEON targets into
+//! `galois_leo_arm64.s` and the Go file beside that assembly.
 
 use crate::kernels::{Kernel, KernelFamily, Target, AVX2, GFNI256, GFNI512, NEON, NEON_NOSHA3};
 use crate::lower::{replace_after, replace_name};

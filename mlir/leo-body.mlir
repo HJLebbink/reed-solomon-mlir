@@ -175,8 +175,10 @@ func.func @leoGFNI256_fftDIT2_32_u1(%x: !p, %y: !p, %table: !p, %n: index) { // 
 // instead of two of each.
 //
 // The three field constants of the group are the constants the four butterflies use. At the stride
-// of d, c1 multiplies the pair of the first two buffers and c3 multiplies the pair of the last two.
-// At the stride of twice d, c2 multiplies the results of both pairs, so c2 reaches two multiplies.
+// of d, c1 multiplies the pair of buffers 0 and 1, and c3 multiplies the pair of buffers 2 and 3.
+// At the stride of twice d, c2 multiplies the pair of buffers 0 and 2 and the pair of buffers 1 and
+// 3, so c2 reaches two multiplies. In the forward butterfly c2 multiplies the bytes read out of
+// buffers 2 and 3. In the inverse butterfly c2 multiplies the results of the first layer.
 //
 // The caller hands the four buffers as the slice headers of a Go [][]byte, and @slice reads those
 // headers. n is the count of bytes of each buffer that the call covers. The kernel writes whole

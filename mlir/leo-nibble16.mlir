@@ -7,8 +7,8 @@
 // reaches its table by another. An XOR joins the two halves of the byte.
 //
 // One field element therefore has eight tables. Four of them write the low byte of a product of an
-// element, and four of them write the high byte of that product. The four nibbles of the element
-// give one pair of tables each.
+// element, and four of them write the high byte of that product. The two nibbles of one byte of the
+// element give one pair of tables for the low byte of a product and one pair for its high byte.
 //
 // Entry k of the table set is the table of nibble k&3 of the element that writes the byte of the
 // product at k>>2. The four entries at the head of the set are the four nibbles of the element as

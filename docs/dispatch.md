@@ -178,19 +178,20 @@ The other rows cover shapes of 1 to 10 inputs and 1 to 10 outputs. Such a shape 
 generated kernel reached 0.98 of the avo kernel of the upstream package. The timing ran at 4096 and
 at 87360 bytes on an Intel Core i9-11900K.
 
-Each of those rows loads two data vectors of one input per pass. Each row reads the coefficients
-before the loop. 9x1 is the exception: 9x1 needs four data vectors to reach the bar.
+Most of those rows load two data vectors of one input per pass and read the coefficients before
+the loop. 9x1 and 8x2 load four data vectors. The rows that read the coefficients inside the loop
+follow below.
 
 6x8 and 10x10 have no row. Their coefficients do not fit in twice the 16 vector registers of the
 target. The one remaining variant reads the coefficients inside the loop. That variant measures 0.84
 and 0.52 of the avo kernel at 4096 bytes.
 
-Six rows read their coefficients inside the loop. Four of them are the rows of 8, 9, 10 and 11
-inputs with four parity shards. The other two are the rows of 8 and 10 inputs with six parity
-shards. Those coefficients fill all the registers of the target that the data leaves over. The
-block search of [xtask.md](xtask.md) timed the two scheduling models of the architecture for each
-of those rows. The search kept the build of the model that ran most MB/s at the shard a block of 1
-`MODELS_GFNI256` in the lowering holds those models.
+Ten rows read their coefficients inside the loop: 4x4, 8x4, 9x4, 10x4, 11x4, 12x3, 12x4, 8x6, 10x6
+and 8x8. Those coefficients fill all the registers of the target that the data leaves over. 4x4 and
+8x8 load one data vector per pass, and the other eight rows load two. The block search of
+[xtask.md](xtask.md) timed the two scheduling models of the architecture for 8x2, 8x4, 9x4, 10x4,
+11x4, 8x6, 10x6 and 8x8. The search kept the build of the model that ran most MB/s at the shard that
+a block of 1 MiB gives the shape. `MODELS_GFNI256` in the lowering holds those models.
 
 The generator fixes one variant per shape of this target, so the generated files hold exactly one
 variant per shape.

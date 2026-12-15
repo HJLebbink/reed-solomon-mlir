@@ -1020,12 +1020,12 @@ const fn add_shapes_avx512bw() -> &'static [Shape] {
 /// those of the AVX-512 target of the servers with no GFNI. A row of the dispatch table of the target
 /// names one kernel, so the table pins the one setting of the shape that kernel runs.
 ///
-/// The search of the lowering timed every setting the target allows for a shape on core 2 of an Intel
-/// Core i9-11900K. The search ran at 4096 bytes, at the shard a block of 1 MiB gives the shape, and at
-/// the whole of a block as one shard. The setting of a shape is the one that measured most MB/s at the
-/// whole of a block as one shard. Where two settings stood within 1 percent of each other there, the
-/// table takes the one that also measured most MB/s at the other two sizes. [`models_avx512bw`] names
-/// the build of the setting a shape keeps.
+/// The search of the lowering timed every setting the target allows for a shape on core 2 of an
+/// Intel Core i9-11900K. The search ran at 4096 bytes, at the shard a block of 1 MiB gives the
+/// shape, and at the whole of a block as one shard. The setting of a shape is the one that measured
+/// most MB/s at the shard a block of 1 MiB gives the shape. Where two settings stood within 1
+/// percent of each other there, the table takes the one that also measured most MB/s at the other
+/// two sizes. [`models_avx512bw`] names the build of the setting a shape keeps.
 const fn knobs_avx512bw() -> &'static [(Shape, &'static [Knob])] {
     static KNOBS_AVX512BW: &[(Shape, &[Knob])] = &[
         // The setting of four data vectors per input, with the coefficients read inside the block
@@ -1546,9 +1546,9 @@ static KNOBS_GFNI256: &[(Shape, &[Knob])] = &[
     // The rebuild of two shards of a set of eight, on four data vectors per input: 1.032 times the pair
     // at the 131072-byte shard, 1.002 times it at 4096 bytes.
     (shape(8, 2), &[knob(4, true)]),
-    // Four vectors per input over nine inputs. That is the widest setting the 36 coefficients of the
-    // shape leave room for. The row gave 1.083 times the pair at the 116509-byte shard and 1.107 times
-    // it at 4096 bytes.
+    // Two data vectors per input over nine inputs, with the coefficients read inside the block
+    // loop. The row gave 1.083 times the pair at the 116509-byte shard and 1.107 times it at 4096
+    // bytes.
     (shape(9, 4), &[knob(2, false)]),
     // The rebuild of four shards of a set of eleven, above the grid of the pairs. The row gave 1.173
     // times the two grouped calls at the 95326-byte shard and 1.084 times them at 4096 bytes. The shape
@@ -2095,8 +2095,8 @@ pub(crate) struct Kernel {
 
 impl Kernel {
     /// The bytes one iteration of the block loop of the kernel covers. A block of a shard of a
-    /// GF(2^16) Leopard codec holds the low bytes and the high bytes of its elements, so such a block
-    /// is a pair of data vectors and not one.
+    /// GF(2^16) Leopard codec holds the low bytes and the high bytes of its elements. Such a block is
+    /// a pair of data vectors, not one.
     pub fn bytes(&self) -> i32 {
         let mut width = self.target.width;
         if let KernelFamily::Leo(_) = self.family {
@@ -3112,7 +3112,7 @@ impl Target {
     }
 
     /// Reports whether the kernel of `sh` with the setting `kn` has a masked kernel of the bytes a call
-    /// leaves beside it, which the table of the target names in `tail_rows`.
+    /// leaves beside it. The table of the target names those masked kernels in `tail_rows`.
     pub(crate) fn has_tail_row(&self, sh: Shape, kn: Knob) -> bool {
         self.tail_rows.contains(&(sh, kn))
     }
@@ -3394,11 +3394,11 @@ mod tests {
     }
 
     /// Checks the kernel pair table of every target that names one. The table names the Go table that
-    /// the lowering writes. The table holds one row per shape of the grid of 1 to `GRID` inputs and 1
-    /// to `GRID` outputs, in the order of the outputs and then of the inputs. For every shape the table
-    /// names the two kernels of a pair that the lowering writes for the target, and both kernels of a
-    /// pair are of one setting and of one model. A target that names no kernel pair table is left out,
-    /// because it holds no kernel of the grid either.
+    /// the lowering writes. The grid holds 1 to `GRID` inputs and 1 to `GRID` outputs. The table holds
+    /// one row per shape of that grid, in the order of the outputs and then of the inputs. For every
+    /// shape the table names the two kernels of a pair that the lowering writes for the target. Both
+    /// kernels of a pair are of one setting and of one model. The test leaves out a target that names
+    /// no kernel pair table, because such a target holds no kernel of the grid either.
     #[test]
     fn the_kernel_pair_tables_hold_the_grid() {
         let ks = table_kernels();
@@ -3875,10 +3875,10 @@ mod tests {
 
     /// Checks the pinned scheduling model of a shape. The lowering lowers the kernels of that shape
     /// under the model that `Target::pinned_model` names. The name of such a kernel carries that model
-    /// beside the knobs of its setting: in front of the `_xor` of its form, and behind the setting of a
-    /// masked kernel. Every other kernel of the table names no model, and the lowering lowers it for
-    /// the model of its target. The short name of a pinned model is the one that the search of the
-    /// kernels gives the same CPU.
+    /// beside the knobs of its setting. The name puts the model in front of the `_xor` of its form,
+    /// and behind the setting of a masked kernel. Every other kernel of the table names no model, and
+    /// the lowering lowers that kernel for the model of its target. The short name of a pinned model
+    /// is the one that the search of the kernels gives the same CPU.
     #[test]
     fn a_pinned_shape_is_lowered_under_its_model() {
         let ks = table_kernels();
@@ -4006,8 +4006,9 @@ mod tests {
         );
     }
 
-    /// An arm64 kernel that opens a frame of its own with a pre-index store pair, works it with the
-    /// vector registers it has no room for, and gives the space back with a post-index load pair.
+    /// An arm64 kernel that opens a frame of its own with a pre-index store pair. The kernel works that
+    /// frame with the vector registers it has no room for, and gives the space back with a post-index
+    /// load pair.
     const ARM_SPILL_KERNEL: &str = r#"
 	stp	x29, x30, [sp, #-0x50]!
 	str	q29, [sp, #0x10]
@@ -4018,9 +4019,10 @@ mod tests {
 	ret
 "#;
 
-    /// Checks that the frame of an arm64 glue function holds the stack its kernel reaches: the pointer
-    /// goes up by the spare before the call, and the kernel then works `depth` bytes below the pointer
-    /// it is entered with. The frame is the only stack that Go checked, and the kernel carries NOSPLIT.
+    /// Checks that the frame of an arm64 glue function holds the stack its kernel reaches. The glue
+    /// moves the pointer up by the spare before the call. The kernel then works `depth` bytes below the
+    /// pointer it is entered with. The frame is the only stack that Go checked, and the kernel carries
+    /// NOSPLIT.
     #[test]
     fn arm64_frame_plan_keeps_the_kernel_inside_the_frame() {
         let depth = crate::asm::max_stack_arm64(ARM_SPILL_KERNEL)
@@ -4034,12 +4036,13 @@ mod tests {
         );
     }
 
-    /// Checks the glue of the slice entry of an arm64 kernel of the shape 1x1: it loads the coefficient
-    /// argument and the byte count out of its own argument area, moves the address of its own `in` argument
-    /// and the address of its own `out` argument into the two registers the kernel reads its shard lists
-    /// from, and gives the register of the start of the range the constant zero. The kernel of the shape
-    /// reaches no stack, so the entry reaches it with a branch of its own and keeps no frame, which leaves
-    /// the link register of the caller of the entry in place for the return of the kernel.
+    /// Checks the glue of the slice entry of an arm64 kernel of the shape 1x1. The glue loads the
+    /// coefficient argument and the byte count out of its own argument area. The glue moves the address
+    /// of its own `in` argument and the address of its own `out` argument into the two registers the
+    /// kernel reads its shard lists from. The glue gives the register of the start of the range the
+    /// constant zero. The kernel of the shape reaches no stack, so the entry reaches the kernel with a
+    /// branch of its own. The entry keeps no frame, so the link register of the caller of the entry
+    /// stays in place for the return of the kernel.
     #[test]
     fn arm64_slice_glue_hands_the_call_its_own_arguments_to_the_kernel() {
         let k = Kernel::new_form(&NEON, SLICE_SHAPE, SLICE_SHAPE, 2, true, "", false);
@@ -4085,11 +4088,12 @@ mod tests {
         );
     }
 
-    /// Checks the same glue of an x86-64 kernel, which follows the System V convention: the register the
-    /// kernel reads the start of the range from is zeroed by the exclusive-or of the register with itself,
-    /// and the tail form jumps to the kernel without touching the stack pointer. The form of a kernel that
-    /// does reach stack moves the pointer up by the spare and aligns it before the call, as in
-    /// `amd64_glue`, and puts it back from the register that holds it across the call.
+    /// Checks the same glue of an x86-64 kernel, which follows the System V convention. The glue zeroes
+    /// the register the kernel reads the start of the range from, by binary XOR of that register with
+    /// itself. The tail form jumps to the kernel without touching the stack pointer. The form of a
+    /// kernel that does reach stack moves the pointer up by the spare and aligns it before the call, as
+    /// in `amd64_glue`. That form puts the pointer back from the register that holds the pointer across
+    /// the call.
     #[test]
     fn amd64_slice_glue_hands_the_call_its_own_arguments_to_the_kernel() {
         let k = Kernel::new_form(&GFNI512, SLICE_SHAPE, SLICE_SHAPE, 1, true, "", true);
@@ -4138,9 +4142,9 @@ mod tests {
         }
     }
 
-    /// Checks which kernels the lowering writes a slice entry beside: the shape 1x1 of the table family
-    /// in both of its forms and with its masked partner, and nothing of another shape or of a family whose
-    /// kernel reads no shard list of one entry.
+    /// Checks which kernels the lowering writes a slice entry beside. The shape 1x1 of the table family
+    /// gets one in both of its forms and with its masked partner. No other shape gets one, and no kernel
+    /// of a family that reads no shard list of one entry gets one.
     #[test]
     fn only_the_kernels_of_the_shape_1x1_get_a_slice_entry() {
         let one = Kernel::new_form(&NEON, SLICE_SHAPE, SLICE_SHAPE, 2, true, "", false);

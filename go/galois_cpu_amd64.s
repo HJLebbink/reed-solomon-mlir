@@ -4,8 +4,8 @@
 
 // func cpuID(leaf, sub uint32) (eax, ebx, ecx, edx uint32)
 //
-// The function touches no register the caller keeps and no byte of the stack, so it needs neither a
-// frame nor a stack bound check.
+// The function touches no register the caller keeps and no byte of the stack. The function therefore
+// needs no frame and no stack bound check.
 TEXT ·cpuID(SB), NOSPLIT|NOFRAME, $0-24
 	MOVL	leaf+0(FP), AX
 	MOVL	sub+4(FP), CX

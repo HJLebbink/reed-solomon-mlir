@@ -2,12 +2,12 @@
 //! are run alternately, so that the machine drifts the same way under both. The table shows the
 //! median of the runs of every benchmark with its smallest and its largest run.
 //!
-//! `--base upstream` times the package of `--out` against the upstream package of Klaus Post,
-//! instead of against another tree. The command copies that package at the commit it pins into the
-//! work directory. The benchmark files of `go/` call nothing but the API that the two packages share,
-//! and the command adds those files to the copy. The command builds the test binary of the copy. The
-//! copy goes away with the files of the run, and nothing is written into the copy that `--package`
-//! names.
+//! `--base upstream` times the package of `--out` against upstream, the Go package
+//! github.com/klauspost/reedsolomon, instead of against another tree. The command copies that package
+//! at the commit it pins into the work directory. The benchmark files of `go/` call nothing but the
+//! API that the two packages share, and the command adds those files to the copy. The command builds
+//! the test binary of the copy. The copy goes away with the files of the run, and nothing is written
+//! into the copy that `--package` names.
 
 use regex::Regex;
 use std::cmp::max;
@@ -35,10 +35,10 @@ pub(crate) const DEFAULT_COUNT: i64 = 5;
 /// The default of `--cpu`, which leaves every run on whatever core the system gives it.
 pub(crate) const DEFAULT_CPU: i32 = -1;
 
-/// The name `--base` takes for the upstream package of Klaus Post. The command copies that package at
-/// the commit it pins and adds the benchmark file of `go/` to the copy. The command times the copy
-/// beside the package of `--out`. The copy, the test binary of the copy and the label of the column of
-/// the copy in the table carry the same name.
+/// The name `--base` takes for upstream. The command copies that package at the commit it pins and
+/// adds the benchmark file of `go/` to the copy. The command times the copy beside the package of
+/// `--out`. The copy, the test binary of the copy and the label of the column of the copy in the table
+/// carry the same name.
 pub(crate) const UPSTREAM: &str = "upstream";
 
 /// The label of the package of `--out` when the other tree is upstream: the `go` directory of this
@@ -75,7 +75,7 @@ const NO_SHA3_FLAG: &str = "-no-sha3";
 const NO_CELL: &str = "-";
 
 /// The bench command, run as `cargo xtask bench --base <tree> --out <package>`, or with
-/// `--base upstream` beside a copy of the upstream package of Klaus Post.
+/// `--base upstream` beside a copy of upstream.
 pub(crate) struct BenchCmd {
     /// The tree to time against, or `UPSTREAM` for the upstream package at the pinned commit.
     pub base: String,
@@ -121,9 +121,9 @@ struct Tree {
     dir: String,
     bin: PathBuf,
     values: BTreeMap<String, Vec<f64>>,
-    /// The line that named the instruction sets the binary of this tree runs. The `TestMain` of the
-    /// package of Klaus Post prints that line ahead of its first benchmark, and no run of this
-    /// repository prints such a line. The rule of upstream reads the machine out of the line.
+    /// The line that named the instruction sets the binary of this tree runs. The `TestMain` of
+    /// upstream prints that line ahead of its first benchmark, and no run of this repository prints
+    /// such a line. The rule of upstream reads the machine out of the line.
     using: Option<String>,
 }
 
@@ -152,8 +152,8 @@ struct Failure {
 
 impl BenchCmd {
     /// Builds one test binary per tree, runs the two alternately `count` times each, and prints the
-    /// table of their medians. The trees are the package of `--out` and the tree of `--base`, or,
-    /// when `--base` names upstream, that package and a copy of the package of Klaus Post.
+    /// table of their medians. The trees are the package of `--out` and the tree of `--base`, or, when
+    /// `--base` names upstream, that package and a copy of upstream.
     pub(crate) fn run(&mut self, x: &Out) -> Result<(), String> {
         if !self.print_rule.is_empty() {
             return print_rule(&self.print_rule, x);
@@ -681,8 +681,8 @@ fn table_head(trees: &[Tree]) -> Vec<String> {
     head
 }
 
-/// Reports whether `--base` names the upstream package of Klaus Post rather than a tree of a
-/// repository, which is the mode that copies upstream at the commit the tool pins.
+/// Reports whether `--base` names upstream rather than a tree of a repository, which is the mode that
+/// copies upstream at the commit the tool pins.
 fn is_upstream(base: &str) -> bool {
     base.eq_ignore_ascii_case(UPSTREAM)
 }
@@ -1093,10 +1093,10 @@ impl Isa {
     }
 }
 
-/// The limits of the generated kernels of upstream: `codeGenMinSize` and `codeGenMinShards` are the
-/// gates the coding path of upstream sets for the bytes of a shard and the count of shards of a coding,
-/// and `codeGenMaxInputs` and `codeGenMaxOutputs` are the widest coding that the generated switch of
-/// each architecture holds kernels for.
+/// The limits of the generated kernels of upstream. `codeGenMinSize` and `codeGenMinShards` are the
+/// gates the coding path of upstream sets for the bytes of a shard and the count of shards of a
+/// coding. `codeGenMaxInputs` and `codeGenMaxOutputs` are the widest coding that the generated switch
+/// of each architecture holds kernels for.
 const CODE_GEN_MIN_SIZE: usize = 64;
 const CODE_GEN_MIN_SHARDS: usize = 3;
 const CODE_GEN_MAX_INPUTS: usize = 10;
@@ -2473,8 +2473,8 @@ mod tests {
         assert_eq!(Tree::new("base", String::new()).tag, "base");
     }
 
-    /// Says that `--base` names the upstream package of Klaus Post by the word `upstream` alone,
-    /// whatever case its letters are written in, and by nothing else.
+    /// Says that `--base` names upstream by the word `upstream` alone, whatever case its letters are
+    /// written in, and by nothing else.
     #[test]
     fn the_base_upstream_names_the_package_that_the_tool_pins() {
         assert!(is_upstream(UPSTREAM));

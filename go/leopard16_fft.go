@@ -18,7 +18,7 @@ import (
 // with a set and a codec without one therefore write the same bytes.
 
 // leoIFFT16 is one butterfly of an inverse transform, over the bytes [0, width) of the pair. y takes
-// the binary XOR of the pair above the bytes it held. x takes what the multiply of the y it just wrote
+// the binary XOR of the pair above the bytes it held. x then takes what the multiply of that new y
 // leaves. What the multiply leaves is the product of every element of that y with the constant of
 // exponent s, added in above the bytes x held.
 //

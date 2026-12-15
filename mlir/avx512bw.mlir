@@ -151,12 +151,12 @@ func.func private @mul(%d: vector<64xi8>, %c: vector<2 x 64 x i8>) -> vector<64x
   return %r : vector<64xi8>
 }
 
-// mul2 returns twice every byte of d in GF(2^8) with the reduction polynomial
-// x^8 + x^4 + x^3 + x^2 + 1 = 0x11D of the package. 0x11D is the byte that the top bit of a
-// doubling carries out of the byte. Doubling a byte is the byte added to itself, and that add drops
-// bit with the rest of the ninth. The reduction is there for exactly the bytes that had the top bit
-// set. The arithmetic shift right by seven turns the top bit of every byte into a byte of 0xFF. The
-// mask of 0x1D keeps the reduction polynomial in the bytes that are set.
+// mul2 returns twice every byte of d in GF(2^8), reduced by the polynomial
+// x^8 + x^4 + x^3 + x^2 + 1 = 0x11D of the package. The bytes that carried a top bit out are XORed
+// with 0x1D. Doubling a byte is the byte added to itself, and that add drops the top bit with the
+// rest of the ninth. The reduction is there for exactly the bytes that had the top bit set. The
+// arithmetic shift right by seven turns the top bit of every byte into a byte of 0xFF. The mask of
+// 0x1D keeps the reduction polynomial in the bytes that are set.
 //
 // llc reads that pair of operations as the sign bits of the bytes. The first two instructions are a
 // vpaddb of the vector with itself and a vpmovb2m of those bits into a mask register. The last two

@@ -6,7 +6,7 @@
 //! package with `--out` and runs the checks of that package, or runs the checks of this workspace
 //! when it names none. `vectors` rewrites the vector file from the Go package at the commit the file
 //! records. `bench` times the package of `--out` against the tree of `--base`, or against a copy of
-//! the Go package of Klaus Post when `--base` says `upstream`.
+//! upstream when `--base` says `upstream`.
 //!
 //! The exit status is 0 when the command ran, 1 when a step of it failed and 2 when the command line
 //! itself was wrong.

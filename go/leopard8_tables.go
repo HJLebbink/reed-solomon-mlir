@@ -6,20 +6,23 @@ import "sync"
 // multiplies with.
 //
 // Elements are the 256 byte values, added by the bitwise exclusive-or and multiplied modulo the
-// reduction polynomial [polynomial]. The non-zero elements form a cyclic group of 255 of them, so a
-// product of two elements is a sum of their exponents taken modulo 255, and every exponent here lives
-// in [0, 255] with 255 standing where a result of 0 modulo 255 falls.
+// reduction polynomial [polynomial]. The non-zero elements form a cyclic group of 255 of them. A
+// product of two elements is therefore a sum of their exponents taken modulo 255. Every exponent here
+// lives in [0, 255], and 255 stands where a result of 0 modulo 255 falls.
 //
-// The exponent and logarithm tables are indexed by the elements of the Cantor basis, which is the
-// basis the transform's multipliers are written in, so the tables are built from [leo8Cantor] rather
-// than from the byte value of an element read as a polynomial.
+// The exponent and logarithm tables are indexed by the elements of the Cantor basis. That basis is the
+// one the multipliers of the transform are written in. The tables are therefore built from
+// [leo8Cantor], not from the byte value of an element read as a polynomial.
 //
-// A transform reads three tables: [leopard8Skew], the multiplier of each butterfly of each layer,
-// [leopard8LogWalsh], the Walsh-Hadamard transform of the logarithm, which the error locator of a
-// rebuild multiplies with, and [leopard8Products], the multiply table of 256 rows of 256 bytes.
+// A transform reads three tables:
 //
-// Nothing here is built before the first codec of the family is asked for, because a package user who
-// codes with the matrix codec never touches a byte of these 64 KiB.
+//   - [leopard8Skew], the multiplier of each butterfly of each layer
+//   - [leopard8LogWalsh], the Walsh-Hadamard transform of the logarithm
+//   - [leopard8Products], the multiply table of 256 rows of 256 bytes
+//
+// The error locator of a rebuild multiplies the loss pattern with [leopard8LogWalsh]. Nothing here is
+// built before the first codec of the family is asked for. A package user who codes with the matrix
+// codec never touches a byte of these 64 KiB.
 
 const (
 	// leo8Elements is the count of elements of GF(2^8), the count of rows of the multiply table,
@@ -86,9 +89,10 @@ func buildLeo8Tables() {
 	}
 }
 
-// buildLeo8Exponent fills [leopard8Exp] and [leopard8Log]. It walks the generator over the elements
-// first, so that the walk number of an element is at hand, then reads the element of each set of
-// Cantor coordinates, and finally inverts what it read so that an exponent gives its element.
+// buildLeo8Exponent fills [leopard8Exp] and [leopard8Log]. The build first walks the generator over the
+// elements, so that the walk number of every element is at hand. The build then reads the element of
+// each set of Cantor coordinates. The build finally inverts what the walk read, so that an exponent
+// gives its element.
 func buildLeo8Exponent() {
 	var walk [leo8Elements]byte
 	walker := byte(1)
@@ -156,9 +160,9 @@ func leo8MulExp(element byte, exponent uint32) byte {
 }
 
 // buildLeo8Skew fills [leopard8Skew]. The vector is laid out as the butterfly layers of a transform
-// want it: layer by layer, a layer copying the entries of the layer before it to the far half of its
-// own block and exclusive-orring in one helper element, and every layer turning the helper it just
-// used into the value the next layer needs.
+// want it. Each layer copies the entries of the layer before it to the far half of its own block and
+// XORs one helper element into those copies. Each layer then turns the helper it used into the value
+// the next layer needs.
 func buildLeo8Skew() {
 	var helper [leo8Layers - 1]byte
 	for i := range helper {
@@ -217,9 +221,9 @@ func leo8WalshTransform(a []byte, live int) {
 	}
 }
 
-// buildLeo8Products fills the multiply table. One row is the products of all 256 elements with one
-// constant, built from the two nibble halves of an element, which are the only two nibble positions an
-// eight bit element reaches.
+// buildLeo8Products fills the multiply table. One row holds the products of all 256 elements with one
+// constant. The row builds each product from the two nibble halves of an element, the only two nibble
+// positions an eight bit element reaches.
 func buildLeo8Products() {
 	for row := range leopard8Products {
 		var low, high [16]byte

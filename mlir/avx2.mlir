@@ -85,12 +85,12 @@ func.func private @mul(%d: vector<32xi8>, %c: vector<2 x 32 x i8>) -> vector<32x
   return %r : vector<32xi8>
 }
 
-// mul2 returns twice every byte of d in GF(2^8) with the reduction polynomial
-// x^8 + x^4 + x^3 + x^2 + 1 = 0x11D of the package. 0x11D is the byte that the top bit of a
-// doubling carries out of the byte. Doubling a byte is the byte added to itself, and that add drops
-// the top bit with the rest of the ninth. The reduction is there for exactly the bytes that had the
-// top bit set. The arithmetic shift right by seven turns the top bit of every byte into a byte of
-// 0xFF. The mask of 0x1D keeps the reduction polynomial in the bytes that are set. The four
+// mul2 returns twice every byte of d in GF(2^8), reduced by the polynomial
+// x^8 + x^4 + x^3 + x^2 + 1 = 0x11D of the package. The bytes that carried a top bit out are XORed
+// with 0x1D. Doubling a byte is the byte added to itself, and that add drops the top bit with the
+// rest of the ninth. The reduction is there for exactly the bytes that had the top bit set. The
+// arithmetic shift right by seven turns the top bit of every byte into a byte of 0xFF. The mask of
+// 0x1D keeps the reduction polynomial in the bytes that are set. The four
 // operations are the whole multiply. The last XOR is the XOR of Horner's rule that folds the step
 // into the level above the step. The target has no ternary XOR, so that one stays two instructions
 // here, where the AVX-512 target folds the same pair into one.

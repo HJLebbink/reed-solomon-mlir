@@ -19,7 +19,7 @@ import (
 // capacity is 2 MiB + 16. Split cuts the bytes of the block out of that buffer, and Encode writes the
 // parity shards into the room the buffer still has. This file times exactly that path, for 8+4, 12+4
 // and the two-drive set of 1+1. The rows count the bytes of all shards of the block, as the block
-// benchmark of the generated package does.
+// benchmark of upstream does.
 //
 // A shape gets two rows. The row named for the shape alone codes the block on one goroutine. The row
 // with the _auto suffix hands the codec the shard size of the block through [WithAutoGoroutines]. That

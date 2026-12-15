@@ -4,26 +4,29 @@ package reedsolomon
 
 import "sync"
 
-// The arm64 build reads the transforms of GF(2^16) through the generated kernels of Advanced SIMD,
-// which take the eight nibble tables of a field constant and multiply a whole vector of bytes with
-// them. The two sets differ in the XOR they hold: the one of the SHA3 extension folds three vector
-// registers into one instruction, and the other holds the plain binary XOR that every arm64 CPU runs.
-// cpuSHA3 names which set this CPU runs. The instruction set options of go/options_isa.go leave this
-// choice alone, as they leave every other arm64 choice of the Leopard codecs alone.
+// The arm64 build reads the transforms of GF(2^16) through the generated kernels of Advanced SIMD. A
+// kernel of that build takes the eight nibble tables of one field constant and multiplies a whole
+// vector of bytes with those tables. The two sets differ in the XOR they hold. The set of the SHA3
+// extension folds three vector registers into one instruction. The other set holds the plain binary
+// XOR that every arm64 CPU runs. cpuSHA3 names which set this CPU runs. The instruction set options of
+// go/options_isa.go leave this choice alone, as they leave every other arm64 choice of the Leopard
+// codecs alone.
 
 // leoTab16 is the multiplier table of one field constant for a kernel that reads an element by its
-// nibbles: the four tables that give the low byte of a product, one per nibble of the element, laid
-// out end to end, and the four that give its high byte above them. It is an alias of the pointer to the
-// array the generated kernels of this build take, so that a kernel needs no conversion to be named here.
+// nibbles. The array holds eight tables laid end to end. The four that give the low byte of a product
+// come first, one per nibble of the element. The four that give the high byte of a product stand above
+// them. leoTab16 is an alias of the pointer to the array that the generated kernels of this build take,
+// so that a kernel needs no conversion to be named here.
 type leoTab16 = *[8 * 16]byte
 
-// leoTab416 is the block of the three field constants of one group of the four-buffer butterfly, for
-// the kernels of this build: the eight nibble tables of each of the three constants laid end to end.
-// The caller fills one on its stack before the call, which is why the kernels of that butterfly take
-// a pointer to an array of this type: the count of arguments has to stay inside the registers the
-// calling convention hands over, and the four buffers of a group are read out of their slice headers
-// instead. No set of this build installs the kernels of that butterfly, so nothing fills one here; the
-// type stands to give the kernel fields of leoKernelSet16 the signature the generated declarations name.
+// leoTab416 is the block of the three field constants of one group of the four-buffer butterfly. The
+// block is for the kernels of this build. It holds the eight nibble tables of each of the three
+// constants, laid end to end. The caller fills one on its stack before the call. The kernels of that
+// butterfly therefore take a pointer to an array of this type. The count of arguments has to stay
+// inside the registers the calling convention hands over. The kernel reads the four buffers of a group
+// from the slice headers of those buffers instead. No set of this build installs the kernels of that
+// butterfly, so nothing fills a block here. The type stands only to give the kernel fields of
+// leoKernelSet16 the signature that the generated declarations name.
 type leoTab416 = [3 * 8 * 16]byte
 
 // leoNibbleTabs16 answers the multiplier table of every exponent of the field, in the layout of
@@ -46,15 +49,16 @@ func leoTabFor16(s ffe16) leoTab16 {
 // leoKernelSets16 is the two sets, each naming the generated kernel of its shape, with the multiply
 // that adds its product into the buffer it writes. The plain binary XOR comes first, so that the index
 // below asks "does this CPU fold three registers with the SHA3 extension". Both kernels of a set cover
-// one unit of a shard per block, which is the whole count of bytes the Go loop of an operation is then
-// left to finish.
+// one unit of a shard per block. That unit is the whole count of bytes the Go loop of an operation is
+// then left to finish.
 //
 // Neither set names the four kernels of the butterfly of four buffers. The transforms of both take
 // the pair of layers of a group through the four butterflies of two buffers. On the big core of the
 // GB10 the pass of four buffers cost 13 percent on the rows of 4096-byte shards. On the little core
 // the same pass cost 6 percent on the encode of the small block. The same rows of the wider shapes
-// gained. A set is installed only where every row of it is faster, so both sets keep the butterflies
-// of two buffers, and the kernels of the four buffers stay uninstalled on this architecture.
+// gained. A set is installed only where every row of the set is faster. Both sets therefore keep the
+// butterflies of two buffers, and the kernels of the four buffers stay uninstalled on this
+// architecture.
 var leoKernelSets16 = [2]leoKernelSet16{
 	{
 		name:   "leoNeonNoSHA3",

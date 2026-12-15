@@ -780,9 +780,9 @@ pub(crate) struct Generated {
     /// code reads by loads relative to the instruction pointer. The Rust crate holds these bytes as they
     /// are. The Go assembly holds the same bytes as the lines of two `emit_bytes` calls.
     pub code: Vec<u8>,
-    /// The deepest byte of stack the kernel reaches below the pointer it is entered with. The comment of
-    /// the generated Go kernel carries that count. The Rust crate rejects an x86 kernel that reaches past
-    /// the guard page of a Windows stack.
+    /// The deepest byte of stack the kernel reaches below the pointer it is entered with. The
+    /// comment of the generated Go kernel carries that count. `xtask lower` rejects an x86 kernel
+    /// that reaches past the guard page of a Windows stack.
     pub depth: i64,
     /// The text of the slice entry of the kernel. The run writes that text at the end of the file of the
     /// pair, not beside the kernel. Adding an entry there never moves the machine code of a kernel. A

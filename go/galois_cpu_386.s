@@ -5,8 +5,8 @@
 // func cpuID(leaf, sub uint32) (eax, ebx, ecx, edx uint32)
 //
 // The function leaves no register the caller keeps and touches no byte of the stack beside its own
-// arguments and results, so it needs neither a frame nor a stack bound check. CPUID writes AX, BX, CX
-// and DX, which are the four registers of the answer.
+// arguments and results. The function therefore needs no frame and no stack bound check. CPUID writes
+// AX, BX, CX and DX, the four registers of the answer.
 TEXT ·cpuID(SB), NOSPLIT|NOFRAME, $0-24
 	MOVL	leaf+0(FP), AX
 	MOVL	sub+4(FP), CX

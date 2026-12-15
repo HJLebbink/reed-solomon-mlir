@@ -168,10 +168,11 @@ walks those entries for every size, window, limit and stride, and fails on a blo
 two kinds.
 
 Every set of the field of eight bits installs all six of its forms, each of its two directions
-in both variants. The field of sixteen bits writes the butterfly of four buffers for its widest
+in both variants. The field of sixteen bits installs the butterfly of four buffers on its widest
 set only. A set of the field of eight bits covers the same 64 or 128 bytes per pass that its
 two-buffer butterflies cover. The block of three constants takes the shape of the read that the
-set already has. The two affine sets of amd64 hold the twelve words of the three constants. The
+set already has. The two affine sets of amd64 hold the three words of the three constants, one
+word each. The
 set that shuffles bytes holds the twelve words of the three nibble-table pairs. The two NEON
 sets hold the three pairs of tables. `leoGroupConstsMats8` and `leoGroupTabs8` of the installing
 files fill that block. `leoGroupKernel8` of `go/leopard8_kernel.go` answers the kernel of the

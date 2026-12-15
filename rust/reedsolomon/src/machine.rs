@@ -29,8 +29,8 @@ use crate::Kernel;
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
-/// The bytes of the argument word of one coefficient of a GFNI kernel: the 8x8 bit matrix of the multiply, which
-/// is the operand of the affine transform.
+/// The bytes of the argument word of one coefficient of a GFNI kernel. The word holds the 8x8 bit
+/// matrix that the affine transform of the kernel multiplies with.
 const GFNI_WORD: usize = 8;
 
 /// The bytes of one nibble table: the 16 entries a shuffle looks one nibble up in.
