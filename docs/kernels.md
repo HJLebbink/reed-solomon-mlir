@@ -36,6 +36,7 @@ Each target writes these kernels:
 | 256-bit GFNI         | `mulGFNI256_<I>x<O>_32_mlir_u<U><P>` | `mulGFNI256_<I>x4_32_cbit_u<U>`      | 10x4 and 12x4                 |
 | AVX-512 without GFNI | `mulAvx512BW_<I>x<O>_mlir_u<U><P>`   | `mulAvx512BW_12x4_cbit_u<U>`         | 12x4                          |
 | AVX2                 | `mulAvx2_<I>x<O>_mlir_u<U><P>`       | `mulAvx2_<I>x<O>_cbit<B>_u<U>`       | 3x3, 5x3, 6x2, 6x3, 7x2, 12x4 |
+| 256-bit SVE          | `mulSve256_<I>x<O>_mlir_u<U><P>`     | none                                 | none                          |
 | NEON with SHA3       | `mulNeon_<I>x<O>_mlir_u<U><P>`       | `mulNeon_<I>x<O>_cbit<B>_u<U>`       | 22 shapes, listed below       |
 | NEON without SHA3    | `mulNeonNoSHA3_<I>x<O>_mlir_u<U><P>` | `mulNeonNoSHA3_<I>x<O>_cbit<B>_u<U>` | 22 shapes, listed below       |
 
@@ -47,8 +48,8 @@ The two NEON targets write coefficient-bit kernels of the same 22 shapes:
 - four parity shards: 12 data shards;
 - five parity shards: 11 data shards.
 
-One arm64 binary holds the kernels of both NEON targets. The dispatch gives each core the table that
-the core can run.
+One arm64 binary holds the kernels of the SVE target and of both NEON targets. The dispatch gives
+each core the table that the core can run.
 
 The two AVX-512 targets also write masked kernels. A masked kernel takes the bytes after the last
 whole loop iteration and touches no byte past the end of the range. The names are
@@ -63,7 +64,7 @@ The parts of a name:
 - `<I>` and `<O>` are the counts of inputs and outputs.
 - `64` and `32` in a GFNI name are the size of a vector in bytes.
 - `<U>` is the count of data vectors per input in one loop iteration: 1, 2 or 4. A vector is 64
-  bytes on AVX-512, 32 bytes on 256-bit GFNI and AVX2, and 16 bytes on NEON.
+  bytes on AVX-512, 32 bytes on 256-bit GFNI, AVX2 and 256-bit SVE, and 16 bytes on NEON.
 - `<P>` is `h` when the kernel loads the coefficients once before the loop. `<P>` is `l` when the
   kernel loads the coefficients inside the loop. `<P>` is `p` when the kernel loads the coefficients
   whose tables fill its vector registers before the loop and the rest inside it, right before their
@@ -127,10 +128,10 @@ The coefficients arrive in the form that the target multiplies with:
 
 - **GFNI.** One 64-bit word holds the 8x8 bit matrix of the coefficient. `vgf2p8affineqb` applies
   that matrix to every byte of a vector. The result is the product.
-- **NEON and AVX2.** 64 bytes hold two tables of 16 bytes, each stored twice. One table
+- **NEON, SVE and AVX2.** 64 bytes hold two tables of 16 bytes, each stored twice. One table
   serves the low 4 bits of a byte, the other table the high 4 bits. Two lookups and an XOR give the
   product, because the multiply splits over the two halves of a byte. The lookup is `tbl` on NEON
-  and `vpshufb` on AVX2.
+  and SVE, and `vpshufb` on AVX2.
 
 The matrix of a coefficient c has one column per input bit b. The column holds the product of c and
 2^b. `gf2p811dMulMatrices` of the upstream package holds the 256 matrices. `gf_affine` in
@@ -337,11 +338,11 @@ committed kernel of a shape carries neither.
 
 ## The two methods compared
 
-| Kernel of 12x4            | Multiplies | XOR gates | Reads matrix | Built for                 |
-| ------------------------- | ---------- | --------- | ------------ | ------------------------- |
-| Table                     | 48         | 44        | yes          | all GFNI and NEON targets |
-| Coefficient-bit, beta 2   | 20         | 66        | no           | all six targets           |
-| Coefficient-bit, beta 145 | 20         | 39        | no           | AVX-512 GFNI              |
+| Kernel of 12x4            | Multiplies | XOR gates | Reads matrix | Built for                   |
+| ------------------------- | ---------- | --------- | ------------ | --------------------------- |
+| Table                     | 48         | 44        | yes          | GFNI, NEON and SVE targets  |
+| Coefficient-bit, beta 2   | 20         | 66        | no           | all targets but 256-bit SVE |
+| Coefficient-bit, beta 145 | 20         | 39        | no           | AVX-512 GFNI                |
 
 The counts are per data vector. The table kernel and the beta-2 kernel count binary XORs. 25 of the
 39 XORs of beta 145 are ternary. The network of beta 145 comes from the search in [nets.md](nets.md).

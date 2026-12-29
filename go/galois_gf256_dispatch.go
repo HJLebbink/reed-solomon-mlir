@@ -376,8 +376,8 @@ func gf256Standing(d *gf256Dispatch, off isaMask) bool {
 //
 // The architectures differ in why a later table is still usable. The four tables of amd64 run from
 // the widest instruction set to the narrowest. So a CPU that has the sets of one table has those of
-// every table behind it. The two tables of arm64 differ only in the ternary XOR of the SHA3
-// extension, and a core with that XOR also runs the kernels built without it.
+// every table behind it. A CPU that runs the sve256 table of arm64 has the ternary XOR of the SHA3
+// extension too. A core with that XOR also runs the kernels built without it.
 //
 // A pin names one entry of gf256Dispatches. Subtracting gf256PinFirst, which the dispatch file of the
 // architecture defines, turns a pin into an index of that array. A test that pins one table puts that

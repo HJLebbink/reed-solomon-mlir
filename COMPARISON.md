@@ -116,8 +116,9 @@ MLIR set adds a second method: the coefficient-bit kernel.
   - GFNI on 256-bit registers only: the avo set runs the 256-bit GFNI table kernels. The MLIR set
     has table kernels and a coefficient-bit kernel for 12x4.
   - Arm cores: upstream runs its SVE kernels on a core whose SVE vectors hold at most 256 bits, and
-    its NEON kernels on every other Arm core. The MLIR set runs NEON kernels on every Arm core. It
-    has a second NEON set, built without `eor3`, for the cores without SHA3.
+    its NEON kernels on every other Arm core. The MLIR set runs SVE kernels on a core whose
+    SVE vectors hold exactly 256 bits, and NEON kernels on every other Arm core. It has a second NEON
+    set, built without `eor3`, for the cores without SHA3.
 
 ## Measured speed
 
@@ -189,7 +190,22 @@ instruction. [docs/xtask.md](docs/xtask.md), section `bench`, describes the grid
 columns and the rule behind the upstream column. The rows below hold only the two shapes 8x4 and
 12x4, timed without `--grid`.
 
-### The two arm64 tables against each other
+### Graviton 3 (guessed; to be determined)
+
+The numbers below are guesses. Nobody has timed `go/` on a Graviton 3. `llvm-mca` computed them from a
+model of its core, the Neoverse V1. The model covers one pass of the block loop and no cache misses. Fewer
+cycles per byte of input are better.
+
+| Coding                       | upstream, SVE | `go/`, NEON alone | `go/`, `sve256` table |
+| ---------------------------- | ------------- | ----------------- | --------------------- |
+| Encode of 8x4                | 0.364         | 0.626             | 0.274                 |
+| Encode of 12x4               | 0.490         | 0.206             | 0.206                 |
+| Rebuild of 4 lost data, 12x4 | 0.490         | 0.625             | 0.278                 |
+
+The `sve256` table runs the NEON coefficient-bit kernel for the encode of 12x4, so its two `go/` columns
+are equal.
+
+### The two NEON tables against each other
 
 `BenchmarkGF256Block` of `go/benchmark_gf256_test.go` times the block encode above once per
 dispatch table of the running architecture. The benchmark therefore times the kernels of one shape

@@ -51,10 +51,9 @@ const (
 	// isaGFNI256 is the affine transform of GFNI on the 256-bit registers, which the table of that
 	// width multiplies with.
 	isaGFNI256
-	// isaNEON is the Advanced SIMD of arm64, which the kernels of both arm64 tables multiply with.
+	// isaNEON is the Advanced SIMD of arm64, which every arm64 table holds kernels of.
 	isaNEON
-	// isaSVE is the scalable vector extension of arm64. This package holds no SVE target, so no
-	// table names this bit.
+	// isaSVE is the scalable vector extension of arm64, which the sve256 table multiplies with.
 	isaSVE
 )
 
@@ -171,10 +170,10 @@ func WithAVXGFNI(enabled bool) Option {
 // Advanced SIMD, because the readiness of a table asks the CPU for every feature its kernels are
 // built with.
 //
-// Disabled, the option takes both tables of arm64 away from a codec, because the kernels of both
-// multiply with the vector registers of Advanced SIMD. [New] then reaches the portable kernel. The two
-// tables differ in the ternary XOR of the SHA3 extension, which no option names. The CPU decides
-// between the two tables, as [New] always has.
+// Disabled, the option takes every table of arm64 away from a codec, because each of them holds kernels
+// that multiply with the vector registers of Advanced SIMD. [New] then reaches the portable kernel. The
+// two tables without SVE kernels differ in the ternary XOR of the SHA3 extension, which no option names.
+// The CPU decides between those two, as [New] always has.
 func WithNEON(enabled bool) Option {
 	return func(c *config) {
 		c.isaOff.enable(isaNEON, enabled)
@@ -182,9 +181,10 @@ func WithNEON(enabled bool) Option {
 }
 
 // WithSVE allows to disable the scalable vector extension of arm64, where the setting of a codec
-// follows the last call of this option. Enabling the extension never makes this package run an SVE
-// instruction, because this package holds no SVE target. No dispatch table is built with that extension
-// and no kernel of the package runs one. The option is accepted and changes nothing.
+// follows the last call of this option. Enabling has no effect on a CPU whose SVE registers do not hold
+// exactly 256 bits, because the SVE kernels of this package are built for that length.
+//
+// Disabled, the option takes the sve256 table away from a codec. [New] then moves on to the NEON tables.
 func WithSVE(enabled bool) Option {
 	return func(c *config) {
 		c.isaOff.enable(isaSVE, enabled)

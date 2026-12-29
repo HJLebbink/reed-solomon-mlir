@@ -26,6 +26,7 @@ option takes away.
 | `gfni256`  | `gf256Gfni256Rows`    | amd64        | AVX2 with GFNI                                |
 | `avx512bw` | `gf256Avx512BWRows`   | amd64        | AVX-512 F, BW and VL, BMI1 and BMI2           |
 | `avx2`     | `gf256Avx2Rows`       | amd64        | AVX2                                          |
+| `sve256`   | `gf256Sve256Rows`     | arm64        | SVE of exactly 256 bits, Advanced SIMD, SHA3  |
 | `neon`     | `gf256NeonRows`       | arm64        | Advanced SIMD with SHA3                       |
 | `nosha3`   | `gf256NeonNoSHA3Rows` | arm64        | Advanced SIMD without SHA3                    |
 
@@ -115,7 +116,8 @@ portable kernel writes the bytes after the last whole iteration of the widest gr
 
 The `avx512bw` target holds no kernel pairs, so its table names no pairs of its own. A coding that the
 rows of that table do not answer runs the pairs of the `avx2` table, because a CPU with AVX-512 BW also
-has AVX2.
+has AVX2. The `sve256` table names no pairs either. A coding that its rows do not answer runs the pairs
+of the `neon` table.
 
 ## Rows per table
 
@@ -127,12 +129,14 @@ The Rows column counts the entries of the Go literal that holds the table.
 | `gfni256`  | 46   | see [256-bit GFNI](#256-bit-gfni) | 12x4                                |
 | `avx512bw` | 35   | see [AVX-512 BW](#avx-512-bw)     | 12x4                                |
 | `avx2`     | 44   | see [AVX2](#avx2)                 | 3x3, 5x3, 6x2, 6x3, 7x2, 12x4       |
+| `sve256`   | 86   | see [256-bit SVE](#256-bit-sve)   | the 22 rows of `neon`               |
 | `neon`     | 133  | see [NEON](#neon)                 | 22 rows, listed under [NEON](#neon) |
 | `nosha3`   | 133  | the same shapes as `neon`         | the 22 shapes `neon` lists          |
 
 The counts of the coefficient-bit column are part of the Rows count of the same row. The `gfni512`
 table holds 6 coefficient-bit rows and 85 table rows. The `avx2` table holds 6 of the former and 38
-of the latter. Each arm64 table holds 22 of the former and 111 of the latter.
+of the latter. Each NEON table holds 22 of the former and 111 of the latter. The `sve256` table holds
+22 of the former and 64 of the latter.
 
 Forty-seven rows also name the `_xor` form of their kernel, the form that XORs into the outputs:
 
@@ -267,16 +271,36 @@ matrix and needs the table kernel. The other three shapes have only the coeffici
 percent fewer MB/s than the two grouped calls of the grid at the rebuild of four lost shards. At the
 same rebuild the rows of 12x1 and 12x2 gave 5.1 and 10.3 percent more.
 
+### 256-bit SVE
+
+The `sve256` table serves a CPU with SHA3 and with SVE registers of exactly 256 bits, such as the
+Neoverse V1 of AWS Graviton 3. The dispatch reads the length of the registers from Linux. A CPU with
+SVE registers of another length runs a NEON table.
+
+The table holds an SVE table kernel for every shape of a MinIO erasure set of two or more data shards:
+
+- at most 16 shards, data and parity together;
+- at most as many parity shards as data shards.
+
+The table also holds an SVE kernel for 14x3, because the NEON tables have a row for that shape.
+
+The 22 coefficient-bit rows name the NEON kernels of the `neon` table, and they come first. The model of
+the Neoverse V1 in `llvm-mca` puts each of them ahead of the SVE kernel of the same shape.
+
+The speed of this table is guessed; to be determined. No timing on a real Neoverse V1 supports the order
+of the rows or the choice of the kernels. The tests of the package have run on an emulated Neoverse V1
+only. [COMPARISON.md](../COMPARISON.md#graviton-3-guessed-to-be-determined) lists the guessed numbers.
+
 ### NEON
 
-The table kernels of both arm64 tables cover these shapes:
+The table kernels of both NEON tables cover these shapes:
 
 - 1 output: 2 to 12 inputs.
 - 2 or 3 outputs: 1 to 14 inputs.
 - 4 outputs: 1 to 12 inputs.
 - 5 to 10 outputs: 1 to 10 inputs.
 
-The two arm64 tables hold these 22 coefficient-bit rows beside the 111 table rows above:
+The two NEON tables hold these 22 coefficient-bit rows beside the 111 table rows above:
 
 - 1 output: 2, 3, 5, 6, 7, 11, 13, 14, 15 inputs.
 - 2 outputs: 2, 3, 5, 6, 13, 14 inputs.
@@ -304,4 +328,6 @@ prints.
 ## Other limits
 
 - A coefficient-bit kernel computes only the default parity matrix of its shape.
-- There is no SVE target.
+- The SVE kernels run on registers of 256 bits only. A CPU with SVE registers of 128 or 512 bits runs
+  NEON kernels.
+- The Leopard codecs, the XOR kernels and the Rust crate have no SVE kernels.

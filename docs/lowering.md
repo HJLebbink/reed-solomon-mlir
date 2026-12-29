@@ -17,6 +17,7 @@ The kernels come from the files of `mlir/`:
 | `avx512bw.mlir`     | the loads, stores and multiplies of the AVX-512 target with no GFNI |
 | `avx2.mlir`         | the loads, stores and multiplies of the AVX2 target                 |
 | `neon.mlir`         | the loads, stores and multiplies of the NEON target                 |
+| `sve256.mlir`       | the loads, stores and multiplies of the 256-bit SVE target          |
 | `xor-body.mlir`     | the loop of the kernels that XOR one buffer into another            |
 | `leo-body.mlir`     | the loop of the Leopard kernels                                     |
 | `leo-shard.mlir`    | the shard reads and writes that every Leopard target shares         |
@@ -37,7 +38,8 @@ The kernels come from the files of `mlir/`:
    cannot reach an instruction that the dispatch gate of the kernel does not promise.
 
    Some targets give `llc` flags of their own, which keep more values in vector registers. The
-   NEON targets schedule instructions top-down before register allocation. The AVX2 and 256-bit
+   NEON targets and the SVE target schedule instructions top-down before register allocation. The SVE
+   target also tells `opt` and `llc` that an SVE register holds 256 bits. The AVX2 and 256-bit
    GFNI targets turn off the machine combiner, a pass that regroups chains of XOR operations. Each
    of those two targets lists the kernels that run faster with the pass, and `llc` lowers those
    kernels without the flag. The lists are in `rust/xtask/src/kernels.rs`.
@@ -86,6 +88,7 @@ needs no register for the pointer.
 | 256-bit GFNI         | `alderlake`      |
 | AVX-512 without GFNI | `skylake-avx512` |
 | AVX2                 | `haswell`        |
+| 256-bit SVE          | `neoverse-v1`    |
 | NEON with SHA3       | `cortex-x925`    |
 | NEON without SHA3    | `neoverse-n1`    |
 
@@ -96,6 +99,7 @@ LLVM picks the order of the instructions for the CPU model.
 The tool stops with an error when a kernel:
 
 - holds a relocation or a branch out of the code of the kernel;
+- puts an SVE register on the stack;
 - writes x28 on arm64, which holds the Go goroutine pointer;
 - changes a register x18 to x30 on arm64 without restoring the register.
 
@@ -114,7 +118,7 @@ or failed.
 | File                                            | Holds                                             |
 | ----------------------------------------------- | ------------------------------------------------- |
 | `galois_gf256_amd64.s`, `galois_gf256_amd64.go` | the table kernels of the x86 targets              |
-| `galois_gf256_arm64.s`, `galois_gf256_arm64.go` | the table kernels of the NEON targets             |
+| `galois_gf256_arm64.s`, `galois_gf256_arm64.go` | the table kernels of the NEON and SVE targets     |
 | `galois_gf256cbit_amd64.s`, `.go`               | the coefficient-bit kernels of x86                |
 | `galois_gf256cbit_arm64.s`, `.go`               | the coefficient-bit kernels of NEON               |
 | `galois_leo_amd64.s`, `galois_leo_amd64.go`     | the Leopard kernels of the x86 targets            |
@@ -133,7 +137,7 @@ or failed.
 The first line of each file names this repository as the generator.
 
 The six files of the Rust crate hold the machine code of every kernel that a row, a kernel pair or a
-masked tail of the six dispatch tables names. A pair of the AVX2 table whose setting covers more than
+masked tail of the six dispatch tables of the crate names. The crate has no `sve256` table. A pair of the AVX2 table whose setting covers more than
 one piece of the work of upstream names four kernels. The pair names the two builds of the narrow
 pass and the two builds of the wide pass. Each kernel is one operand of a `core::arch::global_asm!`
 call. The bytes

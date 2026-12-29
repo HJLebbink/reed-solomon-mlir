@@ -665,6 +665,15 @@ fn re_sp_move() -> &'static Regex {
     })
 }
 
+/// The stack forms that count in SVE registers: a move of the pointer by `addvl` or `addpl`, and an
+/// access whose offset is a multiple of the vector length.
+fn re_sve_stack() -> &'static Regex {
+    static R: OnceLock<Regex> = OnceLock::new();
+    R.get_or_init(|| {
+        Regex::new(r"^\s*add[vp]l\b.*\bsp\b|\bsp\b.*\bvl\b|^\s*(?:str|ldr)\s+[zp][0-9]+\s*,\s*\[\s*sp\b|^\s*(?:st|ld)[1-4]r?[qbhwd]+\b.*\[\s*sp\b").expect("SVE stack")
+    })
+}
+
 fn re_bl() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
     R.get_or_init(|| Regex::new(r"^\s*(?:bl|blr)\b").expect("bl"))
@@ -673,9 +682,15 @@ fn re_bl() -> &'static Regex {
 /// Returns the deepest byte of the stack the arm64 code reaches below the stack pointer it is entered
 /// with, the way `max_stack_amd64` does for x86-64. Every access of the stack is read as
 /// `STACK_ACCESS` bytes wide, because a store of one data vector reaches past the address it names.
+///
+/// The follow reads no offset that counts SVE registers, so a kernel that puts such a register on the
+/// stack is an error.
 pub(crate) fn max_stack_arm64(code: &str) -> Result<i64, String> {
     let mut f = StackFollow::default();
     for ln in asm_lines(code) {
+        if re_sve_stack().is_match(&ln.low) {
+            return Err(format!("an SVE register on the stack: {}", ln.text));
+        }
         if let Some(m) = re_pre_index().captures(&ln.low) {
             // The instruction moves the pointer by the immediate it names and works the stack that is
             // left below it. The immediate of a store is negative: the pointer grows towards 0, so a
@@ -963,6 +978,25 @@ mod tests {
     fn max_stack_arm64_follows_the_frame_of_the_prologue() {
         let depth = max_stack_arm64(ARM_LISTING).expect("the listing failed the follow");
         assert_eq!(depth, 0x40 + 2 * STACK_ACCESS);
+    }
+
+    /// The follow counts bytes and not SVE registers, so it must refuse every listing that puts an SVE
+    /// register on the stack. A depth that left such a register out would give the glue a frame that is
+    /// too small. An SVE access of a shard and a saved general register are no such forms.
+    #[test]
+    fn max_stack_arm64_refuses_an_sve_register_on_the_stack() {
+        for code in [
+            "\taddvl\tsp, sp, #-3\n",
+            "\tstr\tz8, [sp]\n",
+            "\tldr\tz8, [sp, #2, mul vl]\n",
+            "\tldr\tp4, [sp, #7, mul vl]\n",
+            "\tst1b\t{ z8.b }, p0, [sp, #1, mul vl]\n",
+            "\tld1rqb\t{ z8.b }, p0/z, [sp]\n",
+        ] {
+            assert!(max_stack_arm64(code).is_err(), "the follow took {code:?}");
+        }
+        let code = "\tstr\tx19, [sp, #-16]!\n\tldr\tz1, [x3, #2, mul vl]\n\tst1b\t{ z8.b }, p0, [x1, x3]\n\tldr\tx19, [sp], #16\n";
+        assert_eq!(max_stack_arm64(code), Ok(16 + STACK_ACCESS));
     }
 
     /// Reads every shape with which an arm64 kernel moves or reaches its own stack. The pointer

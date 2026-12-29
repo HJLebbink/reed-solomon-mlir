@@ -2513,13 +2513,13 @@ mod tests {
             grid.skipped.is_empty(),
             "both families build a kernel of 4x4"
         );
-        // Both NEON targets of the architecture. The second has no SHA3, and its kernels carry their
-        // own prefix. Between the two settings of the H knob of a setting stands the partial hold. The
+        // Both NEON targets of the architecture and the 256-bit SVE target. The second NEON target has no
+        // SHA3, and its kernels carry their own prefix. Between the two settings of the H knob of a setting stands the partial hold. The
         // registers of the target reach the coefficients of the partial hold at one and two data
         // vectors of 4x4 and not at four, where every register is gone. The variants of the
-        // coefficient-bit family of the two targets follow those of the table, named with the beta 2
-        // their arithmetic multiply knows.
-        let want: [(&str, &str); 22] = [
+        // coefficient-bit family of the two NEON targets follow those of the table, named with the beta 2
+        // their arithmetic multiply knows. The SVE target has no kernel of that family.
+        let want: [(&str, &str); 28] = [
             ("neon_u1h_x925", "mulNeon_4x4_mlir_u1h_x925"),
             ("neon_u1p_x925", "mulNeon_4x4_mlir_u1p_x925"),
             ("neon_u1l_x925", "mulNeon_4x4_mlir_u1l_x925"),
@@ -2536,6 +2536,12 @@ mod tests {
             ("neonnosha3_u2l_x925", "mulNeonNoSHA3_4x4_mlir_u2l_x925"),
             ("neonnosha3_u4h_x925", "mulNeonNoSHA3_4x4_mlir_u4h_x925"),
             ("neonnosha3_u4l_x925", "mulNeonNoSHA3_4x4_mlir_u4l_x925"),
+            ("sve256_u1h_x925", "mulSve256_4x4_mlir_u1h_x925"),
+            ("sve256_u1p_x925", "mulSve256_4x4_mlir_u1p_x925"),
+            ("sve256_u1l_x925", "mulSve256_4x4_mlir_u1l_x925"),
+            ("sve256_u2h_x925", "mulSve256_4x4_mlir_u2h_x925"),
+            ("sve256_u2p_x925", "mulSve256_4x4_mlir_u2p_x925"),
+            ("sve256_u2l_x925", "mulSve256_4x4_mlir_u2l_x925"),
             ("neon_cbit2_u1_x925", "mulNeon_4x4_cbit2_u1_x925"),
             ("neon_cbit2_u2_x925", "mulNeon_4x4_cbit2_u2_x925"),
             ("neon_cbit2_u4_x925", "mulNeon_4x4_cbit2_u4_x925"),
@@ -3689,7 +3695,9 @@ ok  	github.com/klauspost/reedsolomon	55.123s
             "{name: \"dump\", bytes: 64, nibble: gf256Avx512BWVector, ready: func() bool { return cpuAvx512BW }, kernel: mulAvx512BW_4x4_mlir_u1h},",
             "{name: \"dump\", bytes: 16, nibble: gf256NeonVector, ready: func() bool { return cpuSHA3 }, kernel: mulNeon_4x4_mlir_u1h},",
             "{name: \"dump\", bytes: 16, nibble: gf256NeonVector, kernel: mulNeonNoSHA3_4x4_mlir_u1h},",
+            "{name: \"dump\", bytes: 32, nibble: gf256NeonVector, ready: func() bool { return cpuSVE256 }, kernel: mulSve256_4x4_mlir_u1h},",
         ];
+        assert_eq!(KERNEL_TARGETS.len(), want.len(), "the count of targets");
         for (t, want) in KERNEL_TARGETS.iter().zip(want) {
             assert_eq!(
                 print_variant_of(t),

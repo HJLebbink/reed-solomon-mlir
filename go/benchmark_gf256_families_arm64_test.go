@@ -2,7 +2,7 @@
 
 package reedsolomon
 
-// The kernel families of arm64 that the benchmarks of this package time: the two dispatch tables of
+// The kernel families of arm64 that the benchmarks of this package time: the dispatch tables of
 // galois_gf256_dispatch_arm64.go, reached through the hook that pins the choice of New. Pinning a table is
 // what lets one machine time every table of the architecture, whatever the CPU it runs on has.
 
@@ -15,7 +15,7 @@ func gf256Families() []gf256Family {
 			name:     d.name,
 			runnable: d.ready,
 			absent:   "the CPU has none of the features of the " + d.name + " kernels",
-			table:    gf256PinNeon + i,
+			table:    gf256PinFirst + i,
 		})
 	}
 	return families

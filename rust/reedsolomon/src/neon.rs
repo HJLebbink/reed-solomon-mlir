@@ -1,4 +1,4 @@
-//! The kernel that runs the generated NEON machine code of the two arm64 dispatch tables.
+//! The kernel that runs the generated NEON machine code of the two NEON dispatch tables.
 //!
 //! The two sibling files that `cargo xtask lower` wrote hold that machine code, from the one run of LLVM that
 //! wrote the Go assembly, so nothing here builds anything at build time. The module `machine` picks and runs

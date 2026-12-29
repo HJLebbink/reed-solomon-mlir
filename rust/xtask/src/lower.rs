@@ -347,6 +347,7 @@ fn write_built(
 /// - The scheduling model the CPU is timed on.
 /// - The features the kernel uses, among them the registers of the Go runtime that the register
 ///   allocator must keep away from.
+/// - The flags the target names for both tools.
 ///
 /// The model of a kernel takes the place of the model of its target. That setting is how the search
 /// lowers one target on several CPUs.
@@ -357,6 +358,7 @@ fn tool_flags(k: &Kernel) -> Vec<String> {
         format!("-mcpu={}", k.mcpu.unwrap_or(t.mcpu)),
         format!("-mattr={}", t.attrs.join(",")),
     ];
+    flags.extend(t.tool.iter().map(|f| f.to_string()));
     if t.intel {
         flags.push("-x86-asm-syntax=intel".to_string());
     }
@@ -375,7 +377,7 @@ pub(crate) enum Package {
     /// The Go package of `--out`.
     Go,
     /// The source directory of the Rust crate that holds the machine code of the six dispatch tables
-    /// of the two architectures.
+    /// the crate runs.
     Rust,
 }
 
@@ -475,7 +477,7 @@ impl LowerCmd {
             let (names, count) = self.lower_leo(x, go_dir, &d)?;
             return Ok((into_files(names, Package::Go), count));
         }
-        // The six dispatch tables of the two architectures name every kernel the Rust crate reads. The
+        // Six of the dispatch tables name every kernel the Rust crate reads. The crate has no SVE table. The
         // rows of a table come from the Go file a developer writes, and the kernel pairs of a table
         // come from the tables of the generator. The names are therefore known before anything is
         // lowered, and the bytes of every named kernel come from the run that writes the Go assembly.

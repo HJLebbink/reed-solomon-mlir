@@ -41,7 +41,8 @@ per build:
 
 - `galois_mlir_amd64.s` and `.go`: the GFNI tables of AVX-512 and of AVX2;
 - `galois_mlir_pshufb_amd64.s` and `.go`: the AVX2 table, which upstream's `nopshufb` build leaves out;
-- `galois_mlir_arm64.s` and `.go`: the NEON tables with and without SHA3.
+- `galois_mlir_arm64.s` and `.go`: the NEON tables with and without SHA3. The SVE target has no kernel
+  pairs, so the command leaves it out.
 
 Each table holds the 100 kernel pairs of the grid in `galois_gf256_dispatch_small_*.go`: one pair
 per shape from 1x1 to 10x10. The `.s` file holds the machine code of each kernel byte for byte, with

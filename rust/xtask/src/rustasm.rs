@@ -140,7 +140,7 @@ impl RustTable {
     }
 }
 
-/// Reads the six dispatch tables of the package. The rows come out of the Go literals of the dispatch
+/// Reads the six dispatch tables of the package that the crate runs. The rows come out of the Go literals of the dispatch
 /// file of their architecture. The pairs come out of the tables of the generator. `go` names the
 /// directory of the committed package, which is the one source of the rows.
 pub(crate) fn read_tables(go: &str) -> Result<[RustTable; 6], String> {

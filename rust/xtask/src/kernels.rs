@@ -128,6 +128,8 @@ pub(crate) struct Target {
     pub mc: &'static [&'static str],
     /// Whether the listing of the target is in Intel syntax, as every x86-64 one is.
     pub intel: bool,
+    /// The flags of the target that both `opt` and `llc` are given, after its CPU and its features.
+    pub tool: &'static [&'static str],
     /// The flags only `llc` is given, after the shared ones of `tool_flags`.
     pub llc: &'static [&'static str],
     /// The kernels `llc` lowers without the flags of `llc`, each named by its overwrite form. The form
@@ -242,6 +244,7 @@ pub(crate) static GFNI512: Target = Target {
     attrs: &["+avx512f", "+avx512bw", "+avx512vl", "+gfni"],
     mc: &["+avx512f", "+avx512bw", "+avx512vl", "+gfni"],
     intel: true,
+    tool: &[],
     llc: &[],
     llc_skip: &[],
     regs: &["DI", "SI", "DX", "CX", "R8"],
@@ -292,6 +295,7 @@ pub(crate) static GFNI256: Target = Target {
     attrs: &["+avx2", "+gfni", "-avx512f"],
     mc: &["+avx2", "+gfni"],
     intel: true,
+    tool: &[],
     llc: MACHINE_COMBINER_OFF,
     // The flag of `MACHINE_COMBINER_OFF` slowed rows these kernels run by 2.5 to 6% on an Intel Core
     // i9-11900K, with every kernel at a 64-byte boundary. The flag sped up none of them by more than
@@ -351,6 +355,7 @@ pub(crate) static AVX2: Target = Target {
     attrs: &["+avx2", "-avx512f", "-gfni"],
     mc: &["+avx2"],
     intel: true,
+    tool: &[],
     llc: MACHINE_COMBINER_OFF,
     // The flag of `MACHINE_COMBINER_OFF` slowed rows these kernels run by 2.5 to 6% on an Intel Core
     // i9-11900K, with every kernel at a 64-byte boundary. The flag sped up none of them by more than
@@ -413,6 +418,7 @@ pub(crate) static AVX512BW: Target = Target {
     attrs: &["+avx512f", "+avx512bw", "+avx512vl", "-avx512dq", "-gfni"],
     mc: &["+avx512f", "+avx512bw", "+avx512vl"],
     intel: true,
+    tool: &[],
     llc: &[],
     llc_skip: &[],
     regs: &["DI", "SI", "DX", "CX", "R8"],
@@ -531,6 +537,83 @@ const NEON_NOSHA3_PINS: NeonPins = NeonPins {
                 inputs. Row for row the shape, the bytes and the knobs match gf256NeonSmall.",
 };
 
+/// The `llc` flag of the arm64 targets. It makes the scheduler that runs before the register allocator
+/// work from the top of a block down.
+const PRERA_TOPDOWN: &[&str] = &["--misched-prera-direction=topdown"];
+
+/// The SVE target of the Arm cores whose SVE registers hold exactly 256 bits, such as the Neoverse V1
+/// of AWS Graviton 3. One data vector holds 32 bytes, and one coefficient is the pair of its 32-byte
+/// nibble table vectors. The matrix argument is the one the NEON targets read.
+///
+/// The kernels use vectors of a fixed length. `tool` tells LLVM that an SVE register holds 256 bits.
+/// A kernel of this target codes wrong bytes on a CPU whose registers have another length, so the gate
+/// of the dispatch table asks the CPU for that length. SVE2 and SME are off, because the Neoverse V1
+/// has neither. SHA3 is off, because its `eor3` works on 128-bit registers only. The gate asks for SHA3
+/// all the same, because of the NEON kernels that the dispatch table names.
+///
+/// The target holds a kernel for every shape a MinIO server runs. It names no kernel pair table, so it
+/// holds no kernel of the grid. A shape with no row in the dispatch table of the target runs on the
+/// pairs of the NEON table behind it. The target has no coefficient-bit kernel of its own. Its dispatch
+/// table names the NEON ones instead.
+pub(crate) static SVE256: Target = Target {
+    name: "sve256",
+    file: "sve256.mlir",
+    goarch: "arm64",
+    width: 32,
+    phrase: "with the 256-bit SVE table lookups of both nibbles",
+    matrix: "matrix holds the two 32-byte nibble table vectors of input j by output i in the block \
+             of 64 bytes at matrix[64*(j*{o}+i):]. The low-nibble table of a coefficient stands at \
+             the head of the block, and the high-nibble table stands 32 bytes into the block. \
+             genCodeGenMatrix fills the block for the vector length of 32.",
+    matrix_type: "[]byte",
+    prefix: "mulSve256",
+    named_width: false,
+    triple: "aarch64-unknown-linux-gnu",
+    mcpu: "neoverse-v1",
+    attrs: &[
+        "+neon",
+        "+sve",
+        "-sve2",
+        "-sme",
+        "-sha3",
+        "+reserve-x18",
+        "+reserve-x26",
+        "+reserve-x27",
+        "+reserve-x28",
+    ],
+    mc: &["+neon", "+sve"],
+    intel: false,
+    tool: &[
+        "-aarch64-sve-vector-bits-min=256",
+        "-aarch64-sve-vector-bits-max=256",
+    ],
+    // The flag keeps the vectors of these kernels in registers. Without it, most kernels of four or
+    // more outputs spill vectors to the stack in every pass, and `max_stack_arm64` rejects a kernel
+    // that spills an SVE register.
+    llc: PRERA_TOPDOWN,
+    llc_skip: &[],
+    regs: &["R0", "R1", "R2", "R3", "R4"],
+    entry: "The glue hands the arguments to the kernel in the argument registers of the Arm\n// procedure call standard.",
+    coef_shape: "2 x 32 x i8",
+    lanes: 0,
+    vectors: &[1, 2],
+    coef_bytes: 64,
+    can_tail: false,
+    vector_regs: 32,
+    shapes: &SHAPES_SVE256,
+    add_shapes: &[],
+    knobs: &KNOBS_SVE256,
+    add_knobs: &[],
+    tail_rows: &[],
+    models: &[],
+    small_knobs: &[],
+    wide_pairs: false,
+    small: "",
+    small_doc: "",
+    nibble: "gf256NeonVector",
+    ready: "func() bool { return cpuSVE256 }",
+};
+
 /// One NEON target. The arguments name the fields the two targets share: the name, the kernel prefix,
 /// the scheduling model and the SHA3 feature the two differ in. The arguments also name the features
 /// `llvm-mc` is given and the gate of the CPU features of the target. Those features leave an `eor3`
@@ -563,10 +646,11 @@ const fn neon_target(
         attrs,
         mc,
         intel: false,
+        tool: &[],
         // The pre-RA scheduler, run top-down, keeps each table load near the multiply that uses it.
         // Its default order loads the tables of many inputs at the head of the loop. That leaves too
         // few of the 32 vector registers and spills vectors to the stack in every pass.
-        llc: &["--misched-prera-direction=topdown"],
+        llc: PRERA_TOPDOWN,
         llc_skip: &[],
         regs: &["R0", "R1", "R2", "R3", "R4"],
         entry: "The glue hands the arguments to the kernel in the argument registers of the Arm\n// procedure call standard.",
@@ -595,8 +679,15 @@ const fn neon_target(
 /// targets are written. The lower command writes the kernels of all targets of one architecture into
 /// the one pair of files that names that architecture. A target added at the end of the list of its
 /// architecture therefore appends its kernels behind those of the targets before it.
-pub(crate) static KERNEL_TARGETS: &[&Target] =
-    &[&GFNI512, &GFNI256, &AVX2, &AVX512BW, &NEON, &NEON_NOSHA3];
+pub(crate) static KERNEL_TARGETS: &[&Target] = &[
+    &GFNI512,
+    &GFNI256,
+    &AVX2,
+    &AVX512BW,
+    &NEON,
+    &NEON_NOSHA3,
+    &SVE256,
+];
 
 /// The shapes of the AVX-512 GFNI target. It has no 14x3, whose widest iteration is worth less
 /// than ten percent on the Xeon. No call of the dispatch reaches a 1x1 kernel, because a multiply
@@ -820,6 +911,49 @@ static SHAPES_AVX2: &[Shape] = &[
     shape(12, 1),
     shape(12, 2),
 ];
+
+/// The most shards of one erasure set of a MinIO server, data and parity together.
+const MINIO_SHARDS: i32 = 16;
+
+/// The number of shapes of `SHAPES_SVE256`.
+const SVE256_SHAPES: usize = 64;
+
+/// The shapes of the 256-bit SVE target, by the count of outputs and then by the count of inputs. The
+/// list holds every shape of a MinIO erasure set: at most `MINIO_SHARDS` shards and at least as many
+/// data shards as parity shards. The rebuild of such a set has one of these shapes too. A shape of 1x1
+/// is left out, because a multiply of two shards is below codeGenMinShards. The last shape is 14x3. It
+/// is no set of a MinIO server, but the NEON tables hold a row for it, and the grid ends at 10 inputs.
+static SHAPES_SVE256: [Shape; SVE256_SHAPES] = {
+    let mut shapes = [shape(14, 3); SVE256_SHAPES];
+    let mut n = 0;
+    let mut outputs = 1;
+    while outputs <= MINIO_SHARDS / 2 {
+        let mut inputs = if outputs == 1 { 2 } else { outputs };
+        while inputs + outputs <= MINIO_SHARDS {
+            shapes[n] = shape(inputs, outputs);
+            n += 1;
+            inputs += 1;
+        }
+        outputs += 1;
+    }
+    assert!(n + 1 == SVE256_SHAPES);
+    shapes
+};
+
+/// The setting of the two knobs of every shape of the 256-bit SVE target: one data vector per input,
+/// with the coefficients read inside the block loop. `llvm-mca` models this setting for the Neoverse V1
+/// within 3 percent of the fastest setting of every shape. No kernel of the setting puts an SVE
+/// register on the stack. No timing on a Neoverse V1 stands behind the choice.
+static KNOBS_SVE256: [(Shape, &[Knob]); SVE256_SHAPES] = {
+    let mut knobs: [(Shape, &[Knob]); SVE256_SHAPES] =
+        [(shape(14, 3), &[knob(1, false)]); SVE256_SHAPES];
+    let mut n = 0;
+    while n < SVE256_SHAPES {
+        knobs[n].0 = SHAPES_SVE256[n];
+        n += 1;
+    }
+    knobs
+};
 
 /// The shapes of the two NEON targets, which lower the same shapes. The list holds the sets a storage
 /// server with four parity shards runs and the rebuild of one to three shards of a server of four to

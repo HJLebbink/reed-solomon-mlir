@@ -49,7 +49,7 @@ pub struct SliceHeader {
     cap: usize,
 }
 
-/// The signature every generated kernel of the two arm64 tables is entered with, in the Arm procedure call
+/// The signature every generated kernel of the two NEON tables is entered with, in the Arm procedure call
 /// standard. The crate tests use it, and it may change in any release.
 #[cfg(target_arch = "aarch64")]
 #[doc(hidden)]

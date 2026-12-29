@@ -6,23 +6,24 @@ import "testing"
 
 // This file tests the dispatch of the generated GF(2^8) matrix kernels of arm64 that belong to one
 // architecture. The shared tests of galois_gf256_dispatch_test.go walk the list of tables this file
-// names. The file reports what the CPU detection found, and it holds the relation between the two
-// tables. The NEON kernels read the coefficient argument in one form.
+// names. The file reports what the CPU detection found, and it holds the relations between the tables.
+// The kernels of every table read the coefficient argument in one form.
 
-// gf256TestTables names the two dispatch tables of arm64 and the value that pins New to each, in the
+// gf256TestTables names the dispatch tables of arm64 and the value that pins New to each, in the
 // order of preference the dispatch tries them in.
 func gf256TestTables() []gf256TestTable {
 	tables := make([]gf256TestTable, len(gf256Dispatches))
 	for i := range gf256Dispatches {
-		tables[i] = gf256TestTable{d: &gf256Dispatches[i], pin: gf256PinNeon + i}
+		tables[i] = gf256TestTable{d: &gf256Dispatches[i], pin: gf256PinFirst + i}
 	}
 	return tables
 }
 
-// gf256NibbleTargets names the two tables of the nibble family of arm64, which differ by the ternary XOR
-// of the SHA3 extension and are built at one vector length.
+// gf256NibbleTargets names the three targets of the nibble family of arm64. All of them read a block that
+// is built at one vector length.
 func gf256NibbleTargets() []gf256NibbleTarget {
 	return []gf256NibbleTarget{
+		{prefix: "mulSve256", width: gf256NeonVector},
 		{prefix: "mulNeon", width: gf256NeonVector},
 		{prefix: "mulNeonNoSHA3", width: gf256NeonVector},
 	}
@@ -41,7 +42,61 @@ func TestGf256ReportsTheDetectedFeatures(t *testing.T) {
 	if d == nil {
 		t.Fatalf("no dispatch table of arm64 serves this CPU, so no generated kernel runs here")
 	}
-	t.Logf("the CPU reports SHA3: %t; the encoders of this program run the %s table", cpuSHA3, d.name)
+	t.Logf("the CPU reports SHA3: %t, 256-bit SVE: %t; the encoders of this program run the %s table",
+		cpuSHA3, cpuSVE256, d.name)
+}
+
+// TestGf256Sve256TableCoversTheMinioShapes checks what the rows of the sve256 table hold. Every shape of a
+// MinIO erasure set of two or more data shards has an SVE row, so no call of such a set falls back on a
+// NEON table kernel. The coefficient-bit rows are the ones of the neon table, and each stands before the
+// SVE row of its shape. The lookup takes the first row of a shape that fits.
+func TestGf256Sve256TableCoversTheMinioShapes(t *testing.T) {
+	type shape struct{ inputs, outputs int }
+	table := make(map[shape]bool)
+	cbit := make(map[string]bool)
+	for i := range gf256Sve256Rows {
+		r := &gf256Sve256Rows[i]
+		s := shape{r.inputs, r.outputs}
+		if r.cbit {
+			cbit[r.name] = true
+			if table[s] {
+				t.Errorf("the coefficient-bit row %s stands behind the SVE row of its shape", r.name)
+			}
+			continue
+		}
+		table[s] = true
+	}
+	for _, s := range benchGridShapes {
+		data, parity := s[0], s[1]
+		for outputs := 1; outputs <= parity && data > 1; outputs++ {
+			if !table[shape{data, outputs}] {
+				t.Errorf("the sve256 table holds no SVE row of %dx%d", data, outputs)
+			}
+		}
+	}
+	want := 0
+	for i := range gf256NeonRows {
+		if r := &gf256NeonRows[i]; r.cbit {
+			want++
+			if !cbit[r.name] {
+				t.Errorf("the sve256 table lacks the coefficient-bit row %s of the neon table", r.name)
+			}
+		}
+	}
+	if len(cbit) != want {
+		t.Errorf("the sve256 table holds %d coefficient-bit rows, and the neon table holds %d", len(cbit), want)
+	}
+}
+
+// TestGf256Sve256IsTakenAwayByItsOptions checks that a codec without SVE runs a NEON table and that a codec
+// without NEON runs no table. The test holds on every CPU, because it asks for the tables that stand.
+func TestGf256Sve256IsTakenAwayByItsOptions(t *testing.T) {
+	if d := gf256Chosen(isaSVE); d == nil || d == gf256DispatchOfPin(gf256PinSve256) {
+		t.Errorf("a codec without SVE runs %+v, want a NEON table", d)
+	}
+	if d := gf256Chosen(isaNEON); d != nil {
+		t.Errorf("a codec without NEON runs the %s table, want the portable kernel", d.name)
+	}
 }
 
 // TestGf256NoSHA3TableMirrorsTheSHA3Table compares the two tables row by row. The invariant of the

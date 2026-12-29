@@ -371,7 +371,7 @@ fn command(color: clap::ColorChoice) -> ClapCommand {
             ClapCommand::new("lower")
                 .about("lower the MLIR kernels of the table, coefficient-bit and Leopard families of amd64 and arm64 into the Go assembly of the package")
                 .after_help(format!(
-                    "{LOWER_DETAIL}\n\nThe command lowers the families that write galois_gf256_amd64.s and\ngalois_gf256_amd64.go, which are gfni512, gfni256 and avx2, the families\nthat write galois_gf256_arm64.s and galois_gf256_arm64.go, which are neon and\nneonnosha3, the coefficient-bit families that write the galois_gf256cbit\nfiles of both architectures, and the Leopard family that writes the\ngalois_leo files of both architectures. Each architecture also gets the file of\nthe kernel pair tables of the grid, written from the tables of its targets:\ngalois_gf256_dispatch_small_amd64.go and galois_gf256_dispatch_small_arm64.go."
+                    "{LOWER_DETAIL}\n\nThe command lowers the families that write galois_gf256_amd64.s and\ngalois_gf256_amd64.go, which are gfni512, gfni256 and avx2, the families\nthat write galois_gf256_arm64.s and galois_gf256_arm64.go, which are neon,\nneonnosha3 and sve256, the coefficient-bit families that write the galois_gf256cbit\nfiles of both architectures, and the Leopard family that writes the\ngalois_leo files of both architectures. Each architecture also gets the file of\nthe kernel pair tables of the grid, written from the tables of its targets:\ngalois_gf256_dispatch_small_amd64.go and galois_gf256_dispatch_small_arm64.go."
                 ))
                 .args(path_args())
                 .arg(

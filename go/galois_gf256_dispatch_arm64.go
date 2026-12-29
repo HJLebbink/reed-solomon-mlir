@@ -2,18 +2,19 @@
 
 package reedsolomon
 
-// The dispatch tables of the GF(2^8) matrix kernels that the MLIR lowering writes for NEON. The kernels
-// of the first table are built for the Cortex-X925 with the SHA3 extension on, so they hold the ternary
-// XOR of that extension. The kernels of the second table are the same kernels built for a core without
-// that extension, so they hold plain XORs. An encoder runs the first of the two whose features the CPU
-// has, so the tables never compete.
+// The dispatch tables of the GF(2^8) matrix kernels that the MLIR lowering writes for arm64. The table
+// sve256 holds kernels for a CPU whose SVE registers hold exactly 256 bits. The other two tables hold NEON
+// kernels. The kernels of the table neon are built for the Cortex-X925 with the SHA3 extension on, so they
+// hold the ternary XOR of that extension. The kernels of the table nosha3 are the same kernels built for a
+// core without that extension, so they hold plain XORs. An encoder runs the first of the three whose
+// features the CPU has, so the tables never compete.
 //
 // The shared rules of galois_gf256_dispatch.go decide which row of the table an encoder gets. That file
 // holds the types that the rows fill.
 //
-// Each row names the setting of its shape that measured fastest on a Cortex-X925 and on a Cortex-A725
-// at the shard sizes a storage server uses. A shape whose generated kernels stayed below that bar has no
-// row. A call of such a shape runs the portable kernel.
+// Each row of the NEON tables names the setting of its shape that measured fastest on a Cortex-X925 and
+// on a Cortex-A725 at the shard sizes a storage server uses. A shape whose generated kernels stayed below
+// that bar has no row. A call of such a shape runs the portable kernel.
 //
 // The rows of a table stand in the order of preference. The coefficient-bit row of a shape therefore
 // comes before the table row of the same shape. The kernels of a row write the outputs and never read
@@ -24,11 +25,10 @@ package reedsolomon
 // byte of the 64-byte block of nibble tables that genNeonMatrix writes for one input and one output.
 type gf256Matrix = byte
 
-// gf256NeonVector is the vector length in bytes that the table kernels of the two NEON tables build a
-// nibble block at. A kernel looks each nibble of a byte up in the 16 bytes at the head of one half of
-// that block. The block carries a second copy of each table beside the first. The shuffle that a nibble
-// lookup uses works on each half of its operand on its own, so each half holds its own copy of the
-// table.
+// gf256NeonVector is the vector length in bytes that the table kernels of the three tables build a nibble
+// block at. A kernel looks each nibble of a byte up in the 16 bytes at the head of one half of that block.
+// The block carries a second copy of each table beside the first. An SVE kernel loads both copies, because
+// its register holds 32 bytes. A NEON kernel loads the first copy alone.
 const gf256NeonVector = 32
 
 // gf256NeonRows are the rows of the table of a CPU with SHA3. The kernels of that table fold three vector
@@ -333,17 +333,126 @@ var gf256NeonNoSHA3Rows = []gf256Row{
 	{name: "mulNeonNoSHA3_10x10_mlir_u1l", inputs: 10, outputs: 10, bytes: 16, kernel: mulNeonNoSHA3_10x10_mlir_u1l},
 }
 
-// gf256Dispatches lists the two dispatch tables of arm64 in the order of preference. An encoder runs the
-// first of them whose features the CPU has, so the tables never compete. The table whose kernels hold the
-// ternary XOR of the SHA3 extension comes first. One eor3 folds what two plain XORs fold. The block loop
-// of such a kernel therefore needs fewer instructions than a loop that folds with two plain XORs.
+// gf256Sve256Rows are the rows of the table of a CPU with SHA3 and with SVE registers of exactly 256 bits,
+// such as the Neoverse V1 of AWS Graviton 3. An SVE kernel codes 32 bytes per vector, and a NEON kernel
+// codes 16.
+//
+// The coefficient-bit rows come first, and they name the kernels of the NEON table. The scheduling model
+// of the Neoverse V1 puts every one of them ahead of the SVE kernel of its shape. The SVE rows cover every
+// shape of a MinIO erasure set, and the shape 14x3 that the NEON tables have a row for. A shape with no
+// row here runs the kernel pairs of the NEON table.
+//
+// The order of the rows and the setting of the SVE kernels rest on that model alone. No timing on a CPU of
+// this table stands behind them.
+var gf256Sve256Rows = []gf256Row{
+	{name: "mulNeon_2x1_cbit2_u4", inputs: 2, outputs: 1, bytes: 64, cbit: true, kernel: mulNeon_2x1_cbit2_u4},
+	{name: "mulNeon_2x2_cbit2_u4", inputs: 2, outputs: 2, bytes: 64, cbit: true, kernel: mulNeon_2x2_cbit2_u4},
+	{name: "mulNeon_3x1_cbit2_u4", inputs: 3, outputs: 1, bytes: 64, cbit: true, kernel: mulNeon_3x1_cbit2_u4},
+	{name: "mulNeon_3x2_cbit2_u4", inputs: 3, outputs: 2, bytes: 64, cbit: true, kernel: mulNeon_3x2_cbit2_u4},
+	{name: "mulNeon_3x3_cbit2_u2", inputs: 3, outputs: 3, bytes: 32, cbit: true, kernel: mulNeon_3x3_cbit2_u2},
+	{name: "mulNeon_5x1_cbit2_u4", inputs: 5, outputs: 1, bytes: 64, cbit: true, kernel: mulNeon_5x1_cbit2_u4},
+	{name: "mulNeon_5x2_cbit2_u4", inputs: 5, outputs: 2, bytes: 64, cbit: true, kernel: mulNeon_5x2_cbit2_u4},
+	{name: "mulNeon_5x3_cbit2_u4", inputs: 5, outputs: 3, bytes: 64, cbit: true, kernel: mulNeon_5x3_cbit2_u4},
+	{name: "mulNeon_6x1_cbit2_u2", inputs: 6, outputs: 1, bytes: 32, cbit: true, kernel: mulNeon_6x1_cbit2_u2},
+	{name: "mulNeon_6x2_cbit2_u4", inputs: 6, outputs: 2, bytes: 64, cbit: true, kernel: mulNeon_6x2_cbit2_u4},
+	{name: "mulNeon_7x1_cbit2_u4", inputs: 7, outputs: 1, bytes: 64, cbit: true, kernel: mulNeon_7x1_cbit2_u4},
+	{name: "mulNeon_11x1_cbit2_u4", inputs: 11, outputs: 1, bytes: 64, cbit: true, kernel: mulNeon_11x1_cbit2_u4},
+	{name: "mulNeon_11x3_cbit2_u1", inputs: 11, outputs: 3, bytes: 16, cbit: true, kernel: mulNeon_11x3_cbit2_u1},
+	{name: "mulNeon_11x5_cbit2_u1", inputs: 11, outputs: 5, bytes: 16, cbit: true, kernel: mulNeon_11x5_cbit2_u1},
+	{name: "mulNeon_12x3_cbit2_u1", inputs: 12, outputs: 3, bytes: 16, cbit: true, kernel: mulNeon_12x3_cbit2_u1},
+	{name: "mulNeon_13x1_cbit2_u1", inputs: 13, outputs: 1, bytes: 16, cbit: true, kernel: mulNeon_13x1_cbit2_u1},
+	{name: "mulNeon_13x2_cbit2_u1", inputs: 13, outputs: 2, bytes: 16, cbit: true, kernel: mulNeon_13x2_cbit2_u1},
+	{name: "mulNeon_14x1_cbit2_u1", inputs: 14, outputs: 1, bytes: 16, cbit: true, kernel: mulNeon_14x1_cbit2_u1},
+	{name: "mulNeon_15x1_cbit2_u1", inputs: 15, outputs: 1, bytes: 16, cbit: true, kernel: mulNeon_15x1_cbit2_u1},
+	{name: "mulNeon_12x4_cbit_u1", inputs: 12, outputs: 4, bytes: 16, cbit: true, kernel: mulNeon_12x4_cbit_u1},
+	{name: "mulNeon_14x2_cbit_u1", inputs: 14, outputs: 2, bytes: 16, cbit: true, kernel: mulNeon_14x2_cbit_u1},
+	{name: "mulNeon_13x3_cbit_u1", inputs: 13, outputs: 3, bytes: 16, cbit: true, kernel: mulNeon_13x3_cbit_u1},
+	// The SVE kernels, by the count of outputs and then by the count of inputs.
+	{name: "mulSve256_2x1_mlir_u1l", inputs: 2, outputs: 1, bytes: 32, kernel: mulSve256_2x1_mlir_u1l},
+	{name: "mulSve256_3x1_mlir_u1l", inputs: 3, outputs: 1, bytes: 32, kernel: mulSve256_3x1_mlir_u1l},
+	{name: "mulSve256_4x1_mlir_u1l", inputs: 4, outputs: 1, bytes: 32, kernel: mulSve256_4x1_mlir_u1l},
+	{name: "mulSve256_5x1_mlir_u1l", inputs: 5, outputs: 1, bytes: 32, kernel: mulSve256_5x1_mlir_u1l},
+	{name: "mulSve256_6x1_mlir_u1l", inputs: 6, outputs: 1, bytes: 32, kernel: mulSve256_6x1_mlir_u1l},
+	{name: "mulSve256_7x1_mlir_u1l", inputs: 7, outputs: 1, bytes: 32, kernel: mulSve256_7x1_mlir_u1l},
+	{name: "mulSve256_8x1_mlir_u1l", inputs: 8, outputs: 1, bytes: 32, kernel: mulSve256_8x1_mlir_u1l},
+	{name: "mulSve256_9x1_mlir_u1l", inputs: 9, outputs: 1, bytes: 32, kernel: mulSve256_9x1_mlir_u1l},
+	{name: "mulSve256_10x1_mlir_u1l", inputs: 10, outputs: 1, bytes: 32, kernel: mulSve256_10x1_mlir_u1l},
+	{name: "mulSve256_11x1_mlir_u1l", inputs: 11, outputs: 1, bytes: 32, kernel: mulSve256_11x1_mlir_u1l},
+	{name: "mulSve256_12x1_mlir_u1l", inputs: 12, outputs: 1, bytes: 32, kernel: mulSve256_12x1_mlir_u1l},
+	{name: "mulSve256_13x1_mlir_u1l", inputs: 13, outputs: 1, bytes: 32, kernel: mulSve256_13x1_mlir_u1l},
+	{name: "mulSve256_14x1_mlir_u1l", inputs: 14, outputs: 1, bytes: 32, kernel: mulSve256_14x1_mlir_u1l},
+	{name: "mulSve256_15x1_mlir_u1l", inputs: 15, outputs: 1, bytes: 32, kernel: mulSve256_15x1_mlir_u1l},
+	{name: "mulSve256_2x2_mlir_u1l", inputs: 2, outputs: 2, bytes: 32, kernel: mulSve256_2x2_mlir_u1l},
+	{name: "mulSve256_3x2_mlir_u1l", inputs: 3, outputs: 2, bytes: 32, kernel: mulSve256_3x2_mlir_u1l},
+	{name: "mulSve256_4x2_mlir_u1l", inputs: 4, outputs: 2, bytes: 32, kernel: mulSve256_4x2_mlir_u1l},
+	{name: "mulSve256_5x2_mlir_u1l", inputs: 5, outputs: 2, bytes: 32, kernel: mulSve256_5x2_mlir_u1l},
+	{name: "mulSve256_6x2_mlir_u1l", inputs: 6, outputs: 2, bytes: 32, kernel: mulSve256_6x2_mlir_u1l},
+	{name: "mulSve256_7x2_mlir_u1l", inputs: 7, outputs: 2, bytes: 32, kernel: mulSve256_7x2_mlir_u1l},
+	{name: "mulSve256_8x2_mlir_u1l", inputs: 8, outputs: 2, bytes: 32, kernel: mulSve256_8x2_mlir_u1l},
+	{name: "mulSve256_9x2_mlir_u1l", inputs: 9, outputs: 2, bytes: 32, kernel: mulSve256_9x2_mlir_u1l},
+	{name: "mulSve256_10x2_mlir_u1l", inputs: 10, outputs: 2, bytes: 32, kernel: mulSve256_10x2_mlir_u1l},
+	{name: "mulSve256_11x2_mlir_u1l", inputs: 11, outputs: 2, bytes: 32, kernel: mulSve256_11x2_mlir_u1l},
+	{name: "mulSve256_12x2_mlir_u1l", inputs: 12, outputs: 2, bytes: 32, kernel: mulSve256_12x2_mlir_u1l},
+	{name: "mulSve256_13x2_mlir_u1l", inputs: 13, outputs: 2, bytes: 32, kernel: mulSve256_13x2_mlir_u1l},
+	{name: "mulSve256_14x2_mlir_u1l", inputs: 14, outputs: 2, bytes: 32, kernel: mulSve256_14x2_mlir_u1l},
+	{name: "mulSve256_3x3_mlir_u1l", inputs: 3, outputs: 3, bytes: 32, kernel: mulSve256_3x3_mlir_u1l},
+	{name: "mulSve256_4x3_mlir_u1l", inputs: 4, outputs: 3, bytes: 32, kernel: mulSve256_4x3_mlir_u1l},
+	{name: "mulSve256_5x3_mlir_u1l", inputs: 5, outputs: 3, bytes: 32, kernel: mulSve256_5x3_mlir_u1l},
+	{name: "mulSve256_6x3_mlir_u1l", inputs: 6, outputs: 3, bytes: 32, kernel: mulSve256_6x3_mlir_u1l},
+	{name: "mulSve256_7x3_mlir_u1l", inputs: 7, outputs: 3, bytes: 32, kernel: mulSve256_7x3_mlir_u1l},
+	{name: "mulSve256_8x3_mlir_u1l", inputs: 8, outputs: 3, bytes: 32, kernel: mulSve256_8x3_mlir_u1l},
+	{name: "mulSve256_9x3_mlir_u1l", inputs: 9, outputs: 3, bytes: 32, kernel: mulSve256_9x3_mlir_u1l},
+	{name: "mulSve256_10x3_mlir_u1l", inputs: 10, outputs: 3, bytes: 32, kernel: mulSve256_10x3_mlir_u1l},
+	{name: "mulSve256_11x3_mlir_u1l", inputs: 11, outputs: 3, bytes: 32, kernel: mulSve256_11x3_mlir_u1l},
+	{name: "mulSve256_12x3_mlir_u1l", inputs: 12, outputs: 3, bytes: 32, kernel: mulSve256_12x3_mlir_u1l},
+	{name: "mulSve256_13x3_mlir_u1l", inputs: 13, outputs: 3, bytes: 32, kernel: mulSve256_13x3_mlir_u1l},
+	{name: "mulSve256_4x4_mlir_u1l", inputs: 4, outputs: 4, bytes: 32, kernel: mulSve256_4x4_mlir_u1l},
+	{name: "mulSve256_5x4_mlir_u1l", inputs: 5, outputs: 4, bytes: 32, kernel: mulSve256_5x4_mlir_u1l},
+	{name: "mulSve256_6x4_mlir_u1l", inputs: 6, outputs: 4, bytes: 32, kernel: mulSve256_6x4_mlir_u1l},
+	{name: "mulSve256_7x4_mlir_u1l", inputs: 7, outputs: 4, bytes: 32, kernel: mulSve256_7x4_mlir_u1l},
+	{name: "mulSve256_8x4_mlir_u1l", inputs: 8, outputs: 4, bytes: 32, kernel: mulSve256_8x4_mlir_u1l},
+	{name: "mulSve256_9x4_mlir_u1l", inputs: 9, outputs: 4, bytes: 32, kernel: mulSve256_9x4_mlir_u1l},
+	{name: "mulSve256_10x4_mlir_u1l", inputs: 10, outputs: 4, bytes: 32, kernel: mulSve256_10x4_mlir_u1l},
+	{name: "mulSve256_11x4_mlir_u1l", inputs: 11, outputs: 4, bytes: 32, kernel: mulSve256_11x4_mlir_u1l},
+	{name: "mulSve256_12x4_mlir_u1l", inputs: 12, outputs: 4, bytes: 32, kernel: mulSve256_12x4_mlir_u1l},
+	{name: "mulSve256_5x5_mlir_u1l", inputs: 5, outputs: 5, bytes: 32, kernel: mulSve256_5x5_mlir_u1l},
+	{name: "mulSve256_6x5_mlir_u1l", inputs: 6, outputs: 5, bytes: 32, kernel: mulSve256_6x5_mlir_u1l},
+	{name: "mulSve256_7x5_mlir_u1l", inputs: 7, outputs: 5, bytes: 32, kernel: mulSve256_7x5_mlir_u1l},
+	{name: "mulSve256_8x5_mlir_u1l", inputs: 8, outputs: 5, bytes: 32, kernel: mulSve256_8x5_mlir_u1l},
+	{name: "mulSve256_9x5_mlir_u1l", inputs: 9, outputs: 5, bytes: 32, kernel: mulSve256_9x5_mlir_u1l},
+	{name: "mulSve256_10x5_mlir_u1l", inputs: 10, outputs: 5, bytes: 32, kernel: mulSve256_10x5_mlir_u1l},
+	{name: "mulSve256_11x5_mlir_u1l", inputs: 11, outputs: 5, bytes: 32, kernel: mulSve256_11x5_mlir_u1l},
+	{name: "mulSve256_6x6_mlir_u1l", inputs: 6, outputs: 6, bytes: 32, kernel: mulSve256_6x6_mlir_u1l},
+	{name: "mulSve256_7x6_mlir_u1l", inputs: 7, outputs: 6, bytes: 32, kernel: mulSve256_7x6_mlir_u1l},
+	{name: "mulSve256_8x6_mlir_u1l", inputs: 8, outputs: 6, bytes: 32, kernel: mulSve256_8x6_mlir_u1l},
+	{name: "mulSve256_9x6_mlir_u1l", inputs: 9, outputs: 6, bytes: 32, kernel: mulSve256_9x6_mlir_u1l},
+	{name: "mulSve256_10x6_mlir_u1l", inputs: 10, outputs: 6, bytes: 32, kernel: mulSve256_10x6_mlir_u1l},
+	{name: "mulSve256_7x7_mlir_u1l", inputs: 7, outputs: 7, bytes: 32, kernel: mulSve256_7x7_mlir_u1l},
+	{name: "mulSve256_8x7_mlir_u1l", inputs: 8, outputs: 7, bytes: 32, kernel: mulSve256_8x7_mlir_u1l},
+	{name: "mulSve256_9x7_mlir_u1l", inputs: 9, outputs: 7, bytes: 32, kernel: mulSve256_9x7_mlir_u1l},
+	{name: "mulSve256_8x8_mlir_u1l", inputs: 8, outputs: 8, bytes: 32, kernel: mulSve256_8x8_mlir_u1l},
+	{name: "mulSve256_14x3_mlir_u1l", inputs: 14, outputs: 3, bytes: 32, kernel: mulSve256_14x3_mlir_u1l},
+}
+
+// gf256Dispatches lists the three dispatch tables of arm64 in the order of preference. An encoder runs
+// the first of them whose features the CPU has, so the tables never compete. The table of the 256-bit SVE
+// registers comes first. The NEON table whose kernels hold the ternary XOR of the SHA3 extension comes
+// next. One eor3 folds what two plain XORs fold. The block loop of such a kernel therefore needs fewer
+// instructions than a loop that folds with two plain XORs.
 //
 // The isa field of a table names the instruction sets that the kernels of that table are built with. The
 // instruction set options of this package name those sets the same way. The readiness of a table asks the
 // CPU for those same sets. An option therefore only ever takes a table away from an encoder. Whether the
-// CPU can run a table is a question for the readiness check. The two tables differ in the ternary XOR of
-// the SHA3 extension. No option names that extension, so the CPU decides between the two tables.
-var gf256Dispatches = [2]gf256Dispatch{
+// CPU can run a table is a question for the readiness check. The sve256 table names NEON too, because
+// some of its rows run NEON kernels. The two NEON tables differ in the ternary XOR of the SHA3 extension.
+// No option names that extension, so the CPU decides between those two tables.
+//
+// The sve256 table names no kernel pairs. A grouped coding of its CPU runs the pairs of the neon table.
+var gf256Dispatches = [3]gf256Dispatch{
+	{name: "sve256", ready: func() bool { return cpuSVE256 },
+		isa:  isaNEON | isaSVE,
+		rows: gf256Sve256Rows, nibble: gf256NeonVector,
+		goroutineLimit: gf256TableGoroutines},
 	{name: "neon", ready: func() bool { return cpuSHA3 },
 		isa:  isaNEON,
 		rows: gf256NeonRows, nibble: gf256NeonVector, small: gf256NeonSmall,
@@ -358,12 +467,13 @@ var gf256Dispatches = [2]gf256Dispatch{
 // starts. The tuning of a codec caps its goroutine count at this count. See kernelSpread.
 const gf256TableGoroutines = 16
 
-// The dispatch table that a test pins the choice of New to. The pin lets one machine reach both tables.
+// The dispatch table that a test pins the choice of New to. The pin lets one machine reach every table.
 // The test is responsible for pinning a table that the CPU of the machine can run. The ready function of a
 // table tells whether the CPU can run that table. gf256PinAuto leaves the choice to the order of
 // preference above.
 const (
-	gf256PinNeon = iota + 1
+	gf256PinSve256 = iota + 1
+	gf256PinNeon
 	gf256PinNoSHA3
 )
 
@@ -375,7 +485,7 @@ var gf256Pinned = gf256PinAuto
 // gf256PinFirst is the pin of the first table of the architecture, the one that gf256Dispatches holds
 // at index zero. A pin counts the tables from this constant, so a pin converts to an index of that
 // array by subtracting this constant.
-const gf256PinFirst = gf256PinNeon
+const gf256PinFirst = gf256PinSve256
 
 // gf256DispatchOfPin answers the dispatch table that pin names. The pins follow the order of
 // gf256Dispatches. A caller names a table by its pin and needs no index into that array.
@@ -394,12 +504,12 @@ func gf256Argument(d *gf256Dispatch, r *gf256Row, rows matrix) []gf256Matrix {
 		make([]gf256Matrix, r.inputs*r.outputs*gf256Block))
 }
 
-// genNeonMatrix fills matrix with the coefficient argument that the table kernels of the NEON targets
+// genNeonMatrix fills matrix with the coefficient argument that the table kernels of the arm64 targets
 // read. The pair of nibble tables of the coefficient of inputs[j] in outputs[i] sits in the block of 64
 // bytes that begins at byte 64*(j*outputs+i). The block is the one that gf256NibbleBlock fills.
 //
 // rows holds one coefficient row per output. add is the input where the coefficients of the call start.
-// vectorLen is the vector length of the target, which is 32 for NEON. The caller gives room for inputs
+// vectorLen is the vector length of the target, which is 32 for every table of arm64. The caller gives room for inputs
 // times outputs blocks.
 func genNeonMatrix(rows [][]byte, inputs, add, outputs, vectorLen int, matrix []gf256Matrix) []gf256Matrix {
 	matrix = matrix[:inputs*outputs*gf256Block]

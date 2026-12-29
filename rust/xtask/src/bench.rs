@@ -861,7 +861,7 @@ impl Arch {
     fn tables(self) -> &'static [&'static str] {
         match self {
             Arch::Amd64 => &["gfni512", "gfni256", "avx512bw", "avx2"],
-            Arch::Arm64 => &["neon", "nosha3"],
+            Arch::Arm64 => &["sve256", "neon", "nosha3"],
         }
     }
 }
@@ -870,8 +870,8 @@ impl Arch {
 /// families of the machine on. Both halves of it come out of the binaries of the run rather than out of
 /// a second statement of the choice. The fields of the machine are the line that the `TestMain` of
 /// upstream prints for the very binary of the timing run. That line names the option state the CPU left
-/// upstream in. The ternary XOR of SHA3 is the dispatch table that the binary of go/ reported ready,
-/// because that table is the one whose kernels hold the ternary XOR.
+/// upstream in. The ternary XOR of SHA3 comes from the dispatch tables that the binary of go/ reported
+/// ready, because the kernels of the first two arm64 tables hold the ternary XOR.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub(crate) struct Isa {
     /// `useAVX2` of upstream: the nibble shuffles of AVX2.
@@ -964,8 +964,10 @@ impl Isa {
     }
 
     /// The machine that the dispatch tables of this package saw, from the lines the test of the listing
-    /// wrote for the tables the CPU served. The table of the cores with the ternary XOR is ready only
-    /// where the CPU reports that extension. The table below it is ready whatever the CPU reports.
+    /// wrote for the tables the CPU served. The two tables whose kernels hold the ternary XOR are ready only
+    /// where the CPU reports that extension. The first of those two also asks for SVE registers of 256
+    /// bits, on which upstream runs its SVE kernels. The last table of arm64 is ready whatever the CPU
+    /// reports.
     /// Every table of amd64 multiplies on the register file that AVX2 brings, and the two of GFNI ask
     /// the CPU for that extension beside it. That extension is what the rule of upstream gates its
     /// families on.
@@ -977,6 +979,11 @@ impl Isa {
                 continue;
             }
             match name.as_str() {
+                "sve256" => {
+                    isa.neon = true;
+                    isa.sha3 = true;
+                    isa.sve = true;
+                }
                 "neon" => {
                     isa.neon = true;
                     isa.sha3 = true;
@@ -2061,6 +2068,14 @@ mod tests {
                 .sha3,
             "-no-sha3 takes the ternary XOR away from the rule beside the binaries"
         );
+        // Without a line of upstream, the table of the 256-bit SVE registers names SVE by itself.
+        let sve = [
+            "sve256".to_string(),
+            "neon".to_string(),
+            "nosha3".to_string(),
+        ];
+        let isa = Isa::of_machine(Arch::Arm64, None, &sve, false).expect("the tables spoke");
+        assert!(isa.neon && isa.sha3 && isa.sve, "{isa:?}");
         let only = ["nosha3".to_string()];
         assert!(
             !Isa::of_machine(Arch::Arm64, Some("ARM+NEON"), &only, false)

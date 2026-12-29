@@ -7340,6 +7340,838 @@ func mulNeonNoSHA3_9x10_mlir_u1l_xor(matrix []byte, in [][]byte, out [][]byte, s
 //go:noescape
 func mulNeonNoSHA3_10x10_mlir_u1l_xor(matrix []byte, in [][]byte, out [][]byte, start int, n int)
 
+// mulSve256_2x1_mlir_u1l takes 2 inputs and produces 1 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*1+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 2 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_2x1_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_3x1_mlir_u1l takes 3 inputs and produces 1 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*1+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 3 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_3x1_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_4x1_mlir_u1l takes 4 inputs and produces 1 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*1+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 4 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_4x1_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_5x1_mlir_u1l takes 5 inputs and produces 1 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*1+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 5 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_5x1_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_6x1_mlir_u1l takes 6 inputs and produces 1 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*1+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 6 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_6x1_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_7x1_mlir_u1l takes 7 inputs and produces 1 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*1+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 7 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_7x1_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_8x1_mlir_u1l takes 8 inputs and produces 1 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*1+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 8 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_8x1_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_9x1_mlir_u1l takes 9 inputs and produces 1 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*1+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 9 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_9x1_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_10x1_mlir_u1l takes 10 inputs and produces 1 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*1+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 10 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_10x1_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_11x1_mlir_u1l takes 11 inputs and produces 1 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*1+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 11 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_11x1_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_12x1_mlir_u1l takes 12 inputs and produces 1 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*1+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 12 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_12x1_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_13x1_mlir_u1l takes 13 inputs and produces 1 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*1+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 13 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_13x1_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_14x1_mlir_u1l takes 14 inputs and produces 1 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*1+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 14 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_14x1_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_15x1_mlir_u1l takes 15 inputs and produces 1 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*1+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 15 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_15x1_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_2x2_mlir_u1l takes 2 inputs and produces 2 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*2+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 4 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_2x2_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_3x2_mlir_u1l takes 3 inputs and produces 2 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*2+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 6 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_3x2_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_4x2_mlir_u1l takes 4 inputs and produces 2 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*2+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 8 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_4x2_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_5x2_mlir_u1l takes 5 inputs and produces 2 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*2+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 10 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_5x2_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_6x2_mlir_u1l takes 6 inputs and produces 2 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*2+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 12 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_6x2_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_7x2_mlir_u1l takes 7 inputs and produces 2 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*2+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 14 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_7x2_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_8x2_mlir_u1l takes 8 inputs and produces 2 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*2+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 16 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_8x2_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_9x2_mlir_u1l takes 9 inputs and produces 2 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*2+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 18 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_9x2_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_10x2_mlir_u1l takes 10 inputs and produces 2 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*2+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 20 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_10x2_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_11x2_mlir_u1l takes 11 inputs and produces 2 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*2+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 22 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_11x2_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_12x2_mlir_u1l takes 12 inputs and produces 2 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*2+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 24 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_12x2_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_13x2_mlir_u1l takes 13 inputs and produces 2 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*2+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 26 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_13x2_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_14x2_mlir_u1l takes 14 inputs and produces 2 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*2+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 28 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_14x2_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_3x3_mlir_u1l takes 3 inputs and produces 3 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*3+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 9 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_3x3_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_4x3_mlir_u1l takes 4 inputs and produces 3 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*3+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 12 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_4x3_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_5x3_mlir_u1l takes 5 inputs and produces 3 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*3+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 15 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_5x3_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_6x3_mlir_u1l takes 6 inputs and produces 3 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*3+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 18 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_6x3_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_7x3_mlir_u1l takes 7 inputs and produces 3 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*3+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 21 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_7x3_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_8x3_mlir_u1l takes 8 inputs and produces 3 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*3+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 24 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_8x3_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_9x3_mlir_u1l takes 9 inputs and produces 3 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*3+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 27 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_9x3_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_10x3_mlir_u1l takes 10 inputs and produces 3 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*3+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 30 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_10x3_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_11x3_mlir_u1l takes 11 inputs and produces 3 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*3+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 33 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_11x3_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_12x3_mlir_u1l takes 12 inputs and produces 3 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*3+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 36 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_12x3_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_13x3_mlir_u1l takes 13 inputs and produces 3 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*3+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 39 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_13x3_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_4x4_mlir_u1l takes 4 inputs and produces 4 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*4+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 16 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_4x4_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_5x4_mlir_u1l takes 5 inputs and produces 4 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*4+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 20 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_5x4_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_6x4_mlir_u1l takes 6 inputs and produces 4 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*4+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 24 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_6x4_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_7x4_mlir_u1l takes 7 inputs and produces 4 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*4+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 28 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_7x4_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_8x4_mlir_u1l takes 8 inputs and produces 4 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*4+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 32 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_8x4_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_9x4_mlir_u1l takes 9 inputs and produces 4 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*4+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 36 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_9x4_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_10x4_mlir_u1l takes 10 inputs and produces 4 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*4+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 40 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_10x4_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_11x4_mlir_u1l takes 11 inputs and produces 4 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*4+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 44 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_11x4_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_12x4_mlir_u1l takes 12 inputs and produces 4 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*4+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 48 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_12x4_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_5x5_mlir_u1l takes 5 inputs and produces 5 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*5+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 25 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_5x5_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_6x5_mlir_u1l takes 6 inputs and produces 5 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*5+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 30 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_6x5_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_7x5_mlir_u1l takes 7 inputs and produces 5 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*5+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 35 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_7x5_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_8x5_mlir_u1l takes 8 inputs and produces 5 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*5+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 40 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_8x5_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_9x5_mlir_u1l takes 9 inputs and produces 5 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*5+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 45 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_9x5_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_10x5_mlir_u1l takes 10 inputs and produces 5 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*5+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 50 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_10x5_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_11x5_mlir_u1l takes 11 inputs and produces 5 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*5+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 55 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_11x5_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_6x6_mlir_u1l takes 6 inputs and produces 6 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*6+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 36 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_6x6_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_7x6_mlir_u1l takes 7 inputs and produces 6 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*6+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 42 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_7x6_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_8x6_mlir_u1l takes 8 inputs and produces 6 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*6+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 48 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_8x6_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_9x6_mlir_u1l takes 9 inputs and produces 6 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*6+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 54 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_9x6_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_10x6_mlir_u1l takes 10 inputs and produces 6 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*6+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 60 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_10x6_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_7x7_mlir_u1l takes 7 inputs and produces 7 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*7+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 49 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_7x7_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_8x7_mlir_u1l takes 8 inputs and produces 7 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*7+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 56 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_8x7_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_9x7_mlir_u1l takes 9 inputs and produces 7 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*7+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 63 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_9x7_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_8x8_mlir_u1l takes 8 inputs and produces 8 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*8+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 64 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_8x8_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
+// mulSve256_14x3_mlir_u1l takes 14 inputs and produces 3 outputs of a GF(2^8)
+// matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
+// multiplies with the 256-bit SVE table lookups of both nibbles. matrix holds
+// the two 32-byte nibble table vectors of input j by output i in the block of 64
+// bytes at matrix[64*(j*3+i):]. The low-nibble table of a coefficient stands at
+// the head of the block, and the high-nibble table stands 32 bytes into the
+// block. genCodeGenMatrix fills the block for the vector length of 32. The
+// kernel reads the 42 coefficients of the shape inside the block loop. The
+// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+//
+//go:noescape
+func mulSve256_14x3_mlir_u1l(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+
 // gf256SliceOf1x1 holds the slice entry of every generated kernel of the shape 1x1 of this
 // architecture, keyed on the entry point of the list entry of the same kernel. The lowering
 // writes a kernel of the shape and its slice entry in one run. A dispatch table therefore
