@@ -130,20 +130,25 @@ or failed.
 | `galois_gf256_dispatch_small_arm64.go`             | the kernel pairs of the grid of NEON                       |
 | `rust/reedsolomon/src/neon_sha3.rs`                | the kernels of the NEON table of a core with SHA3          |
 | `rust/reedsolomon/src/neon_nosha3.rs`              | the kernels of the NEON table of any core                  |
+| `rust/reedsolomon/src/neon_sve256.rs`              | the kernels of the table of 256-bit SVE registers          |
 | `rust/reedsolomon/src/x86_gfni512.rs`              | the kernels of the GFNI table of 512-bit vectors           |
 | `rust/reedsolomon/src/x86_gfni256.rs`              | the kernels of the GFNI table of 256-bit vectors           |
 | `rust/reedsolomon/src/x86_avx512bw.rs`             | the kernels of the AVX-512BW table                         |
 | `rust/reedsolomon/src/x86_avx2.rs`                 | the kernels of the AVX2 table                              |
+| `rust/reedsolomon/src/x86_leo.rs`, `neon_leo.rs`   | the Leopard kernels of x86 and of NEON                     |
+| `rust/reedsolomon/src/x86_xor.rs`, `neon_xor.rs`   | the XOR kernels of x86 and of NEON                         |
 
 The first line of each file names this repository as the generator.
 
-The six files of the Rust crate hold the machine code of every kernel that a row, a kernel pair or a
-masked tail of the six dispatch tables of the crate names. The crate has no `sve256` table. A pair of the AVX2 table whose setting covers more than
-one piece of the work of upstream names four kernels. The pair names the two builds of the narrow
-pass and the two builds of the wide pass. Each kernel is one operand of a `core::arch::global_asm!`
-call. The bytes
-come from the same run that writes the Go files, so both languages always run the same build of a
-kernel.
+The seven table files of the Rust crate hold the machine code of every kernel that a row, a kernel pair
+or a masked tail of the dispatch tables names. The coefficient-bit rows of the `sve256` table name
+kernels of the `neon` table. `neon_sha3.rs` holds the machine code of those kernels, because the crate
+can define a symbol only once. A pair of the AVX2 table whose setting covers more than one piece of the
+work of upstream names four kernels. The pair names the two builds of the narrow pass and the two builds
+of the wide pass.
+
+Each kernel is one operand of a `core::arch::global_asm!` call. The bytes come from the same run that
+writes the Go files, so both languages always run the same build of a kernel.
 
 The label of a kernel is its entry, and the first instruction of the kernel follows it directly. LLVM
 placed the loops of a kernel for an entry aligned to 64 bytes, so the label is aligned to 64 bytes. A
@@ -154,7 +159,7 @@ call of the label is an ordinary call under the calling convention the bytes wer
 - it calls nothing;
 - it keeps every register the convention asks it to keep.
 
-A kernel reads five arguments: the coefficient argument, the list of the input shard headers, the list
+A kernel of a dispatch table reads five arguments: the coefficient argument, the list of the input shard headers, the list
 of the output shard headers, the start offset and the byte count.
 
 | Architecture | Registers              | Convention                  | Rust declaration  |
@@ -162,12 +167,20 @@ of the output shard headers, the start offset and the byte count.
 | arm64        | X0 to X4               | Arm procedure call standard | `extern "C"`      |
 | x86-64       | RDI, RSI, RDX, RCX, R8 | System V                    | `extern "sysv64"` |
 
+The other kernels take their arguments in the first of these registers, in this order:
+
+- An XOR kernel takes its buffers and then the byte count.
+- A Leopard kernel of two buffers takes the buffers, the block of the constant and the byte count.
+- A Leopard kernel of four buffers takes the list of the buffers, the block of the three constants and the
+  byte count.
+
 On Windows, `extern "C"` means the Windows convention, which passes arguments in other registers. The
 x86-64 kernels are declared `extern "sysv64"`, so the Windows build calls them correctly too.
 
 Windows commits the stack of a thread one page at a time, when code touches the guard page below the
 committed part. The kernels do not probe the stack. `lower` therefore fails for an x86-64 kernel that
-reaches more than 4096 bytes below its entry. The deepest x86-64 kernel reaches 3192 bytes.
+reaches more than 4096 bytes below its entry. The deepest x86-64 kernel reaches 4088 bytes.
 
-Each file also holds the rows and the pairs of its table. They come from the files of `rows/`, as those of
-the Go package do, so the crate and the package run the same dispatch. `lower --check` compares these files the way it compares the Go files.
+Each table file also holds the rows and the pairs of its table. They come from the files of `rows/`, as
+those of the Go package do, so the crate and the package run the same dispatch. `lower --check` compares
+the files of the crate the way it compares the Go files.

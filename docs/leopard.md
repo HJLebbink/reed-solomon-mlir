@@ -14,9 +14,13 @@ When a caller passes both Leopard options, the one it passes last decides. A sha
 `WithWorkAllocator(alloc)` makes a Leopard codec take the scratch buffers of a call from `alloc`.
 Without it, a codec reuses the buffers of its finished calls.
 
-`xtask lower` writes the generated kernels of both fields into `go/`. A file that installs a set
-of those kernels into a codec is what decides whether the codec reaches them. The package has four
-such files:
+`xtask lower` writes the generated kernels of both fields into `go/`, and the same machine code into
+the Rust crate. In the crate, `rust/reedsolomon/src/machine_leo.rs` holds the calls of the kernels, and
+`x86.rs` and `neon.rs` list the sets. `Options::codec` picks a Leopard codec there, by the same rules.
+The rest of this document describes the Go package.
+
+A file that installs a set of those kernels into a codec is what decides whether the codec reaches
+them. The package has four such files:
 
 | Codec         | Field    | What its multiplies run on                               |
 | ------------- | -------- | -------------------------------------------------------- |

@@ -1,12 +1,13 @@
 # reed-solomon-mlir
 
-A Reed-Solomon erasure codec for Go, whose inner loops are written in MLIR and compiled to machine
-code for x86-64 and arm64.
+A Reed-Solomon erasure codec for Go and for Rust, whose inner loops are written in MLIR and compiled to
+machine code for x86-64 and arm64.
 
 - `go/` is a Go package with the API of
   [`github.com/klauspost/reedsolomon`](https://github.com/klauspost/reedsolomon), called upstream
   below. A program switches to it with one line in its `go.mod`.
-- `rust/reedsolomon/` is a Rust crate that writes the same parity bytes as the Go package.
+- `rust/reedsolomon/` is a Rust crate with the same functions. It writes the same bytes as the Go
+  package.
 - `mlir/` holds the loops. The tool in `rust/xtask/` turns them into the Go assembly files of `go/`.
 
 ## Speed
@@ -57,20 +58,45 @@ upstream, such as `WithAVX2(false)`, take kernels away as upstream does.
 
 ## Use the Rust crate
 
-`rust/reedsolomon/` writes the same parity bytes as the Go package. It needs Rust 1.85 or later. Run
-its tests with `cargo test` in `rust/`. The tests need Rust 1.88 or later, because the test
-dependency `sha2` asks for it.
+Add the crate to the `Cargo.toml` of your program:
 
-The crate runs the generated kernels of the Go package on two platforms. `ReedSolomon::new` picks the
-kernel:
+    reedsolomon = { git = "https://github.com/HJLebbink/reed-solomon-mlir", tag = "go/v1.0.0" }
 
-| Platform                   | Kernel              | Tables                                      |
-| -------------------------- | ------------------- | ------------------------------------------- |
-| Linux for arm64            | `neon::NeonKernel`  | the two NEON tables                         |
-| Linux or Windows for amd64 | `x86::X86Kernel`    | GFNI 512-bit, GFNI 256-bit, AVX-512BW, AVX2 |
-| every other target         | the portable kernel | none                                        |
+The crate offers the functions of the Go package in the form that Rust programs use:
 
-`cargo xtask lower` writes the machine code into six files of the crate, so no assembler or compiler
+| Go                                                  | Rust                                                                      |
+| --------------------------------------------------- | ------------------------------------------------------------------------- |
+| `New(12, 4)`                                        | `ReedSolomon::new(12, 4)`                                                 |
+| `New(12, 4, WithCauchyMatrix())`                    | `ReedSolomon::with_options(12, 4, &Options::new().matrix(Cauchy))`        |
+| `WithLeopardGF`, `WithLeopardGF16`                  | `Options::codec`                                                          |
+| `Encode`, `Verify`, `Split`, `Join`                 | the methods of the same name                                              |
+| `Reconstruct`, `ReconstructData`, `ReconstructSome` | the methods of the same name, and `rebuild` for buffers of the caller     |
+| `EncodeIdx`, `DecodeIdx`                            | the methods of the same name, and `merge_decoded` to join two decodings   |
+| `Update`                                            | `update`, which leaves the old data shards as they are                    |
+| `NewStream`                                         | `StreamEncoder`, over `std::io::Read` and `std::io::Write`                |
+| `WithMaxGoroutines`                                 | `Options::max_threads`; the default is the thread of the caller           |
+| `LowLevel.GalMulSlice`, `GalMulSliceXor`            | `Options::kernel`, whose `code` multiplies buffers of the caller          |
+| `LowLevel.GF16Mul`, `GF16MulSliceXor`               | `gf65536::multiply`, `gf65536::multiply_slice_add`                        |
+| `WithAVX2(false)` and the other instruction sets    | `Options::avx2(false)` and the methods of the other names                 |
+| `WithWorkAllocator`, `WithAutoGoroutines`           | none: the crate reuses its buffers, and `max_threads(0)` counts the cores |
+
+The crate needs Rust 1.85 or later and no other crate. Run its tests with `cargo test` in `rust/`. The
+tests need Rust 1.88 or later, because the test dependency `sha2` asks for it.
+
+A call codes fastest where every shard starts on a cache line, which a `Vec<u8>` cannot promise.
+`ReedSolomon::alloc_aligned` hands out such shards, and `ReedSolomon::rebuild` rebuilds them in place.
+`ReedSolomon::split` starts the parity shards on a cache line where the buffer has the room.
+
+The crate runs the generated kernels of the Go package on two platforms, those of the Leopard codecs
+included. On every other target it computes in plain Rust.
+
+| Platform                   | Tables of the matrix codec                       |
+| -------------------------- | ------------------------------------------------ |
+| Linux for arm64            | SVE of 256 bits, NEON with SHA3, NEON without it |
+| Linux or Windows for amd64 | GFNI 512-bit, GFNI 256-bit, AVX-512BW, AVX2      |
+| every other target         | none                                             |
+
+`cargo xtask lower` writes the machine code into 11 files of the crate, so no assembler or compiler
 runs at build time. macOS for amd64 keeps the portable kernel, because a Mach-O object names its
 symbols with a leading underscore and the generated labels have none. `with_kernel` takes any kernel.
 [docs/lowering.md](docs/lowering.md) describes the files. The hooks that only the tests and the

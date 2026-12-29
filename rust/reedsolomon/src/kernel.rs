@@ -13,6 +13,7 @@
 //! [`ReedSolomon::new`]: crate::ReedSolomon::new
 
 use crate::gf256;
+use crate::options::IsaSet;
 
 /// The kernel that codes the shards of a block.
 ///
@@ -69,5 +70,50 @@ impl Kernel for TableKernel {
                 }
             }
         }
+    }
+}
+
+/// The fastest kernel of the running CPU that needs no instruction set of `isa_off`.
+///
+/// On Linux for arm64 it is `neon::NeonKernel`, and on Linux or Windows for amd64 it is
+/// `x86::X86Kernel`. Both run the machine code that `cargo xtask lower` wrote, and both pick their table
+/// once from the CPU features. Every other target starts with the portable kernel. macOS for amd64 is one
+/// of them, because a Mach-O object names its symbols with a leading underscore and the generated labels
+/// have none. The kernels read shard lists of 64-bit pointers, so the targets with other pointers start
+/// with the portable kernel too.
+pub(crate) fn best(isa_off: IsaSet) -> Box<dyn Kernel> {
+    #[cfg(all(
+        target_arch = "aarch64",
+        target_endian = "little",
+        target_pointer_width = "64",
+        target_os = "linux"
+    ))]
+    {
+        Box::new(crate::neon::NeonKernel::allowed(isa_off))
+    }
+    #[cfg(all(
+        target_arch = "x86_64",
+        target_pointer_width = "64",
+        any(target_os = "linux", target_os = "windows")
+    ))]
+    {
+        Box::new(crate::x86::X86Kernel::allowed(isa_off))
+    }
+    #[cfg(not(any(
+        all(
+            target_arch = "aarch64",
+            target_endian = "little",
+            target_pointer_width = "64",
+            target_os = "linux"
+        ),
+        all(
+            target_arch = "x86_64",
+            target_pointer_width = "64",
+            any(target_os = "linux", target_os = "windows")
+        ),
+    )))]
+    {
+        let _ = isa_off;
+        Box::new(TableKernel)
     }
 }

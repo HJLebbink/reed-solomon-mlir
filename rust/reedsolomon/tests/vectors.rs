@@ -12,9 +12,9 @@ mod common;
 use std::fmt::Write as _;
 
 use common::{fnv1a, Rand};
-use reedsolomon::MatrixKind;
 use reedsolomon::ReedSolomon;
 use reedsolomon::TableKernel;
+use reedsolomon::{MatrixKind, Options};
 use sha2::{Digest as _, Sha256};
 
 /// The file the Go test writes, relative to this crate.
@@ -347,7 +347,7 @@ fn encode_matches_the_go_package() {
         let encoder = ReedSolomon::with_kernel(
             header.data,
             header.parity,
-            matrix_kind(header.matrix),
+            &Options::new().matrix(matrix_kind(header.matrix)),
             Box::new(TableKernel),
         )
         .expect("the shape of a record builds");
@@ -388,7 +388,7 @@ fn reconstruct_matches_the_go_package() {
         let encoder = reedsolomon::ReedSolomon::with_kernel(
             header.data,
             header.parity,
-            matrix_kind(header.matrix),
+            &Options::new().matrix(matrix_kind(header.matrix)),
             Box::new(reedsolomon::TableKernel),
         )
         .expect("the shape of a record builds");

@@ -125,6 +125,9 @@ const LEO_HALF_BLOCK: i32 = 32;
 /// shards and no start offset.
 const LEO_ARGS: &[(&str, i32)] = &[("x_base", 0), ("y_base", 24), ("table", 48), ("x_len", 8)];
 
+/// The parameters of the Rust declaration of the same kernels, in the same order of the registers.
+const LEO_RUST: &str = "x: *mut u8, y: *mut u8, constant: *const u64, bytes: usize";
+
 /// The Go arguments of a kernel of the four-buffer butterfly, in the order of the registers of the
 /// target. The four buffers of a group reach the kernel as the slice headers of one Go `[][]byte`,
 /// and `@slice` of `common.mlir` reads those headers. The kernels of the matrix family take their
@@ -133,6 +136,10 @@ const LEO_ARGS: &[(&str, i32)] = &[("x_base", 0), ("y_base", 24), ("table", 48),
 /// count of arguments inside the five registers the calling convention of either target hands over.
 /// Four buffer pointers, the constants and the length would be six arguments.
 const LEO4_ARGS: &[(&str, i32)] = &[("shards_base", 0), ("consts", 32), ("n", 24)];
+
+/// The parameters of the Rust declaration of the same kernels. One entry of the list is as wide as a
+/// slice header of Go and starts with the pointer of its buffer, the one word the kernel reads.
+const LEO4_RUST: &str = "buffers: *const [*mut u8; 3], constants: *const u64, bytes: usize";
 
 /// The type of the constant argument of a kernel of the four-buffer butterfly: the blocks of the
 /// three field constants of a group laid end to end. The count of words is the widest block of one
@@ -170,6 +177,17 @@ pub(crate) struct LeoForm {
     pub four: bool,
     pub writes_x: &'static str,
     pub writes_y: &'static str,
+}
+
+impl LeoForm {
+    /// The parameters the Rust crate declares a kernel of the form with.
+    pub(crate) fn rust(&self) -> &'static str {
+        if self.four {
+            LEO4_RUST
+        } else {
+            LEO_RUST
+        }
+    }
 }
 
 /// The forms of the family, in the order of the avo kernels they match. The X knob of the body picks

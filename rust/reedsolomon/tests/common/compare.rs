@@ -1,6 +1,7 @@
 //! The checks that the tests of the generated kernels of both architectures share.
 //!
 //! - One call coded by the machine code and by the portable kernel.
+//! - The calls around one pass of a block loop, on shards that start at odd addresses.
 //! - One block encoded and rebuilt by a codec of each.
 //!
 //! Only `kernels.rs` and `kernels_x86.rs` include this file, each with a `#[path]` attribute, because the
@@ -11,7 +12,7 @@ use crate::common::{fnv1a, Rand};
 use reedsolomon::neon::Ran;
 #[cfg(target_arch = "x86_64")]
 use reedsolomon::x86::Ran;
-use reedsolomon::{Kernel, MatrixKind, ReedSolomon, TableKernel};
+use reedsolomon::{Kernel, Options, ReedSolomon, TableKernel};
 
 /// The count of bytes of every shard of a coding that a row or a pair is checked at. The two smallest
 /// counts lie below the block loop of every kernel whose loop is wider than they are. In that case a
@@ -73,6 +74,63 @@ pub fn compare(
     ran
 }
 
+/// The bytes on either side of a shard of [`compare_around_a_pass`] that no kernel may change.
+const GUARD: usize = 64;
+
+/// Codes calls of `inputs` by `outputs` shards whose lengths stand around one pass of `bytes` bytes, with
+/// the portable kernel and with the machine code that `generated` names. Every shard starts at an odd
+/// address of its own. Every byte has to match, those next to the outputs too.
+///
+/// `coefs` holds the coefficients of the call, and `clear` picks its form. `at` names the kernel in a
+/// failure message.
+pub fn compare_around_a_pass(
+    at: &str,
+    (inputs, outputs, bytes): (usize, usize, usize),
+    coefs: &[u8],
+    clear: bool,
+    gen: &mut Rand,
+    generated: impl Fn(&[&[u8]], &mut [&mut [u8]]) -> Ran,
+) {
+    for size in [
+        bytes - 1,
+        bytes,
+        bytes + 1,
+        2 * bytes - 1,
+        2 * bytes,
+        3 * bytes + 1,
+    ] {
+        // Shard `index` starts at an odd offset below 64 inside its guard.
+        let range = |index: usize| {
+            let start = GUARD + (2 * index + 1) % 64;
+            start..start + size
+        };
+        let sources = shards(inputs, 3 * GUARD + size, gen);
+        let views: Vec<&[u8]> = sources
+            .iter()
+            .enumerate()
+            .map(|(index, shard)| &shard[range(index)])
+            .collect();
+        let mut want = shards(outputs, 3 * GUARD + size, gen);
+        let mut have = want.clone();
+        for (buffers, portable) in [(&mut want, true), (&mut have, false)] {
+            let mut out: Vec<&mut [u8]> = buffers
+                .iter_mut()
+                .enumerate()
+                .map(|(index, shard)| &mut shard[range(inputs + index)])
+                .collect();
+            if portable {
+                TableKernel.code(coefs, &views, &mut out, clear);
+            } else {
+                generated(&views, &mut out);
+            }
+        }
+        assert!(
+            want == have,
+            "{at}: {size} bytes at odd addresses, clear {clear}"
+        );
+    }
+}
+
 /// Checks that every kernel that `kernels` builds gives the same bytes as the portable kernel. Both the
 /// encode of a 1 MiB block and the rebuild of one lost data shard of it are checked. `kernels` names
 /// each kernel by its table, and `seed` picks the bytes of the block.
@@ -82,7 +140,7 @@ pub fn a_mebiblock_codes_like_the_portable_kernel(
 ) {
     for (data, parity) in SHAPES {
         let portable =
-            ReedSolomon::with_kernel(data, parity, MatrixKind::Vandermonde, Box::new(TableKernel))
+            ReedSolomon::with_kernel(data, parity, &Options::new(), Box::new(TableKernel))
                 .expect("the shape builds");
         let mut gen = Rand { state: fnv1a(seed) };
         let payload = {
@@ -93,7 +151,7 @@ pub fn a_mebiblock_codes_like_the_portable_kernel(
         let want = encode_of(&portable, &payload);
 
         for (table, kernel) in kernels() {
-            let rs = ReedSolomon::with_kernel(data, parity, MatrixKind::Vandermonde, kernel)
+            let rs = ReedSolomon::with_kernel(data, parity, &Options::new(), kernel)
                 .expect("the shape builds");
             let at = format!(
                 "{} block of {data}+{parity}, table {table}",

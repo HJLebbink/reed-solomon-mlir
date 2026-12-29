@@ -25,7 +25,7 @@ use std::hint::black_box;
 
 use common::{fnv1a, Rand};
 use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion, Throughput};
-use reedsolomon::{MatrixKind, ReedSolomon, TableKernel};
+use reedsolomon::{Options, ReedSolomon, TableKernel};
 
 /// The size of one block of an object, in bytes.
 const BLOCK: usize = 1 << 20;
@@ -69,9 +69,8 @@ const CASES: [Case; 2] = [
 /// [`ReedSolomon::new`] starts with. A target whose default kernel is the portable kernel yields one
 /// codec, because a row of a case that only repeats another row measures nothing.
 fn codecs(data: usize, parity: usize) -> Vec<ReedSolomon> {
-    let portable =
-        ReedSolomon::with_kernel(data, parity, MatrixKind::Vandermonde, Box::new(TableKernel))
-            .expect("the shape builds");
+    let portable = ReedSolomon::with_kernel(data, parity, &Options::new(), Box::new(TableKernel))
+        .expect("the shape builds");
     let mut out = vec![portable];
     let default = ReedSolomon::new(data, parity).expect("the shape builds");
     if default.kernel_name() != out[0].kernel_name() {

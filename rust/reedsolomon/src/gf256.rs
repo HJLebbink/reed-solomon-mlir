@@ -4,7 +4,7 @@
 //! 1. Every table here is built at compile time from that polynomial. The test in `tests/vectors.rs`
 //! compares each table against the table of the Go package, which the vector file carries.
 
-/// The number of elements in the field, and the largest number of data and parity shards.
+/// The number of elements in the field, and the largest number of shards of the matrix codec.
 pub const FIELD_SIZE: usize = 256;
 
 /// The reduction polynomial without its high bit, which is where the field comes from.
@@ -97,13 +97,13 @@ pub(crate) fn gal_exp(a: u8, n: usize) -> u8 {
     EXP_TABLE[log_result]
 }
 
-/// `inv(e)` is the element that gives 1 when multiplied with e. The caller never asks for the
-/// inverse of 0, which has none, and the table answers 0 for it.
-pub(crate) fn inv(e: u8) -> u8 {
+/// `inv(e)` is the element that gives 1 when multiplied with e. The element 0 has no inverse, and the
+/// call answers 0 for it.
+pub fn inv(e: u8) -> u8 {
     INV_TABLE[usize::from(e)]
 }
 
 /// `multiply(a, b)` is the product of two field elements.
-pub(crate) fn multiply(a: u8, b: u8) -> u8 {
+pub fn multiply(a: u8, b: u8) -> u8 {
     MUL_TABLE[usize::from(a)][usize::from(b)]
 }

@@ -3,8 +3,8 @@
 //! and the errors that go with them.
 
 use reedsolomon::Error;
-use reedsolomon::MatrixKind;
 use reedsolomon::ReedSolomon;
+use reedsolomon::{MatrixKind, Options};
 
 /// The page size that decides whether the shards of a block collide in the cache, and the distance
 /// padding then puts between two shards. These are the constants of `Split` in the Go package.
@@ -93,7 +93,8 @@ fn encode_then_lose_shards_then_reconstruct_gives_the_original() {
     for (data, parity) in SHAPES {
         for &size in &SIZES {
             for kind in [MatrixKind::Vandermonde, MatrixKind::Cauchy] {
-                let rs = ReedSolomon::with_matrix(data, parity, kind).expect("the shape builds");
+                let rs = ReedSolomon::with_options(data, parity, &Options::new().matrix(kind))
+                    .expect("the shape builds");
                 let mut rng =
                     Rng(0x9E37_79B9_7F4A_7C15 ^ ((size * 131 + data * 17 + parity) as u64));
                 let mut original = block(data, parity, size, &mut rng);
@@ -331,7 +332,7 @@ fn reconstruct_data_fills_the_data_shards_only() {
 /// this where the shard size is a multiple of the page size and the buffer has the room.
 #[test]
 fn split_lays_the_shards_like_the_go_package() {
-    for (data, parity, block_len) in [(8, 4, 1usize << 20), (12, 4, 1 << 20), (5, 3, 10_000)] {
+    for (data, parity, block_len) in [(8, 4, 1usize << 20), (5, 3, 10_000)] {
         let rs = ReedSolomon::new(data, parity).expect("the shape builds");
         let per_shard = block_len.div_ceil(data);
         let gap = if per_shard >= MIN_PADDED && per_shard % PAGE == 0 {
@@ -341,6 +342,53 @@ fn split_lays_the_shards_like_the_go_package() {
         };
         assert_split_layout(&rs, block_len, rs.split_buffer_len(block_len), gap);
     }
+}
+
+/// `split` starts every parity shard on a cache line where the shard size is large and not a multiple of
+/// the line, and where the buffer has the room.
+#[test]
+fn split_starts_the_parity_shards_on_a_cache_line() {
+    let (data, parity, block_len) = (12, 4, 1usize << 20);
+    let rs = ReedSolomon::new(data, parity).expect("the shape builds");
+    let per_shard = block_len.div_ceil(data);
+    assert_ne!(per_shard % 64, 0);
+    let mut buf = vec![0xA5; rs.split_buffer_len(block_len) + 1];
+    for offset in [0, 1] {
+        let shards = rs.split(&mut buf[offset..], block_len).expect("split");
+        assert_eq!(shards.len(), data + parity);
+        for pair in shards.windows(2) {
+            assert!(pair[0].as_ptr_range().end <= pair[1].as_ptr());
+        }
+        for shard in &shards[data..] {
+            assert_eq!(shard.as_ptr() as usize % 64, 0);
+            assert!(shard.iter().all(|&byte| byte == 0));
+        }
+    }
+    // A buffer that holds only the shards keeps them back to back.
+    assert_split_layout(&rs, block_len, (data + parity) * per_shard, 0);
+}
+
+/// With `spaced_shards`, `split` moves every shard and keeps the bytes of the block.
+#[test]
+fn split_moves_every_shard_apart_on_request() {
+    let options = Options::new().spaced_shards(true);
+    let rs = ReedSolomon::with_options(8, 4, &options).expect("the shape builds");
+    let block_len = (1 << 20) - 5;
+    let payload = Rng(7).bytes(block_len);
+    let mut buf = vec![0xA5; rs.split_buffer_len(block_len)];
+    assert_eq!(buf.len(), 12 * (1 << 17) + 11 * SHARD_PAD);
+    buf[..block_len].copy_from_slice(&payload);
+    let shards = rs.split(&mut buf, block_len).expect("split");
+    for pair in shards.windows(2) {
+        let distance = pair[1].as_ptr() as usize - pair[0].as_ptr() as usize;
+        assert_eq!(distance, (1 << 17) + SHARD_PAD);
+    }
+    assert!(shards[7][(1 << 17) - 5..].iter().all(|&byte| byte == 0));
+    assert!(shards[8..].iter().all(|s| s.iter().all(|&byte| byte == 0)));
+    let views: Vec<&[u8]> = shards.iter().map(|shard| &shard[..]).collect();
+    let mut joined = vec![0u8; block_len];
+    rs.join(&mut joined, &views, block_len).expect("join");
+    assert!(joined == payload);
 }
 
 /// `split` keeps the shards back to back in three cases.
@@ -519,8 +567,14 @@ fn join_returns_the_block_and_reports_short_input() {
             Err(Error::TooFewShards)
         );
         // A shard the reader lost holds no bytes, which is what `reconstruct_data` is for.
-        let mut short = views.clone();
-        short[0] = &[];
+        let mut lost = views.clone();
+        lost[0] = &[];
+        assert_eq!(
+            rs.join(&mut out, &lost, block_len),
+            Err(Error::ReconstructRequired)
+        );
+        // Shards that are too short together cannot hold the block.
+        let short: Vec<&[u8]> = views.iter().map(|shard| &shard[..1]).collect();
         assert_eq!(rs.join(&mut out, &short, block_len), Err(Error::ShortData));
         // The destination has to hold the bytes the call asks for.
         let mut tiny = vec![0u8; block_len - 1];
@@ -626,10 +680,19 @@ fn calls_report_a_shard_list_that_does_not_fit() {
 fn new_refuses_the_shapes_the_field_cannot_hold() {
     assert_eq!(ReedSolomon::new(0, 1).err(), Some(Error::InvalidShardCount));
     assert_eq!(
-        ReedSolomon::new_cauchy(0, 3).err(),
+        ReedSolomon::with_options(0, 3, &Options::new().matrix(MatrixKind::Cauchy)).err(),
         Some(Error::InvalidShardCount)
     );
-    assert_eq!(ReedSolomon::new(200, 57).err(), Some(Error::TooManyShards));
+    assert_eq!(ReedSolomon::new(65536, 1).err(), Some(Error::TooManyShards));
+    assert_eq!(
+        ReedSolomon::new(257, 0).err(),
+        Some(Error::InvalidShardCount)
+    );
+    assert_eq!(
+        ReedSolomon::with_kernel(200, 57, &Options::new(), Box::new(reedsolomon::TableKernel))
+            .err(),
+        Some(Error::TooManyShards)
+    );
     // The sum of these two counts leaves the range of a usize.
     for (data, parity) in [(1, usize::MAX), (4, usize::MAX - 3), (usize::MAX, 1)] {
         assert_eq!(
@@ -637,7 +700,8 @@ fn new_refuses_the_shapes_the_field_cannot_hold() {
             Some(Error::TooManyShards)
         );
         assert_eq!(
-            ReedSolomon::new_cauchy(data, parity).err(),
+            ReedSolomon::with_options(data, parity, &Options::new().matrix(MatrixKind::Cauchy))
+                .err(),
             Some(Error::TooManyShards)
         );
     }
@@ -699,16 +763,21 @@ fn new_refuses_the_shapes_the_field_cannot_hold() {
 
     // The two matrices of a shape differ, which is what the option of the Go package does.
     let default = ReedSolomon::new(5, 3).expect("the shape builds");
-    let cauchy = ReedSolomon::new_cauchy(5, 3).expect("the shape builds");
+    let cauchy = ReedSolomon::with_options(5, 3, &Options::new().matrix(MatrixKind::Cauchy))
+        .expect("the shape builds");
     assert_ne!(
         default.matrix_row(5),
         cauchy.matrix_row(5),
         "the Cauchy matrix is the default matrix"
     );
     for index in 0..5 {
-        assert_eq!(default.matrix_row(index)[index], 1, "the data row {index}");
         assert_eq!(
-            cauchy.matrix_row(index)[index],
+            default.matrix_row(index).unwrap()[index],
+            1,
+            "the data row {index}"
+        );
+        assert_eq!(
+            cauchy.matrix_row(index).unwrap()[index],
             1,
             "the Cauchy data row {index}"
         );

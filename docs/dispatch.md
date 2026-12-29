@@ -31,11 +31,12 @@ option takes away.
 | `nosha3`   | `gf256NeonNoSHA3Rows` | arm64        | Advanced SIMD without SHA3                    |
 
 The Features column is the gate of the table. `detectCPU` of `go/galois_cpu_amd64.go` asks the CPU for
-these features, and `Table::ready` of `rust/reedsolomon/src/x86.rs` asks for the same. The two AVX-512
-tables ask for BMI1 and BMI2 beside their AVX-512 features, because the masked tail of one of their
-kernels shifts and masks with those two sets. No kernel of the two narrower tables runs either set, so
-their gate stays as it is. `go/galois_gf256_gate_test.go` checks the column against the machine code of
-the kernels, and it fails a kernel that reaches an instruction of a feature its gate leaves out.
+these features, and `Table::ready` of `rust/reedsolomon/src/x86.rs` asks for the same. On arm64,
+`go/galois_cpu_linux_arm64.go` and `Table::ready` of `rust/reedsolomon/src/neon.rs` do so. The two
+AVX-512 tables ask for BMI1 and BMI2 beside their AVX-512 features, because the masked tail of one of
+their kernels shifts and masks with those two sets. No kernel of the two narrower tables runs either
+set, so their gate stays as it is. `go/galois_gf256_gate_test.go` checks the column against the machine
+code of the kernels, and it fails a kernel that reaches an instruction of a feature its gate leaves out.
 
 The files of `rows/` list the rows, one file per target and one line per row. `xtask lower` reads them,
 writes the kernels they name and no others, and writes the tables of the Go package and of the Rust
@@ -328,4 +329,4 @@ through groups. [COMPARISON.md](../COMPARISON.md) holds the speed of these calls
 - A coefficient-bit kernel computes only the default parity matrix of its shape.
 - The SVE kernels run on registers of 256 bits only. A CPU with SVE registers of 128 or 512 bits runs
   NEON kernels.
-- The Leopard codecs, the XOR kernels and the Rust crate have no SVE kernels.
+- The Leopard codecs and the XOR kernels have no SVE kernels.

@@ -1,9 +1,63 @@
 //! The coding matrices of the codec and the arithmetic over them.
 //!
-//! Both matrices here are the ones the Go package builds for the same shape, so the two codecs
-//! agree on every parity byte. The tests compare them against the vectors the Go package wrote.
+//! Every matrix here is the one the Go package builds for the same shape and the same options, so the two
+//! codecs agree on every parity byte. The tests compare them against records the Go package wrote.
 
 use crate::gf256;
+use crate::{Error, Options};
+
+/// Which coding matrix a codec builds, which decides the parity bytes and the recovery of a shape. The
+/// Go package offers the same matrices as options of `New`.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum MatrixKind {
+    /// The default matrix of the Go package: a Vandermonde matrix scaled so that its top square
+    /// became the identity.
+    #[default]
+    Vandermonde,
+    /// The Cauchy matrix of the Go option `WithCauchyMatrix`: the identity on top of a Cauchy
+    /// matrix.
+    Cauchy,
+    /// The matrix of the PAR1 format, which the Go option `WithPAR1Matrix` asks for. Its first parity
+    /// shard is the binary exclusive-or of the data shards. Some sets of lost shards have no rebuild
+    /// with this matrix, which a rebuild answers with [`Error::SingularMatrix`].
+    Par1,
+    /// The matrix of the Jerasure library, which the Go option `WithJerasureMatrix` asks for. Its first
+    /// parity shard is the binary exclusive-or of the data shards.
+    Jerasure,
+}
+
+/// The coding matrix of a shape as `options` chose it, the data rows above the parity rows. The rows of
+/// the caller decide first, then the row of ones of a shape with one parity shard, then the matrix kind.
+pub(crate) fn coding_matrix(
+    options: &Options,
+    data_shards: usize,
+    total_shards: usize,
+) -> Result<Matrix, Error> {
+    let parity_shards = total_shards - data_shards;
+    if parity_shards == 0 {
+        return Ok(identity(data_shards));
+    }
+    if let Some(rows) = &options.custom_matrix {
+        let mut matrix = identity(data_shards);
+        for index in 0..parity_shards {
+            let row = rows.get(index).and_then(|row| row.get(..data_shards));
+            matrix.push(row.ok_or(Error::CustomMatrixTooSmall)?.to_vec());
+        }
+        return Ok(matrix);
+    }
+    if options.fast_one_parity && parity_shards == 1 {
+        let mut matrix = identity(data_shards);
+        matrix.push(vec![1; data_shards]);
+        return Ok(matrix);
+    }
+    match options.matrix {
+        MatrixKind::Vandermonde => build_matrix(data_shards, total_shards),
+        MatrixKind::Cauchy => Some(build_matrix_cauchy(data_shards, total_shards)),
+        MatrixKind::Par1 => Some(build_matrix_par1(data_shards, total_shards)),
+        MatrixKind::Jerasure => build_matrix_jerasure(data_shards, total_shards),
+    }
+    .ok_or(Error::SingularMatrix)
+}
 
 /// A matrix of field elements, one `Vec` per row.
 pub(crate) type Matrix = Vec<Vec<u8>>;
@@ -36,7 +90,7 @@ fn identity(size: usize) -> Matrix {
 /// and only the rows below it are multiplied.
 ///
 /// It returns `None` when the top square cannot be inverted.
-pub(crate) fn build_matrix(data_shards: usize, total_shards: usize) -> Option<Matrix> {
+fn build_matrix(data_shards: usize, total_shards: usize) -> Option<Matrix> {
     let vm = vandermonde(total_shards, data_shards);
     let top: Vec<&[u8]> = vm[..data_shards].iter().map(Vec::as_slice).collect();
     let top_inv = invert(&top)?;
@@ -48,7 +102,7 @@ pub(crate) fn build_matrix(data_shards: usize, total_shards: usize) -> Option<Ma
 /// `build_matrix_cauchy(data_shards, total_shards)` returns the coding matrix of the Cauchy variant.
 /// The matrix is the identity on top of a Cauchy matrix. The entry of the Cauchy matrix at r and c is
 /// 1 over the exclusive-or of r and c.
-pub(crate) fn build_matrix_cauchy(data_shards: usize, total_shards: usize) -> Matrix {
+fn build_matrix_cauchy(data_shards: usize, total_shards: usize) -> Matrix {
     let mut matrix = identity(data_shards);
     for r in data_shards..total_shards {
         matrix.push(
@@ -58,6 +112,76 @@ pub(crate) fn build_matrix_cauchy(data_shards: usize, total_shards: usize) -> Ma
         );
     }
     matrix
+}
+
+/// `build_matrix_par1(data_shards, total_shards)` returns the coding matrix of the PAR1 format. The
+/// matrix is the identity on top of a transposed Vandermonde matrix whose bases start at one: column c
+/// holds the powers of c plus one, from the power of zero down.
+fn build_matrix_par1(data_shards: usize, total_shards: usize) -> Matrix {
+    let mut matrix = identity(data_shards);
+    for power in 0..total_shards - data_shards {
+        matrix.push(
+            (1..=data_shards)
+                .map(|base| gf256::gal_exp(base as u8, power))
+                .collect(),
+        );
+    }
+    matrix
+}
+
+/// `build_matrix_jerasure(data_shards, total_shards)` returns the coding matrix of the Jerasure library.
+/// The matrix starts as a Vandermonde matrix with a unit row at its head and at its foot. Column
+/// operations bring its top square to the identity. The first parity row and the first column of the
+/// parity rows are then scaled to ones.
+///
+/// It returns `None` where a pivot or a divisor is zero, which no Vandermonde matrix of the field has.
+fn build_matrix_jerasure(data_shards: usize, total_shards: usize) -> Option<Matrix> {
+    let mut vm = vandermonde(total_shards, data_shards);
+    vm[0].fill(0);
+    vm[0][0] = 1;
+    vm[total_shards - 1].fill(0);
+    vm[total_shards - 1][data_shards - 1] = 1;
+
+    for i in 0..data_shards {
+        let pivot = (i..total_shards).find(|&row| vm[row][i] != 0)?;
+        vm.swap(i, pivot);
+        // Scaling column i takes the diagonal entry to 1.
+        let scale = gf256::inv(vm[i][i]);
+        for row in &mut vm {
+            row[i] = gf256::multiply(row[i], scale);
+        }
+        // Adding a multiple of column i to every other column empties row i beside its pivot.
+        let factors = vm[i].clone();
+        for row in &mut vm {
+            let value = row[i];
+            for (j, &factor) in factors.iter().enumerate() {
+                if j != i {
+                    row[j] ^= gf256::multiply(factor, value);
+                }
+            }
+        }
+    }
+
+    let (_, parity) = vm.split_at_mut(data_shards);
+    let divisors = parity[0].clone();
+    if divisors.contains(&0) {
+        return None;
+    }
+    for row in parity.iter_mut() {
+        for (value, &divisor) in row.iter_mut().zip(&divisors) {
+            *value = gf256::multiply(*value, gf256::inv(divisor));
+        }
+    }
+    for row in &mut parity[1..] {
+        if row[0] == 0 {
+            return None;
+        }
+        let scale = gf256::inv(row[0]);
+        for value in row {
+            *value = gf256::multiply(*value, scale);
+        }
+    }
+    Some(vm)
 }
 
 /// `multiply_matrices(left, right)` is the product of the rows of `left` with a matrix over the

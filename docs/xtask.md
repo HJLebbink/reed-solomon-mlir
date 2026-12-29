@@ -5,13 +5,13 @@
 
 ## Commands
 
-| Command   | What it does                                                                                                    |
-| --------- | --------------------------------------------------------------------------------------------------------------- |
-| `lower`   | writes the 26 generated files, 20 into `go/` and six into `rust/reedsolomon/src/`; `--check` only compares them |
-| `test`    | checks the Rust workspace, or with `--out` the Go package                                                       |
-| `vectors` | writes the vector file of the Rust crate again, from upstream                                                   |
-| `bench`   | times the benchmarks of `go/` against another tree or against upstream                                          |
-| `search`  | finds the fastest kernel variant per shape: `gen`, `pick`, `net`, `clean`                                       |
+| Command   | What it does                                                                                                   |
+| --------- | -------------------------------------------------------------------------------------------------------------- |
+| `lower`   | writes the 31 generated files, 20 into `go/` and 11 into `rust/reedsolomon/src/`; `--check` only compares them |
+| `test`    | checks the Rust workspace, or with `--out` the Go package                                                      |
+| `vectors` | writes the vector file of the Rust crate again, from upstream                                                  |
+| `bench`   | times the benchmarks of `go/` against another tree or against upstream                                         |
+| `search`  | finds the fastest kernel variant per shape: `gen`, `pick`, `net`, `clean`                                      |
 
 ### `lower`
 
@@ -22,9 +22,8 @@
     cargo xtask lower --check         # fails, naming each file, when either side differs
     cargo xtask lower --out <dir>     # writes the Go files into another checkout of the package
 
-`--leo` lowers the Leopard kernels only, and leaves the six Rust files of the crate as they stand.
-The six Rust files of a full run always go into `rust/reedsolomon/src/` of this worktree, also with
-`--out`.
+`--leo` lowers the Leopard kernels only, and leaves the files of the other kernels as they stand. The
+Rust files of a run always go into `rust/reedsolomon/src/` of this worktree, also with `--out`.
 
 ### `test`
 

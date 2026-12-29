@@ -19,22 +19,17 @@
 //! The kernels of arm64 and of x86-64 take the same five arguments and differ only in the calling
 //! convention, which [`KernelFn`] names. A build holds the tables of one architecture only.
 
-// Only this module calls the generated machine code, so only this module allows the `unsafe` the crate denies.
-// Every `unsafe` block names the invariant its call rests on.
+// Only this module, `machine_leo` and `machine_xor` call the generated machine code, so only they allow the
+// `unsafe` the crate denies. Every `unsafe` block names the invariant its call rests on.
 #![allow(unsafe_code)]
 
+use crate::constant::{gfni_word, nibble_words};
 use crate::gf256::MUL_TABLE;
 use crate::kernel::TableKernel;
+use crate::options::IsaSet;
 use crate::Kernel;
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
-
-/// The bytes of the argument word of one coefficient of a GFNI kernel. The word holds the 8x8 bit
-/// matrix that the affine transform of the kernel multiplies with.
-const GFNI_WORD: usize = 8;
-
-/// The bytes of one nibble table: the 16 entries a shuffle looks one nibble up in.
-const NIBBLE_TABLE: usize = 16;
 
 /// A grouped coding cuts a shape into groups of at most this many inputs and outputs, the width of the grid.
 const GROUP_MAX: usize = 10;
@@ -49,7 +44,27 @@ pub struct SliceHeader {
     cap: usize,
 }
 
-/// The signature every generated kernel of the two NEON tables is entered with, in the Arm procedure call
+impl SliceHeader {
+    /// The entry of a shard that the kernel only reads.
+    fn input(shard: &[u8]) -> Self {
+        Self {
+            base: shard.as_ptr() as *mut u8,
+            len: shard.len(),
+            cap: shard.len(),
+        }
+    }
+
+    /// The entry of a shard that the kernel writes.
+    fn output(shard: &mut [u8]) -> Self {
+        Self {
+            base: shard.as_mut_ptr(),
+            len: shard.len(),
+            cap: shard.len(),
+        }
+    }
+}
+
+/// The signature every generated kernel of the three arm64 tables is entered with, in the Arm procedure call
 /// standard. The crate tests use it, and it may change in any release.
 #[cfg(target_arch = "aarch64")]
 #[doc(hidden)]
@@ -120,6 +135,46 @@ pub(crate) struct Kernels {
     /// The vector length, in bytes, that the kernels build nibble blocks at, or 0 where they read the GFNI word
     /// instead.
     pub nibble: usize,
+    /// The instruction sets the kernels are built with. A codec whose caller took one of them away skips the
+    /// table.
+    pub needs: IsaSet,
+}
+
+impl Kernels {
+    /// The 64-bit words the argument of one coefficient takes: the affine matrix of a GFNI kernel, or the two
+    /// nibble tables of the other family, each as long as a vector.
+    fn words(&self) -> usize {
+        match self.nibble {
+            0 => 1,
+            vector_len => 2 * vector_len / size_of::<u64>(),
+        }
+    }
+}
+
+/// The bytes an SVE register of the calling thread holds, or 0 on a CPU without SVE.
+///
+/// Linux keeps the length per thread, and a new thread takes the length of the thread that started it. One
+/// answer therefore holds for every thread of a program that never sets the length itself.
+#[cfg(target_arch = "aarch64")]
+pub(crate) fn sve_bytes() -> usize {
+    /// # Safety
+    ///
+    /// The CPU has SVE.
+    #[target_feature(enable = "sve")]
+    unsafe fn count_bytes() -> usize {
+        let bytes: usize;
+        // SAFETY: the caller proved that the CPU has SVE. CNTB writes the register length into the one register
+        // it names, and it touches no memory, no stack and no flag.
+        unsafe {
+            std::arch::asm!("cntb {}", out(reg) bytes, options(pure, nomem, nostack, preserves_flags));
+        }
+        bytes
+    }
+    if !std::arch::is_aarch64_feature_detected!("sve") {
+        return 0;
+    }
+    // SAFETY: the line above proved that the CPU has SVE.
+    unsafe { count_bytes() }
 }
 
 /// What coded a call that a test handed one row or one pair. The crate tests use it, and it may change in any
@@ -569,11 +624,7 @@ fn call_width(inputs: &[&[u8]], outputs: &[&mut [u8]]) -> Option<usize> {
 fn headers_in(inputs: &[&[u8]]) -> Vec<SliceHeader> {
     inputs
         .iter()
-        .map(|shard| SliceHeader {
-            base: shard.as_ptr() as *mut u8,
-            len: shard.len(),
-            cap: shard.len(),
-        })
+        .map(|shard| SliceHeader::input(shard))
         .collect()
 }
 
@@ -581,11 +632,7 @@ fn headers_in(inputs: &[&[u8]]) -> Vec<SliceHeader> {
 fn headers_out(outputs: &mut [&mut [u8]]) -> Vec<SliceHeader> {
     outputs
         .iter_mut()
-        .map(|shard| SliceHeader {
-            base: shard.as_mut_ptr(),
-            len: shard.len(),
-            cap: shard.len(),
-        })
+        .map(|shard| SliceHeader::output(shard))
         .collect()
 }
 
@@ -749,9 +796,9 @@ fn coefs_zero(
 }
 
 /// The coefficient argument a generated kernel reads, in the form the table names. The argument of
-/// `coefs[(out_from + i) * stride + in_from + j]` sits at entry `j * outputs + i`. A GFNI table keeps one
-/// [`GFNI_WORD`] of affine matrix in that entry, and the other family keeps one nibble block of twice the
-/// vector length. `stride` is the count of inputs of the coding.
+/// `coefs[(out_from + i) * stride + in_from + j]` sits at entry `j * outputs + i`. A GFNI table keeps one word of
+/// affine matrix in that entry, and the other family keeps one nibble block of twice the vector length. `stride`
+/// is the count of inputs of the coding.
 fn argument(
     kernels: &Kernels,
     coefs: &[u8],
@@ -761,68 +808,53 @@ fn argument(
     outputs: usize,
     out_from: usize,
 ) -> Vec<u64> {
-    let per_coef = match kernels.nibble {
-        0 => 1,
-        vector_len => 2 * vector_len / GFNI_WORD,
-    };
+    let per_coef = kernels.words();
     let mut matrix = vec![0u64; inputs * outputs * per_coef];
-    let mut block = vec![0u8; 2 * kernels.nibble];
     for i in 0..outputs {
         for j in 0..inputs {
-            let coef = coefs[(out_from + i) * stride + in_from + j];
+            let row = &MUL_TABLE[usize::from(coefs[(out_from + i) * stride + in_from + j])];
+            let product = |byte: u8| row[usize::from(byte)];
             let at = (j * outputs + i) * per_coef;
-            if kernels.nibble == 0 {
-                matrix[at] = gfni_word(coef);
-                continue;
-            }
-            table_block(coef, kernels.nibble, &mut block);
-            for (word, chunk) in block.chunks_exact(GFNI_WORD).enumerate() {
-                let eight = chunk
-                    .try_into()
-                    .expect("the block of a coefficient holds whole words");
-                matrix[at + word] = u64::from_le_bytes(eight);
+            match kernels.nibble {
+                0 => matrix[at] = gfni_word(product),
+                _ => nibble_words(product, &mut matrix[at..at + per_coef]),
             }
         }
     }
     matrix
 }
 
-/// The 8x8 bit matrix of the multiply by `coef`, in the form the affine transform of a GFNI kernel reads. Counted
-/// from the high byte, byte `k` holds the input bits whose product reaches output bit `k`. The word of 1 is the
-/// identity 0x0102040810204080, and that of 2 is 0x8001828488102040.
-fn gfni_word(coef: u8) -> u64 {
-    let row = &MUL_TABLE[usize::from(coef)];
-    let mut basis = [0u8; 8];
-    for bit in 0..8 {
-        basis[bit] = row[1usize << bit];
+/// Writes the products of `input` with one constant over `output`, with the kernel of the shape 1x1 of the grid
+/// of `kernels`. `constant` is the argument of the constant, in the form the table names. The call codes the whole
+/// passes that the shorter buffer holds and answers their bytes. The caller codes the rest.
+///
+/// The CPU must be able to run `kernels`. The sets of `machine_leo` name this call beside the check of the CPU.
+pub(crate) fn multiply_one(
+    kernels: &Kernels,
+    constant: &[u64],
+    input: &[u8],
+    output: &mut [u8],
+) -> usize {
+    let pair = kernels
+        .pairs
+        .iter()
+        .find(|pair| pair.inputs == 1 && pair.outputs == 1)
+        .expect("the grid holds the shape 1x1");
+    assert!(
+        constant.len() >= kernels.words(),
+        "the constant of another table"
+    );
+    let bytes = input.len().min(output.len());
+    let whole = bytes - bytes % pair.bytes;
+    if whole != 0 {
+        let input = SliceHeader::input(input);
+        let mut output = SliceHeader::output(output);
+        // SAFETY: both buffers hold at least `whole` bytes, and the kernel touches no byte above that count. Each
+        // list holds the one entry the shape asks for, and `constant` holds the argument of its one coefficient.
+        // The caller proved that the CPU runs the table. The rest is as in `run_plan`.
+        unsafe { (pair.kernel)(constant.as_ptr().cast(), &input, &mut output, 0, whole) }
     }
-    let mut word = 0u64;
-    for k in 0..8 {
-        let mut bits = 0u8;
-        for (bit, product) in basis.iter().enumerate() {
-            if product & (1 << (7 - k)) != 0 {
-                bits |= 1 << bit;
-            }
-        }
-        word |= u64::from(bits) << (8 * k);
-    }
-    word
-}
-
-/// Fills `block` with the two nibble tables of a multiply by `coef`. The low-nibble table is repeated across the
-/// `vector_len` bytes at the head of the block, and the high-nibble table across the `vector_len` bytes after
-/// it. The table of a nibble sits in every 16-byte copy of the half that nibble is looked up in. A data vector
-/// of the wider target spans more than the half the other target reads.
-fn table_block(coef: u8, vector_len: usize, block: &mut [u8]) {
-    let row = &MUL_TABLE[usize::from(coef)];
-    for nibble in 0..NIBBLE_TABLE {
-        let low = row[nibble];
-        let high = row[nibble << 4];
-        for at in (nibble..vector_len).step_by(NIBBLE_TABLE) {
-            block[at] = low;
-            block[vector_len + at] = high;
-        }
-    }
+    whole
 }
 
 /// The tests of the plan cache: the two bounds and the rule that drops the plan kept longest. A test asks a
@@ -891,6 +923,7 @@ mod tests {
         rows: &ROWS,
         pairs: &[],
         nibble: 0,
+        needs: IsaSet::AVX2,
     };
 
     /// The dispatch of the fixture table.

@@ -114,9 +114,9 @@ pub(crate) struct Paths {
     pub out: String,
     pub nets: String,
     pub work: String,
-    /// The source directory of the Rust crate that holds the generated kernels of the six dispatch
-    /// tables. An empty name takes the directory of this repository, because this repository holds
-    /// the crate that reads those kernels. The `--out` flag moves the Go package alone.
+    /// The source directory of the Rust crate that holds the generated kernels of the crate. An empty
+    /// name takes the directory of this repository, because this repository holds the crate that reads
+    /// those kernels. The `--out` flag moves the Go package alone.
     pub rust: String,
 }
 
@@ -323,21 +323,19 @@ fn write_pairs(pairs: &[GenPair], dir: &Path) -> Result<Vec<String>, String> {
 
 /// Lowers every kernel of `built` into the pair that the index of that kernel names, and writes both
 /// files of every pair into `dir`. The return holds the names of those files and the count of
-/// kernels. The families whose kernels have no slice entry end their run with this. Where `keep`
-/// names the kernels the Rust crate reads, this run also puts the machine code of each named kernel
-/// into the map that `keep` carries.
+/// kernels. The families whose kernels have no slice entry end their run with this. The run also puts the
+/// machine code of every kernel that `want` names into `codes`, for the Rust crate.
 fn write_built(
     pairs: &mut [GenPair],
     built: &[(usize, Kernel)],
     dir: &Path,
     d: &Lowering,
-    keep: Option<(&HashSet<String>, &mut HashMap<String, rustasm::Machine>)>,
+    want: &HashSet<String>,
+    codes: &mut HashMap<String, rustasm::Machine>,
 ) -> Result<(Vec<String>, usize), String> {
     let jobs: Vec<(usize, &Kernel)> = built.iter().map(|(at, k)| (*at, k)).collect();
     let parts = d.gen_all(&jobs)?;
-    if let Some((want, codes)) = keep {
-        keep_codes(codes, want, &jobs, &parts);
-    }
+    keep_codes(codes, want, &jobs, &parts);
     append_parts(pairs, &jobs, &parts);
     write_pairs(pairs, dir).map(|names| (names, built.len()))
 }
@@ -377,8 +375,7 @@ pub(crate) struct GenFile {
 pub(crate) enum Package {
     /// The Go package of `--out`.
     Go,
-    /// The source directory of the Rust crate that holds the machine code of the six dispatch tables
-    /// the crate runs.
+    /// The source directory of the Rust crate that holds the machine code the crate runs.
     Rust,
 }
 
@@ -441,11 +438,12 @@ impl LowerCmd {
             file_names(&files).join(", ")
         ));
         if self.leo {
-            // The command writes the Leopard pair alone, so the files of the other families keep the
-            // bytes already on disk.
+            // The command writes the files of the Leopard family alone, so the files of the other
+            // families keep the bytes already on disk.
             x.note(
                 "left alone: the galois_gf256, galois_gf256_dispatch_small, galois_gf256cbit and \
-                    galois_xor files of both architectures, and the generated kernels of the Rust crate",
+                    galois_xor files of both architectures, and the files of the Rust crate that hold \
+                    other kernels",
             );
         }
         Ok(())
@@ -474,30 +472,34 @@ impl LowerCmd {
             PathBuf::from(&paths.mlir),
             steps.to_path_buf(),
         );
-        if self.leo {
-            let (names, count) = self.lower_leo(x, go_dir, &d)?;
-            return Ok((into_files(names, Package::Go), count));
-        }
-        // Six of the dispatch tables name every kernel the Rust crate reads. The crate has no SVE table.
-        let tables = rustasm::tables();
-        let want = rustasm::wanted(&tables);
         let mut codes: HashMap<String, rustasm::Machine> = HashMap::new();
+        if self.leo {
+            let crate_files = rustasm::leo_files();
+            let want = rustasm::wanted(&crate_files);
+            let (names, count) = self.lower_leo(x, go_dir, &d, &want, &mut codes)?;
+            let mut files = into_files(names, Package::Go);
+            let rnames = rustasm::write(&crate_files, &codes, rust_dir)?;
+            files.extend(into_files(rnames, Package::Rust));
+            return Ok((files, count));
+        }
+        let crate_files = rustasm::files()?;
+        let want = rustasm::wanted(&crate_files);
         let (names, count) = self.lower_table(x, go_dir, &d, &want, &mut codes)?;
         let mut files = into_files(names, Package::Go);
         let (cnames, ccount) = self.lower_cbit(x, go_dir, &d, &paths.nets, &want, &mut codes)?;
         files.extend(into_files(cnames, Package::Go));
-        let (lnames, lcount) = self.lower_leo(x, go_dir, &d)?;
+        let (lnames, lcount) = self.lower_leo(x, go_dir, &d, &want, &mut codes)?;
         files.extend(into_files(lnames, Package::Go));
-        let (xnames, xcount) = self.lower_xor(x, go_dir, &d)?;
+        let (xnames, xcount) = self.lower_xor(x, go_dir, &d, &want, &mut codes)?;
         files.extend(into_files(xnames, Package::Go));
-        let rnames = rustasm::write(&tables, &codes, rust_dir)?;
+        let rnames = rustasm::write(&crate_files, &codes, rust_dir)?;
         if !self.check {
             x.step(&format!(
-                "{} of the Rust crate: {} kernels of the six dispatch tables, the deepest x86 kernel of \
-                 them reaching {deepest} bytes of stack below its entry",
+                "{} of the Rust crate: {} kernels, the deepest x86 kernel of them reaching {deepest} \
+                 bytes of stack below its entry",
                 rnames.join(", "),
                 codes.len(),
-                deepest = rustasm::deepest_x86(&tables, &codes)
+                deepest = rustasm::deepest_x86(&crate_files, &codes)
             ));
         }
         files.extend(into_files(rnames, Package::Rust));
@@ -601,7 +603,7 @@ impl LowerCmd {
     /// one kind and every setting of the U knob of one shape therefore share one network. A committed
     /// network in the nets directory is the network a search found for that shape and kind, and the
     /// shape takes it. The machine code of every kernel that `want` names is kept in `codes` for the
-    /// Rust crate. A coefficient-bit row of any of the six dispatch tables names a kernel of that map.
+    /// Rust crate. A coefficient-bit row of any of the dispatch tables names a kernel of that map.
     fn lower_cbit(
         &self,
         x: &Out,
@@ -638,13 +640,21 @@ impl LowerCmd {
                 }
             }
         }
-        write_built(&mut pairs, &built, dir, d, Some((want, codes)))
+        write_built(&mut pairs, &built, dir, d, want, codes)
     }
 
     /// Writes the kernels of the Leopard family into `dir`, into one pair of files per architecture
     /// beside the pairs of the other families. The forms of a family are those of its field, and the
-    /// two NEON targets of a field write the pair of files of arm64 one after the other.
-    fn lower_leo(&self, x: &Out, dir: &Path, d: &Lowering) -> Result<(Vec<String>, usize), String> {
+    /// two NEON targets of a field write the pair of files of arm64 one after the other. The machine code
+    /// of every kernel that `want` names is kept in `codes` for the Rust crate.
+    fn lower_leo(
+        &self,
+        x: &Out,
+        dir: &Path,
+        d: &Lowering,
+        want: &HashSet<String>,
+        codes: &mut HashMap<String, rustasm::Machine>,
+    ) -> Result<(Vec<String>, usize), String> {
         let mut pairs: Vec<GenPair> = Vec::new();
         let mut built: Vec<(usize, Kernel)> = Vec::new();
         for f in LEO_FAMILIES {
@@ -678,13 +688,21 @@ impl LowerCmd {
                 built.push((at, k));
             }
         }
-        write_built(&mut pairs, &built, dir, d, None)
+        write_built(&mut pairs, &built, dir, d, want, codes)
     }
 
     /// Writes the kernels of the binary XOR family into `dir`, into one pair of files per architecture
     /// beside the pairs of the other families. The two forms of a target and the settings of its U knob
-    /// are lowered one after the other into the pair of files of its architecture.
-    fn lower_xor(&self, x: &Out, dir: &Path, d: &Lowering) -> Result<(Vec<String>, usize), String> {
+    /// are lowered one after the other into the pair of files of its architecture. The machine code of
+    /// every kernel that `want` names is kept in `codes` for the Rust crate.
+    fn lower_xor(
+        &self,
+        x: &Out,
+        dir: &Path,
+        d: &Lowering,
+        want: &HashSet<String>,
+        codes: &mut HashMap<String, rustasm::Machine>,
+    ) -> Result<(Vec<String>, usize), String> {
         let mut pairs: Vec<GenPair> = Vec::new();
         let mut built: Vec<(usize, Kernel)> = Vec::new();
         for f in XOR_FAMILIES {
@@ -712,7 +730,7 @@ impl LowerCmd {
                 built.push((at, k));
             }
         }
-        write_built(&mut pairs, &built, dir, d, None)
+        write_built(&mut pairs, &built, dir, d, want, codes)
     }
 
     /// Lowers into a directory of the run and returns the line of the status for a run that passed. It
@@ -1576,7 +1594,7 @@ affine.for %hw = 0 to 9 { // gf256:forK
                 .collect();
             runs.push(files);
         }
-        assert_eq!(runs[0].len(), 26, "the files the command writes");
+        assert_eq!(runs[0].len(), 31, "the files the command writes");
         assert_ne!(dirs[0], dirs[1], "both runs were given one work directory");
         assert_eq!(
             runs[0].len(),

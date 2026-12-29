@@ -5,14 +5,16 @@
 //! module `machine` picks and runs the kernels of a coding. A coding walks the tables the CPU runs in
 //! the order of the Go package.
 
-use crate::machine::{Dispatch, Kernels};
+use crate::machine::{multiply_one, Dispatch, Kernels};
+use crate::machine_leo::{Form, Fours, LeoKernels, Multiply};
+use crate::machine_xor::XorKernels;
+use crate::options::IsaSet;
 use crate::Kernel;
 
 pub use crate::machine::{KernelFn, Pair, Ran, Row, SliceHeader};
 
-// Each generated file imports the types of its rows, its pairs and its shard headers in one line. Its
-// machine code stands in `global_asm!`, which the `unsafe_code` lint of the crate rejects, so these modules
-// allow it.
+// The machine code of each generated file stands in `global_asm!`, which the `unsafe_code` lint of the crate
+// rejects, so these modules allow it.
 #[path = "x86_avx2.rs"]
 #[allow(unsafe_code)]
 mod avx2;
@@ -25,6 +27,12 @@ mod gfni256;
 #[path = "x86_gfni512.rs"]
 #[allow(unsafe_code)]
 mod gfni512;
+#[path = "x86_leo.rs"]
+#[allow(unsafe_code)]
+mod leo;
+#[path = "x86_xor.rs"]
+#[allow(unsafe_code)]
+mod xor;
 
 /// The name of the GFNI table on 512-bit vectors.
 pub const NAME_GFNI512: &str = "gfni512";
@@ -38,6 +46,13 @@ pub const NAME_AVX512BW: &str = "avx512bw";
 /// The name of the AVX2 table.
 pub const NAME_AVX2: &str = "avx2";
 
+// The instruction sets that the kernels of each target are built with. Every set of kernels of a target names
+// the constant of that target. AVX2 brings the vector registers that all four targets run on.
+const GFNI512_NEEDS: IsaSet = IsaSet::GFNI512.with(AVX512_NEEDS);
+const GFNI256_NEEDS: IsaSet = IsaSet::GFNI256.with(AVX2_NEEDS);
+const AVX512_NEEDS: IsaSet = IsaSet::AVX512.with(AVX2_NEEDS);
+const AVX2_NEEDS: IsaSet = IsaSet::AVX2;
+
 /// The GFNI table on 512-bit vectors, whose kernels run the affine transform on the widest vectors of the
 /// target.
 static GFNI512: Kernels = Kernels {
@@ -45,6 +60,7 @@ static GFNI512: Kernels = Kernels {
     rows: &gfni512::ROWS,
     pairs: &gfni512::PAIRS,
     nibble: 0,
+    needs: GFNI512_NEEDS,
 };
 
 /// The GFNI table on 256-bit vectors.
@@ -53,6 +69,7 @@ static GFNI256: Kernels = Kernels {
     rows: &gfni256::ROWS,
     pairs: &gfni256::PAIRS,
     nibble: 0,
+    needs: GFNI256_NEEDS,
 };
 
 /// The table of a CPU with AVX-512BW and no GFNI, whose kernels look each nibble up in one vector-wide table.
@@ -62,6 +79,7 @@ static AVX512BW: Kernels = Kernels {
     rows: &avx512bw::ROWS,
     pairs: &[],
     nibble: AVX512BW_VECTOR,
+    needs: AVX512_NEEDS,
 };
 
 /// The table of a CPU with AVX2 and nothing wider, whose kernels look each nibble up in one vector-wide table.
@@ -70,6 +88,7 @@ static AVX2: Kernels = Kernels {
     rows: &avx2::ROWS,
     pairs: &avx2::PAIRS,
     nibble: AVX2_VECTOR,
+    needs: AVX2_NEEDS,
 };
 
 /// The vector length, in bytes, of the AVX2 target. The block of one coefficient holds each 16-byte nibble table
@@ -79,6 +98,139 @@ const AVX2_VECTOR: usize = 32;
 /// The vector length, in bytes, of the AVX-512BW target. A data vector is twice an AVX2 one, so a nibble table
 /// has to sit in every 16-byte copy of the half of the block it is looked up in.
 const AVX512BW_VECTOR: usize = 64;
+
+/// The binary XOR kernels of amd64, in the order of preference. A sum multiplies nothing, so GFNI brings no set
+/// of its own.
+pub(crate) static XOR: [XorKernels; 2] = [
+    XorKernels {
+        name: "xorAvx512",
+        bytes: 64,
+        needs: AVX512_NEEDS,
+        ready: || Table::Avx512Bw.ready(),
+        into: xor::xorAvx512_into_64_u1,
+    },
+    XorKernels {
+        name: "xorAvx2",
+        bytes: 128,
+        needs: AVX2_NEEDS,
+        ready: || Table::Avx2.ready(),
+        into: xor::xorAvx2_into_32_u4,
+    },
+];
+
+/// The Leopard kernels of GF(2^8), in the order of preference.
+pub(crate) static LEO8: [LeoKernels; 3] = [
+    LeoKernels {
+        name: "leoGFNI",
+        bytes: 128,
+        needs: GFNI512_NEEDS,
+        ready: || Table::Gfni512.ready(),
+        form: Form::Matrix,
+        parts: 1,
+        ifft: leo::leoGFNI_ifftDIT28_64_u1,
+        fft: leo::leoGFNI_fftDIT28_64_u1,
+        four: Some(Fours {
+            ifft: leo::leoGFNI_ifftDIT48_64_u1,
+            ifft_no12: leo::leoGFNI_ifftDIT48No12_64_u1,
+            fft: leo::leoGFNI_fftDIT48_64_u1,
+            fft_no12: leo::leoGFNI_fftDIT48No12_64_u1,
+        }),
+        multiply: Multiply::Table(|constant, input, output| {
+            multiply_one(&GFNI512, constant, input, output)
+        }),
+        multiply_add: None,
+    },
+    LeoKernels {
+        name: "leoGFNI256",
+        bytes: 64,
+        needs: GFNI256_NEEDS,
+        ready: || Table::Gfni256.ready(),
+        form: Form::Matrix,
+        parts: 1,
+        ifft: leo::leoGFNI256_ifftDIT28_32_u1,
+        fft: leo::leoGFNI256_fftDIT28_32_u1,
+        four: Some(Fours {
+            ifft: leo::leoGFNI256_ifftDIT48_32_u1,
+            ifft_no12: leo::leoGFNI256_ifftDIT48No12_32_u1,
+            fft: leo::leoGFNI256_fftDIT48_32_u1,
+            fft_no12: leo::leoGFNI256_fftDIT48No12_32_u1,
+        }),
+        multiply: Multiply::Table(|constant, input, output| {
+            multiply_one(&GFNI256, constant, input, output)
+        }),
+        multiply_add: None,
+    },
+    LeoKernels {
+        name: "leoAvx2",
+        bytes: 64,
+        needs: AVX2_NEEDS,
+        ready: || Table::Avx2.ready(),
+        form: Form::Nibbles,
+        parts: 1,
+        ifft: leo::leoAvx2_ifftDIT28_32_u1,
+        fft: leo::leoAvx2_fftDIT28_32_u1,
+        four: Some(Fours {
+            ifft: leo::leoAvx2_ifftDIT48_32_u1,
+            ifft_no12: leo::leoAvx2_ifftDIT48No12_32_u1,
+            fft: leo::leoAvx2_fftDIT48_32_u1,
+            fft_no12: leo::leoAvx2_fftDIT48No12_32_u1,
+        }),
+        multiply: Multiply::Table(|constant, input, output| {
+            multiply_one(&AVX2, constant, input, output)
+        }),
+        multiply_add: None,
+    },
+];
+
+/// The Leopard kernels of GF(2^16), in the order of preference. Only the 512-bit set runs the butterflies of four
+/// buffers. On the 256-bit registers they were slower than those of two buffers on shards of 4096 bytes, which
+/// `go/leopard16_kernel_amd64.go` describes.
+pub(crate) static LEO16: [LeoKernels; 3] = [
+    LeoKernels {
+        name: "leoGFNI",
+        bytes: 128,
+        needs: GFNI512_NEEDS,
+        ready: || Table::Gfni512.ready(),
+        form: Form::Matrix,
+        parts: 4,
+        ifft: leo::leoGFNI_ifftDIT2_64_u1,
+        fft: leo::leoGFNI_fftDIT2_64_u1,
+        four: Some(Fours {
+            ifft: leo::leoGFNI_ifftDIT4_64_u1,
+            ifft_no12: leo::leoGFNI_ifftDIT4No12_64_u1,
+            fft: leo::leoGFNI_fftDIT4_64_u1,
+            fft_no12: leo::leoGFNI_fftDIT4No12_64_u1,
+        }),
+        multiply: Multiply::Own(leo::leoGFNI_mulgf16_64_u1),
+        multiply_add: Some(leo::leoGFNI_mulgf16Xor_64_u1),
+    },
+    LeoKernels {
+        name: "leoGFNI256",
+        bytes: 64,
+        needs: GFNI256_NEEDS,
+        ready: || Table::Gfni256.ready(),
+        form: Form::Matrix,
+        parts: 4,
+        ifft: leo::leoGFNI256_ifftDIT2_32_u1,
+        fft: leo::leoGFNI256_fftDIT2_32_u1,
+        four: None,
+        multiply: Multiply::Own(leo::leoGFNI256_mulgf16_32_u1),
+        multiply_add: Some(leo::leoGFNI256_mulgf16Xor_32_u1),
+    },
+    LeoKernels {
+        name: "leoAvx2",
+        bytes: 64,
+        needs: AVX2_NEEDS,
+        ready: || Table::Avx2.ready(),
+        form: Form::Nibbles,
+        parts: 4,
+        ifft: leo::leoAvx2_ifftDIT2_32_u1,
+        fft: leo::leoAvx2_fftDIT2_32_u1,
+        four: None,
+        multiply: Multiply::Own(leo::leoAvx2_mulgf16_32_u1),
+        multiply_add: Some(leo::leoAvx2_mulgf16Xor_32_u1),
+    },
+];
 
 /// The table of machine code that an [`X86Kernel`] runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -223,7 +375,17 @@ pub struct X86Kernel {
 impl X86Kernel {
     /// Builds the kernel of the running CPU: the tables whose features the CPU has, widest first.
     pub fn new() -> Self {
-        Self::pinned(Table::Auto)
+        Self::allowed(IsaSet::default())
+    }
+
+    /// Builds the kernel of the running CPU without the tables that need an instruction set of `isa_off`. Where
+    /// none is left, the portable kernel codes every call.
+    pub(crate) fn allowed(isa_off: IsaSet) -> Self {
+        let mut tables = ready_tables();
+        tables.retain(|kernels| !kernels.needs.meets(isa_off));
+        Self {
+            dispatch: Dispatch::new(tables),
+        }
     }
 
     /// Builds the kernel that puts one table at the head of the order. A test uses this to run the
@@ -323,5 +485,30 @@ impl Kernel for X86Kernel {
 
     fn code(&self, coefs: &[u8], inputs: &[&[u8]], outputs: &mut [&mut [u8]], clear: bool) {
         self.dispatch.code(coefs, inputs, outputs, clear);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Taking an instruction set away leaves exactly the tables that are built without it, in their order. A
+    /// codec without AVX2 runs the portable kernel.
+    #[test]
+    fn a_table_that_needs_a_set_taken_away_is_skipped() {
+        let names = |isa_off| X86Kernel::allowed(isa_off).dispatch.table_names();
+        let ready = names(IsaSet::default());
+        for (isa_off, gone) in [
+            (IsaSet::GFNI512, &[NAME_GFNI512][..]),
+            (IsaSet::GFNI256, &[NAME_GFNI256]),
+            (IsaSet::AVX512, &[NAME_GFNI512, NAME_AVX512BW]),
+            (IsaSet::AVX2, &ready),
+            (IsaSet::NEON.with(IsaSet::SVE), &[]),
+        ] {
+            let mut left = ready.clone();
+            left.retain(|name| !gone.contains(name));
+            assert_eq!(names(isa_off), left, "{isa_off:?} taken away");
+        }
+        assert_eq!(X86Kernel::allowed(IsaSet::AVX2).table_name(), "table");
     }
 }

@@ -26,7 +26,8 @@ mod compare;
 
 use common::{fnv1a, Rand};
 use compare::{
-    a_mebiblock_codes_like_the_portable_kernel, compare, expected, random_coefs, shards, SIZES,
+    a_mebiblock_codes_like_the_portable_kernel, compare, compare_around_a_pass, expected,
+    random_coefs, shards, SIZES,
 };
 use reedsolomon::x86::{pairs, rows, Ran, Table, X86Kernel};
 use reedsolomon::Kernel;
@@ -180,6 +181,49 @@ fn a_mebiblock_encodes_and_rebuilds_like_the_portable_kernel() {
             })
             .collect()
     });
+}
+
+/// The invariant this guards: every row and every kernel pair gives the bytes of the portable kernel at the
+/// lengths around one pass of its block loop, whatever address a shard starts at. No kernel writes a byte
+/// next to an output.
+#[test]
+fn every_row_and_pair_codes_misaligned_shards_around_one_pass() {
+    for table in Table::ALL.into_iter().filter(|table| table.ready()) {
+        let kernel = X86Kernel::pinned(table);
+        let mut gen = Rand {
+            state: fnv1a(b"misaligned shards around one pass"),
+        };
+        for row in rows(table) {
+            let shape = (row.inputs, row.outputs, row.bytes);
+            let coefs = match row.fixed {
+                Some(fixed) => fixed.to_vec(),
+                None => random_coefs(&mut gen, row.inputs * row.outputs),
+            };
+            for clear in [true, false] {
+                if clear || row.add.is_some() {
+                    compare_around_a_pass(
+                        row.name,
+                        shape,
+                        &coefs,
+                        clear,
+                        &mut gen,
+                        |views, out| kernel.code_row(row, &coefs, views, out, clear),
+                    );
+                }
+            }
+        }
+        for pair in pairs(table) {
+            let bytes = pair.wide.map_or(pair.bytes, |(bytes, ..)| bytes);
+            let shape = (pair.inputs, pair.outputs, bytes);
+            let at = format!("{table:?} pair of {}x{}", pair.inputs, pair.outputs);
+            let coefs = random_coefs(&mut gen, pair.inputs * pair.outputs);
+            for clear in [true, false] {
+                compare_around_a_pass(&at, shape, &coefs, clear, &mut gen, |views, out| {
+                    kernel.code_pair(pair, &coefs, views, out, clear)
+                });
+            }
+        }
+    }
 }
 
 /// The count of calls a table made and how each of them was coded.

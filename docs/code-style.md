@@ -64,11 +64,12 @@ A change passes all three before it is committed. [testing.md](testing.md) descr
 
 - **Layout.** `cargo fmt` lays out the code with the settings of `rust/.rustfmt.toml`.
 - **Lints.** Clippy gives no warning.
-- **Unsafe code stays in three modules.** The crate denies `unsafe_code`. `machine.rs` calls the
-  generated machine code, so that module allows `unsafe_code`. `x86.rs` and `neon.rs` allow
-  `unsafe_code` only on the modules of the generated files, which hold `global_asm!`. Every
-  `unsafe` block carries a `// SAFETY:` comment that names the invariant its call rests on. The
-  lint `clippy::undocumented_unsafe_blocks` fails the check when that comment is missing.
+- **Unsafe code stays in five modules.** The crate denies `unsafe_code`. `machine.rs`,
+  `machine_leo.rs` and `machine_xor.rs` call the generated machine code, so those modules allow
+  `unsafe_code`. `x86.rs` and `neon.rs` allow `unsafe_code` only on the modules of the generated files,
+  which hold `global_asm!`. Every `unsafe` block carries a `// SAFETY:` comment that names the
+  invariant its call rests on. The lint `clippy::undocumented_unsafe_blocks` fails the check when that
+  comment is missing.
 - **clap parses the whole command line of `xtask`.** No program scans `argv` by hand, takes a
   catch-all argument, checks a combination of flags by hand, or splits a list by hand.
 - **No program reads or sets an environment variable.** A flag, a file or an argument carries
