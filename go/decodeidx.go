@@ -9,9 +9,9 @@ import (
 // rebuild the shards of a block as the shards arrive, instead of in one call.
 //
 // expectInput names the shards that will be handed in, one entry per shard of the shape. The caller
-// hands every one of those shards exactly once, in any order, each in its own call. dst holds nil
-// where a shard is to be rebuilt and the bytes a reader already has elsewhere. Where expectInput is
-// nil, the call merges instead. input then holds the very slices that dst holds, and the call adds
+// hands every one of those shards exactly once, in any order, in one call or in several. dst holds a
+// shard for every shard to rebuild, filled with zeros before the first call, and nil elsewhere. Where
+// expectInput is nil, the call merges instead. input then holds the very slices that dst holds, and the call adds
 // each pair together.
 //
 // DecodeIdx reports:
@@ -53,8 +53,8 @@ func (rs *reedSolomon) DecodeIdx(dst [][]byte, expectInput []bool, input [][]byt
 	scratch := gf256ScratchTake(rs.totalShards, rs.totalShards*rs.dataShards)
 	defer scratch.put()
 
-	// The expected shards are the ones the decoder inverts, and the first dataShards of them
-	// determine the block.
+	// The first dataShards of the expected shards determine the block, and the decoder inverts their
+	// rows. The shards behind them add nothing, so the coding leaves them out.
 	valid := scratch.valid[:0]
 	for i, expected := range expectInput {
 		if expected {
@@ -65,7 +65,12 @@ func (rs *reedSolomon) DecodeIdx(dst [][]byte, expectInput []bool, input [][]byt
 		return errors.Join(ErrTooFewShards, fmt.Errorf("%d valid shards marked in expectInput, need at least %d",
 			len(valid), rs.dataShards))
 	}
-	decode, err := rs.decodeMatrix(valid[:rs.dataShards])
+	if rs.parityShards == 0 {
+		// Every shard is a data shard that the caller has, and the codec has no matrix.
+		return nil
+	}
+	valid = valid[:rs.dataShards]
+	decode, err := rs.decodeMatrix(valid)
 	if err != nil {
 		return err
 	}
@@ -110,9 +115,7 @@ func (rs *reedSolomon) DecodeIdx(dst [][]byte, expectInput []bool, input [][]byt
 
 	// Every input the call carries is one column of the matrix of the coding. The coefficients of the
 	// coding are the kept columns of one row per shard dst wants to hold, laid out one row behind the
-	// other. row holds one of those rows at the full width of valid while the kept columns of the row are
-	// copied. The entries of row behind the first dataShards stay zero, because the shards behind the ones
-	// that determine the block contribute nothing.
+	// other. row holds one of those rows at its full width while the kept columns of it are copied.
 	toWrite := 0
 	for _, shard := range dst {
 		if shard != nil {
@@ -123,17 +126,16 @@ func (rs *reedSolomon) DecodeIdx(dst [][]byte, expectInput []bool, input [][]byt
 		return nil
 	}
 	coefs := scratch.coefs[:toWrite*len(inputs)]
-	row := scratch.row[:len(valid)]
+	row := scratch.row[:rs.dataShards]
 	outputs := scratch.outputs[:toWrite]
 	for written, i := 0, 0; i < len(dst); i++ {
 		if dst[i] == nil {
 			continue
 		}
-		clear(row)
 		if i < rs.dataShards {
 			copy(row, decode[i])
 		} else {
-			multiplyRowWithMatrix(row[:rs.dataShards], rs.parity[i-rs.dataShards], decode)
+			multiplyRowWithMatrix(row, rs.parity[i-rs.dataShards], decode)
 		}
 		kept := coefs[written*len(inputs) : (written+1)*len(inputs)]
 		for j, col := range columns {

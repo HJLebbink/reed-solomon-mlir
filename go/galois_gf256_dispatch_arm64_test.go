@@ -99,31 +99,6 @@ func TestGf256Sve256IsTakenAwayByItsOptions(t *testing.T) {
 	}
 }
 
-// TestGf256NoSHA3TableMirrorsTheSHA3Table compares the two tables row by row. The invariant of the
-// test is that a CPU without the SHA3 extension codes exactly the shapes a CPU with SHA3 codes. The
-// table without SHA3 runs the kernels of the same shapes and the same knobs, built for a core that
-// has no ternary XOR.
-func TestGf256NoSHA3TableMirrorsTheSHA3Table(t *testing.T) {
-	const sha3Prefix = "mulNeon_"
-	const noSHA3Prefix = "mulNeonNoSHA3_"
-	if len(gf256NeonRows) != len(gf256NeonNoSHA3Rows) {
-		t.Fatalf("the table without SHA3 holds %d rows and the SHA3 table holds %d", len(gf256NeonNoSHA3Rows), len(gf256NeonRows))
-	}
-	for i := range gf256NeonRows {
-		a, b := &gf256NeonRows[i], &gf256NeonNoSHA3Rows[i]
-		if a.inputs != b.inputs || a.outputs != b.outputs || a.bytes != b.bytes || a.cbit != b.cbit {
-			t.Fatalf("row %d of the table without SHA3 covers %dx%d of %d bytes with coefficient-bit %v, where the row of the same place of the SHA3 table covers %dx%d of %d bytes with coefficient-bit %v",
-				i, b.inputs, b.outputs, b.bytes, b.cbit, a.inputs, a.outputs, a.bytes, a.cbit)
-		}
-		if len(a.name) <= len(sha3Prefix) || a.name[:len(sha3Prefix)] != sha3Prefix {
-			t.Fatalf("row %d of the SHA3 table names %s, which is no kernel of the NEON target", i, a.name)
-		}
-		if want := noSHA3Prefix + a.name[len(sha3Prefix):]; b.name != want {
-			t.Fatalf("row %d of the table without SHA3 names %s, want the kernel of the same shape built without SHA3: %s", i, b.name, want)
-		}
-	}
-}
-
 // TestNeonMatrixBlocksHoldTheNibbleTables checks the coefficient argument of the table kernels of
 // the NEON targets. Every block of 64 bytes holds the two tables of one coefficient. The low-nibble
 // table sits at the head of the block, and the high-nibble table sits at byte 32 of the block. Each

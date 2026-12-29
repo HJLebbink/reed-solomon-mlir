@@ -315,40 +315,6 @@ func gf256CbitTable(inputs, outputs int) [][]byte {
 //go:noescape
 func mulNeon_12x4_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
 
-// mulNeon_12x4_cbit_u2 takes 12 inputs and produces 4 outputs of the default
-// encode matrix of the shape. One pass of the block loop covers 32 bytes, and
-// the kernel multiplies with a shift, a mask and an XOR. The coefficients are
-// those of cbitMatrix12x4. The beta of every output is 2. Each level of an
-// output is one bit of its coefficients. A level XORs the inputs whose
-// coefficient holds the bit of that level. A level's sum goes through a shift
-// for the top bit, a mask of the reduction and an XOR. The levels fold into one
-// another by XOR, from the top level down. The network of the shape needs 20
-// multiplies by 2 and 66 XORs per data vector. A table kernel of the same shape
-// needs 48 multiplies by a coefficient per data vector. No kernel of the family
-// reads matrix. Every kernel of the package takes matrix, so the glue of a
-// coefficient-bit kernel takes matrix too. The kernel leaves the bytes of out
-// from start+(n>>5)<<5 on unchanged.
-//
-//go:noescape
-func mulNeon_12x4_cbit_u2(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeon_12x4_cbit_u4 takes 12 inputs and produces 4 outputs of the default
-// encode matrix of the shape. One pass of the block loop covers 64 bytes, and
-// the kernel multiplies with a shift, a mask and an XOR. The coefficients are
-// those of cbitMatrix12x4. The beta of every output is 2. Each level of an
-// output is one bit of its coefficients. A level XORs the inputs whose
-// coefficient holds the bit of that level. A level's sum goes through a shift
-// for the top bit, a mask of the reduction and an XOR. The levels fold into one
-// another by XOR, from the top level down. The network of the shape needs 20
-// multiplies by 2 and 66 XORs per data vector. A table kernel of the same shape
-// needs 48 multiplies by a coefficient per data vector. No kernel of the family
-// reads matrix. Every kernel of the package takes matrix, so the glue of a
-// coefficient-bit kernel takes matrix too. The kernel leaves the bytes of out
-// from start+(n>>6)<<6 on unchanged.
-//
-//go:noescape
-func mulNeon_12x4_cbit_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
 // mulNeon_14x2_cbit_u1 takes 14 inputs and produces 2 outputs of the default
 // encode matrix of the shape. One pass of the block loop covers 16 bytes, and
 // the kernel multiplies with a shift, a mask and an XOR. The coefficients are
@@ -366,23 +332,6 @@ func mulNeon_12x4_cbit_u4(matrix []byte, in [][]byte, out [][]byte, start int, n
 //go:noescape
 func mulNeon_14x2_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
 
-// mulNeon_14x2_cbit_u2 takes 14 inputs and produces 2 outputs of the default
-// encode matrix of the shape. One pass of the block loop covers 32 bytes, and
-// the kernel multiplies with a shift, a mask and an XOR. The coefficients are
-// those of cbitMatrix14x2. The beta of every output is 2. Each level of an
-// output is one bit of its coefficients. A level XORs the inputs whose
-// coefficient holds the bit of that level. A level's sum goes through a shift
-// for the top bit, a mask of the reduction and an XOR. The levels fold into one
-// another by XOR, from the top level down. The network of the shape needs 3
-// multiplies by 2 and 15 XORs per data vector. A table kernel of the same shape
-// needs 28 multiplies by a coefficient per data vector. No kernel of the family
-// reads matrix. Every kernel of the package takes matrix, so the glue of a
-// coefficient-bit kernel takes matrix too. The kernel leaves the bytes of out
-// from start+(n>>5)<<5 on unchanged.
-//
-//go:noescape
-func mulNeon_14x2_cbit_u2(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
 // mulNeon_13x3_cbit_u1 takes 13 inputs and produces 3 outputs of the default
 // encode matrix of the shape. One pass of the block loop covers 16 bytes, and
 // the kernel multiplies with a shift, a mask and an XOR. The coefficients are
@@ -399,23 +348,6 @@ func mulNeon_14x2_cbit_u2(matrix []byte, in [][]byte, out [][]byte, start int, n
 //
 //go:noescape
 func mulNeon_13x3_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeon_13x3_cbit_u2 takes 13 inputs and produces 3 outputs of the default
-// encode matrix of the shape. One pass of the block loop covers 32 bytes, and
-// the kernel multiplies with a shift, a mask and an XOR. The coefficients are
-// those of cbitMatrix13x3. The beta of every output is 2. Each level of an
-// output is one bit of its coefficients. A level XORs the inputs whose
-// coefficient holds the bit of that level. A level's sum goes through a shift
-// for the top bit, a mask of the reduction and an XOR. The levels fold into one
-// another by XOR, from the top level down. The network of the shape needs 11
-// multiplies by 2 and 36 XORs per data vector. A table kernel of the same shape
-// needs 39 multiplies by a coefficient per data vector. No kernel of the family
-// reads matrix. Every kernel of the package takes matrix, so the glue of a
-// coefficient-bit kernel takes matrix too. The kernel leaves the bytes of out
-// from start+(n>>5)<<5 on unchanged.
-//
-//go:noescape
-func mulNeon_13x3_cbit_u2(matrix []byte, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeon_2x1_cbit2_u4 takes 2 inputs and produces 1 output of the default
 // encode matrix of the shape. One pass of the block loop covers 64 bytes, and
@@ -757,40 +689,6 @@ func mulNeon_15x1_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, 
 //go:noescape
 func mulNeonNoSHA3_12x4_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
 
-// mulNeonNoSHA3_12x4_cbit_u2 takes 12 inputs and produces 4 outputs of the
-// default encode matrix of the shape. One pass of the block loop covers 32
-// bytes, and the kernel multiplies with a shift, a mask and an XOR. The
-// coefficients are those of cbitMatrix12x4. The beta of every output is 2. Each
-// level of an output is one bit of its coefficients. A level XORs the inputs
-// whose coefficient holds the bit of that level. A level's sum goes through a
-// shift for the top bit, a mask of the reduction and an XOR. The levels fold
-// into one another by XOR, from the top level down. The network of the shape
-// needs 20 multiplies by 2 and 66 XORs per data vector. A table kernel of the
-// same shape needs 48 multiplies by a coefficient per data vector. No kernel of
-// the family reads matrix. Every kernel of the package takes matrix, so the glue
-// of a coefficient-bit kernel takes matrix too. The kernel leaves the bytes of
-// out from start+(n>>5)<<5 on unchanged.
-//
-//go:noescape
-func mulNeonNoSHA3_12x4_cbit_u2(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeonNoSHA3_12x4_cbit_u4 takes 12 inputs and produces 4 outputs of the
-// default encode matrix of the shape. One pass of the block loop covers 64
-// bytes, and the kernel multiplies with a shift, a mask and an XOR. The
-// coefficients are those of cbitMatrix12x4. The beta of every output is 2. Each
-// level of an output is one bit of its coefficients. A level XORs the inputs
-// whose coefficient holds the bit of that level. A level's sum goes through a
-// shift for the top bit, a mask of the reduction and an XOR. The levels fold
-// into one another by XOR, from the top level down. The network of the shape
-// needs 20 multiplies by 2 and 66 XORs per data vector. A table kernel of the
-// same shape needs 48 multiplies by a coefficient per data vector. No kernel of
-// the family reads matrix. Every kernel of the package takes matrix, so the glue
-// of a coefficient-bit kernel takes matrix too. The kernel leaves the bytes of
-// out from start+(n>>6)<<6 on unchanged.
-//
-//go:noescape
-func mulNeonNoSHA3_12x4_cbit_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
 // mulNeonNoSHA3_14x2_cbit_u1 takes 14 inputs and produces 2 outputs of the
 // default encode matrix of the shape. One pass of the block loop covers 16
 // bytes, and the kernel multiplies with a shift, a mask and an XOR. The
@@ -808,23 +706,6 @@ func mulNeonNoSHA3_12x4_cbit_u4(matrix []byte, in [][]byte, out [][]byte, start 
 //go:noescape
 func mulNeonNoSHA3_14x2_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
 
-// mulNeonNoSHA3_14x2_cbit_u2 takes 14 inputs and produces 2 outputs of the
-// default encode matrix of the shape. One pass of the block loop covers 32
-// bytes, and the kernel multiplies with a shift, a mask and an XOR. The
-// coefficients are those of cbitMatrix14x2. The beta of every output is 2. Each
-// level of an output is one bit of its coefficients. A level XORs the inputs
-// whose coefficient holds the bit of that level. A level's sum goes through a
-// shift for the top bit, a mask of the reduction and an XOR. The levels fold
-// into one another by XOR, from the top level down. The network of the shape
-// needs 3 multiplies by 2 and 27 XORs per data vector. A table kernel of the
-// same shape needs 28 multiplies by a coefficient per data vector. No kernel of
-// the family reads matrix. Every kernel of the package takes matrix, so the glue
-// of a coefficient-bit kernel takes matrix too. The kernel leaves the bytes of
-// out from start+(n>>5)<<5 on unchanged.
-//
-//go:noescape
-func mulNeonNoSHA3_14x2_cbit_u2(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
 // mulNeonNoSHA3_13x3_cbit_u1 takes 13 inputs and produces 3 outputs of the
 // default encode matrix of the shape. One pass of the block loop covers 16
 // bytes, and the kernel multiplies with a shift, a mask and an XOR. The
@@ -841,23 +722,6 @@ func mulNeonNoSHA3_14x2_cbit_u2(matrix []byte, in [][]byte, out [][]byte, start 
 //
 //go:noescape
 func mulNeonNoSHA3_13x3_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
-
-// mulNeonNoSHA3_13x3_cbit_u2 takes 13 inputs and produces 3 outputs of the
-// default encode matrix of the shape. One pass of the block loop covers 32
-// bytes, and the kernel multiplies with a shift, a mask and an XOR. The
-// coefficients are those of cbitMatrix13x3. The beta of every output is 2. Each
-// level of an output is one bit of its coefficients. A level XORs the inputs
-// whose coefficient holds the bit of that level. A level's sum goes through a
-// shift for the top bit, a mask of the reduction and an XOR. The levels fold
-// into one another by XOR, from the top level down. The network of the shape
-// needs 11 multiplies by 2 and 36 XORs per data vector. A table kernel of the
-// same shape needs 39 multiplies by a coefficient per data vector. No kernel of
-// the family reads matrix. Every kernel of the package takes matrix, so the glue
-// of a coefficient-bit kernel takes matrix too. The kernel leaves the bytes of
-// out from start+(n>>5)<<5 on unchanged.
-//
-//go:noescape
-func mulNeonNoSHA3_13x3_cbit_u2(matrix []byte, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeonNoSHA3_2x1_cbit2_u4 takes 2 inputs and produces 1 output of the default
 // encode matrix of the shape. One pass of the block loop covers 64 bytes, and

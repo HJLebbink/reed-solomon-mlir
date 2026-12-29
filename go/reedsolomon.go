@@ -68,7 +68,8 @@ type Encoder interface {
 	// ReconstructSome rebuilds the missing shards of shards that required names, and leaves every
 	// other missing shard empty. required has an entry per shard of the shape, or an entry per data
 	// shard, which drops the parity shards. The rules for the memory of a rebuilt shard are those
-	// of Reconstruct.
+	// of Reconstruct. A Leopard codec reads only the length of required: it rebuilds every missing
+	// shard for an entry per shard, and every missing data shard for any other length.
 	ReconstructSome(shards [][]byte, required []bool) error
 
 	// Update changes the parity shards of shards for the data shards that changed, which the caller
@@ -313,7 +314,14 @@ func New(dataShards, parityShards int, opts ...Option) (Encoder, error) {
 	case cfg.leopard == leopardGF16 && parityShards > 0 || total > maxShards:
 		return newFF16(dataShards, parityShards, cfg.workAlloc, cfg.isaOff)
 	case cfg.leopard == leopardGF8 && parityShards > 0:
-		return newLeopardFF8(dataShards, parityShards, cfg.workAlloc, cfg.isaOff)
+		enc, err := newLeopardFF8(dataShards, parityShards, cfg.workAlloc, cfg.isaOff)
+		if err != nil {
+			return nil, err
+		}
+		if !cfg.inversionCache {
+			enc.locators = nil
+		}
+		return enc, nil
 	}
 	rs := &reedSolomon{
 		dataShards:   dataShards,
@@ -790,8 +798,11 @@ func (rs *reedSolomon) updateLengthsError(shards, newDatashards [][]byte, size i
 // line start. Split lays the parity shards of such a block apart on line starts too, as [linedApart]
 // and [lineShardStride] ask. Only the parity shards move, except that [WithSpacedShards] moves every
 // shard in the first case.
-// A layout needs the capacity of data to reach past its last shard; where it does not, Split keeps every
-// shard back to back, where the buffer holds it.
+//
+// Both layouts reach past the shard size times the total shard count. Split therefore takes any part of
+// the capacity of data as its own. A caller that keeps bytes of its own behind the block cuts the capacity
+// first, as data[:len(data):end] does. Where the capacity does not reach far enough, Split keeps every
+// shard back to back.
 //
 // Split reports ErrShortData when data holds no byte.
 func (rs *reedSolomon) Split(data []byte) ([][]byte, error) {
@@ -829,7 +840,7 @@ func (rs *reedSolomon) Split(data []byte) ([][]byte, error) {
 	// copies every data byte, and that copy costs more than the aligned reads gain. The room the layout
 	// needs stands inside the capacity the block leaves behind it for the parity shards anyway, and the
 	// back-to-back layout below stands where it does not.
-	if rs.spacing != spaceBack && linedApart(per, rs.totalShards) {
+	if rs.spacing != spaceBack && rs.parityShards > 0 && linedApart(per, rs.totalShards) {
 		stride := lineShardStride(per)
 		head := alignedHead(data, rs.dataShards*per)
 		if rs.spacedEnd(per, per, stride, head) <= cap(data) {
@@ -915,38 +926,46 @@ func (rs *reedSolomon) splitApart(data []byte, blockLen, per, dataStride, parStr
 // Join writes outSize bytes of the block that the data shards of shards hold to dst. This is the
 // inverse of Split, and only the data shards are read.
 //
-// Join reports ErrTooFewShards when shards holds fewer than the data shards of the shape. Join reports
-// ErrReconstructRequired when a data shard that holds part of the requested bytes is nil. Join reports
+// Join reports ErrInvalidInput when outSize is negative. Join reports ErrTooFewShards when shards holds
+// fewer than the data shards of the shape. Join reports
+// ErrReconstructRequired when a data shard that holds part of the requested bytes is nil or empty. Join reports
 // ErrShortData when the data shards together hold fewer than outSize bytes, which a missing data shard
 // leaves out. ReconstructData fills such a shard in. The error of dst on its first short write is the
 // error of the call.
 func (rs *reedSolomon) Join(dst io.Writer, shards [][]byte, outSize int) error {
-	if len(shards) < rs.dataShards {
-		return ErrTooFewShards
-	}
-	return joinShards(dst, shards[:rs.dataShards], outSize)
+	return joinShards(dst, shards, rs.dataShards, outSize)
 }
 
-// joinShards writes the outSize bytes of the block that the data shards data hold to dst, which is the
-// one rule every Join of the package follows. The caller hands the data shards of one block and nothing
-// else: the list is as long as the shape has data shards.
+// joinShards writes the outSize bytes of the block that the first dataShards shards hold to dst, which is
+// the one rule every Join of the package follows but the one of the streams.
 //
 // The block ends in the first data shard that brings the bytes held so far up to outSize. The shards
 // behind that one are never read, so they may be missing. Where the block ends on the byte a shard ends
 // on, the shard behind it still gets a write of zero bytes. The error of that write is the error of the
 // call.
-func joinShards(dst io.Writer, data [][]byte, outSize int) error {
-	held := 0
+func joinShards(dst io.Writer, shards [][]byte, dataShards, outSize int) error {
+	if outSize < 0 {
+		return ErrInvalidInput
+	}
+	if len(shards) < dataShards {
+		return ErrTooFewShards
+	}
+	data := shards[:dataShards]
+	held, lost := 0, false
 	for _, shard := range data {
 		if shard == nil {
 			return ErrReconstructRequired
 		}
+		lost = lost || len(shard) == 0
 		if held += len(shard); held >= outSize {
 			break
 		}
 	}
 	if held < outSize {
 		return ErrShortData
+	}
+	if lost && outSize > 0 {
+		return ErrReconstructRequired
 	}
 
 	// Each shard goes to dst whole until the shard in which the block ends, which goes up to the

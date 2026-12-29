@@ -34,8 +34,8 @@ type leo8LossKey struct {
 	parityToo bool
 }
 
-// leo8LocatorCache holds the locators one codec has evaluated. One cache serves any number of
-// goroutines: the lock covers the map, and an entry is read only once stored.
+// leo8LocatorCache holds the locators one codec has evaluated, at most [maxCachePatterns] of them. One
+// cache serves any number of goroutines: the lock covers the map, and an entry is read only once stored.
 type leo8LocatorCache struct {
 	mu        sync.Mutex
 	byPattern map[leo8LossKey]leo8Locator
@@ -46,7 +46,8 @@ func newLeo8LocatorCache() *leo8LocatorCache {
 	return &leo8LocatorCache{byPattern: make(map[leo8LossKey]leo8Locator)}
 }
 
-// locator returns the locator of the pattern key, evaluating it where the cache holds none.
+// locator returns the locator of the pattern key, evaluating it where the cache holds none. A full cache
+// starts over empty, because one locator costs about as much to evaluate as a few kilobytes to code.
 func (c *leo8LocatorCache) locator(enc *leopardFF8, key leo8LossKey, lost []bool) leo8Locator {
 	c.mu.Lock()
 	cached, held := c.byPattern[key]
@@ -56,6 +57,9 @@ func (c *leo8LocatorCache) locator(enc *leopardFF8, key leo8LossKey, lost []bool
 	}
 	built := buildLeo8Locator(enc, lost)
 	c.mu.Lock()
+	if len(c.byPattern) >= maxCachePatterns {
+		clear(c.byPattern)
+	}
 	c.byPattern[key] = built
 	c.mu.Unlock()
 	return built
@@ -165,10 +169,11 @@ func (enc *leopardFF8) reconstruct(shards [][]byte, last int) error {
 		return ErrInvalidShardSize
 	}
 	leopard8InitConstants()
-	key := leo8LossPattern(lost, last == enc.totalShards)
-	locator := buildLeo8Locator(enc, lost)
+	var locator leo8Locator
 	if enc.locators != nil {
-		locator = enc.locators.locator(enc, key, lost)
+		locator = enc.locators.locator(enc, leo8LossPattern(lost, last == enc.totalShards), lost)
+	} else {
+		locator = buildLeo8Locator(enc, lost)
 	}
 	// The shards to fill, and the memory of each of them, decided before any buffer is written. A shard
 	// that already reaches a whole shard is lengthened into its own memory; the rest take new memory.
@@ -186,6 +191,13 @@ func (enc *leopardFF8) reconstruct(shards [][]byte, last int) error {
 	if len(positions) == 0 {
 		return nil
 	}
+	// The allocator of the caller can fail. The buffers therefore come before the first change to the
+	// list, so that a failed call leaves every missing shard missing.
+	work, err := newLeo8Rebuild(enc)
+	if err != nil {
+		return err
+	}
+	defer work.release()
 	own := AllocAligned(fresh, size)
 	for _, i := range positions {
 		if cap(shards[i]) >= size {
@@ -194,11 +206,6 @@ func (enc *leopardFF8) reconstruct(shards [][]byte, last int) error {
 		}
 		shards[i], own = own[0], own[1:]
 	}
-	work, err := newLeo8Rebuild(enc)
-	if err != nil {
-		return err
-	}
-	defer work.release()
 	for start := 0; start < size; start += leo8Chunk {
 		work.run(shards, lost, locator, positions, start, min(start+leo8Chunk, size))
 	}

@@ -142,9 +142,15 @@ fn encode_then_lose_shards_then_reconstruct_gives_the_original() {
 
                 let too_many = lost_set(data, parity, &mut rng, parity + 1);
                 let mut missing = option_shards(omit(&original, &too_many), size);
+                // A shape of one data shard has no shard left then.
+                let want = if data == 1 {
+                    Error::NoShardData
+                } else {
+                    Error::TooFewShards
+                };
                 assert_eq!(
                     rs.reconstruct(&mut missing),
-                    Err(Error::TooFewShards),
+                    Err(want),
                     "{data}x{parity} {kind:?} size {size} recovered {too_many:?}, which is more shards than the shape can lose"
                 );
             }
@@ -563,10 +569,10 @@ fn calls_report_a_shard_list_that_does_not_fit() {
         "a verify of nothing"
     );
 
-    // A reconstruct of nothing has too few shards, which is what the Go package reports there. The Go
-    // package counts the shards that hold the block before it looks for data in them.
+    // A reconstruct of nothing has no data to work from, as in the Go package.
     let mut missing: Vec<Option<Vec<u8>>> = (0..6).map(|_| None).collect();
-    assert_eq!(rs.reconstruct(&mut missing), Err(Error::TooFewShards));
+    assert_eq!(rs.reconstruct(&mut missing), Err(Error::NoShardData));
+    assert_eq!(rs.reconstruct_data(&mut missing), Err(Error::NoShardData));
 
     // A shard of another length is the size error, even where the count would not be enough.
     let mut uneven_missing: Vec<Option<Vec<u8>>> = (0..6).map(|_| Some(vec![7u8; 32])).collect();
@@ -624,6 +630,17 @@ fn new_refuses_the_shapes_the_field_cannot_hold() {
         Some(Error::InvalidShardCount)
     );
     assert_eq!(ReedSolomon::new(200, 57).err(), Some(Error::TooManyShards));
+    // The sum of these two counts leaves the range of a usize.
+    for (data, parity) in [(1, usize::MAX), (4, usize::MAX - 3), (usize::MAX, 1)] {
+        assert_eq!(
+            ReedSolomon::new(data, parity).err(),
+            Some(Error::TooManyShards)
+        );
+        assert_eq!(
+            ReedSolomon::new_cauchy(data, parity).err(),
+            Some(Error::TooManyShards)
+        );
+    }
     let rs = ReedSolomon::new(200, 56).expect("256 shards fill the field");
     assert_eq!(rs.total_shards(), 256);
     assert_eq!(rs.data_shards(), 200);

@@ -457,15 +457,12 @@ func (enc *leopardFF16) Split(data []byte) ([][]byte, error) {
 // Join writes the outSize bytes of the block the data shards of shards hold to dst, which is the
 // inverse of [leopardFF16.Split] and reads only the first dataShards shards.
 //
-// Join reports ErrTooFewShards when the list holds fewer shards than the shape has data shards. Join
-// reports ErrReconstructRequired when a data shard that holds requested bytes is nil, and ErrShortData
+// Join reports ErrInvalidInput when outSize is negative. Join reports ErrTooFewShards when the list
+// holds fewer shards than the shape has data shards. Join reports ErrReconstructRequired when a data shard that holds requested bytes is nil, and ErrShortData
 // when the data shards together hold fewer than outSize bytes. The error dst reports on its first
 // short write is the error of the call.
 func (enc *leopardFF16) Join(dst io.Writer, shards [][]byte, outSize int) error {
-	if len(shards) < enc.dataShards {
-		return ErrTooFewShards
-	}
-	return joinShards(dst, shards[:enc.dataShards], outSize)
+	return joinShards(dst, shards, enc.dataShards, outSize)
 }
 
 // EncodeIdx reports ErrNotSupported: this codec codes a whole block at once, one shard at a time is
@@ -492,11 +489,13 @@ func leoNextPow2(v int) int {
 // leoChunk is the count of bytes of a shard one pass of a transform works on, for a shard of size
 // bytes and a pass that holds buffers buffers deep. The chunk is a whole count of units and never
 // more than a shard or more than the maximum. The chunk shrinks towards the minimum while the
-// buffers of a pass reach past the working set the cache of the machine holds.
+// buffers of a pass reach past the working set the cache of the machine holds. The transforms work on
+// whole units, so a halved chunk is rounded down to one. The test divides the working set, because the
+// product of the two arguments can pass the range of a 32-bit int.
 func leoChunk(size, buffers int) int {
 	chunk := min(size, leoChunkMax) &^ (shardUnit16 - 1)
-	for chunk > leoChunkMin && buffers*chunk > leoWorkSet {
-		chunk /= 2
+	for chunk > leoChunkMin && chunk > leoWorkSet/buffers {
+		chunk = chunk / 2 &^ (shardUnit16 - 1)
 	}
 	return chunk
 }

@@ -281,15 +281,12 @@ func leo8CeilUnit(length, data int) int {
 // Join writes the block that the data shards of shards hold to dst, outSize bytes, and is the inverse
 // of [leopardFF8.Split]. Only the first [leopardFF8.DataShards] shards of shards are read.
 //
-// Join reports [ErrTooFewShards] when the list holds fewer shards than the shape has data shards. Join
-// reports [ErrReconstructRequired] for a data shard that the bytes it was asked for are missing from,
+// Join reports [ErrInvalidInput] when outSize is negative. Join reports [ErrTooFewShards] when the list
+// holds fewer shards than the shape has data shards. Join reports [ErrReconstructRequired] for a data shard that the bytes it was asked for are missing from,
 // and [ErrShortData] when the shards hold fewer than outSize bytes. A data shard behind the one the
 // block ends in may be nil. The error dst reports on its first short write is the error of the call.
 func (enc *leopardFF8) Join(dst io.Writer, shards [][]byte, outSize int) error {
-	if len(shards) < enc.dataShards {
-		return ErrTooFewShards
-	}
-	return joinShards(dst, shards[:enc.dataShards], outSize)
+	return joinShards(dst, shards, enc.dataShards, outSize)
 }
 
 // leo8Work is the buffer set of one coding call: the buffers a data group transforms in, and the

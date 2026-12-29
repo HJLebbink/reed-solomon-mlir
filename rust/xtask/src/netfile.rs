@@ -344,7 +344,7 @@ pub(crate) fn cbit_net_from_file(
         }
     }
     let mut n = CbitNet::new(coef.to_vec(), betas.to_vec());
-    n.cbit_rows();
+    n.cbit_rows()?;
 
     // The operations of the file, in the order of its lines, which is an order in which the operands of
     // every line precede the line that reads them.

@@ -7,7 +7,7 @@ package reedsolomon
 // table and the feature list of the gate of the table have to agree.
 //
 // The test reads the two sides of that agreement out of the package. The test takes the names of the
-// kernels from the source text of the four tables of galois_gf256_dispatch_amd64.go and of the kernel
+// kernels from the source text of the four tables of galois_gf256_dispatch_rows_amd64.go and of the kernel
 // pair tables of galois_gf256_dispatch_small_amd64.go. The test reads the source text rather than the
 // compiled form, so one run reaches the amd64 tables on every architecture. The test takes the
 // instructions of a kernel from the mnemonic comments that the lowering writes beside the machine code of
@@ -126,7 +126,7 @@ var amd64CodeFiles = []string{
 // dispatchFile is the hand-written source of the four tables, and smallFile the generated source of the
 // kernel pair tables that a grouped coding runs.
 const (
-	dispatchFile = "galois_gf256_dispatch_amd64.go"
+	dispatchFile = "galois_gf256_dispatch_rows_amd64.go"
 	smallFile    = "galois_gf256_dispatch_small_amd64.go"
 )
 

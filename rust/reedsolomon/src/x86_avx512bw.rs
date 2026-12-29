@@ -3,8 +3,8 @@
 //! The generated kernels of the `gf256Avx512BWRows` dispatch table of amd64.
 //!
 //! Each kernel here is the machine code that `xtask lower` took out of LLVM for the `avx512bw`
-//! target, the same bytes the Go assembly of the package got. The rows come from the Go
-//! literal `gf256Avx512BWRows` of `galois_gf256_dispatch_amd64.go`.
+//! target, the same bytes the Go assembly of the package got. The rows come from
+//! the files of rows/.
 //! The file holds no grid pairs. A grouped coding of its CPU runs the pairs of the avx2 table,
 //! as the dispatch of the package does.
 //!

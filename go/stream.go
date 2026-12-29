@@ -39,13 +39,13 @@ type StreamEncoder interface {
 
 	// Split writes the data shards of the object that data holds to the writers of dst, size bytes in
 	// all. The last shard is padded with zeros to the length of the shards before it, so every writer
-	// takes the same count. Where the bytes behind data do not reach that far, the call reports
-	// [ErrShortData].
+	// takes the same count. The call does not
+	// notice when data holds fewer bytes than size. A negative size is an [ErrInvalidInput].
 	Split(data io.Reader, dst []io.Writer, size int64) error
 
 	// Join writes outSize bytes of the object that the readers of shards hold to dst, which is the
 	// inverse of Split and reads the data shards only. Where the shards together hold fewer bytes than
-	// outSize, the call reports [ErrShortData].
+	// outSize, the call reports [ErrShortData]. A negative outSize is an [ErrInvalidInput].
 	Join(dst io.Writer, shards []io.Reader, outSize int64) (err error)
 }
 
@@ -297,11 +297,17 @@ func (s *streamEncoder) Reconstruct(valid []io.Reader, fill []io.Writer) error {
 // Every writer takes the length of a shard, rounded up. The writer of the last data shard therefore
 // takes the zeros that pad the object to a whole number of shards.
 //
-// Split reports [ErrShortData] when size is zero or when data holds fewer bytes than that count. Split
+// Split reports [ErrInvalidInput] when size is negative.
+// Split reports [ErrShortData] when size is zero. Where data holds fewer bytes than size, zeros take
+// their place and Split reports no error. Where data holds more, the padding of the last shard is made of
+// those bytes. A caller that needs to know counts the bytes of data. Split
 // reports [ErrInvShardNum] when dst holds another count of writers than the data shards of the shape,
 // and a [StreamWriteError] naming the shard where a writer is nil. The error of a reader of data or of
 // a writer of dst comes back as that error itself, because a copy between the two names no shard.
 func (s *streamEncoder) Split(data io.Reader, dst []io.Writer, size int64) error {
+	if size < 0 {
+		return ErrInvalidInput
+	}
 	if size == 0 {
 		return ErrShortData
 	}
@@ -335,11 +341,15 @@ func (s *streamEncoder) Split(data io.Reader, dst []io.Writer, size int64) error
 // of [StreamEncoder.Split] and reads the data shards of the list only. A caller that lost a data
 // reader rebuilds that shard with [StreamEncoder.Reconstruct] first.
 //
+// Join reports [ErrInvalidInput] when outSize is negative.
 // Join reports [ErrTooFewShards] when shards holds fewer readers than the data shards of the shape.
 // Join reports [ErrShortData] when the readers together hold fewer bytes than outSize. Join reports a
 // [StreamReadError] naming the shard where a reader is nil and the bytes of the object are needed from
 // that reader. The error of a reader or of dst comes back as that error itself.
 func (s *streamEncoder) Join(dst io.Writer, shards []io.Reader, outSize int64) error {
+	if outSize < 0 {
+		return ErrInvalidInput
+	}
 	if len(shards) < s.r.dataShards {
 		return ErrTooFewShards
 	}

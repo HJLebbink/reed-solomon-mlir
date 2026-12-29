@@ -25,27 +25,25 @@ mod cbit;
 mod cli;
 mod extract;
 mod gf;
-mod graph;
 mod kernels;
 mod leo;
 mod lower;
 mod netfile;
+mod rows;
 mod rustasm;
 mod search;
 mod searchnet;
 mod test;
 mod tools;
-mod upstream;
 mod work;
 mod xor;
 
 use bench::BenchCmd;
 use cli::{Color, Out};
-use graph::GraphCmd;
 use lower::{LowerCmd, Paths};
 use search::{
-    json_parse, Json, SearchCleanCmd, SearchGenCmd, SearchPickCmd, DEFAULT_SEARCH_SHAPES,
-    SEARCH_DEFAULT_KEEP, SEARCH_DEFAULT_KEEP_TEXT,
+    SearchCleanCmd, SearchGenCmd, DEFAULT_SEARCH_SHAPES, SEARCH_DEFAULT_KEEP,
+    SEARCH_DEFAULT_KEEP_TEXT,
 };
 use searchnet::SearchNetCmd;
 use test::TestCmd;
@@ -75,7 +73,7 @@ const VECTORS_MODULE: &str = "github.com/klauspost/reedsolomon";
 /// therefore answers for one commit and for no other. The command asks the go command for this
 /// commit, and the go command reports the directory of the download. The copy the command runs the
 /// writer in comes from that directory.
-const VECTORS_COMMIT: &str = "ebd05f389750fdcb289acb6ee22706b5a77842ed";
+const VECTORS_COMMIT: &str = "f7c17fae6f4eee98b2f79b5c08f17348b2a3aec6";
 
 /// The detail of the help of the vectors command, beside its summary.
 const VECTORS_DETAIL: &str = "\
@@ -139,23 +137,7 @@ times the encode of 8 data shards and 4 parity shards, and the filter of a proce
 picks shapes by that name. A rebuild case that loses more shards than the shape has
 parity is left out of the shape, as is a case that repeats another case of it. The
 rows of the goroutines that the tuning picks stay out of a grid, which one core runs.
-
---no-sha3 passes -no-sha3 to both test binaries. Upstream defines a test flag of that
-name in its own test file, and that flag takes the NEON kernels with the ternary XOR
-of the SHA3 extension out of the run. The flag of go/ lives in a test file the tool
-never copies into upstream, so the two names never meet, and it pins the choice of
-New to the dispatch table of the cores without that extension, the table named nosha3.
-
---report writes the table of the run to a Markdown file beside the median, the
-smallest and the largest run of each tree, the ratio of the two medians and the method
-each of the two trees ran. The test TestGF256GridMethods of the package of go/ names
-the method of go/, read out of the dispatch that the codec of the row built. The
-column of upstream is no measurement: it is one rule of this tool, upstream_method of
-bench.rs, which is the rule that the coding path of upstream answers with for one
-goroutine, answering on the architecture, the option set, the machine and the shape of
-the row. The file says so above the table. --print-rule amd64 and --print-rule arm64 print
-that rule for every row of the grid without building or timing anything, which needs no
---base, on a machine where every kernel family of that architecture stands.";
+";
 
 /// The detail of the help of the search command, beside its summary.
 const SEARCH_DETAIL: &str = "\
@@ -165,13 +147,11 @@ the kept ones and a table of them under a build tag of their own. The test and t
 benchmark that run them are a committed file of the package, and they time each variant
 against the kernel the package runs today. go test of the package then times them on the
 machine at hand, and pick reads the
-benchmark output and writes the winner per shape into tuned.json at the root of the
-repository. clean takes the generated files away again. net searches for the XOR network
+benchmark output and prints the winner per shape. clean takes the generated files away again. net searches for the XOR network
 of a shape of the coefficient-bit family and writes the file of the nets directory that
 holds it, which is the network a kernel of that shape is then built from. The seed of net
 decides every choice the search makes, so the same seed writes the same file on every
-machine. Run cargo xtask lower after a run of net. The drawing of the same network as a
-Graphviz document is the graph command.";
+machine. Run cargo xtask lower after a run of net.";
 
 fn main() {
     let args: Vec<String> = env::args().collect();
@@ -205,13 +185,6 @@ fn main() {
                 leo: m.get_flag("leo"),
             };
             code_of(&x, "lower", cmd.run(&x))
-        }
-        Some(("export-upstream", m)) => {
-            let cmd = upstream::ExportCmd {
-                out: m.get_one("out").cloned().unwrap_or_default(),
-                check: m.get_flag("check"),
-            };
-            code_of(&x, "export-upstream", cmd.run(&x))
         }
         Some(("test", m)) => {
             let paths = paths_of(m);
@@ -256,9 +229,6 @@ fn main() {
                 cpu: *m.get_one::<i32>("cpu").unwrap_or(&bench::DEFAULT_CPU),
                 tags: m.get_one("tags").cloned().unwrap_or_default(),
                 grid: m.get_flag("grid"),
-                no_sha3: m.get_flag("no-sha3"),
-                report: m.get_one("report").cloned().unwrap_or_default(),
-                print_rule: m.get_one("print-rule").cloned().unwrap_or_default(),
             };
             code_of(&x, "bench", cmd.run(&x))
         }
@@ -289,14 +259,8 @@ fn main() {
                 code_of(&x, "search gen", cmd.run(&x))
             }
             Some(("pick", nm)) => {
-                let cmd = SearchPickCmd {
-                    cpus: nm
-                        .get_many("cpu")
-                        .map(|it| it.cloned().collect())
-                        .unwrap_or_default(),
-                };
                 let file: String = nm.get_one("file").cloned().unwrap_or_default();
-                code_of(&x, "search pick", cmd.run(&x, &file))
+                code_of(&x, "search pick", search::pick(&x, &file))
             }
             Some(("clean", nm)) => {
                 let cmd = SearchCleanCmd {
@@ -306,16 +270,6 @@ fn main() {
             }
             _ => unreachable!("clap requires a part of search"),
         },
-        Some(("graph", m)) => {
-            let cmd = GraphCmd {
-                shape: m.get_one("shape").cloned().unwrap_or_default(),
-                beta: *m.get_one::<i64>("beta").unwrap_or(&2),
-                xor: m.get_one("xor").cloned().unwrap_or_default(),
-                reuse: list_of(m, "reuse"),
-                dir: m.get_one("dir").cloned().unwrap_or_default(),
-            };
-            code_of(&x, "graph", cmd.run(&x))
-        }
         _ => {
             let _ = command(color.clap()).print_help();
             0
@@ -389,25 +343,6 @@ fn command(color: clap::ColorChoice) -> ClapCommand {
                 ),
         )
         .subcommand(
-            ClapCommand::new("export-upstream")
-                .about(upstream::SUMMARY)
-                .after_help(upstream::DETAIL)
-                .arg(
-                    Arg::new("out")
-                        .long("out")
-                        .value_name("dir")
-                        .required(true)
-                        .value_parser(clap::builder::NonEmptyStringValueParser::new())
-                        .help("the root of a checkout of github.com/klauspost/reedsolomon"),
-                )
-                .arg(
-                    Arg::new("check")
-                        .long("check")
-                        .action(ArgAction::SetTrue)
-                        .help("write nothing, and fail, naming each file, when a file in --out differs from what the command writes"),
-                ),
-        )
-        .subcommand(
             ClapCommand::new("test")
                 .about("run the checks of the package, stopping at the first failure")
                 .after_help(TEST_DETAIL)
@@ -440,7 +375,7 @@ fn command(color: clap::ColorChoice) -> ClapCommand {
                     Arg::new("base")
                         .long("base")
                         .value_name("dir")
-                        .required_unless_present("print-rule")
+                        .required(true)
                         .help("the tree to time against, or \"upstream\" for the Go package of Klaus Post at the commit the tool pins"),
                 )
                 .arg(
@@ -488,30 +423,11 @@ fn command(color: clap::ColorChoice) -> ClapCommand {
                         .action(ArgAction::SetTrue)
                         .help("walk the 64 shapes of a MinIO erasure set at one goroutine, by passing -grid to both test binaries"),
                 )
-                .arg(
-                    Arg::new("no-sha3")
-                        .long("no-sha3")
-                        .action(ArgAction::SetTrue)
-                        .help("leave the kernels with the ternary XOR of the SHA3 extension out of both trees, by passing -no-sha3 to both test binaries"),
-                )
-                .arg(
-                    Arg::new("report")
-                        .long("report")
-                        .value_name("file")
-                        .conflicts_with("tags")
-                        .help("write the Markdown report of the run to file, which holds the method of both trees beside the table (only --base upstream writes it)"),
-                )
-                .arg(
-                    Arg::new("print-rule")
-                        .long("print-rule")
-                        .value_name("arch")
-                        .help("print the rule of upstream for every row of the grid on amd64 or arm64 and end the run, without building or timing anything (this needs no --base)"),
-                )
                 .arg(work_arg()),
         )
         .subcommand(
             ClapCommand::new("search")
-                .about("find the fastest kernel variant per shape and record it per CPU")
+                .about("find the fastest kernel variant per shape")
                 .after_help(SEARCH_DETAIL)
                 .subcommand_required(true)
                 .arg_required_else_help(true)
@@ -596,16 +512,8 @@ fn command(color: clap::ColorChoice) -> ClapCommand {
                 )
                 .subcommand(
                     ClapCommand::new("pick")
-                        .about(SearchPickCmd::summary())
-                        .after_help(SearchPickCmd::detail())
-                        .arg(
-                            Arg::new("cpu")
-                                .long("cpu")
-                                .value_name("core=name")
-                                .action(ArgAction::Append)
-                                .required(true)
-                                .help("the CPU the runs of core n belong to, by its scheduling model name, as 8=cortex-x925; repeat it for every core section of the file, and leave the core out for a file that holds none"),
-                        )
+                        .about(search::PICK_SUMMARY)
+                        .after_help(search::PICK_DETAIL)
                         .arg(
                             Arg::new("file")
                                 .value_name("file")
@@ -623,50 +531,6 @@ fn command(color: clap::ColorChoice) -> ClapCommand {
                                 .value_name("dir")
                                 .help("the directory of the reedsolomon package to work on (default: the package root)"),
                         ),
-                ),
-        )
-        .subcommand(
-            ClapCommand::new("graph")
-                .about(GraphCmd::summary())
-                .after_help(GraphCmd::detail())
-                .arg(
-                    Arg::new("shape")
-                        .long("shape")
-                        .value_name("inputs x outputs")
-                        .default_value("12x4")
-                        .help("shape of the default encode matrix to draw, with the parity count of the family"),
-                )
-                .arg(
-                    Arg::new("beta")
-                        .long("beta")
-                        .value_name("n")
-                        .value_parser(clap::value_parser!(i64))
-                        .default_value("2")
-                        .help("the field element that every output folds its levels with"),
-                )
-                .arg(
-                    Arg::new("xor")
-                        .long("xor")
-                        .value_name("kind")
-                        .default_value("ternary")
-                        .value_parser(["binary", "ternary"])
-                        .help("the network the full level draws: binary, or ternary for the targets with a ternary XOR"),
-                )
-                .arg(
-                    Arg::new("reuse")
-                        .long("reuse")
-                        .value_name("list")
-                        .value_delimiter(',')
-                        .value_parser(["none", "naive", "full"])
-                        .default_values(["none", "naive", "full"])
-                        .help("comma-separated sharing levels to write: none, naive, full"),
-                )
-                .arg(
-                    Arg::new("dir")
-                        .long("dir")
-                        .value_name("path")
-                        .default_value(".")
-                        .help(r#"where to write the documents, or "-" for stdout with exactly one level"#),
                 ),
         )
 }
@@ -868,48 +732,35 @@ fn run_vectors(x: &Out, dirs: &Dirs, package: &str, work: &str) -> i32 {
     }
 }
 
-/// Asks the go command for the pinned commit of the package the vectors are the output of. Returns
-/// the directory of the download that the report of the go command names. The go command takes its
-/// cache, its proxy and everything else from the configuration it keeps for itself, which is how a
-/// program started by name is configured. The bench command copies that same commit for its upstream
+/// Asks the go command for the pinned commit of the package the vectors are the output of, and returns
+/// the directory of the download. The go command takes its cache, its proxy and everything else from
+/// the configuration it keeps for itself. The bench command copies that same commit for its upstream
 /// base.
 pub(crate) fn download_package(run: &Path) -> Result<PathBuf, String> {
     let target = format!("{VECTORS_MODULE}@{VECTORS_COMMIT}");
-    let args = ["mod", "download", "-json", target.as_str()];
-    println!("$ ({}) go {}", run.display(), args.join(" "));
+    go_line(run, &["mod", "download", &target])?;
+    go_line(run, &["list", "-m", "-f", "{{.Dir}}", &target]).map(PathBuf::from)
+}
+
+/// Runs the go command in `run` and returns what it printed, without the line end.
+fn go_line(run: &Path, args: &[&str]) -> Result<String, String> {
+    let line = format!("go {}", args.join(" "));
+    println!("$ ({}) {line}", run.display());
     let _ = std::io::stdout().flush();
     let out = Command::new("go")
         .args(args)
         .current_dir(run)
         .stdin(Stdio::null())
         .output()
-        .map_err(|e| format!("go mod download {target}: {e}"))?;
+        .map_err(|e| format!("{line}: {e}"))?;
     if !out.status.success() {
         return Err(format!(
-            "go mod download {target}: exit status {}, {}",
+            "{line}: exit status {}, {}",
             out.status.code().unwrap_or(1),
             String::from_utf8_lossy(&out.stderr).trim()
         ));
     }
-    let text = String::from_utf8_lossy(&out.stdout).into_owned();
-    download_dir(&text).map_err(|e| format!("go mod download {target}: {e}"))
-}
-
-/// The directory of the download that the JSON report of `go mod download -json` names.
-fn download_dir(text: &str) -> Result<PathBuf, String> {
-    let Json::Object(fields) =
-        json_parse(text).map_err(|e| format!("its report is no JSON ({e})"))?
-    else {
-        return Err("its report is no JSON object".to_string());
-    };
-    for (key, value) in fields {
-        if key == "Dir" {
-            if let Json::Str(dir) = value {
-                return Ok(PathBuf::from(dir));
-            }
-        }
-    }
-    Err("its report names no directory".to_string())
+    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
 /// Copies the package of `source` into `target`, which is the directory the command runs the writer
@@ -959,40 +810,11 @@ fn run(program: &str, args: &[&str], dir: &PathBuf) -> i32 {
 mod tests {
     use super::*;
 
-    /// Says that the directory of the download is the one the JSON report of the go command names.
-    /// The report may write that path with slashes or with the escaped backslashes of a Windows
-    /// report. A report that names no directory is a run that got nothing.
+    /// Says that every command and flag of the command line fits the others. clap checks that only when
+    /// it builds a command, so a flag that names a missing one would end the first run of its command.
     #[test]
-    fn the_directory_of_the_download_comes_from_the_report() {
-        let report = "\
-{
-\t\"Path\": \"github.com/klauspost/reedsolomon\",
-\t\"Version\": \"v1.14.3-0.20261103112318-25e5c5227103\",
-\t\"Dir\": \"/home/henk/go/pkg/mod/github.com/klauspost/reedsolomon@v1.14.3-0.20261103112318-25e5c5227103\",
-\t\"Origin\": {
-\t\t\"VCS\": \"git\",
-\t\t\"Hash\": \"25e5c5227103dc948f3e1888a8c9d62be1bafd1e\"
-\t}
-}
-";
-        assert_eq!(
-            download_dir(report).expect("the report names a directory"),
-            PathBuf::from(
-                "/home/henk/go/pkg/mod/github.com/klauspost/reedsolomon@v1.14.3-0.20261103112318-\
-                 25e5c5227103"
-            )
-        );
-        let windows = "{\"Path\": \"github.com/klauspost/reedsolomon\", \
-                       \"Dir\": \"C:\\\\go\\\\pkg\\\\mod\\\\github.com\\\\klauspost\\\\reedsolomon@v1.14.3\", \
-                       \"Sum\": \"h1:aaa=\"}";
-        assert_eq!(
-            download_dir(windows).expect("the report names a directory of a Windows checkout"),
-            PathBuf::from("C:\\go\\pkg\\mod\\github.com\\klauspost\\reedsolomon@v1.14.3")
-        );
-        assert!(
-            download_dir("{\"Path\": \"github.com/klauspost/reedsolomon\"}").is_err(),
-            "a report that names no directory names nothing"
-        );
+    fn the_command_line_is_sound() {
+        command(clap::ColorChoice::Never).debug_assert();
     }
 
     /// Says that the copy of a package holds every file of the directory it was made from, the nested

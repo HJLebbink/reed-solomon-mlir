@@ -11,10 +11,9 @@
 //!
 //! The harness is galois_gf256_search_test.go of the package in go/. The harness runs every variant
 //! against the portable kernel, and times every variant beside the base of its shape. go test runs
-//! that benchmark on the machine that is to be timed. pick reads the output of that run, then takes
-//! the median of the runs of every variant at each shard size. pick writes the winner per shape into
-//! tuned.json at the root of the repository, keyed by architecture, CPU name and shape. clean takes
-//! the generated files away again.
+//! that benchmark on the machine that is to be timed. pick reads the output of that run, takes the
+//! median of the runs of every variant at each shard size, and prints the winner per shape. clean
+//! takes the generated files away again.
 //!
 //! gen keeps the fastest modeled variant of every setting of the two knobs of every target of a
 //! shape, whatever the model says. A machine therefore times every setting of a shape, and not only
@@ -26,8 +25,7 @@
 //! portable kernel. A variant wins a shape only by beating the code that go/ runs there today. A
 //! variant wins only if the median of its runs at the largest shard size beats the median of every
 //! other variant of the shape at that size. The smallest run of the variant must also beat the
-//! median of the base. Otherwise the entry of the table records the base, which is what the lower
-//! command writes for that CPU.
+//! median of the base. Otherwise the base keeps the shape.
 
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
@@ -49,7 +47,7 @@ use crate::kernels::{
     ZNVER4,
 };
 use crate::lower::{
-    default_root, file_head, par_each, tool_dir, Lowering, Paths, ASM_HEAD, BUILD_LINE, GO_HEAD,
+    default_root, file_head, par_each, Lowering, Paths, ASM_HEAD, BUILD_LINE, GO_HEAD,
 };
 use crate::netfile::parse_shape_name;
 use crate::tools::{split_lines, Llvm};
@@ -79,9 +77,6 @@ const SEARCH_STEM: &str = "galois_gf256search_";
 /// machine running the benchmark chooses. A variant therefore wins a shape only by beating the code
 /// that go/ runs there today.
 const SEARCH_BASE: &str = "base";
-
-/// The file of the table that pick writes, at the root of the repository, beside the mlir directory.
-const TUNED_NAME: &str = "tuned.json";
 
 /// The number of iterations llvm-mca runs a loop for, enough of them that the fill and the drain of
 /// the pipeline are a small part of the total.
@@ -157,31 +152,6 @@ pub(crate) fn search_models(goarch: &str) -> &'static [SearchModel] {
     }
 }
 
-/// The scheduling model of a CPU, with the architecture it belongs to. The short name of a model
-/// names it as well as the name that opt and llc take.
-fn search_model_by_name(cpu: &str) -> Option<(&'static SearchModel, &'static str)> {
-    for goarch in SEARCH_ARCHS {
-        for m in search_models(goarch) {
-            if m.mcpu == cpu || m.short == cpu {
-                return Some((m, goarch));
-            }
-        }
-    }
-    None
-}
-
-/// The scheduling model names of every architecture, for the message of a `--cpu` that names no CPU
-/// of the search.
-fn model_names() -> Vec<&'static str> {
-    let mut names = Vec::new();
-    for goarch in SEARCH_ARCHS {
-        for m in search_models(goarch) {
-            names.push(m.mcpu);
-        }
-    }
-    names
-}
-
 /// The targets of an architecture: every file of the MLIR directory whose kernels run on it.
 fn search_targets(goarch: &str) -> Vec<&'static Target> {
     KERNEL_TARGETS
@@ -189,11 +159,6 @@ fn search_targets(goarch: &str) -> Vec<&'static Target> {
         .copied()
         .filter(|t| t.goarch == goarch)
         .collect()
-}
-
-/// The target a generated kernel of the search was lowered from.
-fn target_by_name(name: &str) -> Option<&'static Target> {
-    KERNEL_TARGETS.iter().copied().find(|t| t.name == name)
 }
 
 /// One shape of the matrix multiply: its inputs and its outputs.
@@ -260,9 +225,8 @@ fn parse_shapes<S: AsRef<str>>(list: &[S]) -> Result<Vec<SearchShape>, String> {
                 let (inputs, outputs) = parse_shape_name(name).ok_or_else(|| {
                     format!(
                         "--shapes wants inputs and outputs of the multiply, as {}, \
-                         and the setting of the two knobs behind a slash, as 12x4/u1l, not {}",
-                        DEFAULT_SEARCH_SHAPES.join(","),
-                        json_str(name)
+                         and the setting of the two knobs behind a slash, as 12x4/u1l, not {name:?}",
+                        DEFAULT_SEARCH_SHAPES.join(",")
                     )
                 })?;
                 (ShapeDim { inputs, outputs }, None)
@@ -292,35 +256,6 @@ fn parse_shapes<S: AsRef<str>>(list: &[S]) -> Result<Vec<SearchShape>, String> {
         shapes.push(SearchShape { shape: sh, setting });
     }
     Ok(shapes)
-}
-
-/// A JSON string literal: `s` between double quotes, with the escapes Go's encoder gives a string.
-/// Those escapes are the backslash escapes of the control characters and the HTML safe escapes of `<`,
-/// `>` and `&`. The table `pick` writes and the messages of the command line quote a value the same
-/// way.
-fn json_str(s: &str) -> String {
-    let mut out = String::with_capacity(s.len() + 2);
-    out.push('"');
-    for c in s.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\u{8}' => out.push_str("\\b"),
-            '\u{c}' => out.push_str("\\f"),
-            '\n' => out.push_str("\\n"),
-            '\t' => out.push_str("\\t"),
-            '\r' => out.push_str("\\r"),
-            '<' => out.push_str("\\u003c"),
-            '>' => out.push_str("\\u003e"),
-            '&' => out.push_str("\\u0026"),
-            c if (c as u32) < 0x20 || c == '\u{7f}' => {
-                out.push_str(&format!("\\u{:04x}", c as u32));
-            }
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
 }
 
 /// One kernel variant of the search. The struct holds the kernel gen lowers for the variant and the
@@ -367,17 +302,6 @@ fn is_cbit_name(name: &str) -> bool {
     name.split('_')
         .nth(1)
         .is_some_and(|part| part.starts_with("cbit"))
-}
-
-/// Reports whether the setting of the two knobs in the name of a variant of the search names the
-/// partial hold. The partial hold is the third setting of the H knob, as in `neon_u2p_x925`. The table
-/// that `pick` writes names the place a kernel reads its coefficients with a boolean. That boolean
-/// holds the two settings of the pair and no third one. A variant of the partial hold is therefore
-/// reported beside the winner of the shape and never written into an entry of its own.
-fn is_partial_hoist_name(name: &str) -> bool {
-    name.split('_')
-        .nth(1)
-        .is_some_and(|part| part.starts_with('u') && part.ends_with('p'))
 }
 
 /// One grid of the search: the variants `enumerate` built, and the coefficient-bit shapes it could not
@@ -937,8 +861,8 @@ fn search_test_file(goarch: &str, kept: &[&Variant]) -> Result<Vec<u8>, String> 
             j += 1;
         }
         b.push_str(&format!(
-            "\t{{\n\t\tname: {},\n\t\tinputs: {},\n\t\toutputs: {},\n\t\tvariants: []gf256SearchVariant{{\n",
-            json_str(&shape_text(sh)),
+            "\t{{\n\t\tname: {:?},\n\t\tinputs: {},\n\t\toutputs: {},\n\t\tvariants: []gf256SearchVariant{{\n",
+            shape_text(sh),
             sh.inputs,
             sh.outputs,
         ));
@@ -964,7 +888,7 @@ fn variant_of(v: &Variant) -> String {
             .expect("a kept variant names the kernel gen lowered");
     let target = k.target;
     let mut parts: Vec<String> = vec![
-        format!("name: {}", json_str(&v.name)),
+        format!("name: {:?}", v.name),
         format!("bytes: {}", k.bytes()),
     ];
     if v.cbit {
@@ -1454,400 +1378,6 @@ pub(crate) fn shape_runs_of(runs: &[BenchRun]) -> Result<Vec<ShapeRuns>, String>
     Ok(order)
 }
 
-/// One entry of the table that pick writes. The entry names the variant that won a shape on a CPU and
-/// the settings the lower command needs to write that variant again. The entry holds the median MB/s of
-/// the runs of the variant at each shard size, beside the median MB/s of the base at the same sizes. An
-/// entry whose variant is the base records that the package keeps what the package has.
-#[derive(Clone, PartialEq, Debug)]
-pub(crate) struct TunedEntry {
-    pub variant: String,
-    pub target: String,
-    pub mcpu: String,
-    pub inputs: i32,
-    pub outputs: i32,
-    pub vectors: i32,
-    pub hoist: bool,
-    pub mbps: BTreeMap<String, f64>,
-    pub base_mbps: BTreeMap<String, f64>,
-}
-
-/// The table of the search: per architecture, per CPU name and per shape, the variant that won there.
-/// The keys of every level are those of the file, the order of the alphabet.
-pub(crate) type TunedFile = BTreeMap<String, BTreeMap<String, BTreeMap<String, TunedEntry>>>;
-
-/// The file of the table, at the root of the repository, beside the mlir directory.
-fn tuned_path() -> Result<String, String> {
-    tool_dir(TUNED_NAME)
-}
-
-/// The table of a file, or an empty one where the file is not there yet.
-fn read_tuned(path: &str) -> Result<TunedFile, String> {
-    let text = match fs::read(path) {
-        Ok(bs) => bs,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(TunedFile::new()),
-        Err(e) => return Err(format!("{path}: {e}")),
-    };
-    if text.iter().all(|c| c.is_ascii_whitespace()) {
-        return Ok(TunedFile::new());
-    }
-    let value = json_parse(&String::from_utf8_lossy(&text)).map_err(|e| format!("{path}: {e}"))?;
-    json_table(&value).map_err(|e| format!("{path}: {e}"))
-}
-
-/// Writes the table, the keys of every level in the order of the alphabet.
-fn write_tuned(path: &str, f: &TunedFile) -> Result<(), String> {
-    let text = tuned_text(f);
-    if let Some(dir) = Path::new(path).parent() {
-        fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    }
-    fs::write(path, text.as_bytes()).map_err(|e| format!("{path}: {e}"))
-}
-
-/// The table as the JSON that Go's encoder writes for it. The text holds two spaces of indent and a
-/// newline at the end of the file. The keys of every level stand in the order of the alphabet.
-fn tuned_text(f: &TunedFile) -> String {
-    let archs: Vec<String> = f
-        .iter()
-        .map(|(arch, cpus)| {
-            let list: Vec<String> = cpus
-                .iter()
-                .map(|(cpu, shapes)| {
-                    let list: Vec<String> = shapes
-                        .iter()
-                        .map(|(shape, e)| (json_str(shape), tuned_entry_text(e)))
-                        .map(|(k, v)| format!("{k}: {v}"))
-                        .collect();
-                    (json_str(cpu), json_object(2, &list))
-                })
-                .map(|(k, v)| format!("{k}: {v}"))
-                .collect();
-            (json_str(arch), json_object(1, &list))
-        })
-        .map(|(k, v)| format!("{k}: {v}"))
-        .collect();
-    format!("{}\n", json_object(0, &archs))
-}
-
-/// The object of one entry of the table, at the indent of its key.
-fn tuned_entry_text(e: &TunedEntry) -> String {
-    let mut fields: Vec<String> = vec![format!("\"variant\": {}", json_str(&e.variant))];
-    if !e.target.is_empty() {
-        fields.push(format!("\"target\": {}", json_str(&e.target)));
-    }
-    if !e.mcpu.is_empty() {
-        fields.push(format!("\"mcpu\": {}", json_str(&e.mcpu)));
-    }
-    fields.push(format!("\"inputs\": {}", e.inputs));
-    fields.push(format!("\"outputs\": {}", e.outputs));
-    if e.vectors != 0 {
-        fields.push(format!("\"vectors\": {}", e.vectors));
-    }
-    if e.hoist {
-        fields.push("\"hoist\": true".to_string());
-    }
-    fields.push(format!("\"mbps\": {}", json_num_map(&e.mbps, 4)));
-    fields.push(format!("\"base_mbps\": {}", json_num_map(&e.base_mbps, 4)));
-    json_object(3, &fields)
-}
-
-/// An object of the table, whose opening brace stands beside the key of `pad` that names it. The keys
-/// are already quoted and the values already rendered.
-fn json_object(pad: usize, fields: &[String]) -> String {
-    if fields.is_empty() {
-        return "{}".to_string();
-    }
-    let mut s = String::from("{\n");
-    for (i, f) in fields.iter().enumerate() {
-        if i > 0 {
-            s.push_str(",\n");
-        }
-        s.push_str(&" ".repeat(2 * (pad + 1)));
-        s.push_str(f);
-    }
-    s.push('\n');
-    s.push_str(&" ".repeat(2 * pad));
-    s.push('}');
-    s
-}
-
-/// The map of the median MB/s of a variant, keyed by the shard size.
-fn json_num_map(m: &BTreeMap<String, f64>, pad: usize) -> String {
-    let fields: Vec<String> = m
-        .iter()
-        .map(|(k, v)| format!("\"{k}\": {}", json_num(*v)))
-        .collect();
-    json_object(pad, &fields)
-}
-
-/// A median MB/s as Go's encoder writes a number: the shortest text that reads back as the same value.
-/// The text holds no exponent in the range a benchmark of a 1 MiB block reports.
-fn json_num(v: f64) -> String {
-    if v == 0.0 {
-        return "0".to_string();
-    }
-    let text = format!("{v}");
-    if text.contains(['e', 'E']) {
-        // The exponent form of Go's encoder, with a sign and two digits.
-        let (mant, exp) = text.split_once(['e', 'E']).expect("the letter above");
-        let exp = exp.parse::<i32>().unwrap_or(0);
-        let sign = if exp < 0 { '-' } else { '+' };
-        return format!("{mant}e{sign}{:02}", exp.abs());
-    }
-    text
-}
-
-/// The table of a JSON value.
-fn json_table(value: &Json) -> Result<TunedFile, String> {
-    let mut out = TunedFile::new();
-    for (arch, cpus) in json_fields(value)? {
-        let mut level = BTreeMap::new();
-        for (cpu, shapes) in json_fields(cpus)? {
-            let mut rows = BTreeMap::new();
-            for (shape, entry) in json_fields(shapes)? {
-                rows.insert(shape.clone(), json_entry(entry)?);
-            }
-            level.insert(cpu.clone(), rows);
-        }
-        out.insert(arch.clone(), level);
-    }
-    Ok(out)
-}
-
-/// The members of a JSON object, in the order of the file.
-fn json_fields(value: &Json) -> Result<&[(String, Json)], String> {
-    match value {
-        Json::Object(fields) => Ok(fields),
-        _ => Err("an entry of the table is no JSON object".to_string()),
-    }
-}
-
-/// One entry of the table, read from its JSON object.
-fn json_entry(value: &Json) -> Result<TunedEntry, String> {
-    let mut e = TunedEntry {
-        variant: String::new(),
-        target: String::new(),
-        mcpu: String::new(),
-        inputs: 0,
-        outputs: 0,
-        vectors: 0,
-        hoist: false,
-        mbps: BTreeMap::new(),
-        base_mbps: BTreeMap::new(),
-    };
-    for (name, value) in json_fields(value)? {
-        match name.as_str() {
-            "variant" => e.variant = json_string(value)?,
-            "target" => e.target = json_string(value)?,
-            "mcpu" => e.mcpu = json_string(value)?,
-            "inputs" => e.inputs = json_number(value)? as i32,
-            "outputs" => e.outputs = json_number(value)? as i32,
-            "vectors" => e.vectors = json_number(value)? as i32,
-            "hoist" => {
-                e.hoist = match value {
-                    Json::Bool(b) => *b,
-                    _ => return Err("hoist is no true or false".to_string()),
-                }
-            }
-            "mbps" => e.mbps = json_num_map_of(value)?,
-            "base_mbps" => e.base_mbps = json_num_map_of(value)?,
-            _ => {}
-        }
-    }
-    Ok(e)
-}
-
-/// The MB/s map of an entry.
-fn json_num_map_of(value: &Json) -> Result<BTreeMap<String, f64>, String> {
-    let mut out = BTreeMap::new();
-    for (k, v) in json_fields(value)? {
-        out.insert(k.clone(), json_number(v)?);
-    }
-    Ok(out)
-}
-
-/// A string member of the table.
-fn json_string(value: &Json) -> Result<String, String> {
-    match value {
-        Json::Str(s) => Ok(s.clone()),
-        _ => Err("a text member of the table is no JSON string".to_string()),
-    }
-}
-
-/// A number member of the table.
-fn json_number(value: &Json) -> Result<f64, String> {
-    match value {
-        Json::Num(v) => Ok(*v),
-        _ => Err("a number member of the table is no JSON number".to_string()),
-    }
-}
-
-/// A JSON value of the table file: enough of the language that tuned.json is written in to read the
-/// file back.
-#[derive(Debug)]
-pub(crate) enum Json {
-    Object(Vec<(String, Json)>),
-    Str(String),
-    Num(f64),
-    Bool(bool),
-    Null,
-}
-
-/// Reads one JSON value, the whole file of it.
-pub(crate) fn json_parse(text: &str) -> Result<Json, String> {
-    let bs = text.as_bytes();
-    let mut at = 0usize;
-    let value = json_value(bs, &mut at)?;
-    skip_ws(bs, &mut at);
-    if at != bs.len() {
-        return Err(format!(
-            "the file holds text behind its table, at byte {at}"
-        ));
-    }
-    Ok(value)
-}
-
-/// Steps over the whitespace of a JSON file.
-fn skip_ws(bs: &[u8], at: &mut usize) {
-    while *at < bs.len() && bs[*at].is_ascii_whitespace() {
-        *at += 1;
-    }
-}
-
-/// Reads one JSON value, leaving `at` behind it.
-fn json_value(bs: &[u8], at: &mut usize) -> Result<Json, String> {
-    skip_ws(bs, at);
-    let Some(&c) = bs.get(*at) else {
-        return Err("the file ends in the middle of the table".to_string());
-    };
-    match c {
-        b'{' => json_obj(bs, at),
-        b'[' => Err("the table holds no JSON array".to_string()),
-        b'"' => Ok(Json::Str(json_text(bs, at)?)),
-        b't' | b'f' => json_bool(bs, at),
-        b'n' => json_null(bs, at),
-        _ => json_num_text(bs, at),
-    }
-}
-
-/// Reads a JSON object.
-fn json_obj(bs: &[u8], at: &mut usize) -> Result<Json, String> {
-    *at += 1;
-    let mut fields = Vec::new();
-    skip_ws(bs, at);
-    if bs.get(*at) == Some(&b'}') {
-        *at += 1;
-        return Ok(Json::Object(fields));
-    }
-    loop {
-        skip_ws(bs, at);
-        if bs.get(*at) != Some(&b'"') {
-            return Err("a member of the table is not named by a JSON string".to_string());
-        }
-        let name = json_text(bs, at)?;
-        skip_ws(bs, at);
-        if bs.get(*at) != Some(&b':') {
-            return Err(format!("member {name:?} is followed by no colon"));
-        }
-        *at += 1;
-        let value = json_value(bs, at)?;
-        fields.push((name, value));
-        skip_ws(bs, at);
-        match bs.get(*at) {
-            Some(&b',') => *at += 1,
-            Some(&b'}') => {
-                *at += 1;
-                return Ok(Json::Object(fields));
-            }
-            _ => return Err("an object of the table ends in no comma or brace".to_string()),
-        }
-    }
-}
-
-/// Reads a JSON string.
-fn json_text(bs: &[u8], at: &mut usize) -> Result<String, String> {
-    *at += 1;
-    let mut out = String::new();
-    loop {
-        let Some(&c) = bs.get(*at) else {
-            return Err("a JSON string ends in the middle of the file".to_string());
-        };
-        *at += 1;
-        match c {
-            b'"' => return Ok(out),
-            b'\\' => {
-                let Some(&e) = bs.get(*at) else {
-                    return Err("a JSON escape ends the file".to_string());
-                };
-                *at += 1;
-                match e {
-                    b'n' => out.push('\n'),
-                    b'r' => out.push('\r'),
-                    b't' => out.push('\t'),
-                    b'b' => out.push('\u{8}'),
-                    b'f' => out.push('\u{c}'),
-                    b'"' => out.push('"'),
-                    b'\\' => out.push('\\'),
-                    b'/' => out.push('/'),
-                    b'u' => out.push(json_hex4(bs, at)?),
-                    _ => return Err("the table holds no JSON escape of that letter".to_string()),
-                }
-            }
-            c if c < 0x20 => return Err("a JSON string holds a control character".to_string()),
-            c => out.push(c as char),
-        }
-    }
-}
-
-/// Reads the four hex digits of a \u escape.
-fn json_hex4(bs: &[u8], at: &mut usize) -> Result<char, String> {
-    if *at + 4 > bs.len() {
-        return Err("a \\u escape ends the file".to_string());
-    }
-    let digits = &bs[*at..*at + 4];
-    *at += 4;
-    let code = u32::from_str_radix(&String::from_utf8_lossy(digits), 16)
-        .map_err(|_| "a \\u escape holds no hex digits".to_string())?;
-    char::from_u32(code).ok_or_else(|| "a \\u escape names no character".to_string())
-}
-
-/// Reads a JSON number.
-fn json_num_text(bs: &[u8], at: &mut usize) -> Result<Json, String> {
-    let from = *at;
-    while *at < bs.len() && matches!(bs[*at], b'-' | b'+' | b'0'..=b'9' | b'.' | b'e' | b'E') {
-        *at += 1;
-    }
-    if from == *at {
-        return Err(format!(
-            "no JSON value where the table has {}",
-            char::from(bs[*at])
-        ));
-    }
-    let text = String::from_utf8_lossy(&bs[from..*at]).into_owned();
-    text.parse::<f64>()
-        .map(Json::Num)
-        .map_err(|_| format!("{text:?} is no JSON number"))
-}
-
-/// Reads the JSON value true or false.
-fn json_bool(bs: &[u8], at: &mut usize) -> Result<Json, String> {
-    for (word, value) in [("true", true), ("false", false)] {
-        if bs[*at..].starts_with(word.as_bytes()) {
-            *at += word.len();
-            return Ok(Json::Bool(value));
-        }
-    }
-    Err("the table holds no JSON word".to_string())
-}
-
-/// Reads the JSON value null, which no entry of the table is.
-fn json_null(bs: &[u8], at: &mut usize) -> Result<Json, String> {
-    if bs[*at..].starts_with(b"null") {
-        *at += 4;
-        return Ok(Json::Null);
-    }
-    Err("the table holds no JSON word".to_string())
-}
-
 /// The columns of the table of the pick part: the MB/s of every variant beside those of the base, the
 /// smallest and the largest run of each of them. No ratio column: the medians are what to read.
 const PICK_HEAD: &[&str] = &[
@@ -1969,365 +1499,79 @@ fn best_of_family(sh: &ShapeRuns, size: i32, cbit: bool) -> Option<(String, Benc
     best
 }
 
-/// The median MB/s of the runs of a variant at each shard size of the shape, the size as the key of
-/// the table.
-fn medians(v: Option<&VariantRuns>, sizes: &[i32]) -> BTreeMap<String, f64> {
-    let mut out = BTreeMap::new();
-    let Some(v) = v else { return out };
-    for &size in sizes {
-        let s = bench_stats(v.at(size));
-        if s.runs > 0 {
-            out.insert(size.to_string(), s.median);
-        }
-    }
-    out
-}
-
-/// Parses a variant name that the gen part writes into the settings of the variant. The name holds the
-/// name of the target file, the settings of the two knobs and the scheduling model, as in
-/// neon_u2l_x925.
-fn parse_variant(name: &str) -> Result<(&'static Target, i32, bool, &'static SearchModel), String> {
-    let bad = |why: String| format!("variant {}: {why}", json_str(name));
-    let parts: Vec<&str> = name.split('_').collect();
-    if parts.len() != 3 {
-        return Err(bad(
-            "a variant is named <target>_u<n><h|l>_<model>, as neon_u2l_x925".to_string(),
-        ));
-    }
-    let t = target_by_name(parts[0]).ok_or_else(|| {
-        bad(format!(
-            "no target file of the search is named {}",
-            parts[0]
-        ))
-    })?;
-    let Some(impl_) = parts[1].strip_prefix('u') else {
-        return Err(bad(
-            "the two knobs are u and n and then h or l, as u2l".to_string()
-        ));
-    };
-    if impl_.len() < 2 || !impl_.is_ascii() {
-        return Err(bad(
-            "the two knobs are u and n and then h or l, as u2l".to_string()
-        ));
-    }
-    let read = impl_.as_bytes()[impl_.len() - 1];
-    let vectors = impl_[..impl_.len() - 1]
-        .parse::<i32>()
-        .map_err(|_| bad(format!("{} names no number of data vectors", parts[1])))?;
-    if vectors < 1 {
-        return Err(bad(format!("{} names no number of data vectors", parts[1])));
-    }
-    let hoist = match read {
-        b'h' => true,
-        b'l' => false,
-        _ => {
-            return Err(bad(format!(
-                "the read of the coefficients is h or l, not {}",
-                &impl_[impl_.len() - 1..]
-            )))
-        }
-    };
-    search_models(t.goarch)
-        .iter()
-        .find(|m| m.short == parts[2])
-        .map(|m| (t, vectors, hoist, m))
-        .ok_or_else(|| {
-            bad(format!(
-                "{} is no scheduling model of {}",
-                parts[2], t.goarch
-            ))
-        })
-}
-
 /// The winner of a shape from the runs of one section, with the line that says what was decided. The
-/// winner is the variant whose median at the largest shard size of the file stands above the median of
-/// every other variant of the shape, the base among them. The smallest run of that variant at the same
-/// size must stand above the median of the base. A variant with a run as slow as the median of the base
-/// has not proven anything. A tie between two variants decides neither of them, and the entry then
-/// records the base.
-fn pick_shape(sh: &ShapeRuns) -> Result<(TunedEntry, String), String> {
+/// winner is the variant with the highest median at the largest shard size of the file. The base wins
+/// where that variant has not proven itself. That is so where another variant ties with it, and where
+/// one of its runs is no faster than the median of the base. A coefficient-bit variant takes no part,
+/// because it codes one matrix and the row of a shape codes any.
+fn pick_shape(sh: &ShapeRuns) -> Result<(String, String), String> {
     let shape = shape_text(sh.shape);
-    if sh.sizes.is_empty() {
-        return Err(format!("shape {shape}: no run of it was timed"));
-    }
-    let base = sh.find(SEARCH_BASE).ok_or_else(|| {
-        format!("shape {shape}: the file holds no runs of {SEARCH_BASE}, which every variant is timed against")
-    })?;
-    let top = sh.sizes[sh.sizes.len() - 1];
-    // The statistics of the largest shard size of every variant, sorted once here and read by both
-    // loops below.
-    let stats: Vec<BenchStat> = sh.variants.iter().map(|v| bench_stats(v.at(top))).collect();
-    let base_at = sh
+    let top = *sh
+        .sizes
+        .last()
+        .ok_or_else(|| format!("shape {shape}: no run of it was timed"))?;
+    let mut ranked: Vec<(&str, BenchStat)> = sh
         .variants
         .iter()
-        .position(|v| v.variant == SEARCH_BASE)
-        .expect("the base of the shape is one of its variants");
-    let base_top = stats[base_at];
-    if base_top.runs == 0 {
-        return Err(format!(
-            "shape {shape}: the file holds no run of {SEARCH_BASE} at {top} bytes"
-        ));
-    }
-    let no_runs = bench_stats(&[]);
-    let mut win: Option<usize> = None;
-    let mut win_stat = no_runs;
-    for (i, s) in stats.iter().enumerate() {
-        if s.runs == 0 {
-            continue;
-        }
-        if win.is_none() || s.median > win_stat.median {
-            win = Some(i);
-            win_stat = *s;
-        }
-    }
-    for (i, s) in stats.iter().enumerate() {
-        if win == Some(i) {
-            continue;
-        }
-        if s.runs > 0 && s.median >= win_stat.median {
-            win = None;
-            win_stat = no_runs;
-        }
-    }
-    if win.is_some() && win_stat.min <= base_top.median {
-        win = None;
-        win_stat = no_runs;
-    }
-    let winner = match win {
-        Some(i) => sh.variants[i].variant.clone(),
-        None => SEARCH_BASE.to_string(),
-    };
-    let mut entry = TunedEntry {
-        variant: winner.clone(),
-        target: String::new(),
-        mcpu: String::new(),
-        inputs: sh.shape.inputs,
-        outputs: sh.shape.outputs,
-        vectors: 0,
-        hoist: false,
-        mbps: medians(sh.find(&winner), &sh.sizes),
-        base_mbps: medians(Some(base), &sh.sizes),
-    };
-    if let Some(i) = win {
-        let (t, vectors, hoist, m) =
-            parse_variant(&sh.variants[i].variant).map_err(|e| format!("shape {shape}: {e}"))?;
-        entry.target = t.name.to_string();
-        entry.mcpu = m.mcpu.to_string();
-        entry.vectors = vectors;
-        entry.hoist = hoist;
-    }
-    let why = match win {
-        Some(_) => format!(
-            "{winner} wins with {:.2} MB/s at {top} bytes, {SEARCH_BASE} {:.2}",
-            win_stat.median, base_top.median
-        ),
-        None => format!(
-            "{SEARCH_BASE} stays: no variant beat {:.2} MB/s at {top} bytes",
-            base_top.median
-        ),
-    };
-    Ok((entry, why))
-}
-
-/// The CPU name of every core section of a file, with the architecture that all of the sections belong
-/// to. A file timed on one machine names no core, and the command line of that file takes one `--cpu`.
-/// A file the run script of a machine with two kinds of cores wrote names a core per section. The
-/// command line of that file takes one `--cpu` per section.
-fn pick_cpus(
-    flags: &[String],
-    sections: &[PickSection],
-) -> Result<(BTreeMap<String, String>, String), String> {
-    let mut cpus: BTreeMap<String, String> = BTreeMap::new();
-    let mut arch = String::new();
-    for f in flags {
-        let (core, cpu) = match f.split_once('=') {
-            Some((core, cpu)) if !core.is_empty() => (core.to_string(), cpu.to_string()),
-            Some((_, _)) => {
-                return Err(format!(
-                    "--cpu {}: a core number stands before the =, as 8=cortex-x925",
-                    json_str(f)
-                ))
-            }
-            None => (String::new(), f.clone()),
-        };
-        if cpu.contains('=') {
-            return Err(format!("--cpu {}: a CPU name holds no = sign", json_str(f)));
-        }
-        if cpus.contains_key(&core) {
-            return Err(format!("--cpu names {} twice", core_name(&core)));
-        }
-        let (m, a) = search_model_by_name(&cpu).ok_or_else(|| {
-            format!(
-                "--cpu {}: the search knows {}, the scheduling models of {}",
-                json_str(&cpu),
-                model_names().join(" and "),
-                SEARCH_ARCHS.join(" and ")
-            )
+        .filter(|v| !is_cbit_name(&v.variant))
+        .map(|v| (v.variant.as_str(), bench_stats(v.at(top))))
+        .filter(|(_, s)| s.runs > 0)
+        .collect();
+    ranked.sort_by(|a, b| b.1.median.total_cmp(&a.1.median));
+    let base = ranked
+        .iter()
+        .find(|(name, _)| *name == SEARCH_BASE)
+        .map(|(_, s)| s.median)
+        .ok_or_else(|| {
+            format!("shape {shape}: the file holds no run of {SEARCH_BASE} at {top} bytes")
         })?;
-        if m.mcpu != cpu {
-            return Err(format!(
-                "--cpu {}: name the CPU by its scheduling model, {}",
-                json_str(&cpu),
-                m.mcpu
-            ));
-        }
-        if !arch.is_empty() && a != arch {
-            return Err(format!(
-                "the --cpu flags name CPUs of {arch} and of {a}: one benchmark output times one \
-                 architecture"
-            ));
-        }
-        arch = a.to_string();
-        cpus.insert(core, m.mcpu.to_string());
+    let (name, best) = ranked[0];
+    let tied = ranked.get(1).is_some_and(|(_, s)| s.median == best.median);
+    if tied || best.min <= base {
+        let why = format!("{SEARCH_BASE} stays: no variant beat {base:.2} MB/s at {top} bytes");
+        return Ok((SEARCH_BASE.to_string(), why));
     }
-    let cored = has_core(sections);
-    let mut needed: Vec<String> = vec![String::new()];
-    if cored {
-        needed = sections.iter().map(|s| s.core.clone()).collect();
-    }
-    for core in &needed {
-        if !cpus.contains_key(core) {
-            return Err(format!(
-                "the file times {} and no --cpu names its CPU",
-                core_name(core)
-            ));
-        }
-    }
-    for core in cpus.keys() {
-        if core.is_empty() && !cored {
-            continue;
-        }
-        if !sections.iter().any(|s| &s.core == core) {
-            return Err(format!(
-                "--cpu {} names {} and the file times no such core",
-                json_str(&cpus[core]),
-                core_name(core)
-            ));
-        }
-    }
-    if !cored && cpus.len() > 1 {
+    let why = format!(
+        "{name} wins with {:.2} MB/s at {top} bytes, {SEARCH_BASE} {base:.2}",
+        best.median
+    );
+    Ok((name.to_string(), why))
+}
+
+/// The summary of the pick part of the search, for the help of the command line.
+pub(crate) const PICK_SUMMARY: &str = "read a benchmark output and print the winner per shape";
+
+/// The detail of that help.
+pub(crate) const PICK_DETAIL: &str = "\
+The file is the output of a run of BenchmarkGF256Search or of BenchmarkGF256SearchBlock. pick
+prints every variant of a shape beside the base of the shape, with the median, the smallest and
+the largest of its runs at each shard size. It prints the fastest table variant beside the
+fastest coefficient-bit variant too. A table variant wins a shape when its median at the largest
+size beats that of every other table variant and the smallest of its runs beats the median of
+the base. A line \"== core <n>\" of the file opens the runs of that core.";
+
+/// Reads the benchmark output `file` and prints the winner of every shape in it.
+pub(crate) fn pick(x: &Out, file: &str) -> Result<(), String> {
+    let text = fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
+    let sections = parse_bench_sections(&text);
+    if sections.is_empty() {
         return Err(format!(
-            "the file names no core, so pick takes one --cpu, not {}",
-            cpus.len()
+            "{file} holds no benchmark line of {SEARCH_BENCHMARK}"
         ));
     }
-    Ok((cpus, arch))
-}
-
-/// How a core of a benchmark file is named in a message.
-fn core_name(core: &str) -> String {
-    if core.is_empty() {
-        return "its only run".to_string();
-    }
-    format!("core {core}")
-}
-
-/// The pick part of the search: read the benchmark output of a machine, print what its runs say, and
-/// record the winner per shape in the table.
-pub(crate) struct SearchPickCmd {
-    pub cpus: Vec<String>,
-}
-
-impl SearchPickCmd {
-    pub(crate) fn summary() -> &'static str {
-        "read a benchmark output and write the winner per shape into tuned.json"
-    }
-
-    pub(crate) fn detail() -> &'static str {
-        "The file is the output of a run of BenchmarkGF256Search or of\n\
-         BenchmarkGF256SearchBlock, of the shape \"go test -bench BenchmarkGF256Search .\"\n\
-         or of the run script of a machine. Every variant of a shape that ran is printed beside\n\
-         the base of it, with the median, the smallest and the largest of its runs at each shard\n\
-         size, and the fastest variant of the table is printed beside the fastest of the\n\
-         coefficient-bit family, with the MB/s of the one over those of the other. A variant of\n\
-         the table wins a shape only if its median at the largest size beats that of every other\n\
-         variant of the table, the base among them, and the smallest of its runs beats the\n\
-         median of the base there; otherwise the entry records the base. An entry names the two\n\
-         knobs of a kernel that reads its coefficients, so no variant of the coefficient-bit\n\
-         family is ever one.\n\
-         --cpu names the CPU the runs belong to, by its scheduling model, and takes the core number of\n\
-         the file with it for a machine timed on more than one core."
-    }
-
-    /// Reads the benchmark output `file` and records the winner of every shape in it.
-    pub(crate) fn run(&self, x: &Out, file: &str) -> Result<(), String> {
-        let text = fs::read_to_string(file).map_err(|e| format!("{file}: {}", named_io(&e)))?;
-        let sections = parse_bench_sections(&text);
-        if sections.is_empty() {
-            return Err(format!(
-                "{} holds no benchmark line of {SEARCH_BENCHMARK}",
-                file
-            ));
-        }
-        let (cpus, arch) = pick_cpus(&self.cpus, &sections)?;
-        let path = tuned_path()?;
-        let mut tuned = read_tuned(&path)?;
-        tuned.entry(arch.clone()).or_default();
-        let mut written: Vec<String> = Vec::new();
-        let mut seen: Vec<String> = Vec::new();
-        for s in &sections {
-            let cpu = cpus
-                .get(&s.core)
-                .expect("pick_cpus named the CPU of every section of the file");
+    for s in &sections {
+        if !s.core.is_empty() {
             x.plain("");
-            if s.core.is_empty() {
-                x.plain(&x.green(cpu));
-            } else {
-                x.plain(&x.green(&format!("core {}: {cpu}", s.core)));
-            }
-            let shapes = shape_runs_of(&s.runs).map_err(|e| format!("{}: {cpu}: {}", file, e))?;
-            if !seen.contains(cpu) {
-                tuned
-                    .get_mut(&arch)
-                    .expect("the architecture of the run is in the table")
-                    .insert(cpu.clone(), BTreeMap::new());
-                seen.push(cpu.clone());
-            }
-            for sh in &shapes {
-                print_shape(x, sh);
-                print_families(x, sh);
-                // The table of the lower command holds rows that read their coefficients, where the
-                // two knobs name the setting of the kernel. The search reports a variant of the
-                // coefficient-bit family beside the winner of the shape. The search never writes such
-                // a variant into an entry of the table, so the entry keeps being decided among the
-                // variants of the table and the base. The same holds of a variant of the partial hold,
-                // whose third setting of the H knob the boolean of an entry has no way to name.
-                let table = ShapeRuns {
-                    shape: sh.shape,
-                    variants: sh
-                        .variants
-                        .iter()
-                        .filter(|v| !is_cbit_name(&v.variant))
-                        .filter(|v| !is_partial_hoist_name(&v.variant))
-                        .cloned()
-                        .collect(),
-                    sizes: sh.sizes.clone(),
-                };
-                let (entry, why) =
-                    pick_shape(&table).map_err(|e| format!("{}: {cpu}: {}", file, e))?;
-                x.step(&format!("{why} of {}: {cpu}", shape_text(sh.shape)));
-                tuned
-                    .get_mut(&arch)
-                    .expect("the architecture of the run is in the table")
-                    .get_mut(cpu)
-                    .expect("the CPU of the section was added to the table above")
-                    .insert(shape_text(sh.shape), entry);
-                written.push(format!("{arch}/{cpu}/{}", shape_text(sh.shape)));
-            }
+            x.plain(&x.green(&format!("core {}", s.core)));
         }
-        write_tuned(&path, &tuned)?;
-        x.step(&format!("wrote {path}: {}", written.join(", ")));
-        Ok(())
+        for sh in &shape_runs_of(&s.runs).map_err(|e| format!("{file}: {e}"))? {
+            print_shape(x, sh);
+            print_families(x, sh);
+            let (_, why) = pick_shape(sh).map_err(|e| format!("{file}: {e}"))?;
+            x.step(&format!("{}: {why}", shape_text(sh.shape)));
+        }
     }
-}
-
-/// The message of an I/O failure, worded as Go words the same failure, whose text ends in "no such
-/// file or directory" instead of carrying the operating system's error number.
-fn named_io(e: &std::io::Error) -> String {
-    match e.kind() {
-        std::io::ErrorKind::NotFound => "no such file or directory".to_string(),
-        _ => e.to_string(),
-    }
+    Ok(())
 }
 
 /// The clean part of the search: take the generated files of the package away again.
@@ -3196,8 +2440,7 @@ ok  	github.com/klauspost/reedsolomon	55.123s
         );
     }
 
-    /// The variant that runs fastest at the largest shard size wins, with the medians of both of them
-    /// written into the entry.
+    /// The variant that runs fastest at the largest shard size wins.
     #[test]
     fn the_fastest_variant_at_the_largest_size_wins_its_shape() {
         let sh = ShapeRuns {
@@ -3220,32 +2463,15 @@ ok  	github.com/klauspost/reedsolomon	55.123s
                 },
             ],
         };
-        let (entry, why) = pick_shape(&sh).expect("the runs above");
-        assert_eq!(entry.variant, "neon_u2h_x925", "the winner: {why}");
-        assert_eq!(entry.target, "neon", "{entry:?}");
-        assert_eq!(entry.mcpu, "cortex-x925", "{entry:?}");
-        assert_eq!(entry.vectors, 2, "{entry:?}");
-        assert!(entry.hoist, "{entry:?}");
-        assert_eq!(entry.inputs, 12, "{entry:?}");
-        assert_eq!(entry.outputs, 4, "{entry:?}");
-        assert_eq!(
-            entry.mbps,
-            numbers(&[("4096", 21249.50), ("87360", 19546.40)]),
-            "the median MB/s of the winner"
-        );
-        assert_eq!(
-            entry.base_mbps,
-            numbers(&[("4096", 20603.40), ("87360", 18656.50)]),
-            "the median MB/s of the base"
-        );
+        let (winner, why) = pick_shape(&sh).expect("the runs above");
+        assert_eq!(winner, "neon_u2h_x925", "{why}");
         assert!(why.contains("wins"), "the line of the decision: {why}");
     }
 
     /// The winner of a shape is decided among the variants of the table and the base. The fastest
     /// variant of the coefficient-bit family is reported beside the winner at every size, with the
-    /// median of that variant over the median of the table variant. An entry of the table names the
-    /// settings of a kernel that reads its coefficients. A kernel of the coefficient-bit family reads no
-    /// coefficients, so a variant of the family never wins.
+    /// median of that variant over the median of the table variant. A coefficient-bit variant codes one
+    /// matrix alone, so it never wins the shape.
     #[test]
     fn the_best_of_each_family_is_reported_beside_the_winner() {
         let sh = ShapeRuns {
@@ -3275,26 +2501,8 @@ ok  	github.com/klauspost/reedsolomon	55.123s
                 },
             ],
         };
-        // The pool of the entry holds the base and the variants of the table alone. No variant of the
-        // coefficient-bit family stands in the pool. The base of the shape is the code the package runs
-        // today, whoever writes those bytes.
-        let table = ShapeRuns {
-            shape: sh.shape,
-            variants: sh
-                .variants
-                .iter()
-                .filter(|v| !is_cbit_name(&v.variant))
-                .cloned()
-                .collect(),
-            sizes: sh.sizes.clone(),
-        };
-        assert_eq!(
-            variant_names(&table),
-            [SEARCH_BASE, "neon_u2l_x925"],
-            "the pool an entry is decided in",
-        );
-        let (entry, why) = pick_shape(&table).expect("the runs above");
-        assert_eq!(entry.variant, SEARCH_BASE, "the winner: {why}");
+        let (winner, why) = pick_shape(&sh).expect("the runs above");
+        assert_eq!(winner, SEARCH_BASE, "{why}");
         // The pair the table of the two families prints: the base stands in the column of the table,
         // because that is the family its coding belongs to for the comparison.
         let table_of = |size| best_of_family(&sh, size, false).map(|(n, s)| (n, s.median));
@@ -3374,28 +2582,16 @@ ok  	github.com/klauspost/reedsolomon	55.123s
                 },
             ],
         };
-        let (entry, why) = pick_shape(&sh).expect("the runs above");
-        assert_eq!(entry.variant, SEARCH_BASE, "the winner: {why}");
-        assert_eq!(
-            entry.target, "",
-            "an entry of the base names no settings: {entry:?}"
-        );
-        assert_eq!(
-            entry.mcpu, "",
-            "an entry of the base names no settings: {entry:?}"
-        );
-        assert_eq!(
-            entry.vectors, 0,
-            "an entry of the base names no settings: {entry:?}"
-        );
+        let (winner, why) = pick_shape(&sh).expect("the runs above");
+        assert_eq!(winner, SEARCH_BASE, "{why}");
         assert!(why.contains("stays"), "the line of the decision: {why}");
 
         // The same variant of the search, of runs that all stand above the base, wins on its own.
         sh.variants[1]
             .runs
             .insert(87360, vec![19560.10, 19546.40, 19532.70]);
-        let (entry, _) = pick_shape(&sh).expect("the runs above the base");
-        assert_eq!(entry.variant, "neon_u2h_x925", "of runs above the base");
+        let (winner, _) = pick_shape(&sh).expect("the runs above the base");
+        assert_eq!(winner, "neon_u2h_x925", "of runs above the base");
 
         // Two of them at the same median: neither of them has beaten the other, and the base keeps
         // the shape.
@@ -3406,8 +2602,8 @@ ok  	github.com/klauspost/reedsolomon	55.123s
                 (87360, &[19546.40, 19546.40, 19546.40]),
             ]),
         });
-        let (entry, _) = pick_shape(&sh).expect("a tie between two of them");
-        assert_eq!(entry.variant, SEARCH_BASE, "a tie between two of them");
+        let (winner, _) = pick_shape(&sh).expect("a tie between two of them");
+        assert_eq!(winner, SEARCH_BASE, "a tie between two of them");
 
         // A file that holds no base times nothing against anything, and a shape of no size decides
         // nothing.
@@ -3432,150 +2628,6 @@ ok  	github.com/klauspost/reedsolomon	55.123s
             pick_shape(&no_size).is_err(),
             "a shape of no timed size was decided"
         );
-    }
-
-    /// The test covers the name of the third setting of the H knob. The table of `pick` cannot name that
-    /// setting. A name that carries the partial hold is recognized, and a name of the pair of settings is
-    /// not.
-    #[test]
-    fn the_partial_hold_is_named_out_of_an_entry() {
-        for name in [
-            "neon_u2p_x925",
-            "neonnosha3_u1p_n1",
-            "neon_u4p_a725",
-            "neon_u2p",
-        ] {
-            assert!(
-                is_partial_hoist_name(name),
-                "{name} names the third setting and was not read as it"
-            );
-        }
-        for name in [
-            "neon_u2h_x925",
-            "neon_u2l_x925",
-            "neonnosha3_u4l_n1",
-            "neon_cbit2_u2_x925",
-            "neon_xp_x925",
-            "neon",
-        ] {
-            assert!(
-                !is_partial_hoist_name(name),
-                "{name} names no third setting and was read as one"
-            );
-        }
-    }
-
-    /// The `--cpu` flags beside the core sections of the file they belong to, and the command lines
-    /// that do not fit the file turned down.
-    #[test]
-    fn the_cpu_of_every_core_section_comes_from_the_cpu_flags() {
-        let sections = parse_bench_sections(BENCH_SEARCH_CORES);
-        let (cpus, arch) = pick_cpus(&flags(&["8=cortex-x925", "2=cortex-a725"]), &sections)
-            .expect("both cores named");
-        assert_eq!(arch, "arm64");
-        assert_eq!(cpus["8"], "cortex-x925");
-        assert_eq!(cpus["2"], "cortex-a725");
-        for bad in [
-            vec!["8=cortex-x925"],
-            vec!["8=cortex-x925", "2=cortex-a725", "3=neoverse-v2"],
-            vec!["8=cortex-x925", "8=cortex-a725"],
-            vec!["cortex-x925"],
-            vec!["8=x925"],
-            vec!["8=not-a-cpu"],
-            vec!["8=cortex-x925", "2=sapphirerapids"],
-            vec!["cortex-x925", "cortex-a725"],
-            vec!["=cortex-x925", "2=cortex-a725"],
-        ] {
-            assert!(
-                pick_cpus(&flags(&bad), &sections).is_err(),
-                "--cpu {bad:?}: accepted"
-            );
-        }
-        // A file of no core line takes the one CPU of the command line, named by its scheduling model.
-        let one = vec![PickSection {
-            core: String::new(),
-            runs: vec![BenchRun {
-                name: format!("{SEARCH_BENCHMARK}/4x4/base/4096"),
-                mbps: 1.0,
-            }],
-        }];
-        let (cpus, arch) =
-            pick_cpus(&flags(&["sapphirerapids"]), &one).expect("one CPU of a file of no core");
-        assert_eq!(arch, "amd64");
-        assert_eq!(cpus[""], "sapphirerapids");
-        assert!(
-            pick_cpus(&flags(&["8=cortex-a725"]), &one).is_err(),
-            "a core of a file that names none was accepted"
-        );
-    }
-
-    /// The `--cpu` flags of a command line.
-    fn flags(list: &[&'static str]) -> Vec<String> {
-        list.iter().map(|s| s.to_string()).collect()
-    }
-
-    /// The settings of a variant out of its name, of both targets and of either read of the
-    /// coefficients.
-    #[test]
-    fn the_settings_of_a_variant_come_out_of_its_name() {
-        for (variant, target, goarch, vectors, hoist, mcpu, short) in [
-            (
-                "neon_u2l_x925",
-                "neon",
-                "arm64",
-                2,
-                false,
-                "cortex-x925",
-                "x925",
-            ),
-            (
-                "neon_u4h_nv2",
-                "neon",
-                "arm64",
-                4,
-                true,
-                "neoverse-v2",
-                "nv2",
-            ),
-            (
-                "gfni512_u1h_spr",
-                "gfni512",
-                "amd64",
-                1,
-                true,
-                "sapphirerapids",
-                "spr",
-            ),
-            (
-                "gfni512_u2l_znver4",
-                "gfni512",
-                "amd64",
-                2,
-                false,
-                "znver4",
-                "znver4",
-            ),
-        ] {
-            let (t, v, h, m) = parse_variant(variant).unwrap_or_else(|e| panic!("{variant}: {e}"));
-            assert_eq!(t.name, target, "the target of {variant}");
-            assert_eq!(t.goarch, goarch, "the architecture of {variant}");
-            assert_eq!(v, vectors, "the vectors of {variant}");
-            assert_eq!(h, hoist, "the read of the coefficients of {variant}");
-            assert_eq!(m.mcpu, mcpu, "the model of {variant}");
-            assert_eq!(m.short, short, "the short name of the model of {variant}");
-        }
-        for bad in [
-            "neon_u2_x925",
-            "neon_x925",
-            "neon_z2l_x925",
-            "neon_u2q_x925",
-            "neon_u2l_zzz",
-            "none_u2l_x925",
-            "neon_u0l_x925",
-            "neon",
-        ] {
-            assert!(parse_variant(bad).is_err(), "variant {bad:?}: accepted");
-        }
     }
 
     /// The table of an architecture for the variants a search kept. The table is Go with the shapes. Each
@@ -3783,93 +2835,6 @@ ok  	github.com/klauspost/reedsolomon	55.123s
     /// The references a write of the files takes.
     fn refs(vs: &[Variant]) -> Vec<&Variant> {
         vs.iter().collect()
-    }
-
-    /// The table of the search written and read again, the keys of every level those of the file.
-    #[test]
-    fn the_table_of_the_search_is_written_and_read_again() {
-        let dir = WorkDir::of_test().dir("tuned");
-        let path = dir
-            .join(TUNED_NAME)
-            .to_str()
-            .expect("a path of UTF-8")
-            .to_string();
-        let mut tuned = TunedFile::new();
-        tuned
-            .entry("arm64".to_string())
-            .or_default()
-            .entry("cortex-x925".to_string())
-            .or_default()
-            .insert(
-                "4x4".to_string(),
-                TunedEntry {
-                    variant: "neon_u2h_x925".to_string(),
-                    target: "neon".to_string(),
-                    mcpu: "cortex-x925".to_string(),
-                    inputs: 4,
-                    outputs: 4,
-                    vectors: 2,
-                    hoist: false,
-                    mbps: numbers(&[("4096", 21249.5), ("87360", 19546.4)]),
-                    base_mbps: numbers(&[("4096", 20603.4), ("87360", 18656.5)]),
-                },
-            );
-        write_tuned(&path, &tuned).expect("writing the table");
-        let got = read_tuned(&path).expect("reading the table back");
-        assert_eq!(got, tuned, "the table read back");
-        let text = fs::read_to_string(&path).expect("the file of the table");
-        assert!(
-            text.starts_with("{\n  \"arm64\""),
-            "the table of the file:\n{text}"
-        );
-        assert!(text.ends_with("}\n"), "the table of the file:\n{text}");
-        // The table of a file that is not there yet is empty, and so is that of an empty file.
-        let run = WorkDir::of_test().dir("tuned");
-        let missing = run.join(TUNED_NAME);
-        let missing = missing.to_str().expect("a path of UTF-8").to_string();
-        assert!(read_tuned(&missing)
-            .expect("the table of no file")
-            .is_empty());
-        fs::write(&path, b"").expect("the empty file");
-        assert!(
-            read_tuned(&path)
-                .expect("the table of an empty file")
-                .is_empty(),
-            "the table of an empty file"
-        );
-        fs::write(&path, b"{not json").expect("the file of no JSON");
-        assert!(read_tuned(&path).is_err(), "a table of no JSON was read");
-    }
-
-    /// A map of the MB/s of a shard size, keyed by the size as the file names it.
-    fn numbers(pairs: &[(&str, f64)]) -> BTreeMap<String, f64> {
-        pairs.iter().map(|(s, v)| (s.to_string(), *v)).collect()
-    }
-
-    /// The table of the repository keeps its layout and its escapes: read the way `pick` reads it and
-    /// written again, it holds the same bytes. The file is read as the run finds it, so a job that
-    /// measured other shapes leaves the check the same.
-    #[test]
-    fn the_committed_table_is_written_back_as_the_file_holds_it() {
-        let path = tuned_path().expect("the table at the root of the repository");
-        let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
-        let tuned = read_tuned(&path).expect("the committed table reads");
-        assert_eq!(
-            tuned_text(&tuned),
-            text,
-            "the table written again holds other bytes than {path}"
-        );
-    }
-
-    /// Every character that the escaper of a JSON text treats on its own keeps its escape. The table of
-    /// `pick` then holds the bytes Go's encoder writes for the same text.
-    #[test]
-    fn a_quoted_text_escapes_every_character_the_json_escaper_treats() {
-        let s = "a\u{8}\u{c}\u{1f}\n\r\t\"\\<>&\u{7f}z";
-        assert_eq!(
-            json_str(s),
-            "\"a\\b\\f\\u001f\\n\\r\\t\\\"\\\\\\u003c\\u003e\\u0026\\u007fz\""
-        );
     }
 
     /// The keep the command line shows as its default is the keep the search works with.

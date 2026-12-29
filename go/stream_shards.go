@@ -16,47 +16,33 @@ type shardRead struct {
 }
 
 // readShards fills the shard buffers of dst from the readers of in, one shard after the other, and
-// is the sequential form of a round. A shard whose reader is nil is left empty, as a shard of a
-// reader that already had no byte left is. Only the readers that came to an end before the buffer was
-// full are compared with each other. A reader that filled the buffer says nothing about where the
-// block of a shard ends. Where two of those readers stopped at different counts, the round reports
-// [ErrShardSize]. The reader that failed for another reason reports itself with a [StreamReadError],
-// which is the answer of a round ahead of any other. A round in which no reader handed over a byte
-// reports [io.EOF], which is how a method of [StreamEncoder] learns that the streams are done.
+// is the sequential form of a round. A shard whose reader is nil is left empty. The round stops at a
+// reader that fails for another reason than its end, and at one that ends on another count than a reader
+// before it. The readers behind it are not called.
 func readShards(dst [][]byte, in []io.Reader) error {
 	if len(in) != len(dst) {
 		panic("the shard list and the reader list of a round are not of equal length")
 	}
+	left := make([]shardRead, len(in))
 	short := -1
 	for i, src := range in {
 		if src == nil {
-			dst[i] = dst[i][:0]
 			continue
 		}
-		n, err := io.ReadFull(src, dst[i])
-		if err == nil {
+		left[i].n, left[i].err = io.ReadFull(src, dst[i])
+		if left[i].err == nil {
 			continue
 		}
-		if err != io.EOF && err != io.ErrUnexpectedEOF {
-			return StreamReadError{Err: err, Stream: i}
+		if left[i].failed() || short >= 0 && short != left[i].n {
+			break
 		}
-		if short < 0 {
-			short = n
-		} else if short != n {
-			return ErrShardSize
-		}
-		dst[i] = dst[i][:n]
+		short = left[i].n
 	}
-	if short == 0 {
-		return io.EOF
-	}
-	return nil
+	return endRound(dst, in, left)
 }
 
 // readShardsAtOnce is the read of a round that every shard reads at a time: one goroutine per shard,
-// and the same answers as [readShards]. The anomaly of a round is the one of the lowest shard index,
-// whichever goroutine came to it first. The answer of a round therefore does not depend on how the
-// goroutines were scheduled.
+// and the same answers as [readShards].
 func readShardsAtOnce(dst [][]byte, in []io.Reader) error {
 	if len(in) != len(dst) {
 		panic("the shard list and the reader list of a round are not of equal length")
@@ -64,33 +50,45 @@ func readShardsAtOnce(dst [][]byte, in []io.Reader) error {
 	left := make([]shardRead, len(in))
 	var wg sync.WaitGroup
 	for i := range in {
-		if in[i] == nil {
-			dst[i] = dst[i][:0]
-			continue
+		if in[i] != nil {
+			wg.Go(func() {
+				left[i].n, left[i].err = io.ReadFull(in[i], dst[i])
+			})
 		}
-		wg.Go(func() {
-			left[i].n, left[i].err = io.ReadFull(in[i], dst[i])
-		})
 	}
 	wg.Wait()
+	return endRound(dst, in, left)
+}
 
-	short := -1
+// failed says whether the reader stopped for another reason than its end.
+func (r shardRead) failed() bool {
+	return r.err != nil && r.err != io.EOF && r.err != io.ErrUnexpectedEOF
+}
+
+// endRound ends the read of a round: it cuts every shard of dst to the bytes its reader handed over.
+//
+// The failed reader of the lowest shard index is the answer of the round, as a [StreamReadError]. The
+// shards of a block are of one length, so every reader has to hand over the same count. Where one does
+// not, the answer is [ErrShardSize]. A round without a byte answers [io.EOF], which is how a method of
+// [StreamEncoder] learns that the streams are done.
+func endRound(dst [][]byte, in []io.Reader, left []shardRead) error {
+	for i := range left {
+		if left[i].failed() {
+			return StreamReadError{Err: left[i].err, Stream: i}
+		}
+	}
+	size := -1
 	for i := range in {
-		err := left[i].err
-		if err == nil {
-			continue
-		}
-		if err != io.EOF && err != io.ErrUnexpectedEOF {
-			return StreamReadError{Err: err, Stream: i}
-		}
-		if short < 0 {
-			short = left[i].n
-		} else if short != left[i].n {
+		switch {
+		case in[i] == nil:
+		case size < 0:
+			size = left[i].n
+		case size != left[i].n:
 			return ErrShardSize
 		}
 		dst[i] = dst[i][:left[i].n]
 	}
-	if short == 0 {
+	if size <= 0 {
 		return io.EOF
 	}
 	return nil

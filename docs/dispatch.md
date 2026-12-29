@@ -13,7 +13,7 @@ call without a generated kernel.
 
 ## The tables
 
-`go/galois_gf256_dispatch_amd64.go` and `go/galois_gf256_dispatch_arm64.go` hold the tables. `New`
+`go/galois_gf256_dispatch_amd64.go` and `go/galois_gf256_dispatch_arm64.go` list the tables. `New`
 tries the tables in the order of this list. It starts at the first table whose features the CPU has.
 It moves on to a later table only when the earlier table holds neither a row nor the kernel pairs
 that the shape needs. The instruction set options, such as `WithAVX2(false)`, take every table built
@@ -37,7 +37,10 @@ kernels shifts and masks with those two sets. No kernel of the two narrower tabl
 their gate stays as it is. `go/galois_gf256_gate_test.go` checks the column against the machine code of
 the kernels, and it fails a kernel that reaches an instruction of a feature its gate leaves out.
 
-A developer writes the rows by hand. `lower` does not read `tuned.json`.
+The files of `rows/` list the rows, one file per target and one line per row. `xtask lower` reads them,
+writes the kernels they name and no others, and writes the tables of the Go package and of the Rust
+crate. `rust/xtask/src/rows.rs` explains the lines. The generated files
+`go/galois_gf256_dispatch_rows_*.go` hold the rows.
 `go/galois_gf256_dispatch.go` holds what the architectures share: the row type, the kernel that runs
 a row or a set of groups, and the choice between them.
 
@@ -85,18 +88,16 @@ Each table of the table family also holds 100 kernel pairs, one pair for every s
 inputs and 1 to 10 outputs. A pair has an overwrite kernel and a kernel that XORs into its outputs.
 The pairs are in `go/galois_gf256_dispatch_small_amd64.go` and
 `go/galois_gf256_dispatch_small_arm64.go`. The two kernels of a pair run one setting of the shape,
-the setting `grid_knob` names in `rust/xtask/src/kernels.rs`. Where a row of the table names that
-setting too, the pair reuses the kernels of the row.
+the setting of the row of the shape. A `pair` line of a file of `rows/` names another setting. A shape
+with neither takes the first setting that `search_knobs` in `rust/xtask/src/kernels.rs` allows. Where the
+row runs the setting of the pair, the two share their kernels.
 
-Upstream cuts the bytes of a coding into pieces whose count is a multiple of 64 bytes. A kernel
-above that count leaves the bytes of one whole piece to the byte loop of upstream. The pair of a
-shape therefore codes at most 64 bytes per pass, whatever the setting of the shape is. In the AVX2
-table, a pair whose setting covers more also keeps the two builds of that setting as its wide build:
-`wideBytes`, `wideKernel` and `wideAddKernel` of the pair. A coding of such a pair runs the wide
-kernel over the largest multiple of its pass that the count holds, and the narrow kernel over the
-rest. The rest is 0 or 64 bytes. The field `wide_pairs` of a target in `rust/xtask/src/kernels.rs`
-says which tables keep a wide build, and the timing that decided it. The reason for the block is the
-paragraph on it in [xtask.md](xtask.md).
+A pair codes at most 64 bytes per pass, whatever the setting of its shape is. That bounds the bytes a
+group leaves to the portable kernel. In the AVX2 table, a pair whose setting covers more also keeps the
+two builds of that setting as its wide build: `wideBytes`, `wideKernel` and `wideAddKernel` of the pair. A
+coding of such a pair runs the wide kernel over the largest multiple of its pass that the count holds, and
+the narrow kernel over the rest. The field `wide_pairs` of a target in `rust/xtask/src/kernels.rs` says
+which tables keep a wide build, and the timing that decided it.
 
 Two calls of one part of a coding, a wide one and a narrow one, replace the single call such a pair
 would otherwise need. `gf256Plan.code` of `go/galois_gf256_call.go` runs them for the package, the
@@ -320,10 +321,7 @@ These cases run the portable kernel:
 
 A MinIO erasure set has at most 16 drives, so MinIO uses shapes of at most 15 inputs and 8 outputs.
 Every such shape runs generated kernels for `Encode`, `Verify` and every rebuild, through a row or
-through groups. On the Arm Cortex-X925 core of an NVIDIA GB10, a rebuild of one lost data shard of
-12+4 runs at 76,652.24 MB/s, against 31,940.33 MB/s for the upstream package. Both are medians of
-10 pinned runs of `BenchmarkReconstruct/12x4/data1`, which `cargo xtask bench --base upstream`
-prints.
+through groups. [COMPARISON.md](../COMPARISON.md) holds the speed of these calls against upstream.
 
 ## Other limits
 

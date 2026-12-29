@@ -14,13 +14,18 @@ code for x86-64 and arm64.
 The package is tuned for the way MinIO stores an object: one block of 1 MiB at a time, cut into
 data shards and parity shards. [docs/workload.md](docs/workload.md) describes that path.
 
-On one Arm Cortex-X925 core of an NVIDIA GB10, one goroutine:
+On one core of an Intel Core i9-11900K, with one goroutine, against upstream v1.15.0:
 
 | Call on one 1 MiB block             | Upstream MB/s | `go/` MB/s | Ratio |
 | ----------------------------------- | ------------: | ---------: | ----: |
-| Encode, 8 data and 4 parity shards  |        14,848 |     26,096 |  1.76 |
-| Encode, 12 data and 4 parity shards |        11,077 |     25,186 |  2.27 |
-| Rebuild one lost data shard, 12+4   |        31,940 |     76,652 |  2.40 |
+| Encode, 8 data and 4 parity shards  |        53,614 |     54,565 |  1.02 |
+| Encode, 12 data and 4 parity shards |        51,860 |     66,035 |  1.27 |
+| Rebuild one lost data shard, 12+4   |       105,219 |    114,540 |  1.09 |
+| Rebuild four lost data shards, 12+4 |        61,896 |     79,827 |  1.29 |
+
+A MinIO erasure set can have 64 shapes. Over all of them, the encode is 16% faster on average and a
+rebuild 8% faster. Of the 290 rows, five are more than 2% slower. The slowest is a rebuild of 9 data
+and 7 parity shards, at 0.92 of the speed of upstream.
 
 [COMPARISON.md](COMPARISON.md) holds every measured row and the commands that measure them.
 
@@ -28,17 +33,23 @@ On one Arm Cortex-X925 core of an NVIDIA GB10, one goroutine:
 
 Add a `replace` directive to the `go.mod` of your program:
 
-    replace github.com/klauspost/reedsolomon => <checkout of this repository>/go
+    replace github.com/klauspost/reedsolomon => github.com/HJLebbink/reed-solomon-mlir/go v1.0.0
+
+A path to a checkout of this repository, as `../reed-solomon-mlir/go`, takes the place of the module and
+the version too.
 
 The module keeps the upstream path, so no import changes. The generated kernels are committed in
 `go/`, so a build needs Go 1.25 or later and nothing else.
 
-The package offers the API of upstream:
+The package offers the API of upstream v1.14.2:
 
 - the `Encoder` and `Extensions` interfaces, and the options of `New`;
 - the stream encoder;
 - the Leopard codecs of GF(2^8) and GF(2^16), which code with a fast Fourier transform;
 - the low level calls, such as `GalMulSlice`.
+
+Upstream v1.15.0 added the Cheetah codec (`WithCheetah`), which this package does not have. Every other
+exported name of v1.15.0 is here. The package writes the same bytes as v1.15.0.
 
 `New` picks the fastest kernel for the CPU and the shape once. The instruction set options of
 upstream, such as `WithAVX2(false)`, take kernels away as upstream does.
@@ -101,8 +112,8 @@ New  ->  dispatch table (CPU features, shape)  ->  kernel
 | `rust/reedsolomon/` | the Rust codec                                                    |
 | `rust/xtask/`       | the developer tool, run as `cargo xtask`                          |
 | `mlir/`             | the kernel sources                                                |
+| `rows/`             | the dispatch tables: which kernel codes which shape               |
 | `nets/`             | XOR networks that a search found                                  |
-| `tuned.json`        | the fastest variant per shape that `cargo xtask search` measured  |
 | `docs/`             | the reference documents listed below                              |
 | `COMPARISON.md`     | the kernels and the speed of `go/` against upstream               |
 

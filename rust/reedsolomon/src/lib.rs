@@ -35,17 +35,29 @@ mod kernel;
 mod matrix;
 
 #[cfg(any(
-    all(target_arch = "aarch64", target_os = "linux"),
+    all(
+        target_arch = "aarch64",
+        target_endian = "little",
+        target_pointer_width = "64",
+        target_os = "linux"
+    ),
     all(
         target_arch = "x86_64",
+        target_pointer_width = "64",
         any(target_os = "linux", target_os = "windows")
     ),
 ))]
 mod machine;
-#[cfg(all(target_arch = "aarch64", target_os = "linux"))]
+#[cfg(all(
+    target_arch = "aarch64",
+    target_endian = "little",
+    target_pointer_width = "64",
+    target_os = "linux"
+))]
 pub mod neon;
 #[cfg(all(
     target_arch = "x86_64",
+    target_pointer_width = "64",
     any(target_os = "linux", target_os = "windows")
 ))]
 pub mod x86;
@@ -68,23 +80,36 @@ const PAGE_SIZE: usize = 4096;
 /// `x86::X86Kernel`. Both run the machine code that `cargo xtask lower` wrote, and both pick their table
 /// once from the CPU features. Every other target starts with the portable kernel. macOS for amd64 is one
 /// of them, because a Mach-O object names its symbols with a leading underscore and the generated labels
-/// have none.
+/// have none. The kernels read shard lists of 64-bit pointers, so the targets with other pointers start
+/// with the portable kernel too.
 fn default_kernel() -> Box<dyn Kernel> {
-    #[cfg(all(target_arch = "aarch64", target_os = "linux"))]
+    #[cfg(all(
+        target_arch = "aarch64",
+        target_endian = "little",
+        target_pointer_width = "64",
+        target_os = "linux"
+    ))]
     {
         Box::new(neon::NeonKernel::new())
     }
     #[cfg(all(
         target_arch = "x86_64",
+        target_pointer_width = "64",
         any(target_os = "linux", target_os = "windows")
     ))]
     {
         Box::new(x86::X86Kernel::new())
     }
     #[cfg(not(any(
-        all(target_arch = "aarch64", target_os = "linux"),
+        all(
+            target_arch = "aarch64",
+            target_endian = "little",
+            target_pointer_width = "64",
+            target_os = "linux"
+        ),
         all(
             target_arch = "x86_64",
+            target_pointer_width = "64",
             any(target_os = "linux", target_os = "windows")
         ),
     )))]
@@ -232,10 +257,10 @@ impl ReedSolomon {
         if data_shards == 0 {
             return Err(Error::InvalidShardCount);
         }
-        let total_shards = data_shards + parity_shards;
-        if total_shards > MAX_SHARDS {
-            return Err(Error::TooManyShards);
-        }
+        let total_shards = data_shards
+            .checked_add(parity_shards)
+            .filter(|&total| total <= MAX_SHARDS)
+            .ok_or(Error::TooManyShards)?;
         let rows = match kind {
             MatrixKind::Vandermonde => {
                 build_matrix(data_shards, total_shards).ok_or(Error::SingularMatrix)?
@@ -275,6 +300,10 @@ impl ReedSolomon {
     ///
     /// When `index` is not a shard of the shape.
     pub fn matrix_row(&self, index: usize) -> &[u8] {
+        assert!(
+            index < self.total_shards(),
+            "the shape has no shard {index}"
+        );
         let width = self.data_shards;
         &self.matrix[index * width..(index + 1) * width]
     }
@@ -380,8 +409,7 @@ impl ReedSolomon {
 
         // The first `data_shards` present shards, in the order of their indices, are the rows the
         // decoder inverts, and every missing shard is one it has to write back. A shard of a
-        // different length than the first present one is an error here. A list with nothing present
-        // is a list with too few shards, as in the Go package.
+        // different length than the first present one is an error here.
         let mut present = Vec::with_capacity(self.data_shards);
         let mut missing = Vec::new();
         let mut size = 0;
@@ -399,6 +427,10 @@ impl ReedSolomon {
             } else {
                 missing.push(index);
             }
+        }
+
+        if present.is_empty() {
+            return Err(Error::NoShardData);
         }
 
         // The shards this call writes: every missing one, or only the missing data shards where the

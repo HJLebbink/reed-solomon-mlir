@@ -414,7 +414,7 @@ impl CbitJob {
         for (gi, gt) in gates.iter().enumerate() {
             b.gate_of.entry(gt.out).or_insert(gi);
         }
-        b.n.cbit_rows();
+        b.n.cbit_rows()?;
 
         // The Horner steps, from the top down. Two outputs take the same step of a level when the
         // value of that level and the multiply that feeds it are both the same signal.

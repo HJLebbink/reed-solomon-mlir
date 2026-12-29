@@ -41,6 +41,9 @@ const (
 // bound. Disabled, a rebuild keeps nothing and inverts every time it is called. The cache is enabled
 // unless this option turns it off, and the cache is per codec, because its entries are inverses of that
 // codec's matrix.
+//
+// The Leopard codec of GF(2^8) inverts no matrix. It keeps the error locators of at most
+// [maxCachePatterns] lost shard patterns instead, and this option turns that cache off too.
 func WithInversionCache(enabled bool) Option {
 	return func(c *config) {
 		c.inversionCache = enabled
@@ -207,20 +210,22 @@ func (rs *reedSolomon) splitUpdate(size int) (chunk int, split bool) {
 
 // splitIndex is the rule EncodeIdx cuts its bytes by. The call codes one data shard into the parity
 // shards with the generated kernel of the shape. The call runs from goroutines of its own only where
-// four conditions hold. The codec has to be able to start more than one goroutine. The codec has to
-// code with generated kernels, and the shape has to have at least [indexParityMin] parity shards. The
-// block has to be as long as one round of a coding. A block shorter than a round of a coding stays
-// with the calling goroutine. A block longer than the byte minimum of the codec still starts one
-// goroutine, because a range of its own is a whole call of that kernel.
+// four conditions hold:
+//
+//   - The codec may start more than one goroutine.
+//   - The codec codes with generated kernels.
+//   - The shape has at least [indexParityMin] parity shards.
+//   - The block is as long as one round of a coding.
+//
+// A block no longer than the byte minimum of the codec goes to one goroutine, because a range of its own
+// is a whole call of that kernel.
 func (rs *reedSolomon) splitIndex(size int) (chunk int, split bool) {
 	if rs.maxGoroutines <= 1 || rs.kern.spread().goroutineLimit == 0 ||
 		rs.parityShards < indexParityMin || size < rs.codeRound {
 		return 0, false
 	}
-	chunk = size / rs.maxGoroutines
-	if chunk < rs.minSplitSize {
-		chunk = rs.minSplitSize
-	}
+	// A range never passes the block, so the rounding below stays inside an int.
+	chunk = min(max(size/rs.maxGoroutines, rs.minSplitSize), size)
 	if rs.roundBytes > 1 {
 		chunk = alignUp(chunk, rs.roundBytes)
 	}

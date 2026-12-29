@@ -19,21 +19,17 @@ The ternary targets do a ternary XOR in one instruction.
 ## The committed files
 
 The name of a file gives the shape, the beta of the outputs and the kind, for example
-`nets/12x4-145-ternary.txt`. `nets/` holds four files:
+`nets/12x4-145-ternary.txt`. `nets/` holds three files:
 
 | File                   | XORs                    | Greedy builder | Kernels that use the file |
 | ---------------------- | ----------------------- | -------------- | ------------------------- |
 | `12x4-145-ternary.txt` | 39, of which 25 ternary | 63 binary      | AVX-512 GFNI, 12x4        |
-| `10x4-130-binary.txt`  | 52 binary               | 54 binary      | 256-bit GFNI, 10x4        |
 | `14x2-2-ternary.txt`   | 15, of which 13 ternary | 31 binary      | NEON with SHA3, 14x2      |
 | `14x2-2-binary.txt`    | 27 binary               | 31 binary      | NEON without SHA3, 14x2   |
 
-A file stays in `nets/` only when the kernels of the file measured faster:
-
-- The network of `10x4-130-binary.txt` makes the 256-bit GFNI kernel of 10x4 about 5% faster on an
-  Intel Core i9-11900K. No dispatch table holds a row for that kernel today.
-- The kernels of the two 14x2 files measure up to 7.7% above the greedy kernels at 4096 bytes on the
-  Arm Cortex-X925 and Cortex-A725 cores of an NVIDIA GB10.
+A file stays in `nets/` only when the kernels of the file measured faster. The kernels of the two 14x2
+files measure up to 7.7% above the greedy kernels at 4096 bytes on the Arm Cortex-X925 and Cortex-A725
+cores of an NVIDIA GB10.
 
 14x2 with beta 3 on AVX-512 GFNI has no file. The search found a ternary network of 15 XORs, where
 the greedy builder writes 28. The kernel from that network was byte for byte the same as the greedy
@@ -134,21 +130,12 @@ A smaller network is also not always faster code. Register pressure, the order o
 and the folding into ternary XORs decide the time. `xtask bench` and `xtask search` stay the final
 judge, not the counts.
 
-## Drawing a network
+## What the sharing saves
 
-`xtask graph` draws the network of a shape three times. Each drawing takes away one kind of sharing,
-so the saving of each kind shows:
+The builder shares work between the rows of a network in two ways:
 
-| Sharing level           | Row XORs of 12x4, beta 2 | Whole network, with Horner XORs |
+| Sharing                 | Row XORs of 12x4, beta 2 | Whole network, with Horner XORs |
 | ----------------------- | ------------------------ | ------------------------------- |
 | no sharing              | 148                      | 176                             |
 | identical rows once     | 78                       | 101                             |
 | Paar's pair elimination | 43                       | 66                              |
-
-At the full level, the command draws the committed network when `nets/` holds a file of the shape.
-`--xor` names the kind of that file, ternary by default. `--beta 145` therefore shows the network
-with the ternary XORs. The command writes the documents into the current directory unless `--dir`
-names another directory. Graphviz renders a drawing:
-
-    cargo xtask graph --dir /tmp/graphs
-    dot -Tsvg /tmp/graphs/cbit-12x4-2-full.dot -o cbit-12x4-2-full.svg

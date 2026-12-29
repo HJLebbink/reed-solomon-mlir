@@ -32,8 +32,8 @@ Each target writes these kernels:
 
 | Target               | Table kernels                        | Coefficient-bit kernels              | Coefficient-bit shapes        |
 | -------------------- | ------------------------------------ | ------------------------------------ | ----------------------------- |
-| AVX-512 with GFNI    | `mulGFNI_<I>x<O>_64_mlir_u<U><P>`    | `mulGFNI_<I>x<O>_64_cbit<B>_u<U>`    | 5x4 to 12x4 and 14x2          |
-| 256-bit GFNI         | `mulGFNI256_<I>x<O>_32_mlir_u<U><P>` | `mulGFNI256_<I>x4_32_cbit_u<U>`      | 10x4 and 12x4                 |
+| AVX-512 with GFNI    | `mulGFNI_<I>x<O>_64_mlir_u<U><P>`    | `mulGFNI_<I>x<O>_64_cbit<B>_u<U>`    | 7x4, 9x4 to 12x4 and 14x2     |
+| 256-bit GFNI         | `mulGFNI256_<I>x<O>_32_mlir_u<U><P>` | `mulGFNI256_12x4_32_cbit_u<U>`       | 12x4                          |
 | AVX-512 without GFNI | `mulAvx512BW_<I>x<O>_mlir_u<U><P>`   | `mulAvx512BW_12x4_cbit_u<U>`         | 12x4                          |
 | AVX2                 | `mulAvx2_<I>x<O>_mlir_u<U><P>`       | `mulAvx2_<I>x<O>_cbit<B>_u<U>`       | 3x3, 5x3, 6x2, 6x3, 7x2, 12x4 |
 | 256-bit SVE          | `mulSve256_<I>x<O>_mlir_u<U><P>`     | none                                 | none                          |

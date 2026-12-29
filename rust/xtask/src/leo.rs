@@ -618,11 +618,12 @@ pub(crate) struct LeoKernel {
     pub form: &'static LeoForm,
 }
 
-/// The forms the family of the field of `bits` wide elements writes.
-pub(crate) fn leo_forms_of(bits: i32) -> Vec<&'static LeoForm> {
+/// The forms a family writes: those of its field that a kernel set of the package runs. On GF(2^16) only
+/// the AVX-512 set runs the butterflies of four buffers.
+pub(crate) fn leo_forms_of(f: &LeoFamily) -> Vec<&'static LeoForm> {
     LEO_FORMS
         .iter()
-        .filter(|form| form.bits == bits)
+        .filter(|form| form.bits == f.bits && (!form.four || f.bits == 8 || f.span == 2))
         .copied()
         .collect()
 }
@@ -823,7 +824,7 @@ mod tests {
     fn kernel_names_name_the_family_the_form_and_the_blocks() {
         let mut names: Vec<String> = Vec::new();
         for f in LEO_FAMILIES {
-            for form in leo_forms_of(f.bits) {
+            for form in leo_forms_of(f) {
                 let k = leo_kernel(f, form);
                 names.push(k.name.clone());
                 let want = format!("{}_{}_{}_u{}", f.prefix, form.name, f.t.width, f.blocks);
@@ -851,10 +852,7 @@ mod tests {
                 assert_eq!(1i32 << k.shift(), k.bytes(), "{}", k.name);
             }
         }
-        let want: usize = LEO_FAMILIES
-            .iter()
-            .map(|f| leo_forms_of(f.bits).len())
-            .sum();
+        let want: usize = LEO_FAMILIES.iter().map(|f| leo_forms_of(f).len()).sum();
         assert_eq!(
             names.len(),
             want,
@@ -925,10 +923,7 @@ mod tests {
     #[test]
     fn families_of_the_family_tile_their_shard() {
         for f in LEO_FAMILIES {
-            let k = leo_kernel(
-                f,
-                leo_forms_of(f.bits).first().expect("a family has a form"),
-            );
+            let k = leo_kernel(f, leo_forms_of(f).first().expect("a family has a form"));
             let done = tile(f);
             assert_eq!(
                 done.len(),
@@ -1007,29 +1002,20 @@ mod tests {
         }
         for f in LEO_FAMILIES {
             assert!(
-                !leo_forms_of(f.bits).is_empty(),
+                !leo_forms_of(f).is_empty(),
                 "{}: the family of the field of {}-bit elements writes no form",
                 f.prefix,
                 f.bits
             );
+            // A butterfly of four buffers has two directions, each with and without two of its multiplies.
+            let masks: Vec<i32> = leo_forms_of(f)
+                .iter()
+                .filter(|form| form.four)
+                .map(|form| form.mask)
+                .collect();
             assert!(
-                leo_forms_of(f.bits)
-                    .iter()
-                    .any(|form| form.four && form.mask == 0),
-                "{}: no butterfly of four buffers of the whole multiplies",
-                f.prefix
-            );
-            assert!(
-                leo_forms_of(f.bits)
-                    .iter()
-                    .any(|form| form.four && form.mask == 3),
-                "{}: no butterfly of four buffers that leaves the two multiplies out",
-                f.prefix
-            );
-            assert_eq!(
-                leo_forms_of(f.bits).iter().filter(|form| form.four).count(),
-                4,
-                "{}: the two directions of the butterfly of four buffers have two variants each",
+                masks.is_empty() || masks == [0, 3, 0, 3],
+                "{}: {masks:?}",
                 f.prefix
             );
         }
@@ -1047,10 +1033,7 @@ mod tests {
     #[test]
     fn glue_loads_the_two_shards_the_table_and_the_length() {
         for f in [LEO_FAMILIES[0], LEO_FAMILIES[2]] {
-            let k = leo_kernel(
-                f,
-                leo_forms_of(f.bits).first().expect("a family has a form"),
-            );
+            let k = leo_kernel(f, leo_forms_of(f).first().expect("a family has a form"));
             let body = glue(f.t, &k, 0);
             for want in [
                 "x_base+0(FP)",
@@ -1089,7 +1072,7 @@ mod tests {
         }
         assert!(marked > 0, "no source of the family holds a marker");
         for f in LEO_FAMILIES {
-            for form in leo_forms_of(f.bits) {
+            for form in leo_forms_of(f) {
                 let k = leo_kernel(f, form);
                 for name in std::iter::once(LEO_BODY_FILE).chain(f.hooks.iter().copied()) {
                     let text = read(&dir.join(name));
@@ -1187,10 +1170,7 @@ mod tests {
     #[test]
     fn kernel_text_holds_the_constants_of_the_family() {
         for f in LEO_FAMILIES {
-            let k = leo_kernel(
-                f,
-                leo_forms_of(f.bits).first().expect("a family has a form"),
-            );
+            let k = leo_kernel(f, leo_forms_of(f).first().expect("a family has a form"));
             let text =
                 Lowering::kernel_text_of(&k).expect("the sources of the family are readable");
             let s = String::from_utf8_lossy(&text);

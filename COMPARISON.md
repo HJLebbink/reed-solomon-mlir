@@ -49,13 +49,13 @@ MLIR set adds a second method: the coefficient-bit kernel.
   code bytes, with each instruction as a comment.
 - **Instruction order.** The avo generator fixes the order of the instructions. LLVM picks the order
   of the MLIR instructions for a named CPU model, such as `sapphirerapids` or `cortex-x925`.
-- **Size.** The avo assembly of the upstream package has 136,023 lines in `galois_gen_amd64.s` and
+- **Size.** The avo assembly of upstream v1.15.0 has 148,985 lines in `galois_gen_amd64.s` and
   72,599 lines in `galois_gen_nopshufb_amd64.s`, the file a build with the `nopshufb` tag uses. On
-  arm64 it has 28,874 lines in `galois_gen_arm64.s`. The MLIR assembly of `go/` holds about
-  391,000 lines in `galois_gf256_amd64.s` and about 15,600 lines in `galois_gf256cbit_amd64.s`. On
-  arm64 it holds about 166,000 lines in `galois_gf256_arm64.s` and about 9,100 lines in
+  arm64 it has 109,362 lines in `galois_gen_arm64.s`. The MLIR assembly of `go/` holds about
+  370,000 lines in `galois_gf256_amd64.s` and about 8,000 lines in `galois_gf256cbit_amd64.s`. On
+  arm64 it holds about 136,000 lines in `galois_gf256_arm64.s` and about 6,100 lines in
   `galois_gf256cbit_arm64.s`. The two Leopard files of `go/`, `galois_leo_amd64.s` and
-  `galois_leo_arm64.s`, add about 6,800 lines and about 3,600 lines.
+  `galois_leo_arm64.s`, add about 5,100 lines and about 2,000 lines.
 
 ### How the two sets run
 
@@ -115,42 +115,42 @@ MLIR set adds a second method: the coefficient-bit kernel.
     pairs of the grid there.
   - GFNI on 256-bit registers only: the avo set runs the 256-bit GFNI table kernels. The MLIR set
     has table kernels and a coefficient-bit kernel for 12x4.
-  - Arm cores: upstream runs its SVE kernels on a core whose SVE vectors hold at most 256 bits, and
-    its NEON kernels on every other Arm core. The MLIR set runs SVE kernels on a core whose
+  - Arm cores: upstream runs its SVE kernels on a core whose SVE vectors hold more than 128 and at
+    most 256 bits, and its NEON kernels on every other Arm core. The MLIR set runs SVE kernels on a core whose
     SVE vectors hold exactly 256 bits, and NEON kernels on every other Arm core. It has a second NEON
     set, built without `eor3`, for the cores without SHA3.
 
 ## Measured speed
 
-`cargo xtask bench --base upstream` times `go/` against the upstream package at the commit the tool
-pins. The command copies that package to a work directory and adds `go/block_test.go`,
-`go/api_bench_test.go` and `go/isa_bench_test.go` to the copy.
-It builds one test binary per tree and runs the two binaries alternately on one pinned core, so
-both trees time the same benchmarks under the same names. The command prints the median MB/s of the
-runs of each tree. Every row below is the median of 10 pinned runs of one tree on one core of an
-NVIDIA GB10. The GB10 has two kinds of Arm cores: the Cortex-X925 rows ran on core 8, and the
-Cortex-A725 rows ran on core 2. Both cores have SVE with 128-bit vectors, so the upstream rows ran
-the SVE kernels of upstream. The `go/` rows ran the `neon` table.
+These rows time `go/` at `cbab3b3` against upstream v1.15.0 on one core of an Intel Core i9-11900K, with
+one goroutine. That CPU has AVX-512 and GFNI. `go/` ran the `gfni512` table.
 
-| Benchmark                         | CPU core        | upstream MB/s | `go/` MB/s | Ratio |
-| --------------------------------- | --------------- | ------------- | ---------- | ----- |
-| `BenchmarkBlock/8x4`              | Arm Cortex-X925 | 14,848.42     | 26,096.14  | 1.758 |
-| `BenchmarkBlock/12x4`             | Arm Cortex-X925 | 11,077.08     | 25,186.10  | 2.274 |
-| `BenchmarkBlock/8x4`              | Arm Cortex-A725 | 5,195.32      | 8,367.68   | 1.611 |
-| `BenchmarkBlock/12x4`             | Arm Cortex-A725 | 3,561.49      | 10,203.22  | 2.865 |
-| `BenchmarkReconstruct/12x4/data1` | Arm Cortex-X925 | 31,940.33     | 76,652.24  | 2.400 |
-| `BenchmarkReconstruct/12x4/dataP` | Arm Cortex-X925 | 11,299.03     | 22,279.33  | 1.972 |
-| `BenchmarkReconstruct/12x4/heal1` | Arm Cortex-X925 | 31,828.27     | 76,509.62  | 2.404 |
-| `BenchmarkReconstruct/12x4/heal2` | Arm Cortex-X925 | 21,692.07     | 41,850.84  | 1.929 |
-| `BenchmarkReconstruct/12x4/data1` | Arm Cortex-A725 | 9,805.74      | 22,771.67  | 2.322 |
-| `BenchmarkReconstruct/12x4/dataP` | Arm Cortex-A725 | 3,530.42      | 8,048.59   | 2.280 |
-| `BenchmarkReconstruct/12x4/heal1` | Arm Cortex-A725 | 9,760.23      | 22,749.14  | 2.331 |
-| `BenchmarkReconstruct/12x4/heal2` | Arm Cortex-A725 | 6,288.29      | 13,993.03  | 2.225 |
+| Benchmark                         | upstream MB/s | `go/` MB/s | Ratio |
+| --------------------------------- | ------------: | ---------: | ----: |
+| `BenchmarkBlock/8x4`              |        53,614 |     54,565 |  1.02 |
+| `BenchmarkBlock/12x4`             |        51,860 |     66,035 |  1.27 |
+| `BenchmarkReconstruct/8x4/data1`  |       112,290 |    120,931 |  1.08 |
+| `BenchmarkReconstruct/8x4/dataP`  |        71,739 |     78,889 |  1.10 |
+| `BenchmarkReconstruct/8x4/heal1`  |       112,082 |    117,548 |  1.05 |
+| `BenchmarkReconstruct/8x4/heal2`  |        98,906 |    101,460 |  1.03 |
+| `BenchmarkReconstruct/12x4/data1` |       105,219 |    114,540 |  1.09 |
+| `BenchmarkReconstruct/12x4/dataP` |        61,896 |     79,827 |  1.29 |
+| `BenchmarkReconstruct/12x4/heal1` |       103,777 |    113,618 |  1.09 |
+| `BenchmarkReconstruct/12x4/heal2` |        85,637 |     97,156 |  1.13 |
 
-The Ratio column is the MB/s of `go/` divided by the MB/s of upstream in the same row. The command
-prints the smallest and the largest run of every row beside its median. On the Cortex-X925 the runs
-of one row spread by up to 5.5%, and on the Cortex-A725 by up to 2.6%. The ratio holds better than
-the MB/s, because the command runs the two trees in turn.
+Each value is the median of 6 runs: 2 runs in each of 3 function layouts, which the `-randlayout` flag
+of the Go linker made. The two trees ran in turn. The runs of one row spread by up to 5.3%. The Ratio
+column is the MB/s of `go/` divided by the MB/s of upstream.
+
+The same run timed all 64 shapes of a MinIO erasure set:
+
+| Benchmark              | Rows | Mean ratio | Lowest | Highest | Rows below 0.98 |
+| ---------------------- | ---: | ---------: | -----: | ------: | --------------: |
+| `BenchmarkBlock`       |   64 |       1.16 |   0.98 |    1.53 |               1 |
+| `BenchmarkReconstruct` |  226 |       1.08 |   0.92 |    1.54 |               4 |
+
+The mean is the geometric mean. The rows below 0.98 are the encode of 7x7 and the `dataP` rebuild of
+9x7, 7x2, 9x3 and 5x3.
 
 `BenchmarkBlock` times `Split` and `Encode` of one 1 MiB block on one goroutine, the path a storage
 server takes per block. A 12x4 shard of that block holds 87,382 bytes and an 8x4 shard holds
@@ -165,30 +165,18 @@ parity shard with one data shard. Every case counts the bytes of the whole block
 it, so a reader that loses the same shards in every block builds it once.
 [docs/dispatch.md](docs/dispatch.md) lists what still runs the portable kernel.
 
-These four commands write the table:
+`cargo xtask bench --base upstream` times `go/` against upstream at v1.15.0. The command copies that
+package to a work directory and adds `go/block_test.go`, `go/api_bench_test.go` and
+`go/isa_bench_test.go` to the copy. It builds one test binary per tree and runs the two binaries in turn
+on one pinned core, so both trees time the same benchmarks under the same names. The command uses one
+function layout:
 
     cd rust
-    cargo xtask bench --base upstream --filter BenchmarkBlock --count 10 --cpu 8
-    cargo xtask bench --base upstream --filter 'BenchmarkReconstruct$' --count 10 --cpu 8
-    cargo xtask bench --base upstream --filter BenchmarkBlock --count 10 --cpu 2
-    cargo xtask bench --base upstream --filter 'BenchmarkReconstruct$' --count 10 --cpu 2
+    cargo xtask bench --base upstream --grid --filter 'Benchmark(Block|Reconstruct)$' --count 6 --cpu 2
 
-The filter of the rebuild rows is quoted, so that the shell keeps the `$`. The `$` anchors the
-filter to the end of a benchmark name, which leaves the upstream benchmarks that only start with
-`BenchmarkReconstruct` out of the run.
-
-The flag `--grid` times all 64 shapes of a MinIO erasure set. The flag `--report` writes the table
-to a Markdown file, with the method each tree ran beside each row:
-
-    cd rust
-    cargo xtask bench --base upstream --grid --count 10 --cpu 8 --report grid.md
-
-Each grid row carries the name of its shape. So `--filter 'BenchmarkBlock/(8x4|12x4)$'` times only
-the encode of those two shapes. The flag `--no-sha3` takes the ternary XOR of the SHA3 extension out
-of both trees: `go/` then runs its `nosha3` table, and upstream runs its NEON kernels without that
-instruction. [docs/xtask.md](docs/xtask.md), section `bench`, describes the grid, the two method
-columns and the rule behind the upstream column. The rows below hold only the two shapes 8x4 and
-12x4, timed without `--grid`.
+The flag `--grid` times all 64 shapes of a MinIO erasure set. Each grid row carries the name of its
+shape. So `--filter 'BenchmarkBlock/(8x4|12x4)$'` times only the encode of those two shapes.
+[docs/xtask.md](docs/xtask.md), section `bench`, describes the grid.
 
 ### Graviton 3 (guessed; to be determined)
 

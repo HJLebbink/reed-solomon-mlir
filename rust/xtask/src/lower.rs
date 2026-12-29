@@ -41,6 +41,7 @@ use crate::leo::{
     leo_forms_of, leo_kernel, leo_marked, LEO_BODY_FILE, LEO_FAMILIES, LEO_MARKER, LEO_STEM,
 };
 use crate::netfile::cbit_nets;
+use crate::rows::{go_tables, rows_file};
 use crate::rustasm;
 use crate::tools::{passes, split_lines, Llvm};
 use crate::work::WorkDir;
@@ -176,7 +177,7 @@ pub(crate) fn default_root(out: &mut String) -> Result<(), String> {
     Ok(())
 }
 
-/// The root of this repository, the directory that holds mlir, nets and tuned.json. The search walks
+/// The root of this repository, the directory that holds mlir and nets. The search walks
 /// up from the working directory until it finds the directory that holds the mlir directory and the
 /// file rust/Cargo.toml.
 pub(crate) fn tool_root() -> Result<PathBuf, String> {
@@ -477,11 +478,8 @@ impl LowerCmd {
             let (names, count) = self.lower_leo(x, go_dir, &d)?;
             return Ok((into_files(names, Package::Go), count));
         }
-        // Six of the dispatch tables name every kernel the Rust crate reads. The crate has no SVE table. The
-        // rows of a table come from the Go file a developer writes, and the kernel pairs of a table
-        // come from the tables of the generator. The names are therefore known before anything is
-        // lowered, and the bytes of every named kernel come from the run that writes the Go assembly.
-        let tables = rustasm::read_tables(&tool_dir("go")?)?;
+        // Six of the dispatch tables name every kernel the Rust crate reads. The crate has no SVE table.
+        let tables = rustasm::tables();
         let want = rustasm::wanted(&tables);
         let mut codes: HashMap<String, rustasm::Machine> = HashMap::new();
         let (names, count) = self.lower_table(x, go_dir, &d, &want, &mut codes)?;
@@ -583,11 +581,16 @@ impl LowerCmd {
             }
         }
         for goarch in archs {
-            let file = small_file(goarch);
-            let text = file_head(GENERATOR, BUILD_LINE) + GO_HEAD + &small_tables(goarch);
-            let path = dir.join(&file);
-            fs::write(&path, text.as_bytes()).map_err(|e| format!("{}: {e}", path.display()))?;
-            names.push(file);
+            for (file, tables) in [
+                (small_file(goarch), small_tables(goarch)),
+                (rows_file(goarch), go_tables(goarch)),
+            ] {
+                let text = file_head(GENERATOR, BUILD_LINE) + GO_HEAD + &tables;
+                let path = dir.join(&file);
+                fs::write(&path, text.as_bytes())
+                    .map_err(|e| format!("{}: {e}", path.display()))?;
+                names.push(file);
+            }
         }
         Ok((names, jobs.len()))
     }
@@ -645,7 +648,7 @@ impl LowerCmd {
         let mut pairs: Vec<GenPair> = Vec::new();
         let mut built: Vec<(usize, Kernel)> = Vec::new();
         for f in LEO_FAMILIES {
-            let forms = leo_forms_of(f.bits);
+            let forms = leo_forms_of(f);
             let (at, fresh) = pair_of_build(
                 &mut pairs,
                 gen_files(LEO_STEM, f.t.goarch),
@@ -1097,16 +1100,6 @@ fn max_stack(t: &Target, code: &str) -> Result<i64, String> {
 /// Removes every carriage return, which a Windows checkout puts at the end of a line.
 pub(crate) fn strip_cr(bs: &[u8]) -> Vec<u8> {
     bs.iter().copied().filter(|b| *b != b'\r').collect()
-}
-
-/// The text of the file `name` in `dir`, without the carriage returns a Windows checkout ends each of its
-/// lines with. A reader that reads a field up to the end of its line then reads the same text on every
-/// system.
-pub(crate) fn read_text(dir: &Path, name: &str) -> Result<String, String> {
-    let path = dir.join(name);
-    fs::read_to_string(&path)
-        .map(|text| text.replace('\r', ""))
-        .map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// Returns the text of the body with the name, the shape and the knobs of the kernel written into the
@@ -1583,7 +1576,7 @@ affine.for %hw = 0 to 9 { // gf256:forK
                 .collect();
             runs.push(files);
         }
-        assert_eq!(runs[0].len(), 24, "the files the command writes");
+        assert_eq!(runs[0].len(), 26, "the files the command writes");
         assert_ne!(dirs[0], dirs[1], "both runs were given one work directory");
         assert_eq!(
             runs[0].len(),
