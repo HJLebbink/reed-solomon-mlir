@@ -509,8 +509,14 @@ func TestDecodeIdxRefusesAListThatDoesNotFit(t *testing.T) {
 	}
 	// The merge of a pair of two different lengths.
 	uneven := shards(data + parity)
+	uneven[0][0] = 1
 	uneven[1] = make([]byte, size+1)
-	if err := ext.DecodeIdx(shards(data+parity), nil, uneven); !errors.Is(err, ErrInvalidShardSize) {
+	dst = shards(data + parity)
+	if err := ext.DecodeIdx(dst, nil, uneven); !errors.Is(err, ErrInvalidShardSize) {
 		t.Fatalf("a merge of a pair of two lengths (err %v)", err)
+	}
+	// The pair in front of the refused one stays as it was, so the caller can merge the lists again.
+	if countNonZero(dst[0]) != 0 {
+		t.Fatal("a merge that reports an error added a shard into dst")
 	}
 }

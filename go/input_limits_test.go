@@ -87,6 +87,20 @@ func TestNegativeSizesAreRefused(t *testing.T) {
 	}
 }
 
+// TestStreamSplitRefusesASizeNoReaderHolds asks for the largest size an int64 names. Its shard length does
+// not fit the arithmetic of the call, so the call answers an error and writes nothing.
+func TestStreamSplitRefusesASizeNoReaderHolds(t *testing.T) {
+	stream, err := NewStream(2, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	sinks := []io.Writer{&out, &out}
+	if err := stream.Split(bytes.NewReader([]byte{1, 2}), sinks, math.MaxInt64); !errors.Is(err, ErrShortData) || out.Len() != 0 {
+		t.Errorf("Split of the largest size answers %v and wrote %d bytes", err, out.Len())
+	}
+}
+
 // TestSplitWithoutParity cuts blocks for shapes that have no parity shard, from buffers without a spare
 // byte. The parity shards are what Split lays apart, so such a shape has nothing to lay apart.
 func TestSplitWithoutParity(t *testing.T) {

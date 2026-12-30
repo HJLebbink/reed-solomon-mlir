@@ -158,7 +158,10 @@ var leoRouteErrCases = []leoRouteErrCase{
 // shape.
 func TestNewRefusesTheShapesNoCodecTakes(t *testing.T) {
 	for _, c := range leoRouteErrCases {
-		_, err := New(c.data, c.parity, c.opts...)
+		enc, err := New(c.data, c.parity, c.opts...)
+		if enc != nil {
+			t.Errorf("New(%d, %d) answered an encoder that is not nil beside the error %v", c.data, c.parity, err)
+		}
 		if !errors.Is(err, c.want) {
 			t.Errorf("New(%d, %d) with %d options answered %v, want %v",
 				c.data, c.parity, len(c.opts), err, c.want)

@@ -80,10 +80,14 @@ func sysctlCount(entry string) int {
 // the entry answers in a width that is not the eight bytes of such a count.
 func sysctlCacheBytes(entry string) int {
 	raw, err := syscall.Sysctl(entry)
-	if err != nil || len(raw) != 8 {
+	// Sysctl reads every entry as text and drops one zero byte from the end of the answer. The high byte
+	// of a cache size is zero, so the eight bytes of the count arrive as seven.
+	if err != nil || len(raw) < 7 || len(raw) > 8 {
 		return unknownCache
 	}
-	size := binary.NativeEndian.Uint64([]byte(raw))
+	var count [8]byte
+	copy(count[:], raw)
+	size := binary.LittleEndian.Uint64(count[:])
 	if size == 0 {
 		return unknownCache
 	}

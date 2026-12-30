@@ -150,7 +150,8 @@ func (rs *reedSolomon) DecodeIdx(dst [][]byte, expectInput []bool, input [][]byt
 
 // mergeDecoded adds the shard pairs of dst and input together, which joins two partial decodings
 // that each carry some of the shards of a block. The caller gives the very slices of dst in input,
-// and the two slices of a pair have the same length.
+// and the two slices of a pair have the same length. A call that reports an error changes no shard,
+// because a second merge of a pair would take the first one out again.
 func (rs *reedSolomon) mergeDecoded(dst, input [][]byte) error {
 	if len(dst) != len(input) {
 		return errors.Join(ErrInvalidInput, errors.New("dst and input must have same length for merging"))
@@ -166,7 +167,11 @@ func (rs *reedSolomon) mergeDecoded(dst, input [][]byte) error {
 			return errors.Join(ErrInvalidShardSize, fmt.Errorf("dst[%d] size %d != input[%d] size %d",
 				i, len(dst[i]), i, len(shard)))
 		}
-		xorSlices(rs.xors, dst[i], shard)
+	}
+	for i, shard := range input {
+		if shard != nil {
+			xorSlices(rs.xors, dst[i], shard)
+		}
 	}
 	return nil
 }

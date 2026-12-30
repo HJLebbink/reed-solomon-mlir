@@ -295,6 +295,10 @@ func (s *streamEncoder) Split(data io.Reader, dst []io.Writer, size int64) error
 	// The object is read behind its last byte as far as a whole number of shards of every shard of the
 	// shape reaches. A data shard that the object does not fill then still hands its writer the padding.
 	per := (size + int64(s.r.dataShards) - 1) / int64(s.r.dataShards)
+	if per < 1 {
+		// The sum passed the range of an int64. No reader holds that many bytes.
+		return ErrShortData
+	}
 	behind := int64(s.r.totalShards)*per - size
 	src := io.MultiReader(data, io.LimitReader(zeroBytes{}, behind))
 	buf := make([]byte, min(per, 32<<10))

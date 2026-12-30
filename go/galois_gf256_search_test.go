@@ -345,14 +345,14 @@ func gf256SearchBlock(t testing.TB, sh gf256SearchShape, base *gf256SearchBase) 
 		}
 	}
 	if k, ok := base.kernel.(*gf256Kernel); ok {
-		// The bytes of the kernel are those of its row, and, for a grouped coding that has no row,
+		// The bytes of the plan are those of its row, and, for a grouped coding that has no row,
 		// the widest of its groups.
-		if !isIterationBytes(k.bytes) {
+		if !isIterationBytes(k.plan.bytes) {
 			t.Fatalf("%s: one iteration of the base covers %d bytes, want a power of two at least 1",
-				k.name(), k.bytes)
+				k.name(), k.plan.bytes)
 		}
-		if k.bytes > block {
-			block = k.bytes
+		if k.plan.bytes > block {
+			block = k.plan.bytes
 		}
 	}
 	return block

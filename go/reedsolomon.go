@@ -309,7 +309,12 @@ func New(dataShards, parityShards int, opts ...Option) (Encoder, error) {
 	// shape it cannot code.
 	switch {
 	case cfg.leopard == leopardGF16 && parityShards > 0 || total > maxShards:
-		return newFF16(dataShards, parityShards, cfg.workAlloc, cfg.isaOff)
+		enc, err := newFF16(dataShards, parityShards, cfg.workAlloc, cfg.isaOff)
+		if err != nil {
+			// A nil *leopardFF16 inside an Encoder would compare unequal to nil.
+			return nil, err
+		}
+		return enc, nil
 	case cfg.leopard == leopardGF8 && parityShards > 0:
 		enc, err := newLeopardFF8(dataShards, parityShards, cfg.workAlloc, cfg.isaOff)
 		if err != nil {
