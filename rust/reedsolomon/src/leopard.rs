@@ -23,7 +23,7 @@ mod gf16;
 mod gf8;
 pub(crate) mod kernel;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 mod transform;
 
 use crate::cache::{Cache, Pattern, pattern};

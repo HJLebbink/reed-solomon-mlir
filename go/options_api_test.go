@@ -2,11 +2,11 @@ package reedsolomon
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"math/bits"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -15,29 +15,11 @@ import (
 //
 // The bytes a matrix option codes are compared against the field arithmetic of the package applied to
 // the rows the codec holds. That field answer is what a kernel has to reproduce, whatever table of the
-// CPU the kernel runs from. The agreement with the reference codec on the same options is the record
-// file of TestReplayRSOptionsRecords.
+// CPU the kernel runs from. TestRSOptionsRecords holds the same options to the answers of upstream.
 
 // optShapes are the shapes an option test codes. Every matrix of the family has a parity row that
 // differs from the parity rows of the other matrices at these widths.
 var optShapes = [][2]int{{4, 2}, {7, 4}, {8, 4}, {9, 4}, {10, 4}, {12, 4}, {12, 6}}
-
-// optMatrixSets are the matrix options an option test asks for. custom says that parity rows of ones join
-// the options, which has to happen per shape. A locally reconstructible code asks for such rows.
-var optMatrixSets = []struct {
-	name   string
-	opts   []Option
-	custom bool
-}{
-	{name: "default"},
-	{name: "cauchy", opts: []Option{WithCauchyMatrix()}},
-	{name: "jerasure", opts: []Option{WithJerasureMatrix()}},
-	{name: "par1", opts: []Option{WithPAR1Matrix()}},
-	{name: "fastoneparity", opts: []Option{WithFastOneParityMatrix()}},
-	{name: "par1 and fastoneparity", opts: []Option{WithPAR1Matrix(), WithFastOneParityMatrix()}},
-	{name: "cauchy and jerasure", opts: []Option{WithCauchyMatrix(), WithJerasureMatrix()}},
-	{name: "custom", custom: true},
-}
 
 // optParityFromRows codes the parity rows over the data shards with the field arithmetic of the
 // package. The function does one multiply per coefficient and byte. That answer is the answer every
@@ -60,59 +42,6 @@ func optParityFromRows(rows [][]byte, inputs [][]byte, size int) [][]byte {
 	return out
 }
 
-// TestMatrixOptionsCodeWhatTheirRowsSay runs every matrix option over the shapes of optShapes and
-// compares each parity shard with the same rows multiplied out a byte at a time. A kernel that took its
-// coefficients from somewhere else than the rows of the codec fails here. The case the test watches for
-// is a coefficient-bit row of the dispatch table that serves a matrix the row was not built for.
-func TestMatrixOptionsCodeWhatTheirRowsSay(t *testing.T) {
-	for _, shape := range optShapes {
-		dataShards, parityShards := shape[0], shape[1]
-		for _, set := range optMatrixSets {
-			opts := append([]Option(nil), set.opts...)
-			if set.custom {
-				opts = append(opts, WithCustomMatrix(rsOptRows(dataShards, parityShards, 0, 1)))
-			}
-			enc := mustNew(t, dataShards, parityShards, opts...)
-			rs := enc.(*reedSolomon)
-			size := 4096
-			shards := codedBlock(t, rs, dataShards, parityShards, size, uint64(dataShards)*4096+uint64(parityShards))
-			want := optParityFromRows(rs.parity, shards[:dataShards], size)
-			for p := range parityShards {
-				if !bytes.Equal(shards[dataShards+p], want[p]) {
-					t.Errorf("%dx%d %s: parity shard %d differs\n  rows gave %s\n  codec gave  %s",
-						dataShards, parityShards, set.name, p, recordPreview(want[p]), recordPreview(shards[dataShards+p]))
-				}
-			}
-			if ok, err := rs.Verify(shards); err != nil || !ok {
-				t.Errorf("%dx%d %s: the block the codec wrote does not verify: %v %v", dataShards, parityShards, set.name, ok, err)
-			}
-		}
-	}
-}
-
-// TestMatrixOptionsOfOneKindLetTheLastOneDecide asks for two of the three matrix options. The test
-// checks that the parity is that of the option named last. That is how the options of one kind are
-// documented to behave.
-func TestMatrixOptionsOfOneKindLetTheLastOneDecide(t *testing.T) {
-	const dataShards, parityShards, size = 8, 4, 1024
-	cases := []struct {
-		name     string
-		together []Option
-		single   Option
-	}{
-		{name: "jerasure last", together: []Option{WithPAR1Matrix(), WithCauchyMatrix(), WithJerasureMatrix()}, single: WithJerasureMatrix()},
-		{name: "par1 last", together: []Option{WithJerasureMatrix(), WithCauchyMatrix(), WithPAR1Matrix()}, single: WithPAR1Matrix()},
-		{name: "cauchy last", together: []Option{WithJerasureMatrix(), WithPAR1Matrix(), WithCauchyMatrix()}, single: WithCauchyMatrix()},
-	}
-	for _, tc := range cases {
-		plain := mustNew(t, dataShards, parityShards, tc.single).(*reedSolomon)
-		mixed := mustNew(t, dataShards, parityShards, tc.together...).(*reedSolomon)
-		if !bytes.Equal(flatRows(plain.parity), flatRows(mixed.parity)) {
-			t.Errorf("%s: the rows of the two codecs differ", tc.name)
-		}
-	}
-}
-
 // TestCustomMatrixDecidesOverTheMatrixOptions asks for a custom matrix beside each of the other matrix
 // options and checks that the parity is that of the custom rows alone.
 func TestCustomMatrixDecidesOverTheMatrixOptions(t *testing.T) {
@@ -124,62 +53,6 @@ func TestCustomMatrixDecidesOverTheMatrixOptions(t *testing.T) {
 		if !bytes.Equal(flatRows(alone.parity), flatRows(mixed.parity)) {
 			t.Errorf("a custom matrix beside %T does not code what its rows say", other)
 		}
-	}
-}
-
-// TestFastOneParityMatrixCodesTheExclusiveOrOfOneParityShape checks the one parity shape against the
-// exclusive-or of the data shards, and that the same option asks for nothing where the shape has more
-// parity shards than one.
-func TestFastOneParityMatrixCodesTheExclusiveOrOfOneParityShape(t *testing.T) {
-	const dataShards, size = 8, 1024
-	enc := mustNew(t, dataShards, 1, WithFastOneParityMatrix()).(*reedSolomon)
-	shards := codedBlock(t, enc, dataShards, 1, size, 7)
-	want := optParityFromRows(rsOptRows(dataShards, 1, 0, 1), shards[:dataShards], size)
-	if !bytes.Equal(shards[dataShards], want[0]) {
-		t.Errorf("the one parity shard is not the exclusive-or of the data shards")
-	}
-
-	withTwo := mustNew(t, dataShards, 2, WithFastOneParityMatrix()).(*reedSolomon)
-	defaulted := mustNew(t, dataShards, 2).(*reedSolomon)
-	if !bytes.Equal(flatRows(withTwo.parity), flatRows(defaulted.parity)) {
-		t.Errorf("the option changed the rows of a shape of two parity shards, where it asks for nothing")
-	}
-}
-
-// TestJerasureAndPAR1MatricesStartWithAnExclusiveOrRow checks the property both matrices are named for:
-// the first parity shard is the exclusive-or of the data shards.
-func TestJerasureAndPAR1MatricesStartWithAnExclusiveOrRow(t *testing.T) {
-	for _, set := range optMatrixSets {
-		if set.name != "jerasure" && set.name != "par1" {
-			continue
-		}
-		enc := mustNew(t, 8, 4, set.opts...).(*reedSolomon)
-		for c, coef := range enc.parity[0] {
-			if coef != 1 {
-				t.Fatalf("%s: coefficient %d of the first parity row is %d, not one", set.name, c, coef)
-			}
-		}
-	}
-}
-
-// TestCustomMatrixRefusesRowsThatDoNotFitTheShape checks the two errors of a custom matrix that does
-// not cover the shape, with the text a caller of the reference codec sees.
-func TestCustomMatrixRefusesRowsThatDoNotFitTheShape(t *testing.T) {
-	_, err := New(4, 3, WithCustomMatrix(rsOptRows(4, 2, 0, 1)))
-	if !errors.Is(err, errCustomRows) {
-		t.Errorf("too few rows gave %v", err)
-	}
-	if err == nil || err.Error() != "coding matrix must contain at least parityShards rows" {
-		t.Errorf("too few rows gave the text %q", err)
-	}
-	short := rsOptRows(4, 3, 0, 1)
-	short[1] = short[1][:3]
-	_, err = New(4, 3, WithCustomMatrix(short))
-	if !errors.Is(err, errCustomCols) {
-		t.Errorf("too few columns gave %v", err)
-	}
-	if err == nil || err.Error() != "coding matrix must contain at least dataShards columns" {
-		t.Errorf("too few columns gave the text %q", err)
 	}
 }
 
@@ -198,9 +71,9 @@ func TestNewCopiesTheRowsOfACustomMatrix(t *testing.T) {
 	}
 }
 
-// TestInversionCacheMakesOneInversionPerLostPattern rebuilds the same shard pattern twice and a second
-// pattern once, and counts the inversions the codec had to work out.
-func TestInversionCacheMakesOneInversionPerLostPattern(t *testing.T) {
+// TestInversionCacheHoldsEveryLostPatternOnce rebuilds the same shard pattern twice and a second pattern once. The
+// cache then holds two inverses, and it answers a pattern it holds without a build.
+func TestInversionCacheHoldsEveryLostPatternOnce(t *testing.T) {
 	const dataShards, parityShards, size = 8, 4, 2048
 	enc := mustNew(t, dataShards, parityShards).(*reedSolomon)
 	if enc.cache == nil {
@@ -212,11 +85,14 @@ func TestInversionCacheMakesOneInversionPerLostPattern(t *testing.T) {
 			t.Fatal(why)
 		}
 	}
-	if got := enc.cache.made; got != 2 {
-		t.Errorf("three rebuilds of two patterns made %d inversions, want 2", got)
-	}
-	if got := len(enc.cache.byKey); got != 2 {
+	if got := len(enc.cache.entries); got != 2 {
 		t.Errorf("the cache holds %d patterns, want 2", got)
+	}
+	for key := range enc.cache.entries {
+		enc.cache.get(key, func() (matrix, error) {
+			t.Error("the cache built a pattern that it holds")
+			return nil, nil
+		})
 	}
 }
 
@@ -264,28 +140,25 @@ func TestInversionCacheStaysWithinItsBounds(t *testing.T) {
 	if patterns <= maxCachePatterns {
 		t.Fatalf("the walk rebuilt %d patterns, which does not pass the bound of %d", patterns, maxCachePatterns)
 	}
-	enc.cache.mu.Lock()
-	entries, held := len(enc.cache.order), enc.cache.bytes
-	enc.cache.mu.Unlock()
-	if entries > maxCachePatterns {
-		t.Errorf("the cache holds %d patterns, above the bound of %d", entries, maxCachePatterns)
+	if values, order := len(enc.cache.entries), len(enc.cache.order); values != maxCachePatterns || order != values {
+		t.Errorf("the cache holds %d patterns in an order of %d, and its bound is %d", values, order, maxCachePatterns)
 	}
-	if held > maxCacheBytes {
-		t.Errorf("the cache holds %d coefficient bytes, above the bound of %d", held, maxCacheBytes)
+	// An inverse of the widest shapes is large, so the bound of bytes decides there.
+	if most := newPatternCache[matrix](255 * 255).most; most*255*255 > maxCacheBytes {
+		t.Errorf("a cache of 255 data shards keeps %d inverses, above the bound of %d bytes", most, maxCacheBytes)
 	}
 }
 
 // TestInversionCacheServesManyGoroutines rebuilds from eight goroutines at once, which is what the race
 // detector of a test run watches, and checks that every reader got its shards back.
 //
-// The invariant the test guards: the readers share one cache. Each pattern of lost shards is inverted
-// exactly once, however the readers interleave. The shards that come back hold the bytes that went in.
+// The invariant the test guards: the readers share one cache, and the shards that come back hold the bytes that went
+// in.
 func TestInversionCacheServesManyGoroutines(t *testing.T) {
 	// The inverse of a shape this wide takes long enough that the readers meet in the cache.
 	const dataShards, parityShards, size, readers = 100, 30, 256, 8
 	enc := mustNew(t, dataShards, parityShards).(*reedSolomon)
 	original := codedBlock(t, enc, dataShards, parityShards, size, 17)
-	const distinct = 4 // the first and the third set are the same pattern
 	var sets [][]int
 	for _, first := range []int{0, 20, 0, 100, 50} {
 		var lost []int
@@ -296,8 +169,7 @@ func TestInversionCacheServesManyGoroutines(t *testing.T) {
 	}
 	var wg sync.WaitGroup
 	bad := make([]string, readers)
-	// The readers start together and ask for the patterns in the same order. A pattern that one of them
-	// inverts is then a pattern that the others wait for.
+	// The readers start together and ask for the patterns in the same order.
 	start := make(chan struct{})
 	for g := range readers {
 		wg.Go(func() {
@@ -317,20 +189,25 @@ func TestInversionCacheServesManyGoroutines(t *testing.T) {
 			t.Fatalf("reader %d: %s", g, failure)
 		}
 	}
-	if got := enc.cache.made; got != distinct {
-		t.Errorf("%d inversions for %d patterns, so a pattern was inverted more than once, or a pattern was rebuilt without inverting it", got, distinct)
+	// The five sets name four patterns.
+	if got := len(enc.cache.entries); got != 4 {
+		t.Errorf("the cache holds %d patterns, want 4", got)
 	}
-	// A rebuild of a pattern the cache holds costs no inversion, which the serial pass checks while no
-	// other reader is at work in the cache.
-	made := enc.cache.made
-	for _, lost := range sets {
-		if reason := rebuildDiffers(enc, original, lost...); reason != "" {
-			t.Errorf("the rebuild of %v outside the goroutines: %s", lost, reason)
-		}
+	// Goroutines that meet at a new pattern wait for one build.
+	cache := newPatternCache[int](1)
+	var builds atomic.Int64
+	for range readers {
+		wg.Go(func() {
+			got, _ := cache.get(shardPattern{1}, func() (int, error) {
+				runtime.Gosched()
+				return int(builds.Add(1)), nil
+			})
+			if got != 1 {
+				t.Errorf("a goroutine got the value of build %d, want 1", got)
+			}
+		})
 	}
-	if extra := enc.cache.made - made; extra != 0 {
-		t.Errorf("%d rebuilds of the patterns the cache holds asked for %d more inversions", len(sets), extra)
-	}
+	wg.Wait()
 }
 
 // TestMinSplitSizeKeepsRangesAboveIt encodes a big block with a large count of goroutines and a

@@ -16,10 +16,9 @@ use std::collections::HashMap;
 
 use clap::ValueEnum;
 
-use crate::gf::{cbit_coords, gf_affine, gf_encode_matrix, naive_word};
+use crate::gf::{cbit_coords, gf_affine, gf_encode_matrix, gf_mul};
 use crate::kernels::{
-    Arch, Form, KERNEL_TARGETS, Kernel, Model, Multiply, Shape, Target, access_file, kernel_name,
-    left_text, masked_text, shape,
+    Arch, Form, KERNEL_TARGETS, Kernel, Model, Shape, Target, access_file, kernel_name, shape,
 };
 use crate::netfile::cbit_net;
 use crate::rows::{Setting, rows_of};
@@ -224,86 +223,7 @@ pub(crate) fn cbit_kernel(
     k.files.extend(t.multiply_files());
     k.body = cbit_body(net, t, vectors);
     k.model = model;
-    k.doc = cbit_doc(&k, s, net, form == Form::Masked);
     k
-}
-
-/// The comment of the Go declaration of a kernel.
-fn cbit_doc(k: &Kernel, s: &CbitShape, net: &CbitNet, masked: bool) -> String {
-    let (t, betas) = (k.target, s.beta_text(", "));
-    let (levels, unit) = if all_two(&s.betas) {
-        let text = "The beta of every output is 2. Each level of an output is one bit of its coefficients.";
-        (text.to_string(), "bit")
-    } else if s.betas.iter().all(|b| *b == s.betas[0]) {
-        let text = format!(
-            "The beta of every output is {betas}. Each level of an output is one coordinate of its \
-             coefficients in the basis of {betas}."
-        );
-        (text, "coordinate")
-    } else {
-        let text = format!(
-            "The betas of the {} outputs are {betas}, in output order. Each level of an output is one \
-             coordinate of its coefficients in the basis of the beta of that output.",
-            s.betas.len()
-        );
-        (text, "coordinate")
-    };
-    let (multiplies, step, muls, table_muls) = match t.multiply {
-        Multiply::Affine(_) => {
-            let step = match (all_two(&s.betas), betas.contains(',')) {
-                (true, _) => "an affine transform by 2".to_string(),
-                (_, false) => format!("an affine transform by beta {betas}"),
-                _ => "an affine transform by the beta of the output".to_string(),
-            };
-            (t.phrase, step, "affine transforms", "affine transforms")
-        }
-        _ => {
-            let (multiplies, step) = match t.width {
-                64 => (
-                    "with an add, a mask of the sign bits and a masked XOR",
-                    "a vpaddb of the vector with itself, a vpmovb2m of its sign bits into a mask register \
-                     and a masked XOR with the reduction",
-                ),
-                _ => (
-                    "with a shift, a mask and an XOR",
-                    "a shift for the top bit, a mask of the reduction and an XOR",
-                ),
-            };
-            let table_muls = match t.arm() {
-                true => "multiplies by a coefficient",
-                false => "pairs of vpshufb lookups",
-            };
-            (multiplies, step.to_string(), "multiplies by 2", table_muls)
-        }
-    };
-    // The Go file holds the coefficients of a committed kernel in a table.
-    let coefs = match k.model {
-        None => format!("cbitMatrix{}", s.shape),
-        Some(_) => "the default parity rows of the shape".to_string(),
-    };
-    format!(
-        "{} takes {} inputs and produces {} {} of the default encode matrix of the shape. {}One pass of the block \
-         loop covers {} bytes, and the kernel multiplies {multiplies}. The coefficients are those of {coefs}. \
-         {levels} A level XORs the inputs whose coefficient holds the {unit} of that level. A level's sum goes \
-         through {step}. The levels fold into one another by XOR, from the top level down. The network of the shape \
-         needs {} {muls} and {} XORs per data vector. A table kernel of the same shape needs {} {table_muls} per \
-         data vector. No kernel of the family reads matrix. Every kernel of the package takes matrix, so the glue of \
-         a coefficient-bit kernel takes matrix too. {}",
-        k.name,
-        s.shape.inputs,
-        s.shape.outputs,
-        if s.shape.outputs == 1 {
-            "output"
-        } else {
-            "outputs"
-        },
-        masked_text(masked),
-        k.bytes,
-        net.muls,
-        net.xors(),
-        s.shape.coefs(),
-        left_text(k, masked),
-    )
 }
 
 /// One operation of a network. Its operands are signals.
@@ -354,15 +274,15 @@ pub(crate) struct CbitNet {
 
 impl CbitNet {
     /// A network without operations for the default matrix of a shape.
-    pub(crate) fn new(s: &CbitShape) -> Result<CbitNet, String> {
+    pub(crate) fn new(s: &CbitShape) -> CbitNet {
         let outputs = s.shape.outputs as usize;
         let none = CbitStep {
             mul: ZERO,
             value: ZERO,
         };
-        Ok(CbitNet {
+        CbitNet {
             inputs: s.shape.inputs,
-            coef: gf_encode_matrix(s.shape.inputs, s.shape.outputs)?,
+            coef: gf_encode_matrix(s.shape.inputs, s.shape.outputs),
             betas: s.betas.clone(),
             ops: Vec::new(),
             signals: HashMap::new(),
@@ -372,7 +292,7 @@ impl CbitNet {
             xor2: 0,
             xor3: 0,
             muls: 0,
-        })
+        }
     }
 
     /// The signal of an operation, which joins the network when it is new.
@@ -462,27 +382,20 @@ impl CbitNet {
     /// Every operation is linear over GF(2), so a network is a linear map of the input bits. Two linear maps are
     /// equal when they agree on every single bit, and the check runs all of them.
     pub(crate) fn check(&self) -> Result<(), String> {
-        for bit in 0..64 * self.inputs as usize {
-            let mut words = vec![0u64; self.inputs as usize];
-            words[bit / 64] = 1 << (bit % 64);
-            let mut values = words.clone();
+        for (j, bit) in (0..self.inputs as usize).flat_map(|j| (0..8).map(move |b| (j, 1u8 << b))) {
+            let mut values = vec![0; self.inputs as usize];
+            values[j] = bit;
             for op in &self.ops {
+                let xor = |sum: u8, s: &i32| sum ^ values[*s as usize];
                 values.push(match op {
-                    CbitOp::Mul(a, by) => naive_word(&[*by], &[values[*a as usize]]),
-                    op => op
-                        .operands()
-                        .iter()
-                        .fold(0, |sum, s| sum ^ values[*s as usize]),
+                    CbitOp::Mul(a, by) => gf_mul(values[*a as usize], *by),
+                    op => op.operands().iter().fold(0, xor),
                 });
             }
             for (i, signal) in self.outputs().enumerate() {
-                let got = if signal == ZERO {
-                    0
-                } else {
-                    values[signal as usize]
-                };
-                if got != naive_word(&self.coef[i], &words) {
-                    return Err(format!("output {i} is wrong for bit {bit} of the inputs"));
+                let got = usize::try_from(signal).map_or(0, |s| values[s]);
+                if got != gf_mul(self.coef[i][j], bit) {
+                    return Err(format!("output {i} is wrong for {bit:#04x} in input {j}"));
                 }
             }
         }
@@ -493,7 +406,7 @@ impl CbitNet {
 /// The network that the greedy builder makes for a shape. It builds each distinct sum once and shares the pairs of
 /// signals that several sums hold. Two outputs share a step where the beta and all levels above agree.
 pub(crate) fn greedy_net(s: &CbitShape) -> Result<CbitNet, String> {
-    let mut n = CbitNet::new(s)?;
+    let mut n = CbitNet::new(s);
     // The distinct sums, and the number of the sum of every output and level.
     let mut sums: Vec<Vec<i32>> = Vec::new();
     let mut number = vec![[None; 8]; s.betas.len()];

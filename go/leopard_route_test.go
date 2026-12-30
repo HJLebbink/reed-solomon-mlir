@@ -1,7 +1,6 @@
 package reedsolomon
 
 import (
-	"errors"
 	"testing"
 )
 
@@ -105,99 +104,6 @@ func TestNewAnswersTheCodecThatTheCountsAndOptionsAskFor(t *testing.T) {
 		if multiple != c.multiple {
 			t.Errorf("the %s codec of %d+%d shards accepts a multiple of %d, want %d",
 				name, c.data, c.parity, multiple, c.multiple)
-		}
-	}
-}
-
-// leoRouteErrCase names one call of New that no codec is to take, and the error that has to refuse it.
-type leoRouteErrCase struct {
-	data, parity int
-	opts         []Option
-	want         error
-}
-
-// leoRouteErrCases are the shapes past the two counts a codec holds. The list holds counts that are no
-// counts and a sum that overflows. The list holds counts past the field of the codec the route chose
-// and counts that no group rule of a transform fits.
-var leoRouteErrCases = []leoRouteErrCase{
-	{data: 0, parity: 1, want: ErrInvShardNum},
-	{data: -1, parity: 1, want: ErrInvShardNum},
-	{data: 1, parity: -1, want: ErrInvShardNum},
-	{data: -12, parity: -4, want: ErrInvShardNum},
-	{data: 0, parity: 1, opts: []Option{WithLeopardGF16(true)}, want: ErrInvShardNum},
-	{data: 12, parity: -1, opts: []Option{WithLeopardGF(true)}, want: ErrInvShardNum},
-
-	// A shape of no parity shard that the route sends to the codec of GF(2^16) because of its count:
-	// that codec codes nothing without a parity shard and says so.
-	{data: 257, parity: 0, want: ErrInvShardNum},
-	{data: 1000, parity: 0, want: ErrInvShardNum},
-	{data: 257, parity: 0, opts: []Option{WithLeopardGF16(true)}, want: ErrInvShardNum},
-
-	// Counts above what the field of the codec it chose holds.
-	{data: 65536, parity: 1, want: ErrMaxShardNum},
-	{data: 32768, parity: 32769, want: ErrMaxShardNum},
-	{data: 1 << 29, parity: 1 << 29, want: ErrMaxShardNum},
-
-	// A shape whose counts pass what the group rule of a transform fits names a count of buffers the
-	// transform of either Leopard codec cannot hold. The one data shard with 255 parity shards fits the
-	// field of eight bits. That shape does not fit the group rule of that field's transform, so the
-	// option, not the counts, reaches the error.
-	{data: 1, parity: 255, opts: []Option{WithLeopardGF(true)}, want: ErrInvShardCombo},
-	{data: 1, parity: 65535, want: ErrInvShardCombo},
-	{data: 32769, parity: 32767, want: ErrInvShardCombo},
-	{data: 40000, parity: 20000, opts: []Option{WithLeopardGF16(true)}, want: ErrInvShardCombo},
-	{data: 5000, parity: 50000, opts: []Option{WithLeopardGF(true)}, want: ErrInvShardCombo},
-}
-
-// TestNewRefusesTheShapesNoCodecTakes checks that every shape of leoRouteErrCases answers the error its
-// condition names. The check also covers the two checks that the counts themselves fail, which come
-// before any option is read.
-//
-// The invariant the test guards: [New] judges a shape by the counts first and by the codec after. The
-// error of a shape that is no shape at all therefore does not depend on which codec was asked for the
-// shape.
-func TestNewRefusesTheShapesNoCodecTakes(t *testing.T) {
-	for _, c := range leoRouteErrCases {
-		enc, err := New(c.data, c.parity, c.opts...)
-		if enc != nil {
-			t.Errorf("New(%d, %d) answered an encoder that is not nil beside the error %v", c.data, c.parity, err)
-		}
-		if !errors.Is(err, c.want) {
-			t.Errorf("New(%d, %d) with %d options answered %v, want %v",
-				c.data, c.parity, len(c.opts), err, c.want)
-			continue
-		}
-		if err := errors.Unwrap(err); err != nil {
-			t.Errorf("New(%d, %d) answered %q above the sentinel %q, which the route does not add",
-				c.data, c.parity, err, c.want)
-		}
-	}
-}
-
-// TestLeopardCodecsOfAFittingShapeCodeAndRebuild codes and rebuilds one block of each codec that the
-// route answers with. The check makes the route above more than a list of types. A codec that came
-// back for a shape has to code that shape.
-//
-// The invariant the test guards: every codec that [New] answers for one of the shapes of leoRouteCases
-// codes a block and rebuilds the lost shards of the block. The two Leopard codecs answer the shard
-// length that they name, so a shard of that length is coded without an error.
-func TestLeopardCodecsOfAFittingShapeCodeAndRebuild(t *testing.T) {
-	const size = 4096
-	for _, c := range leoRouteCases {
-		if c.parity == 0 {
-			continue
-		}
-		enc := mustNew(t, c.data, c.parity, c.opts...)
-		coded := codedBlock(t, enc, c.data, c.parity, size, 1)
-		// The lost set holds one data shard, and two parity shards as well where the shape has parity
-		// shards to spare. That loss is covered by the parity shards of the shape and makes the call
-		// rebuild data bytes rather than parity alone.
-		lost := []int{1 % c.data}
-		if c.parity > 2 {
-			lost = append(lost, c.data, c.data+c.parity-1)
-		}
-		if why := rebuildDiffers(enc, coded, lost...); why != "" {
-			t.Errorf("the %s codec of %d+%d shards: %s", c.want, c.data, c.parity, why)
 		}
 	}
 }

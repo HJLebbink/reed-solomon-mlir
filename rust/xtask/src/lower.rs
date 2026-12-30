@@ -107,7 +107,7 @@ fn generated_files(go: PathBuf, places: &Places) -> Result<Vec<(PathBuf, String)
             let of_arch = all.iter().filter(|(k, _)| k.target.arch.go == arch.go);
             let of_arch: Vec<_> = of_arch.copied().collect();
             let lead = match *stem {
-                "galois_gf256cbit" => goasm::cbit_tables(arch)?,
+                "galois_gf256cbit" => goasm::cbit_tables(arch),
                 _ => String::new(),
             };
             go_files.extend(goasm::files(stem, arch, &of_arch, &lead)?);
@@ -178,7 +178,8 @@ impl Lowering {
         let attrs = [t.attrs, t.arch.reserved].concat().join(",");
         let mut flags = vec![
             format!("-mtriple={}", t.arch.triple),
-            format!("-mcpu={}", k.model.map_or(t.mcpu, |m| m.mcpu)),
+            format!("-mcpu={}", if t.arm() { "generic" } else { "x86-64" }),
+            format!("-mtune={}", k.model.map_or(t.mcpu, |m| m.mcpu)),
             format!("-mattr={attrs}"),
         ];
         flags.extend(t.flags.iter().map(|f| f.to_string()));

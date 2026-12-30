@@ -1,4 +1,4 @@
-//go:build !appengine && !noasm && !nogen && !nopshufb && gc && linux
+//go:build !noasm && !nogen && !nopshufb && gc && linux
 
 package reedsolomon
 
@@ -57,25 +57,29 @@ func sveBytes() int {
 	return int(vl & prSVEVLMask)
 }
 
-// detectCPU fills cpuSHA3 and cpuSVE256 from the hardware-capability entry of the auxiliary vector.
-// detectCPU leaves both false when the vector cannot be read, ends before the capability entry, or is
-// not a whole count of entries. The encoder then runs the table whose kernels need neither feature.
-func detectCPU() {
+// detectCPU answers isaSHA3 and isaSVE from the hardware-capability entry of the auxiliary vector. It answers
+// neither when the vector cannot be read, ends before the capability entry, or is not a whole count of entries.
+func detectCPU() (cpu isaMask) {
 	auxv, err := os.ReadFile(auxvPath)
 	if err != nil {
-		return
+		return cpu
 	}
 	for len(auxv) >= auxvEntry {
 		key := binary.LittleEndian.Uint64(auxv[:8])
 		value := binary.LittleEndian.Uint64(auxv[8:auxvEntry])
 		if key == auxvNull {
-			return
+			return cpu
 		}
 		if key == auxvHWCAP {
-			cpuSHA3 = value&hwcapSHA3 != 0
-			cpuSVE256 = cpuSHA3 && value&hwcapSVE != 0 && sveBytes() == 32
-			return
+			if value&hwcapSHA3 != 0 {
+				cpu |= isaSHA3
+			}
+			if value&hwcapSVE != 0 && sveBytes() == 32 {
+				cpu |= isaSVE
+			}
+			return cpu
 		}
 		auxv = auxv[auxvEntry:]
 	}
+	return cpu
 }

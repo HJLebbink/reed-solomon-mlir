@@ -143,15 +143,14 @@ func TestLeopard16KernelsMatchTheGoLoops(t *testing.T) {
 	t.Logf("%d calls over %d constants, %d lengths and %d operations", calls, len(constants),
 		len(leo16KernelLengths), len(leo16Ops))
 
-	// The last way is the set the CPU prefers. TestLeopard16CallsMatchTheGoCodec replays the records on
+	// The last way is the set the CPU prefers. TestLeopard16Records replays the records on
 	// it by itself.
 	for _, way := range ways[:len(ways)-1] {
 		t.Run(way.name, func(t *testing.T) {
 			defer leo16ForceCodecs(way.set)()
-			// The codec as a whole over the record file, with this set installed. The replay of
-			// leopard16_vectors_test.go is the half that reaches the bytes a transform hands from
-			// one operation to the next.
-			TestLeopard16CallsMatchTheGoCodec(t)
+			// The codec as a whole over the record file, with this set installed. The replay reaches the
+			// bytes that a transform hands from one operation to the next.
+			TestLeopard16Records(t)
 		})
 	}
 }

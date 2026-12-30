@@ -8,15 +8,14 @@ import "bytes"
 // A call walks the shard in ranges of [leo8Chunk] bytes and runs the whole transform over one range
 // before the next. The bytes a butterfly writes in a range depend on the bytes of that range alone.
 // Nothing a codec keeps decides a byte between calls. The state of a codec is the error locators of
-// [leopardFF8.locators] and the allocator its calls take their scratch buffers from. An entry of the
-// locators is keyed on the whole loss pattern of the rebuild that needed it.
+// [leopardFF8.locators] and the allocator its calls take their scratch buffers from.
 
 // leopardFF8 is the GF(2^8) Leopard codec of one shape. One value serves any number of goroutines.
 type leopardFF8 struct {
 	leoShape
 	// locators holds the error locators this codec has already evaluated, or nil for a shape of more
 	// than 64 shards, which keeps none.
-	locators *leo8LocatorCache
+	locators *patternCache[leo8Locator]
 	// kernels is the set of generated kernels the transforms of a call multiply with, or nil, which is
 	// the sign to run the Go loops of leopard8_fft.go.
 	kernels *leoKernelSet8
@@ -38,7 +37,7 @@ func newLeopardFF8(data, parity int, alloc WorkAllocator, off isaMask) (*leopard
 	enc := &leopardFF8{leoShape: shape, kernels: leoKernelOf8(off)}
 	enc.rebuild = enc.reconstruct
 	if enc.totalShards <= leo8Elements/4 {
-		enc.locators = newLeo8LocatorCache()
+		enc.locators = newPatternCache[leo8Locator](leo8Elements)
 	}
 	return enc, nil
 }

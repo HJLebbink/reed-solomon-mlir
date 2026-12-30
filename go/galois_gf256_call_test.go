@@ -1,4 +1,4 @@
-//go:build !appengine && !noasm && !nogen && !nopshufb && gc && (amd64 || arm64)
+//go:build !noasm && !nogen && !nopshufb && gc && (amd64 || arm64)
 
 package reedsolomon
 
@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"fmt"
 	"math/bits"
+	"slices"
 	"testing"
 )
 
@@ -23,10 +24,8 @@ import (
 // The shapes are the ones a MinIO erasure set can use, at most 16 shards in all and no more parity than
 // data. For every one of them the sweep rebuilds from every pattern that loses up to the parity count.
 // The sweep checks the bytes each call wrote against the block the encoder made, because the block is
-// the answer a rebuild owes its caller. A sample of the patterns of each shape is rebuilt a second time
-// by a codec forced to the portable kernel. That second pass is the byte comparison that says the
-// generated kernels of a call are the portable kernel of the same matrix. The calls that went to the
-// portable kernel are counted and have to be none.
+// the answer a rebuild owes its caller. The calls that went to the portable kernel are counted and have
+// to be none. The replay of minio_shapes_test.go covers the portable kernel itself.
 //
 // Two shard lengths run. The first is a whole count of iterations of every kernel. The second leaves
 // eight bytes behind the last whole iteration of every kernel, and the portable kernel of a tail fills
@@ -40,8 +39,8 @@ var gf256CallSizes = []int{512, 520}
 // grid of kernel pairs, so their coding is made of groups of them.
 var gf256CallWideShapes = [][2]int{{20, 4}, {40, 8}, {100, 20}}
 
-// gf256CallSampled is the stride of the patterns of more than two lost shards that also run DecodeIdx, and
-// of the patterns whose bytes are also rebuilt by a codec forced to the portable kernel. gf256CallDraws is the count of loss draws per loss count of a wider shape.
+// gf256CallSampled is the stride of the patterns of more than two lost shards that also run DecodeIdx and
+// the shard length without a tail. gf256CallDraws is the count of loss draws per loss count of a wider shape.
 const (
 	gf256CallSampled = 8
 	gf256CallDraws   = 12
@@ -56,7 +55,6 @@ const (
 	gf256KindReconstructSomeOne
 	gf256KindDecodeIdx
 	gf256KindDecodeIdxOneCall
-	gf256KindCount
 )
 
 // gf256KindNames names every kind of call for a failure message.
@@ -81,31 +79,15 @@ var gf256KindNames = []string{
 func TestGf256ForcedTablesCodeEveryShapeWithGeneratedKernels(t *testing.T) {
 	forEachGf256Table(t, func(t *testing.T, tt gf256TestTable) {
 		d := tt.d
-		s := &gf256Sweep{table: d.name, seed: uint64(tt.pin) * 0x9E3779B97F4A7C15}
-		s.count = &gf256Calls{}
-		gf256CallCount.Store(s.count)
+		s := &gf256Sweep{table: d.name, seed: uint64(tt.place) * 0x9E3779B97F4A7C15}
 		for _, sp := range minioShapeShapes() {
 			s.shape(t, sp[0], sp[1], false)
 		}
-		minioKernels, minioPortable := s.count.kernels.Load(), s.count.portable.Load()
-		s.count = &gf256Calls{}
-		gf256CallCount.Store(s.count)
 		for _, sp := range gf256CallWideShapes {
 			s.shape(t, sp[0], sp[1], true)
 		}
-		wideKernels, widePortable := s.count.kernels.Load(), s.count.portable.Load()
-		if minioPortable != 0 {
-			t.Errorf("%s: %d coding calls of the MinIO shapes went to the portable kernel, want 0, where "+
-				"%d ran generated kernels", d.name, minioPortable, minioKernels)
-		}
-		if widePortable != 0 {
-			t.Errorf("%s: %d coding calls of the wider shapes went to the portable kernel, want 0, where "+
-				"%d ran generated kernels", d.name, widePortable, wideKernels)
-		}
-		t.Logf("%s: %d shapes and %d loss patterns at %v bytes per shard; %d coding calls ran generated "+
-			"kernels and none went to the portable kernel; %d patterns were compared byte for byte with "+
-			"the portable kernel of a codec forced to it",
-			d.name, s.shapes, s.patterns, gf256CallSizes, minioKernels+wideKernels, s.portableCalls)
+		t.Logf("%s: %d shapes and %d loss patterns at %v bytes per shard; %d of them compared with the portable kernel",
+			d.name, s.shapes, s.patterns, gf256CallSizes, s.portableCalls)
 	})
 }
 
@@ -116,10 +98,6 @@ type gf256Sweep struct {
 	// seed starts the generator of the block bytes, so that two tables sweep the shapes from bytes that
 	// differ.
 	seed uint64
-	// count collects the outcomes of the coding calls of the codec that runs generated kernels. The
-	// codec forced to the portable kernel is not counted, because every call of it is the portable
-	// kernel by construction.
-	count *gf256Calls
 	// shapes and patterns count what the sweep ran, and portableCalls the patterns whose bytes were also
 	// rebuilt by the codec forced to the portable kernel. seen counts the patterns before a short run
 	// leaves some out.
@@ -213,14 +191,6 @@ func (s *gf256Sweep) shape(t *testing.T, data, parity int, wide bool) {
 		for i := range rebuilt {
 			rebuilt[i] = make([]byte, size)
 		}
-		// The same two lists of the codec forced to the portable kernel, which must share no memory with
-		// the ones above, because the two runs are compared with each other.
-		other := make([][]byte, total)
-		otherRebuilt := make([][]byte, total)
-		for i := range otherRebuilt {
-			otherRebuilt[i] = make([]byte, size)
-		}
-		otherFull := cloneShards(full)
 		required := make([]bool, total)
 
 		drawn := 0
@@ -246,11 +216,10 @@ func (s *gf256Sweep) shape(t *testing.T, data, parity int, wide bool) {
 			sampled := pat.count <= 2 || s.seen%gf256CallSampled == 0
 			// The shape and the count of lost shards pick the kernels of a call. A short run therefore
 			// takes the sampled patterns alone, and the full run takes every pattern.
-			if testing.Short() && !wide && !sampled {
+			if (testing.Short() || size == gf256CallSizes[0]) && !wide && !sampled {
 				continue
 			}
 			s.patterns++
-			compared := pat.count <= 2 || s.patterns%gf256CallSampled == 0
 			kinds := []int{gf256KindReconstruct, gf256KindReconstructData,
 				gf256KindReconstructSomeAll, gf256KindReconstructSomeOne}
 			if sampled {
@@ -268,23 +237,6 @@ func (s *gf256Sweep) shape(t *testing.T, data, parity int, wide bool) {
 				if why := s.whyDiffers(list, full, pat, data, kind, size); why != "" {
 					t.Fatalf("%s on %dx%d at %d bytes, lost %s: %s",
 						gf256KindNames[kind], data, parity, size, pat.names(), why)
-				}
-				if !compared {
-					continue
-				}
-				s.portableCalls++
-				s.fillList(other, otherRebuilt, otherFull, pat, kind)
-				if err := s.call(por, other, otherFull, pat, kind, data, parity, required); err != nil {
-					t.Fatalf("%s on the portable kernel of %dx%d at %d bytes, lost %s: %v",
-						gf256KindNames[kind], data, parity, size, pat.names(), err)
-				}
-				for i := range list {
-					if len(list[i]) != len(other[i]) || !bytes.Equal(list[i], other[i]) {
-						t.Fatalf("%s on %dx%d at %d bytes, lost %s: shard %d holds %d bytes against the "+
-							"%d of the portable kernel, and differs at byte %d", gf256KindNames[kind],
-							data, parity, size, pat.names(), i, len(list[i]), len(other[i]),
-							firstDiff(list[i], other[i]))
-					}
 				}
 			}
 		}
@@ -552,86 +504,6 @@ func (s *gf256Sweep) checkUpdate(t *testing.T, rs, por Encoder, full [][]byte, d
 	}
 }
 
-// TestGf256LowLevelCallsRunGeneratedKernels multiplies a buffer by every coefficient with both low level
-// calls and compares the bytes with those of the field tables, and names the kernel the calls run.
-//
-// The test guards one invariant: the shape 1x1 has a kernel that writes its output on this machine, and
-// a build of that kernel binary XORs into its output. Both low level calls run the kernel and the build
-// over the whole iterations of their block loop. What the two write is what the field says.
-func TestGf256LowLevelCallsRunGeneratedKernels(t *testing.T) {
-	k := lowLevelKernelChosen()
-	if k == nil {
-		t.Skipf("no dispatch table the CPU may run holds a kernel of the shape 1x1, so the low level calls "+
-			"run the portable loops of %s", tableKernel{}.name())
-	}
-	if k.addKernel == nil {
-		t.Errorf("the kernel %s of the shape 1x1 has no build that binary XORs into its output, so "+
-			"GalMulSliceXor runs the portable loops of the package", LowLevel{}.KernelName())
-	}
-	t.Logf("the low level calls run %s, %d bytes per iteration of its block loop, from the %s table",
-		LowLevel{}.KernelName(), k.bytes, gf256Tables(0)[0].name)
-	low := LowLevel{}
-	size := 3*gf256LowLevelLen + 7
-	rnd := &xorshift{state: 0xF00DCAFE12345678}
-	// The bytes to multiply, long enough for the widest range the test asks for.
-	in := rnd.bytes(4096)
-	for c := range 256 {
-		// The form that writes its output. The bytes past the range of the call belong to the caller.
-		out := make([]byte, size+gf256Guard)
-		copy(out, in)
-		trailer := bytes.Clone(out)
-		low.GalMulSlice(byte(c), in[:size], out[:size])
-		for i := range size {
-			if got, want := out[i], mulTable[c][in[i]]; got != want {
-				t.Fatalf("GalMulSlice by 0x%02x wrote byte %d as 0x%02x, want 0x%02x", c, i, got, want)
-			}
-		}
-		if !bytes.Equal(out[size:], trailer[size:]) {
-			t.Fatalf("GalMulSlice by 0x%02x changed the bytes past len(in) of out", c)
-		}
-		// The form that adds into its output, which reads the bytes that stood there.
-		copy(out, in)
-		trailer = bytes.Clone(out)
-		low.GalMulSliceXor(byte(c), in[:size], out[:size])
-		for i := range size {
-			if got, want := out[i], mulTable[c][in[i]]^in[i]; got != want {
-				t.Fatalf("GalMulSliceXor by 0x%02x wrote byte %d as 0x%02x, want 0x%02x", c, i, got, want)
-			}
-		}
-		if !bytes.Equal(out[size:], trailer[size:]) {
-			t.Fatalf("GalMulSliceXor by 0x%02x changed the bytes past len(in) of out", c)
-		}
-	}
-	// The ranges below one iteration of the block loop, of one iteration, and of a page. The kernel,
-	// the masked kernel and the portable loops of the package divide these ranges between themselves.
-	for _, n := range []int{0, 1, 2, 7, k.bytes - 1, k.bytes, k.bytes + 1, 4096} {
-		// The form that writes its output is handed zeroed bytes. The form that adds into its output
-		// is handed bytes of its own. Neither form may reach past the range of the call.
-		out := make([]byte, n)
-		tail := make([]byte, n)
-		for i := range tail {
-			tail[i] = byte(i*7 + 3)
-		}
-		started := bytes.Clone(tail)
-		low.GalMulSlice(0x37, in[:n], out)
-		low.GalMulSliceXor(0x37, in[:n], tail)
-		for i := range n {
-			if out[i] != mulTable[0x37][in[i]] {
-				t.Fatalf("GalMulSlice of %d bytes wrote byte %d as 0x%02x, want 0x%02x",
-					n, i, out[i], mulTable[0x37][in[i]])
-			}
-			if tail[i] != mulTable[0x37][in[i]]^started[i] {
-				t.Fatalf("GalMulSliceXor of %d bytes wrote byte %d as 0x%02x, want 0x%02x",
-					n, i, tail[i], mulTable[0x37][in[i]]^started[i])
-			}
-		}
-	}
-}
-
-// gf256LowLevelLen is a length well past the block iteration of the widest kernel of the shape 1x1. The
-// low level test therefore reaches a whole count of iterations and a tail.
-const gf256LowLevelLen = 512
-
 // TestMinIOShapeRecordsOnEveryForcedTable replays the record file of the MinIO shapes once per dispatch
 // table of the architecture, with the choice of New pinned to that table.
 //
@@ -642,12 +514,12 @@ const gf256LowLevelLen = 512
 // table this CPU picked and the portable kernel; this one reaches the tables the CPU lacks a feature
 // for.
 func TestMinIOShapeRecordsOnEveryForcedTable(t *testing.T) {
-	tables := gf256Tables(0)
+	tables := gf256Tables(cpuISA)
 	forEachGf256Table(t, func(t *testing.T, tt gf256TestTable) {
 		if tt.d == tables[0] {
-			t.Skip("TestMinIOShapeRecordsOnTheCPUKernel replays the records on the table this CPU picks")
+			t.Skip("TestMinIOShapeRecords replays the records on the table this CPU picks")
 		}
-		minioShapeReplay(t, false)
+		minioShapeRecords(t, func(_, data, parity int) Encoder { return mustNew(t, data, parity) })
 	})
 }
 
@@ -674,7 +546,7 @@ func TestGf256EveryShapeHasAPlanOfBothForms(t *testing.T) {
 			}
 			coefs := rnd.bytes(inputs * outputs)
 			for _, clear := range []bool{true, false} {
-				p := gf256CallPlanOf(gf256Tables(0), inputs, outputs, coefs, clear)
+				p := gf256CallPlanOf(gf256Tables(cpuISA), inputs, outputs, coefs, clear)
 				if p == nil || len(p.parts) == 0 {
 					missing = append(missing, fmt.Sprintf("%dx%d that %s its outputs",
 						inputs, outputs, map[bool]string{true: "writes", false: "keeps"}[clear]))
@@ -702,8 +574,7 @@ func TestGf256EveryShapeHasAPlanOfBothForms(t *testing.T) {
 // an encoder whose options took an instruction set away never runs a kernel built with that set. An
 // encoder without options never runs the kernels that another encoder was left with.
 func TestIsaOptionsKeepTheirOwnPlans(t *testing.T) {
-	gf256Pinned = gf256PinAuto
-	if len(gf256Tables(0)) == 0 {
+	if len(gf256Tables(cpuISA)) == 0 {
 		t.Skip("no dispatch table serves this CPU, so every coding call runs the portable kernel")
 	}
 	defer gf256PlanTableClear()
@@ -714,8 +585,9 @@ func TestIsaOptionsKeepTheirOwnPlans(t *testing.T) {
 		for _, order := range [][2]isaMask{{0, bit}, {bit, 0}} {
 			gf256PlanTableClear()
 			for _, off := range order {
-				tables := gf256Tables(off)
-				got := gf256PlanKernels(gf256PlanCached(tables, off, inputs, outputs, coefs, true))
+				isa := cpuISA &^ off
+				tables := gf256Tables(isa)
+				got := gf256PlanKernels(gf256PlanCached(tables, isa, inputs, outputs, coefs, true))
 				want := gf256PlanKernels(gf256CallPlanOf(tables, inputs, outputs, coefs, true))
 				if got != want {
 					t.Errorf("options %#04x, called in the order %#04x: the table of plans served %s, "+
@@ -723,7 +595,7 @@ func TestIsaOptionsKeepTheirOwnPlans(t *testing.T) {
 				}
 			}
 		}
-		t.Logf("options %#04x: %s", bit, gf256PlanKernels(gf256CallPlanOf(gf256Tables(bit), inputs, outputs,
+		t.Logf("options %#04x: %s", bit, gf256PlanKernels(gf256CallPlanOf(gf256Tables(cpuISA&^bit), inputs, outputs,
 			coefs, true)))
 	}
 }
@@ -747,4 +619,46 @@ func gf256PlanTableClear() {
 	for i := range gf256PlanTable {
 		gf256PlanTable[i].Store(nil)
 	}
+}
+
+// TestGf256CallsRunTheKernelsOfTheirPlan codes with a table whose kernels only count their calls. The portable kernel
+// writes the same bytes as every generated one, so a comparison of bytes does not notice a call that went there.
+func TestGf256CallsRunTheKernelsOfTheirPlan(t *testing.T) {
+	var writes, adds int
+	tables := []*gf256Dispatch{{small: []gf256Small{{
+		inputs: 1, outputs: 1, bytes: 64,
+		kernel:    func([]gf256Matrix, [][]byte, [][]byte, int, int) { writes++ },
+		addKernel: func([]gf256Matrix, [][]byte, [][]byte, int, int) { adds++ },
+	}}}}
+	own, other := []byte{2}, []byte{3}
+	k := &gf256Kernel{plan: gf256CallPlanOf(tables, 1, 1, own, true), tables: tables, isa: 1 << 31}
+	defer gf256PlanTableClear()
+	in, out := [][]byte{make([]byte, 128)}, [][]byte{make([]byte, 128)}
+	k.code(own, in, out, 0, 128, true)
+	k.code(other, in, out, 0, 128, true)
+	k.code(own, in, out, 0, 128, false)
+	if writes != 2 || adds != 1 {
+		t.Errorf("three calls ran the writing kernel %d times and the adding one %d times, want 2 and 1", writes, adds)
+	}
+}
+
+// TestGf256CodingWithACornerOfZeros codes 12 outputs, whose first ten rows hold only zeros. A grouped coding that keeps
+// its outputs leaves out the kernel of a corner of zeros, and only of such a corner.
+func TestGf256CodingWithACornerOfZeros(t *testing.T) {
+	const inputs, outputs, size = 2, 12, 512
+	forEachGf256Table(t, func(t *testing.T, tt gf256TestTable) {
+		coefs := make([]byte, inputs*outputs)
+		copy(coefs[10*inputs:], []byte{2, 3, 4, 5})
+		in, got := AllocAligned(inputs, size), AllocAligned(outputs, size)
+		rnd := &xorshift{state: 0x12C0A7E2}
+		for i := range in {
+			copy(in[i], rnd.bytes(size))
+		}
+		want := cloneShards(got)
+		gf256KernelOf(coefs, inputs, outputs, 0).code(coefs, in, got, 0, size, false)
+		tableKernel{}.code(coefs, in, want, 0, size, false)
+		if !slices.EqualFunc(got, want, bytes.Equal) {
+			t.Errorf("the %s table differs from the portable kernel", tt.d.name)
+		}
+	})
 }

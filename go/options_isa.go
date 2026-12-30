@@ -16,8 +16,7 @@ package reedsolomon
 //
 // An option that names an instruction set of another architecture is accepted and ignored, because no
 // table of this architecture is built with it. The same goes for an instruction set no kernel of this
-// package is built with at all. No generated kernel needs SSE2 or SSSE3, and this package holds no SVE
-// target.
+// package is built with at all, which are SSE2 and SSSE3.
 //
 // The last option that names one instruction set decides that instruction set, whichever order the
 // options came in. Two codecs of the same shape may run different tables, because the choice of a table
@@ -55,7 +54,12 @@ const (
 	isaNEON
 	// isaSVE is the scalable vector extension of arm64, which the sve256 table multiplies with.
 	isaSVE
+	// isaSHA3 is the ternary XOR of the SHA3 extension of arm64. No option names it, so only the CPU decides.
+	isaSHA3
 )
+
+// runs reports whether the instruction sets of cpu hold every set that a table or a kernel needs.
+func (cpu isaMask) runs(needs isaMask) bool { return needs&^cpu == 0 }
 
 // Each constant below names the instruction sets that the kernels of one amd64 target are built with.
 // Every table of kernels of that target names this constant. A change to what a target needs is then

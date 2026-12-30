@@ -144,7 +144,7 @@ func (rs *reedSolomon) DecodeIdx(dst [][]byte, expectInput []bool, input [][]byt
 		outputs[written] = dst[i]
 		written++
 	}
-	rs.codeMatrix(coefs, inputs, outputs, size, false, rs.splitRange)
+	rs.code(coefs, inputs, outputs, size, false, rs.splitRange)
 	return nil
 }
 

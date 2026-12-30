@@ -338,57 +338,23 @@ fn file_names(arch: &Arch) -> [String; 3] {
     [".s", ".go", "_test.go"].map(|end| format!("galois_gf256search_{}{end}", arch.go))
 }
 
-/// The benchmark of the generated test file. The sizes of the shapes come from the harness of the package.
-const BLOCK_BENCHMARK: &str = r#"
-// BenchmarkGF256SearchBlock times the base of every searched shape and every variant kept for it at the two sizes of
-// gf256SearchBlockSizes: a call of 4096 bytes, and the shard that a block of 1 MiB of the shape gives. That shard is
-// the size that a storage server codes at a time. A run is named
-// BenchmarkGF256SearchBlock/<shape>/<variant>/<size>.
-func BenchmarkGF256SearchBlock(b *testing.B) {
-	for _, sh := range searchShapes {
-		b.Run(sh.name, func(b *testing.B) {
-			base := gf256SearchBaseOf(b, sh)
-			block := gf256SearchBlock(b, sh, base)
-			sizes := gf256SearchBlockSizes(sh)
-			b.Run("base", func(b *testing.B) {
-				gf256SearchBenchBase(b, sh, block, sizes, base)
-			})
-			for i := range sh.variants {
-				v := sh.variants[i]
-				b.Run(v.name, func(b *testing.B) {
-					if v.ready != nil && !v.ready() {
-						b.Skipf("%s is built with a CPU feature this machine does not report", v.name)
-					}
-					call := gf256SearchCallOf(sh, &v, base.rows)
-					gf256SearchBenchCall(b, sh, block, sizes, call)
-				})
-			}
-		})
-	}
-}
-"#;
-
-/// The text of the generated test file: the table that the harness of the package reads, and a benchmark.
+/// The text of the generated test file, which hands the harness of the package its shapes.
 fn test_file_text(kept: &[&Variant]) -> String {
     let mut s = String::from(
-        "package reedsolomon\n\nimport \"testing\"\n\n\
-         // searchShapes are the shapes the search kept variants for. The harness of the search times the variants\n\
-         // beside the code that the dispatch of this machine runs for the shape, under the name base.\n\
-         var searchShapes = []gf256SearchShape{\n",
+        "package reedsolomon\n\nfunc init() {\n\tsearchShapes = []gf256SearchShape{\n",
     );
     for of_shape in kept.chunk_by(|a, b| a.shape == b.shape) {
         let shape = of_shape[0].shape;
         s += &format!(
-            "\t{{\n\t\tname:    \"{shape}\",\n\t\tinputs:  {},\n\t\toutputs: {},\n\
-             \t\tvariants: []gf256SearchVariant{{\n",
+            "\t\t{{name: \"{shape}\", inputs: {}, outputs: {}, variants: []gf256SearchVariant{{\n",
             shape.inputs, shape.outputs
         );
         for v in of_shape {
             s += &format!("\t\t\t{},\n", table_entry(v));
         }
-        s += "\t\t},\n\t},\n";
+        s += "\t\t}},\n";
     }
-    s + "}\n" + BLOCK_BENCHMARK
+    s + "\t}\n}\n"
 }
 
 /// The Go literal of a variant: its name, the bytes of a pass, the form of its matrix argument and its CPU gate.
@@ -399,13 +365,9 @@ fn table_entry(v: &Variant) -> String {
         (_, true) => "nibble: 0".to_string(),
         _ => format!("nibble: {}", t.table_bytes()),
     };
-    let ready = match t.gate {
-        "" => String::new(),
-        gate => format!("ready: func() bool {{ return {gate} }}, "),
-    };
     format!(
-        "{{name: \"{}\", bytes: {}, {argument}, {ready}kernel: {}}}",
-        v.name, v.kernel.bytes, v.kernel.name
+        "{{name: \"{}\", bytes: {}, {argument}, isa: {}, kernel: {}}}",
+        v.name, v.kernel.bytes, t.isa, v.kernel.name
     )
 }
 
@@ -721,11 +683,11 @@ mod tests {
         let gfni = variant(&GFNI512, &AMD64.models[0]);
         assert_eq!(
             table_entry(&gfni),
-            "{name: \"name\", bytes: 64, nibble: 0, ready: func() bool { return cpuGfni512 }, \
+            "{name: \"name\", bytes: 64, nibble: 0, isa: isaTargetGfni512, \
              kernel: mulGFNI_4x4_64_mlir_u1h_spr}"
         );
         assert!(table_entry(&variant(&NEON, &ARM64.models[0])).contains("nibble: 32"));
-        assert!(test_file_text(&[&gfni]).contains("\t\tname:    \"4x4\",\n"));
+        assert!(test_file_text(&[&gfni]).contains("{name: \"4x4\", inputs: 4"));
     }
 
     const OUTPUT: &str = "\

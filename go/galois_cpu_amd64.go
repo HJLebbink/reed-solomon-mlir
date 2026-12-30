@@ -1,35 +1,18 @@
-//go:build !appengine && !noasm && !nogen && !nopshufb && gc
+//go:build !noasm && !nogen && !nopshufb && gc
 
 package reedsolomon
 
-// The CPU features that the four generated dispatch tables of amd64 are built with. init below runs
-// the detection once at package start, and the dispatch reads the four plain variables back.
+// cpuISA is the set of instruction sets that the kernels of this package may run on this machine.
 //
-// A table runs only where the CPU reports the features of its kernels and the operating system keeps
-// the register state those features need. A CPU bit without its operating system state does not count.
-// A kernel that runs an instruction whose state the operating system neither saves nor restores
-// corrupts the program the kernel runs in.
-
-var (
-	// cpuAvx2 is true where the CPU has AVX2 and the operating system keeps the AVX register state,
-	// which the vector registers of the target need.
-	cpuAvx2 bool
-
-	// cpuGfni256 is true where the CPU has GFNI on top of cpuAvx2, so that the affine transform of
-	// the multiply runs on the 256-bit registers.
-	cpuGfni256 bool
-
-	// cpuAvx512BW is true where the CPU has AVX-512 F, BW and VL and the two scalar bit-manipulation
-	// sets. The check also requires that the operating system keeps the AVX-512 register state on top of
-	// cpuAvx2.
-	cpuAvx512BW bool
-
-	// cpuGfni512 is true where the CPU has GFNI on top of the AVX-512 of cpuAvx512BW, with AVX-512
-	// DQ too, which is what the kernels of the widest target read.
-	cpuGfni512 bool
-)
-
-func init() { detectCPU() }
+// A set counts only where the CPU reports it and the operating system keeps the register state it needs. A
+// kernel that runs an instruction whose state the operating system neither saves nor restores corrupts the
+// program the kernel runs in.
+//
+//   - isaAVX2 is AVX2 with the AVX register state.
+//   - isaGFNI256 is GFNI on top of it.
+//   - isaAVX512 is AVX-512 F, BW and VL and the two scalar bit-manipulation sets, with the AVX-512 state.
+//   - isaGFNI512 is GFNI and AVX-512 DQ on top of isaAVX512.
+var cpuISA = detectCPU()
 
 // The CPUID leaves, the feature bits inside them, and the register-state bits the detection of the
 // four tables asks for.
@@ -102,41 +85,45 @@ const (
 	xcrVector = xcrAVX | xcrAVX512
 )
 
-// detectCPU fills the four feature variables of this file. Every one of them starts false, so a CPU
-// that stops the detection early leaves no table for the dispatch to pick.
-func detectCPU() {
+// detectCPU answers cpuISA. A CPU that stops the detection early leaves no table for the dispatch to pick.
+func detectCPU() (cpu isaMask) {
 	if max, _, _, _ := cpuID(cpuLeafVendor, 0); max < cpuLeafFeatures {
-		return
+		return cpu
 	}
 	// The vector registers of every table are the AVX ones, and XGETBV only runs where the
 	// operating system advertises it with OSXSAVE.
 	_, _, hints, _ := cpuID(cpuLeafHints, 0)
 	if hints&cpuHintVector != cpuHintVector {
-		return
+		return cpu
 	}
 	state := xcr0State()
 	if state&xcrAVX != xcrAVX {
-		return
+		return cpu
 	}
 	_, ebx, ecx, _ := cpuID(cpuLeafFeatures, 0)
-	cpuAvx2 = ebx&cpuFeatureAVX2 != 0
-	if !cpuAvx2 {
-		return
+	if ebx&cpuFeatureAVX2 == 0 {
+		return cpu
 	}
+	cpu = isaAVX2
 	gfni := ecx&cpuFeatureGFNI != 0
-	cpuGfni256 = gfni
+	if gfni {
+		cpu |= isaGFNI256
+	}
 	// The two AVX-512 tables ask for their features of the CPU and for the register state of the
 	// operating system. macOS enables that state lazily, so XCR0 can lack the AVX-512 bits on a CPU
 	// that reports AVX-512. The check below then leaves both AVX-512 tables out. An encoder then runs
 	// one of the tables that need no AVX-512 state.
 	if ebx&cpuFeature512Gate != cpuFeature512Gate {
-		return
+		return cpu
 	}
 	if state&xcrVector != xcrVector {
-		return
+		return cpu
 	}
-	cpuAvx512BW = true
-	cpuGfni512 = gfni && ebx&cpuFeature512DQ != 0
+	cpu |= isaAVX512
+	if gfni && ebx&cpuFeature512DQ != 0 {
+		cpu |= isaGFNI512
+	}
+	return cpu
 }
 
 // cpuID runs CPUID with EAX set to leaf and ECX set to sub and returns the four registers.

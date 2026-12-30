@@ -1,4 +1,4 @@
-//go:build !appengine && !noasm && !nogen && !nopshufb && gc && !linux
+//go:build !noasm && !nogen && !nopshufb && gc && !linux
 
 package reedsolomon
 
@@ -7,5 +7,5 @@ package reedsolomon
 // whose kernels hold plain XORs and need no feature beyond Advanced SIMD. Nothing here asks the
 // operating system about the CPU, so an encoder never runs an instruction the CPU may not have.
 
-// detectCPU leaves cpuSHA3 and cpuSVE256 false, which is the state the variables start in.
-func detectCPU() {}
+// detectCPU adds no set.
+func detectCPU() isaMask { return 0 }

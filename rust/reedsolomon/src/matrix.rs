@@ -45,9 +45,7 @@ pub(crate) fn coding_matrix(
         vec![vec![1; data_shards]]
     } else {
         let rows = match options.matrix {
-            MatrixKind::Vandermonde => {
-                systematic(&vandermonde(total_shards, data_shards), data_shards)
-            }
+            MatrixKind::Vandermonde => Some(interpolation(data_shards, total_shards)),
             MatrixKind::Cauchy => Some(cauchy(data_shards, total_shards)),
             MatrixKind::Par1 => Some(par1(data_shards, parity_shards)),
             MatrixKind::Jerasure => jerasure(data_shards, total_shards),
@@ -90,6 +88,23 @@ fn systematic(matrix: &Matrix, data_shards: usize) -> Option<Matrix> {
     let (top, below) = matrix.split_at(data_shards);
     let top: Vec<&[u8]> = top.iter().map(Vec::as_slice).collect();
     Some(multiply_matrices(below, &invert(&top)?))
+}
+
+/// The parity rows of the default matrix of the Go package, a Vandermonde matrix scaled so that its top square is the
+/// identity. A row of that matrix takes the values of a polynomial at the data shards to its value at a parity shard,
+/// which is the interpolation of Lagrange. The entry at r and c is the product of r^j over every data shard j other
+/// than c, divided by the same product at c.
+fn interpolation(data_shards: usize, total_shards: usize) -> Matrix {
+    // The logarithm of the product at x. The table holds 0 for the element 0, which leaves x itself out.
+    let log = |x: usize| usize::from(gf256::LOG_TABLE[x]);
+    let product = |x: usize| (0..data_shards).map(|j| log(x ^ j)).sum::<usize>();
+    let below: Vec<usize> = (0..data_shards).map(product).collect();
+    let row = |r: usize| {
+        let above = product(r) + 256 * 255;
+        let entry = |c: usize| gf256::EXP_TABLE[(above - below[c] - log(r ^ c)) % 255];
+        (0..data_shards).map(entry).collect()
+    };
+    (data_shards..total_shards).map(row).collect()
 }
 
 /// The parity rows of the Cauchy matrix. The entry at r and c is 1 over the exclusive-or of r and c, where r counts

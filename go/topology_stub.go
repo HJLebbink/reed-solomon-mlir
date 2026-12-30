@@ -1,4 +1,4 @@
-//go:build (!(amd64 || 386) || appengine || noasm || nogen || nopshufb || !gc) && !(darwin && arm64)
+//go:build (!(amd64 || 386) || noasm || nogen || nopshufb || !gc) && !(darwin && arm64)
 
 package reedsolomon
 

@@ -1,4 +1,4 @@
-//go:build !appengine && !noasm && !nogen && !nopshufb && gc && (amd64 || arm64)
+//go:build !noasm && !nogen && !nopshufb && gc && (amd64 || arm64)
 
 package reedsolomon
 
@@ -24,21 +24,12 @@ import (
 // lowLevelKernel is the kernel pair of the shape 1x1 of one dispatch table with its coefficient
 // arguments.
 type lowLevelKernel struct {
-	// name is the name of the row the kernels came from, or the empty string where they came from a
-	// kernel pair, which carries no name.
+	// name is the name of the kernel that writes its output.
 	name string
-	// kernel writes the output of the multiply and never reads that output. addKernel reads the output
-	// and binary XORs what addKernel computes into the bytes that stood there. tail is the masked kernel
-	// of the bytes the block loop of kernel leaves. Only a row of the shape has a masked kernel.
-	kernel, addKernel, tail gf256KernelFunc
-	// call, addCall and tailCall are the slice entries of the three kernels above. Each entry takes the
-	// coefficient argument arg, the bytes the call multiplies in in, and the bytes the call writes or
-	// adds into in out. The lowering writes one entry beside every kernel of the shape, in both forms of
-	// the kernel. The glue of an entry hands the machine code of the kernel of that entry two addresses.
-	// The first is the address of the in argument of the entry and the second the address of the out
-	// argument of the entry. The kernel sees those two addresses as its two shard lists of one entry
-	// each, so a low level call builds no shard list anywhere.
-	call, addCall, tailCall gf256SliceFunc
+	// call and addCall are the slice entries of the two kernels. The first writes its output, and the second XORs into
+	// it. An entry hands the kernel the addresses of its own arguments as the two shard lists, so a low level call
+	// builds no list.
+	call, addCall gf256SliceFunc
 	// bytes is the bytes one iteration of the block loop of the pair covers.
 	bytes int
 	// args is the coefficient argument of the kernels of every coefficient, indexed by it.
@@ -52,15 +43,8 @@ type lowLevelKernel struct {
 // writes beside it.
 type gf256SliceFunc = func(arg []gf256Matrix, in, out []byte, n int)
 
-// gf256SliceEntry returns the slice entry the lowering wrote beside a generated kernel of the shape 1x1,
-// or nil where the kernel is nil. The table the entry is read from is written in the same run of the
-// lowering that writes the kernels. Every kernel of the shape that a dispatch table names therefore holds
-// an entry. The caller multiplies the bytes of a kernel that answers nil with the portable loops instead.
-// Those portable loops write the same bytes.
+// gf256SliceEntry returns the slice entry that the lowering wrote beside a generated kernel of the shape 1x1.
 func gf256SliceEntry(kernel gf256KernelFunc) gf256SliceFunc {
-	if kernel == nil {
-		return nil
-	}
 	return gf256SliceOf1x1[gf256FuncEntry(kernel)]
 }
 
@@ -72,23 +56,12 @@ var lowLevelKernels = sync.OnceValue(func() *[len(gf256Dispatches)]lowLevelKerne
 	for i := range gf256Dispatches {
 		d := &gf256Dispatches[i]
 		k := &out[i]
-		// The row of the shape wins over the kernel pair of the shape. A row names the setting of the
-		// shape that measured fastest on a machine of the table, and a row may hold a masked kernel.
-		// Where the table holds neither, the table has no kernel of this shape at all.
-		r := gf256PlanRow(d, 1, 1)
-		if r == nil {
-			s := gf256SmallOf(d, 1, 1)
-			if s == nil {
-				continue
-			}
-			k.kernel, k.addKernel, k.bytes = s.kernel, s.addKernel, s.bytes
-		} else {
-			k.name = r.name
-			k.kernel, k.addKernel, k.tail, k.bytes = r.kernel, r.addKernel, r.tail, r.bytes
+		s := gf256SmallOf(d, 1, 1)
+		if s == nil {
+			continue
 		}
-		k.call = gf256SliceEntry(k.kernel)
-		k.addCall = gf256SliceEntry(k.addKernel)
-		k.tailCall = gf256SliceEntry(k.tail)
+		k.name, k.bytes = gf256KernelFuncName(s.kernel), s.bytes
+		k.call, k.addCall = gf256SliceEntry(s.kernel), gf256SliceEntry(s.addKernel)
 		for c := range 256 {
 			k.args = append(k.args, gf256Argument(d, []byte{byte(c)}, 1, 0, 1, 0, 1))
 		}
@@ -98,7 +71,7 @@ var lowLevelKernels = sync.OnceValue(func() *[len(gf256Dispatches)]lowLevelKerne
 
 // lowLevelKernelChosen is the kernel of the shape 1x1 of a call whose options took nothing away.
 var lowLevelKernelChosen = sync.OnceValue(func() *lowLevelKernel {
-	return lowLevelKernelIn(gf256Tables(0))
+	return lowLevelKernelIn(gf256Tables(cpuISA))
 })
 
 // lowLevelKernelOf returns the kernel of the shape 1x1 that a low level call runs where the options took
@@ -107,9 +80,7 @@ func lowLevelKernelOf(off isaMask) *lowLevelKernel {
 	if off == 0 {
 		return lowLevelKernelChosen()
 	}
-	// The list lives on the stack of this call, so a value built with options allocates nothing either.
-	var list [len(gf256Dispatches)]*gf256Dispatch
-	return lowLevelKernelIn(gf256TablesTo(list[:0], off))
+	return lowLevelKernelIn(gf256Tables(cpuISA &^ off))
 }
 
 // lowLevelKernelIn returns the kernel of the shape 1x1 of the first of the dispatch tables that holds
@@ -119,7 +90,7 @@ func lowLevelKernelIn(tables []*gf256Dispatch) *lowLevelKernel {
 	kernels := lowLevelKernels()
 	for _, d := range tables {
 		for i := range gf256Dispatches {
-			if &gf256Dispatches[i] == d && kernels[i].kernel != nil {
+			if &gf256Dispatches[i] == d && kernels[i].call != nil {
 				return &kernels[i]
 			}
 		}
@@ -136,10 +107,7 @@ func lowLevelKernelNameOf(off isaMask) string {
 	if k == nil {
 		return tableKernel{}.name()
 	}
-	if k.name != "" {
-		return k.name
-	}
-	return gf256KernelFuncName(k.kernel)
+	return k.name
 }
 
 // gf256FuncEntry is the entry point of a function value, which is the key the table of slice entries is
@@ -164,35 +132,19 @@ func gf256KernelFuncName(kernel gf256KernelFunc) string {
 	return name
 }
 
-// lowLevelGf256Code multiplies the bytes of in by c through the slice entry of the generated kernel k of
-// the shape 1x1. lowLevelGf256Code returns the count of bytes it coded. The call names the form of the
-// entry: the form that writes the product into out, or the form that binary XORs the product into out. The
-// kernel covers the whole iterations of the block loop of the kernel. The masked kernel of the kernel
-// covers what those iterations leave, where the kernel has a masked kernel. The return counts the bytes of
-// the masked kernel too. The answer is 0 where no kernel serves the call. The answer is 0 where the entry
-// of the form the call asked for is missing. The answer is 0 where the bytes of in do not reach one whole
-// iteration of the kernel. The caller multiplies those bytes by table in each of those cases.
+// lowLevelGf256Code multiplies the bytes of in by c through the kernel k and returns the count of bytes it coded, which
+// is a whole count of iterations of its block loop. The caller multiplies the rest by table. A nil k codes nothing.
 func lowLevelGf256Code(k *lowLevelKernel, c byte, in, out []byte, xor bool) int {
 	if k == nil {
 		return 0
 	}
-	call := k.call
-	if xor {
-		call = k.addCall
-	}
-	if call == nil {
-		return 0
-	}
 	n := len(in) &^ (k.bytes - 1)
-	if n == 0 {
-		return 0
+	switch {
+	case n == 0:
+	case xor:
+		k.addCall(k.args[c], in, out, n)
+	default:
+		k.call(k.args[c], in, out, n)
 	}
-	arg := k.args[c]
-	call(arg, in, out, n)
-	if n == len(in) || xor || k.tailCall == nil {
-		return n
-	}
-	// The masked kernel writes its output, so it serves only a call that writes its output too.
-	k.tailCall(arg, in[n:], out[n:], len(in)-n)
-	return len(in)
+	return n
 }

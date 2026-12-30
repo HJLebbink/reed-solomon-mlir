@@ -1,4 +1,4 @@
-//go:build gf256search && !appengine && !noasm && !nogen && !nopshufb && gc && (amd64 || arm64)
+//go:build !noasm && !nogen && !nopshufb && gc && (amd64 || arm64)
 
 package reedsolomon
 
@@ -29,10 +29,9 @@ import (
 // gf256SearchVariant is one kernel variant of the table that gen writes. name is the name the test and
 // the benchmark give the variant. bytes is the bytes one iteration of the block loop of the variant
 // covers. nibble is the vector length the nibble blocks of the coefficient argument of the variant are
-// built at. ready is the gate of the CPU features the target of the kernel is built with. kernel is
+// built at. isa is the instruction sets the target of the kernel is built with. kernel is
 // the kernel of the variant. A target that reads the GFNI word of a coefficient instead of a nibble
-// block leaves nibble empty. A target that needs no CPU feature beyond the base of the architecture
-// leaves ready empty. A variant of the coefficient-bit family names cbit and no vector length. The
+// block leaves nibble empty. A variant of the coefficient-bit family names cbit and no vector length. The
 // code of the kernel of such a variant holds the coefficients of the default encode matrix of the
 // shape, so that kernel reads no coefficient argument.
 type gf256SearchVariant struct {
@@ -40,7 +39,7 @@ type gf256SearchVariant struct {
 	bytes  int
 	nibble int
 	cbit   bool
-	ready  func() bool
+	isa    isaMask
 	kernel func(matrix []gf256Matrix, in, out [][]byte, start, n int)
 }
 
@@ -54,6 +53,10 @@ type gf256SearchShape struct {
 	outputs  int
 	variants []gf256SearchVariant
 }
+
+// searchShapes are the shapes that gen kept variants for. The file that gen writes fills the list, so a plain run of
+// the package compiles this harness and finds nothing to check.
+var searchShapes []gf256SearchShape
 
 // gf256SearchServerShard is the large shard size of the search: 1365 times the 64 bytes of a cache
 // line. That is the shard that a 1 MiB block gives the server of 12 data shards, rounded down to a
@@ -124,7 +127,7 @@ func TestGF256Search(t *testing.T) {
 			})
 			for _, v := range sh.variants {
 				t.Run(v.name, func(t *testing.T) {
-					if v.ready != nil && !v.ready() {
+					if !cpuISA.runs(v.isa) {
 						t.Skipf("%s is built with a CPU feature this machine does not report", v.name)
 					}
 					gf256SearchCheck(t, sh, v.name, base, &v, base.rows, base.coefs, lengths)
@@ -154,25 +157,35 @@ func TestGF256Search(t *testing.T) {
 // fills. A variant is therefore never timed over fewer bytes than the code it has to beat.
 func BenchmarkGF256Search(b *testing.B) {
 	for _, sh := range searchShapes {
-		b.Run(sh.name, func(b *testing.B) { gf256SearchBenchShape(b, sh) })
+		b.Run(sh.name, func(b *testing.B) { gf256SearchBenchShape(b, sh, gf256SearchSizes) })
+	}
+}
+
+// BenchmarkGF256SearchBlock times the base of every searched shape and every variant kept for it at the two sizes of
+// gf256SearchBlockSizes: a call of 4096 bytes, and the shard that a block of 1 MiB of the shape gives. That shard is
+// the size that a storage server codes at a time. A run is named
+// BenchmarkGF256SearchBlock/<shape>/<variant>/<size>.
+func BenchmarkGF256SearchBlock(b *testing.B) {
+	for _, sh := range searchShapes {
+		b.Run(sh.name, func(b *testing.B) { gf256SearchBenchShape(b, sh, gf256SearchBlockSizes(sh)) })
 	}
 }
 
 // gf256SearchBenchShape times the base of one shape and every variant kept for it, each of them at every
-// shard size. The inputs never change, and the outputs are the ones the call overwrites.
-func gf256SearchBenchShape(b *testing.B, sh gf256SearchShape) {
+// size of sizes. The inputs never change, and the outputs are the ones the call overwrites.
+func gf256SearchBenchShape(b *testing.B, sh gf256SearchShape, sizes []int) {
 	base := gf256SearchBaseOf(b, sh)
 	block := gf256SearchBlock(b, sh, base)
 	b.Run("base", func(b *testing.B) {
-		gf256SearchBenchBase(b, sh, block, gf256SearchSizes, base)
+		gf256SearchBenchBase(b, sh, block, sizes, base)
 	})
 	for i := range sh.variants {
 		v := sh.variants[i]
 		b.Run(v.name, func(b *testing.B) {
-			if v.ready != nil && !v.ready() {
+			if !cpuISA.runs(v.isa) {
 				b.Skipf("%s is built with a CPU feature this machine does not report", v.name)
 			}
-			gf256SearchBenchCall(b, sh, block, gf256SearchSizes, gf256SearchCallOf(sh, &v, base.rows))
+			gf256SearchBenchCall(b, sh, block, sizes, gf256SearchCallOf(sh, &v, base.rows))
 		})
 	}
 }

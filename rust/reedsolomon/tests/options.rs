@@ -183,17 +183,8 @@ impl Case {
             _ => 0,
         };
         let [set, method, data, parity, size, defect] = self.parts();
-        let mut rand = Rand {
-            state: seed(&[set, method, data, parity, defect, size, 3]),
-        };
-        let mut lost = Vec::new();
-        while lost.len() < count {
-            let candidate = (rand.next_u64() % total as u64) as usize;
-            if !lost.contains(&candidate) {
-                lost.push(candidate);
-            }
-        }
-        lost
+        let state = seed(&[set, method, data, parity, defect, size, 3]);
+        Rand { state }.distinct(count, total)
     }
 
     /// Makes the call, and returns its answer and the shards it left behind.

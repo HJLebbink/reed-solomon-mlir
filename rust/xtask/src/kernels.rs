@@ -114,11 +114,8 @@ pub(crate) struct Target {
     pub prefix: &'static str,
     /// The name of the target inside the names of its Go tables.
     pub go_name: &'static str,
-    /// The Go variable that holds the CPU gate of the target. It is empty where the base of the architecture is
-    /// enough.
-    pub gate: &'static str,
-    /// How the comment of a kernel names the multiply.
-    pub phrase: &'static str,
+    /// The instruction sets that the kernels need, as an expression of the Go package.
+    pub isa: &'static str,
     /// The text of the file of `kernels/rows/` that lists the kernels of the target.
     pub rows: &'static str,
     /// Whether the kernels follow the models that the rows name. Without it, `mcpu` orders all of them.
@@ -150,8 +147,7 @@ const BASE: Target = Target {
     llc_skip: &[],
     prefix: "",
     go_name: "",
-    gate: "",
-    phrase: "",
+    isa: "",
     rows: "",
     row_models: true,
     cbit_of: None,
@@ -167,11 +163,18 @@ pub(crate) static GFNI512: Target = Target {
     ternary: true,
     vectors: &[1, 2],
     mcpu: "sapphirerapids",
-    attrs: &["+avx512f", "+avx512bw", "+avx512vl", "+gfni"],
+    attrs: &[
+        "+avx512f",
+        "+avx512bw",
+        "+avx512vl",
+        "+avx512dq",
+        "+bmi",
+        "+bmi2",
+        "+gfni",
+    ],
     prefix: "mulGFNI",
     go_name: "Gfni512",
-    gate: "cpuGfni512",
-    phrase: "with the AVX-512 GFNI affine transform",
+    isa: "isaTargetGfni512",
     rows: include_str!("../../../kernels/rows/gfni512.txt"),
     ..BASE
 };
@@ -190,7 +193,7 @@ pub(crate) static GFNI256: Target = Target {
     multiply: Multiply::Affine("llvm.x86.vgf2p8affineqb.256"),
     vector_regs: 16,
     mcpu: "alderlake",
-    attrs: &["+avx2", "+gfni", "-avx512f"],
+    attrs: &["+avx2", "+gfni"],
     llc: MACHINE_COMBINER_OFF,
     llc_skip: &[
         "mulGFNI256_5x5_32_mlir_u2h",
@@ -199,8 +202,7 @@ pub(crate) static GFNI256: Target = Target {
     ],
     prefix: "mulGFNI256",
     go_name: "Gfni256",
-    gate: "cpuGfni256",
-    phrase: "with the GFNI affine transform of a 256-bit register",
+    isa: "isaTargetGfni256",
     rows: include_str!("../../../kernels/rows/gfni256.txt"),
     ..BASE
 };
@@ -212,7 +214,7 @@ pub(crate) static AVX2: Target = Target {
     multiply: Multiply::Lookup("llvm.x86.avx2.pshuf.b"),
     vector_regs: 16,
     mcpu: "haswell",
-    attrs: &["+avx2", "-avx512f", "-gfni"],
+    attrs: &["+avx2"],
     llc: MACHINE_COMBINER_OFF,
     llc_skip: &[
         "mulAvx2_9x4_mlir_u1l",
@@ -222,8 +224,7 @@ pub(crate) static AVX2: Target = Target {
     ],
     prefix: "mulAvx2",
     go_name: "Avx2",
-    gate: "cpuAvx2",
-    phrase: "with the vpshufb lookups of both nibbles",
+    isa: "isaTargetAvx2",
     rows: include_str!("../../../kernels/rows/avx2.txt"),
     wide_pairs: true,
     ..BASE
@@ -236,11 +237,10 @@ pub(crate) static AVX512BW: Target = Target {
     multiply: Multiply::Lookup("llvm.x86.avx512.pshuf.b.512"),
     ternary: true,
     mcpu: "skylake-avx512",
-    attrs: &["+avx512f", "+avx512bw", "+avx512vl", "-avx512dq", "-gfni"],
+    attrs: &["+avx512f", "+avx512bw", "+avx512vl", "+bmi", "+bmi2"],
     prefix: "mulAvx512BW",
     go_name: "Avx512BW",
-    gate: "cpuAvx512BW",
-    phrase: "with the vpshufb lookups of both nibbles",
+    isa: "isaTargetAvx512",
     rows: include_str!("../../../kernels/rows/avx512bw.txt"),
     pairs: false,
     ..BASE
@@ -257,7 +257,6 @@ const NEON_BASE: Target = Target {
     width: 16,
     multiply: Multiply::Lookup("llvm.aarch64.neon.tbl1.v16i8"),
     llc: TOP_DOWN,
-    phrase: "with the NEON table lookups of both nibbles",
     rows: include_str!("../../../kernels/rows/neon.txt"),
     ..BASE
 };
@@ -271,7 +270,7 @@ pub(crate) static NEON: Target = Target {
     attrs: &["+neon", "-sve", "-sve2", "-sme", "+sha3"],
     prefix: "mulNeon",
     go_name: "Neon",
-    gate: "cpuSHA3",
+    isa: "isaNEON | isaSHA3",
     ..NEON_BASE
 };
 
@@ -282,6 +281,7 @@ pub(crate) static NEON_NOSHA3: Target = Target {
     attrs: &["+neon", "-sve", "-sve2", "-sme", "-sha3"],
     prefix: "mulNeonNoSHA3",
     go_name: "NeonNoSHA3",
+    isa: "isaNEON",
     row_models: false,
     ..NEON_BASE
 };
@@ -303,8 +303,7 @@ pub(crate) static SVE256: Target = Target {
     llc: TOP_DOWN,
     prefix: "mulSve256",
     go_name: "Sve256",
-    gate: "cpuSVE256",
-    phrase: "with the 256-bit SVE table lookups of both nibbles",
+    isa: "isaSVE",
     rows: include_str!("../../../kernels/rows/sve256.txt"),
     cbit_of: Some(&NEON),
     pairs: false,
@@ -336,29 +335,6 @@ impl Target {
     /// The NEON kernels read the first 16 bytes of the layout for 32.
     pub(crate) fn table_bytes(&self) -> i32 {
         self.width.max(32)
-    }
-
-    /// Says in the comment of a kernel with `outputs` outputs what the matrix argument holds.
-    fn matrix_text(&self, outputs: i32) -> String {
-        if self.affine() {
-            return format!(
-                "matrix holds the 8x8 bit matrix of input j by output i at matrix[j*{outputs}+i], as \
-                 gf256Argument fills it."
-            );
-        }
-        let (width, table) = (self.width, self.table_bytes());
-        let tables = match width < table {
-            true => "tables",
-            false => "table vectors",
-        };
-        let block = 2 * table;
-        let words = block / 8;
-        format!(
-            "matrix holds the two {width}-byte nibble {tables} of input j by output i in the block of {block} bytes \
-             that begins at word {words}*(j*{outputs}+i). The low-nibble table of a coefficient stands at the head of the block, and the high-nibble \
-             table stands {table} bytes into the block. gf256Argument fills the block for the vector length of \
-             {table}."
-        )
     }
 
     /// The files of `kernels/mlir/` that hold the multiply of the target.
@@ -437,8 +413,6 @@ pub(crate) struct Kernel {
     pub files: Vec<&'static str>,
     /// The MLIR behind those files. Only a coefficient-bit kernel has a body of its own.
     pub body: String,
-    /// The comment of the Go declaration, as one paragraph.
-    pub doc: String,
     /// The parameters of the Go declaration.
     pub params: String,
     /// The Go arguments that the glue loads, in the order of the registers, with their offsets in the frame.
@@ -468,6 +442,8 @@ impl Kernel {
     /// A kernel with the arguments of a dispatch table. The caller fills in the rest, and a family that no table names
     /// also replaces the arguments.
     pub(crate) fn new(target: &'static Target, name: String, bytes: i32) -> Kernel {
+        // A caller cuts its count of bytes with a mask.
+        assert!(bytes.count_ones() == 1, "{name}: a pass of {bytes} bytes");
         Kernel {
             name,
             target,
@@ -476,24 +452,12 @@ impl Kernel {
             aliases: target.aliases() + &index("pass", bytes),
             files: Vec::new(),
             body: String::new(),
-            doc: String::new(),
             params: "(matrix []uint64, in [][]byte, out [][]byte, start int, n int)".to_string(),
             args: MATRIX_ARGS,
             frame: 88,
             slice: false,
             rust: Some(MATRIX_RUST),
         }
-    }
-
-    /// The shift that turns a byte count into a count of whole passes.
-    pub(crate) fn shift(&self) -> u32 {
-        assert!(
-            self.bytes.count_ones() == 1,
-            "{}: a pass of {} bytes",
-            self.name,
-            self.bytes
-        );
-        self.bytes.trailing_zeros()
     }
 }
 
@@ -676,69 +640,7 @@ pub(crate) fn table_kernel(
     k.files.insert(0, access_file(form == Form::Masked));
     k.model = model;
     k.slice = sh == shape(1, 1);
-    k.doc = table_doc(&k, sh, kn.hoist, held, form);
     k
-}
-
-/// The comment of the declaration of a table kernel.
-fn table_doc(k: &Kernel, sh: Shape, hoist: Hoist, held: i32, form: Form) -> String {
-    let count = sh.coefs();
-    let coefs = match hoist {
-        Hoist::All => {
-            format!("The kernel reads the {count} coefficients of the shape before the block loop.")
-        }
-        Hoist::None => {
-            format!("The kernel reads the {count} coefficients of the shape inside the block loop.")
-        }
-        Hoist::Fit => format!(
-            "The kernel reads the {count} coefficients of the shape in two places. It reads {held} of \
-             them before the block loop, the ones the vector registers of the target reach. The kernel \
-             reads the rest inside the loop, right before their use."
-        ),
-    };
-    let adds = match form {
-        Form::Xor => {
-            " It reads an output where it writes it and XORs its result into the bytes that stood there."
-        }
-        _ => "",
-    };
-    format!(
-        "{} takes {} inputs and produces {} outputs of a GF(2^8) matrix multiply. {}One pass of the \
-         block loop covers {} bytes, and the kernel multiplies {}. {} {coefs}{adds} {}",
-        k.name,
-        sh.inputs,
-        sh.outputs,
-        masked_text(form == Form::Masked),
-        k.bytes,
-        k.target.phrase,
-        k.target.matrix_text(sh.outputs),
-        left_text(k, form == Form::Masked),
-    )
-}
-
-/// Names the bytes that a masked kernel codes.
-pub(crate) fn masked_text(masked: bool) -> &'static str {
-    match masked {
-        true => {
-            "The kernel codes the bytes a call leaves below one whole iteration of the kernel of the shape. "
-        }
-        false => "",
-    }
-}
-
-/// Names the bytes that a kernel leaves alone.
-pub(crate) fn left_text(k: &Kernel, masked: bool) -> String {
-    match masked {
-        true => {
-            "The kernel loads and stores every data vector through a mask built from n. The kernel \
-                 reads and writes no byte below start and no byte at or above start+n."
-                .to_string()
-        }
-        false => format!(
-            "The kernel leaves the bytes of out from start+(n>>{s})<<{s} on unchanged.",
-            s = k.shift()
-        ),
-    }
 }
 
 /// The table kernels of every target, each once: first the kernels of the rows with their masked kernels, then the
@@ -801,18 +703,6 @@ mod tests {
         }
     }
 
-    /// A model of a row can be a CPU with AVX-512. `llc` would then use registers that a CPU of the target lacks.
-    #[test]
-    fn a_target_without_avx512_turns_it_off() {
-        for t in KERNEL_TARGETS.iter().filter(|t| !t.arm()) {
-            assert!(
-                t.attrs.contains(&"+avx512f") || t.attrs.contains(&"-avx512f"),
-                "{}",
-                t.name
-            );
-        }
-    }
-
     #[test]
     fn a_setting_reads_back_from_its_text() {
         for text in ["u1h", "u2p", "u4l"] {
@@ -858,13 +748,5 @@ mod tests {
         assert_eq!(name(&AVX2, Form::Overwrite), "mulAvx2_8x4_mlir_u2l_znver4");
         assert_eq!(name(&AVX2, Form::Xor), "mulAvx2_8x4_mlir_u2l_znver4_xor");
         assert_eq!(name(&GFNI512, Form::Masked), "mulGFNI_8x4_64_tail_l_znver4");
-    }
-
-    #[test]
-    fn the_comment_of_a_kernel_names_the_bytes_it_leaves_alone() {
-        let doc = |form| table_kernel(&GFNI512, shape(5, 4), U2L, None, form).doc;
-        assert!(doc(Form::Overwrite).contains("start+(n>>7)<<7"));
-        assert!(doc(Form::Xor).contains("XORs its result into the bytes that stood there"));
-        assert!(doc(Form::Masked).contains("no byte at or above start+n"));
     }
 }

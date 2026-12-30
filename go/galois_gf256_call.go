@@ -1,4 +1,4 @@
-//go:build !appengine && !noasm && !nogen && !nopshufb && gc && (amd64 || arm64)
+//go:build !noasm && !nogen && !nopshufb && gc && (amd64 || arm64)
 
 package reedsolomon
 
@@ -135,47 +135,6 @@ func (p *gf256Plan) run(inputs, outputs [][]byte, start, n int) {
 	}
 }
 
-// codeOther multiplies a matrix other than the parity rows the kernel of the encoder was built for.
-// codeOther finds the kernels of the shape of this call in the tables the encoder may run. The build
-// makes the coefficient argument of those kernels from coefs. The call then runs the kernels over the
-// range, where a table holds the kernels that shape needs. A call of a shape no table serves goes to the
-// portable kernel. So does a call that keeps what its outputs hold where no kernel of the shape binary
-// XORs into them.
-func (k *gf256Kernel) codeOther(coefs []byte, inputs, outputs [][]byte, start, stop int, clear bool) {
-	if plan := gf256PlanCached(k.tables, k.off, len(inputs), len(outputs), coefs, clear); plan != nil {
-		if plan.code(inputs, outputs, start, stop) {
-			gf256CountCall(true)
-			return
-		}
-	}
-	gf256CountCall(false)
-	tableKernel{}.code(coefs, inputs, outputs, start, stop, clear)
-}
-
-// gf256Calls counts the two outcomes of a coding call of a matrix other than the parity of the encoder.
-// The outcomes are the calls that ran generated kernels and the calls that went to the portable kernel.
-type gf256Calls struct {
-	kernels, portable atomic.Int64
-}
-
-// gf256CallCount points at the counters of the test that is collecting them, or at nothing. A coding
-// call reads the pointer and, where a test set it, adds one to a counter, so the collection costs a
-// call nothing where no test asked for it.
-var gf256CallCount atomic.Pointer[gf256Calls]
-
-// gf256CountCall adds one call of one outcome to the counters a test is collecting.
-func gf256CountCall(ranKernels bool) {
-	count := gf256CallCount.Load()
-	if count == nil {
-		return
-	}
-	if ranKernels {
-		count.kernels.Add(1)
-		return
-	}
-	count.portable.Add(1)
-}
-
 // gf256CallPlanOf returns the plan of the coding of coefs over inputs and outputs shards, from the first
 // of the tables that holds the kernels of the coding. The answer is nil where none does. coefs holds one
 // row of coefficients per output, flat and row-major, as the kernel interface takes them.
@@ -218,8 +177,8 @@ func gf256PlanOfRow(d *gf256Dispatch, inputs, outputs int, coefs []byte, clear b
 		}
 		part := gf256Part{kernel: r.kernel, inputs: inputs, outputs: outputs}
 		block, tail := r.bytes, r.tail
-		if r.cbit {
-			if !clear || !gf256FixedParity(coefs, inputs, outputs) {
+		if r.fixed != nil {
+			if !clear || !bytes.Equal(coefs, r.fixed) {
 				continue
 			}
 		} else {
@@ -236,17 +195,6 @@ func gf256PlanOfRow(d *gf256Dispatch, inputs, outputs int, coefs []byte, clear b
 			}
 		}
 		return &gf256Plan{name: r.name, parts: []gf256Part{part}, bytes: block, tail: tail}
-	}
-	return nil
-}
-
-// gf256PlanRow returns the row of the shape that serves every matrix, or nil where the table holds none.
-func gf256PlanRow(d *gf256Dispatch, inputs, outputs int) *gf256Row {
-	for i := range d.rows {
-		r := &d.rows[i]
-		if r.inputs == inputs && r.outputs == outputs && !r.cbit {
-			return r
-		}
 	}
 	return nil
 }
@@ -326,24 +274,23 @@ var gf256PlanTable [gf256PlanSlots]atomic.Pointer[gf256PlanEntry]
 type gf256PlanEntry struct {
 	plan    *gf256Plan
 	hash    uint64
-	pin     int
-	off     isaMask
+	isa     isaMask
 	inputs  int
 	outputs int
 	clear   bool
 }
 
 // gf256PlanCached returns the plan of a coding, from the table of plans where that table holds one for
-// it. tables are the dispatch tables of the encoder and off the instruction sets its options took away,
-// which decided those tables. The plan of a coding wider than gf256PlanMaxCoefs coefficients is built
+// it. tables are the dispatch tables of the encoder and isa the instruction sets it may use, which decided
+// those tables. The plan of a coding wider than gf256PlanMaxCoefs coefficients is built
 // per call and not kept.
-func gf256PlanCached(tables []*gf256Dispatch, off isaMask, inputs, outputs int, coefs []byte,
+func gf256PlanCached(tables []*gf256Dispatch, isa isaMask, inputs, outputs int, coefs []byte,
 	clear bool) *gf256Plan {
 	if inputs < 1 || outputs < 1 || len(coefs) != inputs*outputs ||
 		inputs*outputs > gf256PlanMaxCoefs {
 		return gf256CallPlanOf(tables, inputs, outputs, coefs, clear)
 	}
-	hash := gf256PlanHash(inputs, outputs, clear, off, coefs)
+	hash := gf256PlanHash(inputs, outputs, clear, isa, coefs)
 	free := &gf256PlanTable[hash&gf256PlanMask]
 	for i := range gf256PlanProbe {
 		slot := &gf256PlanTable[(hash+uint64(i))&gf256PlanMask]
@@ -353,7 +300,7 @@ func gf256PlanCached(tables []*gf256Dispatch, off isaMask, inputs, outputs int, 
 			break
 		}
 		if entry.hash == hash && entry.inputs == inputs && entry.outputs == outputs &&
-			entry.clear == clear && entry.pin == gf256Pinned && entry.off == off &&
+			entry.clear == clear && entry.isa == isa &&
 			bytes.Equal(entry.plan.coefs, coefs) {
 			return entry.plan
 		}
@@ -364,16 +311,15 @@ func gf256PlanCached(tables []*gf256Dispatch, off isaMask, inputs, outputs int, 
 	}
 	plan.coefs = bytes.Clone(coefs)
 	free.Store(&gf256PlanEntry{
-		plan: plan, hash: hash, pin: gf256Pinned, off: off,
+		plan: plan, hash: hash, isa: isa,
 		inputs: inputs, outputs: outputs, clear: clear,
 	})
 	return plan
 }
 
 // gf256PlanHash is the hash of a coding. The hash covers the coefficients, the shape, the form the
-// outputs are in, the table a test pinned the encoders to, and the instruction sets the options took
-// away. The last two decide the tables a plan was built from.
-func gf256PlanHash(inputs, outputs int, clear bool, off isaMask, coefs []byte) uint64 {
+// outputs are in, and the instruction sets, which decide the tables a plan was built from.
+func gf256PlanHash(inputs, outputs int, clear bool, isa isaMask, coefs []byte) uint64 {
 	const (
 		offset uint64 = 0xcbf29ce484222325
 		prime  uint64 = 0x100000001b3
@@ -384,8 +330,7 @@ func gf256PlanHash(inputs, outputs int, clear bool, off isaMask, coefs []byte) u
 	}
 	h = (h ^ uint64(inputs)) * prime
 	h = (h ^ uint64(outputs)<<8) * prime
-	h = (h ^ uint64(gf256Pinned)<<16) * prime
-	h = (h ^ uint64(off)<<24) * prime
+	h = (h ^ uint64(isa)<<24) * prime
 	if clear {
 		h ^= 0x9e3779b97f4a7c15
 	}

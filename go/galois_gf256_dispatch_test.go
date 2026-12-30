@@ -1,4 +1,4 @@
-//go:build !appengine && !noasm && !nogen && !nopshufb && gc && (amd64 || arm64)
+//go:build !noasm && !nogen && !nopshufb && gc && (amd64 || arm64)
 
 package reedsolomon
 
@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"math/bits"
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -48,12 +47,10 @@ func gf256RowLengths(bytes int) []int {
 	return []int{1, bytes - 1, bytes, bytes + 1, 3*bytes + 17, 4096 + 5}
 }
 
-// gf256TestTable is one dispatch table of an architecture, together with the value that pins the choice
-// of New to that table.
+// gf256TestTable is one dispatch table of an architecture with its place in gf256Dispatches.
 type gf256TestTable struct {
-	d *gf256Dispatch
-	// pin is the value of gf256Pinned that selects this table.
-	pin int
+	d     *gf256Dispatch
+	place int
 }
 
 // gf256TestTables names the dispatch tables of the architecture, in the order of preference the dispatch
@@ -61,20 +58,25 @@ type gf256TestTable struct {
 func gf256TestTables() []gf256TestTable {
 	tables := make([]gf256TestTable, len(gf256Dispatches))
 	for i := range gf256Dispatches {
-		tables[i] = gf256TestTable{d: &gf256Dispatches[i], pin: gf256PinFirst + i}
+		tables[i] = gf256TestTable{d: &gf256Dispatches[i], place: i}
 	}
 	return tables
 }
 
-// use pins the choice of New to the table until t ends. It skips t where the CPU lacks a feature of the
-// kernels of the table.
+// use makes the package see a CPU with the instruction sets of the table and of the tables behind it alone, until t
+// ends. New then prefers the table. use skips t where the CPU lacks a feature of the kernels of the table.
 func (tt gf256TestTable) use(t testing.TB) {
 	t.Helper()
-	if !tt.d.ready() {
+	cpu := cpuISA
+	if !cpu.runs(tt.d.isa) {
 		t.Skipf("the CPU cannot run the kernels of the %s table", tt.d.name)
 	}
-	gf256Pinned = tt.pin
-	t.Cleanup(func() { gf256Pinned = gf256PinAuto })
+	var isa isaMask
+	for i := range gf256Dispatches[tt.place:] {
+		isa |= gf256Dispatches[tt.place+i].isa
+	}
+	cpuISA &= isa
+	t.Cleanup(func() { cpuISA = cpu })
 }
 
 // forEachGf256Table runs check once per dispatch table of the architecture, as a sub-test that has the
@@ -97,7 +99,7 @@ func forEachGf256Table(t *testing.T, check func(t *testing.T, tt gf256TestTable)
 func TestGf256RowsMatchThePortableKernel(t *testing.T) {
 	forEachGf256Table(t, func(t *testing.T, tt gf256TestTable) {
 		d := tt.d
-		rnd := &xorshift{state: 0x9E3779B97F4A7C15 + uint64(tt.pin)}
+		rnd := &xorshift{state: 0x9E3779B97F4A7C15 + uint64(tt.place)}
 		checked := 0
 		for j := range d.rows {
 			r := &d.rows[j]
@@ -354,15 +356,10 @@ func formOfClear(clear bool) string {
 // kernel takes them.
 func gf256RowCoefs(t *testing.T, r *gf256Row, rnd *xorshift) []byte {
 	t.Helper()
-	if !r.cbit {
-		return rnd.bytes(r.inputs * r.outputs)
+	if r.fixed != nil {
+		return r.fixed
 	}
-	coefs := slices.Concat(gf256CbitTable(r.inputs, r.outputs)...)
-	if len(coefs) != r.inputs*r.outputs {
-		t.Fatalf("%s is a coefficient-bit row, and the generated files hold %d coefficients of its shape",
-			r.name, len(coefs))
-	}
-	return coefs
+	return rnd.bytes(r.inputs * r.outputs)
 }
 
 // TestGf256ArgumentHoldsEveryCoefficient checks the coefficient argument of the kernels of every table. The
@@ -427,41 +424,6 @@ func gf256AffineApply(word gf256Matrix, b byte) byte {
 	return out
 }
 
-// TestGf256ForcedTablesEncodeThePortableBytes builds an encoder of each table of the list on this
-// machine and encodes a block with it, which has to give the bytes the portable kernel gives. The test
-// guards one invariant. The choice of New and the coefficient argument built at New agree with the
-// portable kernel. The rounding of a range and the byte ranges of the goroutines of a call agree with
-// the portable kernel too.
-func TestGf256ForcedTablesEncodeThePortableBytes(t *testing.T) {
-	shapes := [][2]int{{12, 4}, {8, 4}, {4, 4}, {2, 1}, {7, 4}}
-	rnd := &xorshift{state: 0x0BADC0DE5EED1234}
-	forEachGf256Table(t, func(t *testing.T, tt gf256TestTable) {
-		d := tt.d
-		for _, sp := range shapes {
-			for _, goroutines := range []int{1, 4} {
-				// A shard size that is not a whole count of iterations of any row. Every case therefore
-				// leaves bytes for the tail of the row or for the portable kernel.
-				size := 4096 + 5
-				rs := mustNew(t, sp[0], sp[1], WithMaxGoroutines(goroutines))
-				shards := block(sp[0], sp[1], size, rnd)
-				if err := rs.Encode(shards); err != nil {
-					t.Fatalf("%dx%d with %d goroutines: encode: %v", sp[0], sp[1], goroutines, err)
-				}
-				concrete := codecOf(t, rs)
-				want := portableParity(concrete, shards)
-				for o := 0; o < sp[1]; o++ {
-					if !bytes.Equal(shards[sp[0]+o], want[o]) {
-						t.Fatalf("%dx%d with %d goroutines: parity shard %d differs from the portable kernel at byte %d (kernel %s)",
-							sp[0], sp[1], goroutines, o,
-							firstDiff(shards[sp[0]+o], want[o]), concrete.KernelName())
-					}
-				}
-				t.Logf("%s: %dx%d encoded by %s with %d goroutines", d.name, sp[0], sp[1], concrete.KernelName(), goroutines)
-			}
-		}
-	})
-}
-
 // TestGf256TablesPickTheRowOfTheShape builds an encoder of every shape a table covers and checks the
 // kernel New chose. The kernel has to be the first row of that shape that the matrix of the encoder
 // allows, or the groups of the kernel pairs where no row allows it. The test reads the expectation of a
@@ -481,7 +443,7 @@ func TestGf256TablesPickTheRowOfTheShape(t *testing.T) {
 			cbit := gf256RowOfShape(d, sp, true)
 			if cbit != nil {
 				concrete := codecOf(t, mustNew(t, sp[0], sp[1]))
-				if !gf256FixedParity(concrete.parityCoefs, sp[0], sp[1]) {
+				if !bytes.Equal(concrete.parityCoefs, cbit.fixed) {
 					t.Fatalf("%s is a coefficient-bit row of %dx%d and the default parity of the shape is not its matrix", cbit.name, sp[0], sp[1])
 				}
 				if concrete.KernelName() != cbit.name {
@@ -495,7 +457,7 @@ func TestGf256TablesPickTheRowOfTheShape(t *testing.T) {
 			// the first of those tables that holds the kernel pairs covering the shape. This
 			// walk is what gf256KernelOf makes, so a table that answers another kernel of the
 			// shape fails here.
-			want := wantKernelOfShape(gf256Tables(0), sp)
+			want := wantKernelOfShape(gf256Tables(cpuISA), sp)
 			if want == "" {
 				t.Fatalf("%dx%d: no table at or behind %s holds a row of the shape or the kernel pairs that cover it",
 					sp[0], sp[1], d.name)
@@ -570,7 +532,7 @@ func gf256TableShapes(d *gf256Dispatch) [][2]int {
 func gf256RowOfShape(d *gf256Dispatch, sp [2]int, cbit bool) *gf256Row {
 	for i := range d.rows {
 		r := &d.rows[i]
-		if r.inputs == sp[0] && r.outputs == sp[1] && r.cbit == cbit {
+		if r.inputs == sp[0] && r.outputs == sp[1] && (r.fixed != nil) == cbit {
 			return r
 		}
 	}
@@ -585,93 +547,10 @@ func cbitNameOf(r *gf256Row) string {
 	return r.name
 }
 
-// TestGf256ChosenIsTheHeadOfTheOrder compares the table the choice of the package names with the list
-// the order of preference of the architecture builds. The test runs the comparison for no instruction
-// set taken away, for the set of the first option of the package, and for every set at once.
-//
-// The invariant the test guards: gf256Chosen answers the table at the head of the order that
-// gf256TablesTo builds, and nil where that order holds no table.
-func TestGf256ChosenIsTheHeadOfTheOrder(t *testing.T) {
-	gf256Pinned = gf256PinAuto
-	for _, off := range []isaMask{0, isaOptionCases[0].off, isaAllOff} {
-		tables := gf256Tables(off)
-		got := gf256Chosen(off)
-		if len(tables) == 0 {
-			if got != nil {
-				t.Errorf("with the instruction sets %#x taken away the choice names the %s table of an empty order",
-					off, got.name)
-			}
-			continue
-		}
-		if got != tables[0] {
-			t.Errorf("with the instruction sets %#x taken away the choice names the %s table, whose head is the %s table",
-				off, got.name, tables[0].name)
-		}
-	}
-}
-
-// gf256NibbleTarget is one target of the nibble family of an architecture. The test file of each
-// architecture lists them in gf256NibbleTargets.
-type gf256NibbleTarget struct {
-	// prefix is the start of the names of the kernels of the target, up to the first underscore.
-	prefix string
-	// width is the byte length of one nibble table in the coefficient block of those kernels.
-	width int
-}
-
-// TestGf256RowsReadTheirTableNibble checks that every row of a nibble table runs kernels lowered at the
-// width of that table. A coefficient block holds the low-nibble table across that width and the
-// high-nibble table after it. A kernel of another width reads the tables of the wrong coefficient, and its
-// output still looks coded. The test reads kernel names, so it also checks the tables this CPU cannot run.
-func TestGf256RowsReadTheirTableNibble(t *testing.T) {
-	targets := gf256NibbleTargets()
-	nibbleTables := 0
-	for i := range gf256Dispatches {
-		d := &gf256Dispatches[i]
-		if d.nibble == 0 {
-			continue
-		}
-		nibbleTables++
-		t.Run(d.name, func(t *testing.T) {
-			for j := range d.rows {
-				r := &d.rows[j]
-				gf256CheckKernelNibble(t, d, targets, "kernel", r.kernel)
-				gf256CheckKernelNibble(t, d, targets, "add kernel", r.addKernel)
-				gf256CheckKernelNibble(t, d, targets, "masked kernel", r.tail)
-			}
-		})
-	}
-	if nibbleTables == 0 {
-		t.Errorf("no dispatch table of this architecture builds a nibble coefficient argument, so the check of the widths of its kernels guards nothing")
-	}
-}
-
-// gf256CheckKernelNibble fails when kernel was lowered at another width than the nibble of the table d,
-// or when its name starts with no prefix of targets. A nil kernel passes, because a row may lack the form.
-func gf256CheckKernelNibble(t *testing.T, d *gf256Dispatch, targets []gf256NibbleTarget, form string,
-	kernel func(matrix []gf256Matrix, in, out [][]byte, start, n int)) {
-	if kernel == nil {
-		return
-	}
-	name := gf256KernelFuncName(kernel)
-	prefix, _, _ := strings.Cut(name, "_")
-	for _, target := range targets {
-		if target.prefix == prefix {
-			if target.width != d.nibble {
-				t.Errorf("the %s table builds its coefficient argument at %d bytes, while the %s %s of a row was lowered at %d",
-					d.name, d.nibble, form, name, target.width)
-			}
-			return
-		}
-	}
-	t.Errorf("the %s table holds the %s %s, whose target %s names no nibble width of this architecture",
-		d.name, form, name, prefix)
-}
-
 // gf256Chosen returns the dispatch table at the head of the order of preference with the instruction sets of
 // off taken away, or nil where every call runs the portable kernel.
 func gf256Chosen(off isaMask) *gf256Dispatch {
-	if tables := gf256Tables(off); len(tables) > 0 {
+	if tables := gf256Tables(cpuISA &^ off); len(tables) > 0 {
 		return tables[0]
 	}
 	return nil

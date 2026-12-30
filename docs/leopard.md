@@ -62,8 +62,8 @@ The GF(2^16) codec:
 - `go/leopard16_kernel_amd64.go` holds the two GFNI sets and the AVX2 set of the field. The file
   holds the four affine matrices of every constant, the eight nibble tables of that constant,
   and the choice between the three sets.
-- `go/leopard16_kernel_none.go` stands where no Leopard kernel is built, so that the set type keeps
-  one signature for every build.
+- `go/kernels_none.go` stands in for the kernel files of both fields where a build carries no kernel,
+  and installs no set.
 
 The GF(2^8) codec:
 
@@ -77,8 +77,7 @@ The GF(2^8) codec:
   every constant of the field.
 - `go/leopard8_kernel_arm64.go` holds the two NEON sets of the field and the choice between them.
 - `go/leopard8_kernel_amd64.go` holds the three sets of the field, the two GFNI sets and the AVX2
-  one, and the choice between them. `go/leopard8_kernel_none.go` stands in for both of those files
-  where a build carries no kernel of the field, and installs no set.
+  one, and the choice between them.
 
 `xtask lower` writes the kernels of both fields into `go/galois_leo_amd64.s` with its Go file
 beside it, and into `go/galois_leo_arm64.s` with its Go file beside that.
@@ -328,7 +327,7 @@ NEON forms is therefore 2. One iteration of a kernel of either field covers 64 b
 ## Which kernels each codec calls
 
 **GF(2^16) on arm64.** `go/leopard16_kernel_arm64.go` holds the two sets and installs one of them
-at package start. `cpuSHA3` of `go/galois_cpu_arm64.go` decides the choice. The CPU with the SHA3
+at package start. `cpuISA` of `go/galois_cpu_arm64.go` decides the choice. The CPU with the SHA3
 extension gets the set `leoNeon_ifftDIT2_16_u2`, `leoNeon_fftDIT2_16_u2`, `leoNeon_mulgf16_16_u2`
 and `leoNeon_mulgf16Xor_16_u2`. A CPU without that extension gets the set whose four kernels carry
 the same names with `NoSHA3` in them. Neither set names a kernel of the butterfly of four buffers.
@@ -344,24 +343,22 @@ NVIDIA GB10. The same pass gained only on the wider shapes. The calls that reach
 | `leoMul16To`  | `mulgf16`    |
 | `leoMul16Xor` | `mulgf16Xor` |
 
-The kernels of four buffers that the generator writes into the arm64 file are named by no set, so the
-linker leaves them out of the binary. `leoGroupKernel16` of `go/leopard16_kernel.go` answers nil for
+The generator writes the kernels of four buffers for AVX-512 only. `leoGroupKernel16` of `go/leopard16_kernel.go` answers nil for
 every group of this architecture. The nil answer is the sign to the two transforms to run the four
 butterflies over the whole width of the group.
 
 Each call keeps a constant of the multiplier one out of the kernel. Such a constant leaves the
 butterfly as a plain binary XOR and the multiply as a copy, which the Go loop of that branch
-answers. The generated files of an architecture ask for build tags. On arm64 the tags are
-`!appengine && !noasm && !gccgo && !nopshufb`, and on amd64 the tags are
-`!appengine && !noasm && !nogen && !nopshufb && gc`. A build that turns any of those tags off
-installs no set. Every multiply of the codec then goes the Go way.
+answers. The generated files of both architectures ask for the build tags
+`!noasm && !nogen && !nopshufb && gc`. A build that fails one of those tags installs no set. Every
+multiply of the codec then goes the Go way.
 
 The instruction set options of `go/options_isa.go`, such as `WithNEON(false)`, do not change this
 choice. The arm64 Leopard codec of upstream ignores them too.
 
 **GF(2^16) on amd64.** `go/leopard16_kernel_amd64.go` holds the three sets and installs the ones
-this CPU runs at package start. `cpuAvx2`, `cpuGfni512` and `cpuGfni256` of
-`go/galois_cpu_amd64.go` decide which of the three the CPU has. `leoKernelOf16` picks the last
+this CPU runs at package start. `cpuISA` of `go/galois_cpu_amd64.go` decides which of the three the
+CPU has. `leoKernelOf16` picks the last
 of the installed sets whose instruction sets survived the options of `go/options_isa.go`. The
 widest set holds `leoGFNI_ifftDIT2_64_u1`, `leoGFNI_fftDIT2_64_u1`, `leoGFNI_mulgf16_64_u1` and
 `leoGFNI_mulgf16Xor_64_u1`. The widest set covers 128 bytes of a shard per pass and reads the
@@ -407,7 +404,7 @@ has no set that reads them.
 because no file installs a set of kernels for an architecture outside arm64 and amd64.
 
 **GF(2^8) on arm64.** `go/leopard8_kernel_arm64.go` holds the two sets and installs one of them
-at package start, chosen by `cpuSHA3` as for GF(2^16). The set with SHA3 holds
+at package start, chosen by `cpuISA` as for GF(2^16). The set with SHA3 holds
 `leoNeon_ifftDIT28_16_u2` and `leoNeon_fftDIT28_16_u2`, and the other set holds the two kernels
 with `NoSHA3` in their names. Both sets name the four kernels of the butterfly of four buffers
 too. The field of eight bits therefore runs that butterfly on arm64, where the field of sixteen
@@ -439,8 +436,8 @@ outputs of `leo8InvLoad` are work buffers and the two inputs of `leo8InvLoad` ar
 the block.
 
 **GF(2^8) on amd64.** `go/leopard8_kernel_amd64.go` holds three sets and installs the ones this
-CPU runs at package start. `cpuAvx2`, `cpuGfni256` and `cpuGfni512` of `go/galois_cpu_amd64.go`
-decide which of them stand in the list. `leoKernelOf8` picks the last of the installed sets
+CPU runs at package start. `cpuISA` of `go/galois_cpu_amd64.go` decides which of them stand in the
+list. `leoKernelOf8` picks the last of the installed sets
 whose instruction sets survived the options of `go/options_isa.go`, which is the same rule
 `leoKernelOf16` follows. The narrowest set stands first, so the list ends with the set this CPU
 prefers. The set `leoAvx2` holds `leoAvx2_ifftDIT28_32_u1` and `leoAvx2_fftDIT28_32_u1`, covers
@@ -460,8 +457,7 @@ block.
 
 The option masks of `go/options_isa.go` drive the two families of kernels from one mask. A codec
 that an option pushes onto a narrower GF(2^8) set loses the widest binary XOR set of the same
-instruction set. The rows of `BenchmarkLeopard8Encode` and `BenchmarkLeopard8Rebuild` time that
-loss. On arm64 the instruction set options leave the choice of a Leopard set alone, as they do
+instruction set. On arm64 the instruction set options leave the choice of a Leopard set alone, as they do
 for GF(2^16).
 
 **GF(2^8) on another architecture.** The codec codes with the Go loops of `go/leopard8_fft.go`.
@@ -470,80 +466,15 @@ that turns off one of the tags the generated files ask for installs no set eithe
 
 ## Tests
 
-`go/leopard16_kernels_test.go` holds `TestLeopard16KernelsMatchTheGoLoops`. The test reaches
-every set the CPU runs. On arm64 these are the two NEON sets of a CPU with the SHA3 extension.
-On amd64 these are the two GFNI sets beside the set of the byte shuffle, on a CPU with GFNI. The
-test forces the codec to multiply with each set this CPU can run, and with the Go loops. For
-each of those ways the test runs `leoIFFT16`, `leoFFT16`, `leoMul16To` and `leoMul16Xor` over
-the same bytes twice: once with that way forced and once with the Go loops. The bytes of the two
-runs have to be the same.
+Each test below runs every set of kernels that the CPU has, and compares its bytes with those of the Go
+loops:
 
-The constants of a run are the exponent 0, the exponent `q16`, and 64 drawn exponents. The lengths
-are 64, 128, 192 and 320 bytes: one, two, three and five of the units a shard is dealt in.
-The test logs the ways it ran, so the output of the test names the sets it reached. The test replays
-`go/testdata/leopard16/vectors.bin` once per way too, except for the set the CPU prefers, which
-`go/leopard16_vectors_test.go` replays. That replay catches a kernel that is right on its own and
-wrong inside a transform.
+- `go/leopard16_kernels_test.go` covers the calls of GF(2^16), one by one and in groups of four buffers.
+- `go/leopard8_kernel_test.go` covers the calls of GF(2^8). One test walks the skew entries of every
+  block. It fails on a block of a third kind, for which the generator writes no variant.
+- `go/leopard_kernels_test.go` builds a codec with every combination of the instruction set options.
 
-`TestLeopard16GroupKernelsMatchTheGoLoops` of the same file does the same for the four kernels
-of the butterfly of four buffers. For every set of the CPU and both transforms the test hands
-the four buffers of a group to `leoGroup16`. `leoInverse16` and `leoForward16` reach the kernel
-through `leoGroup16` too. The test compares the bytes with the four butterflies of two buffers
-of the same order over the same bytes. The test walks the three skew entries of a group in the
-two kinds the transforms reach. Either none of the three entries is the zero element, or the
-first two of the three are the zero element. The walk covers the lengths above and the windows
-of a run that holds every element value of the field. The same test checks that the entries of a
-group answer the kernel of their own kind. The test also checks that a mix of the two kinds
-answers no kernel at all, which is what sends such a group to the four butterflies.
-
-`go/leopard8_kernel_test.go` does the same for the GF(2^8) codec:
-
-- `TestLeopard8KernelSetsMatchThePortableCalls` runs the two butterflies and `leo8MulSet` with each
-  set and with the Go loops. It covers every exponent, the constant zero, and lengths from 40 to
-  320 bytes. The lengths 40 and 216 leave bytes below one unit, which the Go loops take.
-- `TestLeopard8KernelSetsMatchThePortableLoad` does the same for `leo8InvLoad`, whose multiply runs
-  as the 1x1 kernel of the set followed by the binary XOR of two buffers.
-- `TestLeopard8GroupKernelsMatchThePortableGroups` does the same for the butterfly of four
-  buffers, as `TestLeopard16GroupKernelsMatchTheGoLoops` does for the field of sixteen bits. For
-  each set and both directions the test hands the four buffers of a group to `leo8Group8`, which
-  is how the two transforms reach the kernel. The test compares the bytes with the four
-  butterflies of two buffers of the same order over the same bytes. The test runs the three
-  entries of the group in the two kinds the transforms reach. The lengths cover a whole count of
-  blocks, a length with bytes below the last block, and a length below one block.
-- `TestLeopard8GroupEntriesHaveTheTwoKindsTheTransformsReach` walks the three skew entries of
-  every block of every size, window, limit and stride the two transforms run. The test fails on
-  a block whose entries are neither of the two kinds. The generator writes two variants of a
-  direction, because that walk reaches two kinds and no third. The check is the reason those two
-  variants are enough.
-- `TestLeopard8KernelSetsReplayTheVectors` replays `go/testdata/leopard8/records.bin` with the Go
-  loops and with each set that the CPU does not prefer. `go/leopard8_test.go` replays it with the
-  preferred set.
-- `BenchmarkLeopard8KernelCodes` times the encode and the rebuild with each set without its multiply
-  kernel. `BenchmarkLeopard8Encode` and `BenchmarkLeopard8Rebuild` time the whole set.
-
-`go/leopard_kernels_test.go` holds one test for each field. The test builds a codec through `New` with
-every combination of `WithGFNI(false)`, `WithAVXGFNI(false)`, `WithAVX2(false)`, `WithAVX512(false)`
-and `WithNEON(false)`. The test checks the set the codec picked, and checks that every combination
-codes the same bytes.
-
-The record files are the other half of the checks:
-
-- `go/leopard16_vectors_test.go` compares the field tables against the tables the Go codec
-  multiplies with. The test replays every call record of `go/testdata/leopard16/vectors.bin`. The
-  records hold the parity of an encode, the shards of a rebuild, the layout of `Split`, the bytes of
-  `Join`, and the message of every refused call. The records of a shape whose two counts together go
-  past 256 are skipped under `-short`.
-- `go/leopard16_test.go` checks what a record cannot show. The test checks that `AllocAligned` hands
-  out the buffers that `AllocAligned` promised. The test also checks that a rebuild gives a block back
-  whole, and that the pools keep concurrent callers apart.
-- `go/leopard8_test.go` replays `go/testdata/leopard8/records.bin` the same way, the field tables
-  first and the calls after.
-- `go/leopard8_methods_test.go` covers the shape the codec reports, and the three calls the codec
-  cannot do. `go/leopard8_cache_test.go` runs the rebuild cases where the cache of
-  error locators can hand one call the factors of another.
-- `go/leopard16_bench_test.go` times `BenchmarkLeopard16Encode` and `BenchmarkLeopard16Reconstruct`
-  at two shapes and two shard sizes. `go/leopard8_bench_test.go` times `BenchmarkLeopard8Encode`
-  and `BenchmarkLeopard8Rebuild`.
-- The two record files come from the writers beside them, `go/testdata/leopard16/writer_test.go`
-  and `go/testdata/leopard8/leopard8_vectors_test.go`. The go command never compiles those two
-  files here. [testing.md](testing.md) tells how a run writes a record file again.
+`TestLeopard16Records` and `TestLeopard8Records` replay the answers of upstream, also once per set.
+[testing.md](testing.md) describes the record files. `go/leopard16_test.go` runs concurrent callers, and
+`go/leopard8_cache_test.go` runs the rebuilds where the cache of error locators could hand one call the
+factors of another. `BenchmarkAPI` times both codecs.

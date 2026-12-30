@@ -91,5 +91,5 @@ func codingMatrix(cfg *config, dataShards, totalShards int) (matrix, error) {
 	case cfg.matrix == matrixKindJerasure:
 		return buildMatrixJerasure(dataShards, totalShards)
 	}
-	return buildMatrix(dataShards, totalShards)
+	return buildMatrix(dataShards, totalShards), nil
 }

@@ -182,7 +182,7 @@ type reedSolomon struct {
 	// the calling goroutine where a call only shares its bytes out from a round up.
 	codeRound int
 	// cache holds the matrices this codec inverted for a rebuild, or nil where the cache is off.
-	cache *rebuildCache
+	cache *patternCache[matrix]
 	// verifyPool holds the scratch of [reedSolomon.Verify]. One value serves one call.
 	verifyPool sync.Pool
 }
@@ -291,9 +291,6 @@ func New(dataShards, parityShards int, opts ...Option) (Encoder, error) {
 	for _, opt := range opts {
 		opt(&cfg)
 	}
-	if cfg.workAlloc == nil {
-		cfg.workAlloc = new(defaultWorkAllocator)
-	}
 	if dataShards <= 0 || parityShards < 0 {
 		return nil, ErrInvShardNum
 	}
@@ -346,7 +343,7 @@ func New(dataShards, parityShards int, opts ...Option) (Encoder, error) {
 		return nil, err
 	}
 	if cfg.inversionCache {
-		rs.cache = newRebuildCache()
+		rs.cache = newPatternCache[matrix](dataShards * dataShards)
 	}
 	// The parity rows are the rows of the coding matrix below the identity. The list of the parity
 	// rows is therefore a slice of the list of rows, not a copy of the list.
@@ -401,7 +398,7 @@ func (rs *reedSolomon) Encode(shards [][]byte) error {
 	if err := checkShards(shards, false); err != nil {
 		return err
 	}
-	rs.code(rs.parityCoefs, shards[:rs.dataShards], shards[rs.dataShards:], len(shards[0]), true)
+	rs.code(rs.parityCoefs, shards[:rs.dataShards], shards[rs.dataShards:], len(shards[0]), true, rs.splitRange)
 	return nil
 }
 
@@ -439,7 +436,7 @@ func (rs *reedSolomon) EncodeIdx(dataShard []byte, idx int, parity [][]byte) err
 	}
 	inputs := scratch.inputs
 	inputs[0] = dataShard
-	rs.codeMatrix(coefs, inputs, parity, len(dataShard), false, rs.splitIndex)
+	rs.code(coefs, inputs, parity, len(dataShard), false, rs.splitIndex)
 	return nil
 }
 
@@ -452,7 +449,7 @@ func (rs *reedSolomon) Verify(shards [][]byte) (bool, error) {
 	if err := checkShards(shards, false); err != nil {
 		return false, err
 	}
-	return rs.checkSomeShards(rs.parityCoefs, shards[:rs.dataShards], shards[rs.dataShards:], len(shards[0])), nil
+	return rs.checkSomeShards(shards[:rs.dataShards], shards[rs.dataShards:], len(shards[0])), nil
 }
 
 // checkSomeShards codes the parity of the data shards inputs into memory of its own and compares every
@@ -462,7 +459,7 @@ func (rs *reedSolomon) Verify(shards [][]byte) (bool, error) {
 // The call works through the shards in ranges, so that the parity of one range fits the memory that the
 // pool of the codec keeps. A caller that verifies block after block therefore allocates nothing for the
 // check after its first call, and a range that differs ends the call.
-func (rs *reedSolomon) checkSomeShards(coefs []byte, inputs, toCheck [][]byte, size int) bool {
+func (rs *reedSolomon) checkSomeShards(inputs, toCheck [][]byte, size int) bool {
 	if len(toCheck) == 0 {
 		return true
 	}
@@ -477,13 +474,17 @@ func (rs *reedSolomon) checkSomeShards(coefs []byte, inputs, toCheck [][]byte, s
 	ok := true
 	for start := 0; start < size && ok; start += each {
 		n := min(each, size-start)
-		for i, shard := range inputs {
-			v.inputs[i] = shard[start : start+n]
+		cut := inputs
+		if n < size {
+			cut = v.inputs
+			for i, shard := range inputs {
+				cut[i] = shard[start : start+n]
+			}
 		}
 		for i := range v.parity {
 			v.parity[i] = v.parity[i][:n]
 		}
-		rs.code(coefs, v.inputs, v.parity, n, true)
+		rs.code(rs.parityCoefs, cut, v.parity, n, true, rs.splitRange)
 		for i, computed := range v.parity {
 			ok = ok && bytes.Equal(computed, toCheck[i][start:start+n])
 		}
@@ -619,7 +620,7 @@ func (rs *reedSolomon) reconstruct(shards [][]byte, last int, required []bool) e
 		shards[index] = shard
 		outputs = append(outputs, shard)
 	}
-	rs.codeMatrix(coefs, inputs, outputs, size, true, rs.splitRange)
+	rs.code(coefs, inputs, outputs, size, true, rs.splitRange)
 	return nil
 }
 
@@ -678,7 +679,7 @@ func (rs *reedSolomon) updateParityShards(oldinputs, newinputs, outputs [][]byte
 		}
 	}
 	chunk, split := rs.splitUpdate(size)
-	call := codingCall{rs: rs, coefs: coefs, inputs: inputs, outputs: outputs, changed: changed, other: true}
+	call := &codingCall{rs: rs, coefs: coefs, inputs: inputs, outputs: outputs, changed: changed}
 	call.spread(chunk, split, size)
 }
 
@@ -913,23 +914,11 @@ func joinShards(dst io.Writer, shards [][]byte, dataShards, outSize int) error {
 // cache, the cache returns an inverse it already made for those shards as it is. The caller reads the
 // rows it gets and never writes one of them.
 func (rs *reedSolomon) decodeMatrix(valid []int) (matrix, error) {
-	if rs.cache == nil {
-		return invert(rs.validRows(valid))
+	var key shardPattern
+	for _, index := range valid {
+		key.add(index)
 	}
-	key := patternKey(valid)
-	inverse, claimed := rs.cache.lookup(key)
-	if !claimed {
-		return inverse, nil
-	}
-	// The deferred release hands the claim back even when the inversion fails. A pattern whose rows
-	// cannot be inverted would otherwise stay claimed.
-	defer rs.cache.release(key)
-	inverse, err := invert(rs.validRows(valid))
-	if err != nil {
-		return nil, err
-	}
-	rs.cache.store(key, inverse)
-	return inverse, nil
+	return rs.cache.get(key, func() (matrix, error) { return invert(rs.validRows(valid)) })
 }
 
 // validRows returns the coding matrix rows of the shards that valid names, one row per data shard.
@@ -943,19 +932,18 @@ func (rs *reedSolomon) validRows(valid []int) matrix {
 	return rows
 }
 
-// code multiplies coefs with inputs into outputs through the kernel, over the first size bytes of
-// each shard, which is the one length that the check of the caller found. Where [reedSolomon.splitRange]
-// leaves room for more than one range, it cuts that byte range into ranges of that size and lets one
-// goroutine code each range of every shard. The kernel reads the inputs and writes the outputs of the
-// range it is given, so the goroutines share no byte.
+// code multiplies coefs with inputs into outputs through the kernel, over the first size bytes of each shard, which is
+// the one length that the check of the caller found. split is the rule that cuts that byte range into the ranges of
+// the goroutines, which share no byte.
 //
-// A coding whose every coefficient is 1 and whose outputs the call clears is a copy rather than a
-// multiply, which [onesCoding] answers for; see [codeOnes].
-func (rs *reedSolomon) code(coefs []byte, inputs, outputs [][]byte, size int, clear bool) {
-	chunk, split := rs.splitRange(size)
-	call := codingCall{rs: rs, coefs: coefs, inputs: inputs, outputs: outputs, clear: clear,
+// A coding whose every coefficient is 1 and whose outputs the call clears is a copy rather than a multiply, which
+// [onesCoding] answers for; see [codeOnes].
+func (rs *reedSolomon) code(coefs []byte, inputs, outputs [][]byte, size int, clear bool,
+	split func(size int) (int, bool)) {
+	chunk, ok := split(size)
+	call := &codingCall{rs: rs, coefs: coefs, inputs: inputs, outputs: outputs, clear: clear,
 		ones: onesCoding(coefs, inputs, outputs, clear)}
-	call.spread(chunk, split, size)
+	call.spread(chunk, ok, size)
 }
 
 // codingCall is one coding call of the codec: the coefficients and the shard lists of the whole call,
@@ -968,60 +956,39 @@ type codingCall struct {
 	// inputs before it codes, which turns the old bytes into the difference.
 	changed [][]byte
 	clear   bool
-	// ones marks a coding of plain copies; see [codeOnes]. other runs the kernels of the shape of the
-	// call rather than the one New built; see [reedSolomon.codeMatrix].
-	ones, other bool
+	// ones marks a coding of plain copies; see [codeOnes].
+	ones bool
 }
 
 // run codes the bytes [start, stop) of every shard of the call.
-func (c codingCall) run(start, stop int) {
+func (c *codingCall) run(start, stop int) {
 	for i, shard := range c.changed {
 		xorSlices(c.rs.xors, c.inputs[i][start:stop], shard[start:stop])
 	}
-	switch {
-	case c.ones:
+	if c.ones {
 		codeOnes(c.inputs, c.outputs, start, stop)
-	case c.other:
-		c.rs.kern.codeOther(c.coefs, c.inputs, c.outputs, start, stop, c.clear)
-	default:
-		c.rs.kern.code(c.coefs, c.inputs, c.outputs, start, stop, c.clear)
+		return
 	}
+	c.rs.kern.code(c.coefs, c.inputs, c.outputs, start, stop, c.clear)
 }
 
 // spread shares the size bytes of the call out over goroutines. chunk and split are the answer of the
 // rule that cuts those bytes. Where the rule says one range, the goroutine that made the call codes all
 // of it. Otherwise that goroutine codes the last range, and one goroutine codes each range of chunk bytes
-// before it. The receiver is a value, so a call that does not split allocates nothing.
-func (c codingCall) spread(chunk int, split bool, size int) {
+// before it. Only a call that splits copies itself to the heap, which its goroutines share.
+func (c *codingCall) spread(chunk int, split bool, size int) {
 	if !split {
 		c.run(0, size)
 		return
 	}
 	var wg sync.WaitGroup
+	shared := *c
 	last := (size - 1) / chunk * chunk
 	for start := 0; start < last; start += chunk {
-		wg.Go(func() { c.run(start, start+chunk) })
+		wg.Go(func() { shared.run(start, start+chunk) })
 	}
-	c.run(last, size)
+	shared.run(last, size)
 	wg.Wait()
-}
-
-// codeMatrix multiplies a matrix other than the parity rows of the encoder. The multiply covers the
-// first size bytes of each shard, which is the one length the check of the caller found. A rebuild, a
-// partial update and the incremental decoding of a block all take their coefficients from somewhere
-// else than the parity of the encoder. The codec therefore chooses the kernels of the shape of the
-// call, rather than the kernels that New built. split is the rule that cuts the byte range of the
-// call, which the call names because the three of them share their bytes out slightly differently; see
-// [reedSolomon.splitRange].
-//
-// A coding whose every coefficient is 1 and whose outputs the call clears is a copy rather than a
-// multiply, which [onesCoding] answers for; see [codeOnes].
-func (rs *reedSolomon) codeMatrix(coefs []byte, inputs, outputs [][]byte, size int, clear bool,
-	split func(size int) (int, bool)) {
-	chunk, ok := split(size)
-	call := codingCall{rs: rs, coefs: coefs, inputs: inputs, outputs: outputs, clear: clear,
-		ones: onesCoding(coefs, inputs, outputs, clear), other: true}
-	call.spread(chunk, ok, size)
 }
 
 // perShard is the bytes one shard of a block holds when dataShards shards must carry blockLen bytes.

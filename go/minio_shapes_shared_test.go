@@ -1,21 +1,15 @@
-// The shared half of the MinIO shape comparison: the shapes, the shard sizes, the loss patterns,
-// the generator of the data shards, and the calls of a sweep. Two tests compile this file: the
-// replay test in minio_shapes_test.go and the writer in testdata/minio_shapes_writer_test.go. The
-// writer runs inside a copy of the upstream package and records what that package answers. The
-// replay rebuilds the same calls in this package and compares the answers.
-//
-// The writer copies this file and record_shared_test.go into the upstream package, so the file uses
-// only the exported API and names that upstream does not use. The codec of a shape is the one part that differs, so the
-// writer and the replay each hand minioShapeRunner the function that builds it.
+// The records of the encode and the rebuild of the 64 MinIO shapes. record_shared_test.go says how this file runs.
 
 package reedsolomon
 
 import (
 	"crypto/sha256"
 	"encoding/binary"
+	"flag"
 	"fmt"
 	"math/bits"
 	"slices"
+	"testing"
 )
 
 // The constants of the record file:
@@ -113,8 +107,6 @@ func minioShapeSizes(data int) []int {
 }
 
 // minioShapeHeader is the start of the record file: the magic and the tables that the records follow.
-// The writer and the replay both build it from the rules of this file. A replay whose header differs
-// from the one of the file would compare the answers of other calls.
 func minioShapeHeader() []byte {
 	w := &recordWriter{}
 	shapes := minioShapeShapes()
@@ -243,8 +235,7 @@ func (c minioShapeCase) name() string {
 // minioShapeSweep walks every case of the record set, in the order the file holds them, and calls
 // visit for each. It stops when visit reports false.
 //
-// The order is part of the file. The replay compares the coordinates of every record with what this walk
-// hands it. A rule that changed on one side only therefore shows up as a mismatch instead of as silence.
+// The order is part of the file.
 func minioShapeSweep(visit func(c minioShapeCase) bool) {
 	shapes := minioShapeShapes()
 	for s, sp := range shapes {
@@ -280,8 +271,7 @@ func minioShapeSweep(visit func(c minioShapeCase) bool) {
 
 // minioShapeFill fills dst with the bytes of the seeded stream that the role, the shape, the shard size
 // and the shard index name. The stream is the SHA-256 digest of the label with a block counter, one digest
-// per 32 bytes. The writer of the records and the test that replays them fill every input shard this way,
-// which is why the file carries no input bytes.
+// per 32 bytes. Every run fills the input shards this way, so the file carries no input bytes.
 func minioShapeFill(dst []byte, role byte, shape, size, shardIdx int) {
 	var label [16]byte
 	label[0] = role
@@ -318,7 +308,7 @@ func minioShapeImageDigest(list [][]byte) []byte {
 // the block of the group it is in, so that the bytes of one group are built once.
 type minioShapeRunner struct {
 	// codecOf builds the codec of the shape of index shape, which has data data shards and parity
-	// parity shards. The writer and the replay each hand the runner their own.
+	// parity shards.
 	codecOf func(shape, data, parity int) Encoder
 	// codec is the codec of the shape below, or nil before the first call of a sweep.
 	codec Encoder
@@ -391,4 +381,79 @@ func (r *minioShapeRunner) run(c minioShapeCase) (error, [][]byte) {
 		return enc.Reconstruct(list), list
 	}
 	panic(fmt.Sprintf("no kind %d", c.kind))
+}
+
+// minioShapesOut is the path of the record file that a run inside a copy of upstream writes.
+var minioShapesOut = flag.String("minio-shapes", "", "the path of the MinIO shape record file to write")
+
+// TestMinIOShapeRecords compares the codecs of New with those of upstream.
+func TestMinIOShapeRecords(t *testing.T) {
+	minioShapeRecords(t, func(_, data, parity int) Encoder {
+		enc, err := New(data, parity)
+		if err != nil {
+			t.Fatalf("%dx%d: %v", data, parity, err)
+		}
+		return enc
+	})
+}
+
+// minioShapeRecords makes every call of the shapes with the codecs of codecOf. For every shape of a MinIO erasure set,
+// the parity and the rebuilt shards are those of upstream, and a shard the call was not told to write keeps its bytes.
+func minioShapeRecords(t *testing.T, codecOf func(shape, data, parity int) Encoder) {
+	shapes := minioShapeShapes()
+	w := &recordWriter{buf: minioShapeHeader()}
+	r := &minioShapeRunner{codecOf: codecOf}
+	minioShapeSweep(func(c minioShapeCase) bool {
+		data := shapes[c.shape][0]
+		err, list := r.run(c)
+		minioShapeWriteHead(w, c, err)
+		switch c.kind {
+		case minioKindEncode:
+			for _, shard := range list[data:] {
+				minioShapeWriteShard(w, shard)
+			}
+		case minioKindBlock:
+			for _, shard := range list[data:] {
+				w.bytes(recordDigest(shard))
+			}
+		default:
+			w.bytes(minioShapeImageDigest(list))
+		}
+		return true
+	})
+	w.finish(t, *minioShapesOut, "testdata/minio_shapes.bin")
+}
+
+// minioShapeWriteHead writes the coordinates of a case and the code of the error its call answered with.
+func minioShapeWriteHead(w *recordWriter, c minioShapeCase, err error) {
+	w.begin(c.name())
+	w.u8(c.kind)
+	w.u16(c.shape)
+	w.u32(c.size)
+	w.u16(c.pattern)
+	code := recordErrCode(recordErrs, err)
+	w.u8(byte(code))
+	if code == recordErrOther {
+		text := []byte(err.Error())
+		w.u32(len(text))
+		w.bytes(text)
+	}
+	w.count(minioKindNames[c.kind])
+	w.count("error: " + recordErrName(recordErrs, code))
+}
+
+// minioShapeWriteShard writes one shard of a record: nothing where the list holds nothing, the bytes of
+// a shard that is short enough to read, and the digest of a shard that is too long to commit whole.
+func minioShapeWriteShard(w *recordWriter, shard []byte) {
+	switch {
+	case shard == nil:
+		w.u8(minioTagNil)
+	case len(shard) <= minioShapeInlineLimit:
+		w.u8(minioTagInline)
+		w.u32(len(shard))
+		w.bytes(shard)
+	default:
+		w.u8(minioTagDigest)
+		w.bytes(recordDigest(shard))
+	}
 }

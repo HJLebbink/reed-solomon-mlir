@@ -1,4 +1,4 @@
-//go:build !appengine && !noasm && !nogen && !nopshufb && gc && (amd64 || arm64)
+//go:build !noasm && !nogen && !nopshufb && gc && (amd64 || arm64)
 
 package reedsolomon
 
@@ -11,7 +11,7 @@ import (
 // The dispatch of the GF(2^8) matrix kernels that the MLIR lowering writes into this package. A
 // dispatch table names one kernel per shape. An encoder runs the first table of its architecture
 // whose features the CPU has, and within that table the first row of its shape. A call that finds no
-// row runs the portable kernel of kernel.go. galois_gf256_none.go stands in for this file where the
+// row runs the portable kernel of kernel.go. kernels_none.go stands in for this file where the
 // generated kernels are not built.
 //
 // The table of an encoder is chosen once, at New, together with the coefficient argument its kernel
@@ -33,11 +33,9 @@ type gf256Row struct {
 	// kernel spells u1, u2 or u4. A call writes the bytes of its range with the low bits of this count
 	// dropped. The tail kernel of the row, where the row has one, writes what that leaves.
 	bytes int
-	// cbit marks the kernel that holds the parity coefficients of the default matrix of its shape
-	// inside itself, which is what lets it read no coefficient argument. Such a kernel codes the
-	// parity of that matrix and nothing else, so the row only serves an encoder whose parity
-	// coefficients are those of the default matrix; see gf256FixedParity.
-	cbit bool
+	// fixed is the flat parity coefficients that a coefficient-bit kernel holds inside itself, or nil for a kernel
+	// that reads its matrix. Such a kernel writes the parity of that matrix and nothing else.
+	fixed []byte
 	// kernel is the generated function. It writes the bytes start, start+n) of every shard, and
 	// leaves the bytes above the last whole iteration of n as they were. The table kernels read
 	// matrix, which holds the coefficients of the call in the form of the dispatch table, and a
@@ -57,13 +55,8 @@ type gf256Row struct {
 type gf256Dispatch struct {
 	// name names the table, for the report of a test.
 	name string
-	// ready reports whether the CPU has the features the kernels of the table are built with.
-	ready func() bool
-	// isa is the set of instruction sets that the kernels of the table are built with, as the options
-	// of [WithAVX2] name them. A codec whose [isaMask] takes any one of them away does not run this
-	// table. [New] then moves on to the next table of the architecture, down to the portable kernel.
-	// The bit list of a table is the bit list of its ready function seen from the side of the options:
-	// the readiness asks the CPU for the same sets.
+	// isa is the set of instruction sets that the kernels of the table are built with. An encoder runs the table
+	// only where the CPU has all of them and no option took one away.
 	isa isaMask
 	// rows are the rows of the table, in the order of preference. The rows of a shape stand in that
 	// order, so a coefficient-bit row comes before the table row of its shape.
@@ -118,10 +111,9 @@ type gf256Kernel struct {
 	// tables are the dispatch tables the encoder may run, in the order of preference. A coding call of
 	// another matrix finds its kernels in them; see galois_gf256_call.go.
 	tables []*gf256Dispatch
-	// off is the set of instruction sets that the options of the encoder took away, which decided the
-	// tables. The cache of plans is keyed on it, so that two encoders with different options never share
-	// a plan.
-	off isaMask
+	// isa is the set of instruction sets the encoder may use, which decided the tables. The cache of plans is
+	// keyed on it, so that two encoders with different options never share a plan.
+	isa isaMask
 }
 
 // spread is the sharing out of a coding call of a generated kernel. The range of one piece reaches a
@@ -141,15 +133,17 @@ func (k *gf256Kernel) name() string {
 	return k.plan.name
 }
 
-// code multiplies coefs with inputs into outputs over the bytes [start, stop) of every shard. A call of
-// another matrix or another form than the plan was built for codes through the portable kernel, and so
-// does a call that the plan refuses.
+// code multiplies coefs with inputs into outputs over the bytes [start, stop) of every shard. The plan that New built
+// codes the parity of the encoder. A call of another matrix, or one that keeps what its outputs hold, takes the plan
+// of its own coding. The portable kernel codes where no table serves the call.
 func (k *gf256Kernel) code(coefs []byte, inputs [][]byte, outputs [][]byte, start, stop int, clear bool) {
-	if clear == k.plan.clear && bytes.Equal(coefs, k.plan.coefs) &&
-		k.plan.code(inputs, outputs, start, stop) {
-		return
+	plan := k.plan
+	if clear != plan.clear || !bytes.Equal(coefs, plan.coefs) {
+		plan = gf256PlanCached(k.tables, k.isa, len(inputs), len(outputs), coefs, clear)
 	}
-	tableKernel{}.code(coefs, inputs, outputs, start, stop, clear)
+	if plan == nil || !plan.code(inputs, outputs, start, stop) {
+		tableKernel{}.code(coefs, inputs, outputs, start, stop, clear)
+	}
 }
 
 // gf256ShardsReach reports whether every input and every output holds the bytes [start, stop) that a
@@ -179,9 +173,10 @@ func gf256ShardsReach(inputs, outputs [][]byte, start, stop int) bool {
 // the shape. off is the set of instruction sets that the options of the codec took away, which keeps
 // every table built with one of them out of the running.
 func gf256KernelOf(coefs []byte, inputs, outputs int, off isaMask) kernel {
-	tables := gf256Tables(off)
+	isa := cpuISA &^ off
+	tables := gf256Tables(isa)
 	if plan := gf256CallPlanOf(tables, inputs, outputs, coefs, true); plan != nil {
-		return &gf256Kernel{plan: plan, tables: tables, off: off}
+		return &gf256Kernel{plan: plan, tables: tables, isa: isa}
 	}
 	return tableKernel{}
 }
@@ -294,84 +289,17 @@ func gf256AffineOfBits(basis *[8]byte) uint64 {
 	return w
 }
 
-// gf256FixedParity reports whether coefs, the flat parity coefficients of an encoder of inputs data
-// shards and outputs parity shards, are the parity rows of the default matrix of that shape. The
-// kernels of the coefficient-bit family hold exactly those rows inside themselves, so a row of that
-// family only serves an encoder whose parity is them.
-func gf256FixedParity(coefs []byte, inputs, outputs int) bool {
-	table := gf256CbitTable(inputs, outputs)
-	if table == nil || len(coefs) != inputs*outputs {
-		return false
-	}
-	for o, row := range table {
-		for j, coef := range row {
-			if coefs[o*inputs+j] != coef {
-				return false
-			}
-		}
-	}
-	return true
-}
-
-// gf256Standing reports whether the instruction sets a dispatch table is built with are all still
-// allowed to the codec whose option mask is off. A table of a taken-away set does not stand, which is
-// what moves [New] on to the next table of the architecture.
-func gf256Standing(d *gf256Dispatch, off isaMask) bool {
-	return off&d.isa == 0
-}
-
-// gf256TablesTo appends to out the dispatch tables an encoder may run with the instruction sets of off
-// taken away, and returns the longer list. A caller that hands it a list on its own stack walks the
-// tables without an allocation. The order is the order of preference. The first table whose features
-// the CPU has stands at the head, followed by every later table whose features the CPU also has.
+// gf256Tables returns the dispatch tables that the instruction sets of isa run, in the order of preference. A
+// shape that the first table cannot serve runs the kernels of a later one.
 //
-// The architectures differ in why a later table is still usable. The four tables of amd64 run from
-// the widest instruction set to the narrowest. So a CPU that has the sets of one table has those of
-// every table behind it. A CPU that runs the sve256 table of arm64 has the ternary XOR of the SHA3
-// extension too. A core with that XOR also runs the kernels built without it.
-//
-// A pin names one entry of gf256Dispatches. Subtracting gf256PinFirst, which the dispatch file of the
-// architecture defines, turns a pin into an index of that array. A test that pins one table puts that
-// table at the head and keeps the same tail. The pinned table is then the one an encoder of the test
-// runs wherever it can. gf256TablesTo leaves out a table built with an instruction set that off took
-// away, a pinned one included.
-//
-// A shape the table at the head serves with a row of its own never reaches a later table. A shape it
-// cannot serve runs the kernels of a later table rather than the portable kernel.
-func gf256TablesTo(out []*gf256Dispatch, off isaMask) []*gf256Dispatch {
-	from := 0
-	if gf256Pinned != gf256PinAuto {
-		if d := gf256DispatchOfPin(gf256Pinned); gf256Standing(d, off) {
-			out = append(out, d)
-		}
-		from = gf256Pinned - gf256PinFirst + 1
-	}
-	for i := from; i < len(gf256Dispatches); i++ {
-		if d := &gf256Dispatches[i]; d.ready() && gf256Standing(d, off) {
+// A CPU with the features of one table of amd64 has those of every table behind it. A CPU that runs the sve256 table
+// of arm64 has the ternary XOR of the SHA3 extension, and a core with that XOR also runs the kernels without it.
+func gf256Tables(isa isaMask) []*gf256Dispatch {
+	var out []*gf256Dispatch
+	for i := range gf256Dispatches {
+		if d := &gf256Dispatches[i]; isa.runs(d.isa) {
 			out = append(out, d)
 		}
 	}
 	return out
-}
-
-// gf256Tables returns the dispatch tables an encoder may run with the instruction sets of off taken
-// away, in the order of preference that gf256TablesTo builds.
-func gf256Tables(off isaMask) []*gf256Dispatch {
-	return gf256TablesTo(make([]*gf256Dispatch, 0, len(gf256Dispatches)), off)
-}
-
-// gf256Pinned is the pinned dispatch table of this run of the package. A test writes it before it builds
-// an encoder, so that one machine reaches every table its CPU can run. The dispatch file of the
-// architecture names the pins, which count the entries of gf256Dispatches from gf256PinFirst.
-// gf256PinAuto leaves the choice to the order of preference.
-var gf256Pinned = gf256PinAuto
-
-const (
-	gf256PinAuto  = 0
-	gf256PinFirst = 1
-)
-
-// gf256DispatchOfPin answers the dispatch table that pin names.
-func gf256DispatchOfPin(pin int) *gf256Dispatch {
-	return &gf256Dispatches[pin-gf256PinFirst]
 }

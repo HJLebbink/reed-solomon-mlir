@@ -2,240 +2,286 @@ package reedsolomon
 
 import (
 	"encoding/binary"
+	"flag"
+	"fmt"
 	"testing"
 )
 
-// Compares the codec against the vectors upstream wrote.
-//
-// testdata/vectors.bin of the Rust crate holds the field tables of the Go codec. It also holds the
-// parity shards the codec computes for every shape, shard size and matrix kind, and the block the
-// codec reconstructs for every lost shard set. This test rebuilds each case here and compares the
-// bytes: a shard of a record holds its bytes, or its SHA-256 digest when the shard is too big to
-// commit.
-//
-// The file lies beside the module in the repository. A copy of the module that travels alone does
-// not carry it. The test skips there and runs where the file is present.
+// The vectors that the Rust crate and this package compare themselves with. A run inside a copy
+// of upstream writes them; see docs/testing.md.
 
-// vectorFile is the Rust crate's vector file, relative to this directory.
-const vectorFile = "../rust/reedsolomon/testdata/vectors.bin"
+// rsVectorsOut is the path of the vector file that such a run writes.
+var rsVectorsOut = flag.String("rs-vectors", "", "the path of the vector file to write")
 
-// vectorMagic is the byte sequence that starts the file.
-const vectorMagic = "RSVEC001"
+// rsVectorMagic starts the file, so a reader can tell a vector file from any other file.
+const rsVectorMagic = "RSVEC001"
 
-// The record tags and the table kinds of the file.
-const (
-	recordTable        = 1
-	recordEncode       = 2
-	recordReconstruct  = 3
-	recordDigestSample = 4
-	tableLog           = 0
-	tableExp           = 1
-	tableInv           = 2
-	tableMul           = 3
-	matrixDefault      = 0
-	matrixCauchy       = 1
+// rsEncodeSizes are the shard sizes of the encode records, in bytes.
+var rsEncodeSizes = []int{1, 63, 64, 4096, 100003}
+
+// rsReconstructSizes are the shard sizes of the reconstruct records. The 5x3 shape, which the
+// vectors cover with every small lost set, gets the two sizes.
+var (
+	rsReconstructSizes      = []int{4096}
+	rsReconstructSizesSmall = []int{64, 4096}
 )
 
-// vecHeader is the shape, size and matrix kind of a record, which is also the seed of its input
-// generator.
-type vecHeader struct {
-	tag    byte
-	data   int
-	parity int
-	size   int
-	matrix byte
-	caseNo uint32
+// The record tags of the file. A record starts with its tag.
+const (
+	rsRecordTable        byte = 1
+	rsRecordEncode       byte = 2
+	rsRecordReconstruct  byte = 3
+	rsRecordDigestSample byte = 4
+)
+
+// The table kinds of a table record.
+const (
+	rsTableLog byte = iota
+	rsTableExp
+	rsTableInv
+	rsTableMul
+)
+
+// The matrix kinds a record names, which decide the coding matrix the encoder was built with.
+const (
+	rsMatrixDefault byte = iota
+	rsMatrixCauchy
+)
+
+// TestRSVectors compares the field tables, the parity of every shape and the shards of every rebuild with those of
+// upstream. A record carries the shape, the shard size, the matrix kind and a case number, which are also the seed of the
+// generator that fills the input shards.
+func TestRSVectors(t *testing.T) {
+	w := &rsWriter{}
+	w.bytes([]byte(rsVectorMagic))
+	w.tables()
+	w.digestSample()
+	w.encodeRecords()
+	w.reconstructRecords()
+	w.finish(t, *rsVectorsOut, "../rust/reedsolomon/testdata/vectors.bin")
 }
 
-// vecRecord is one record of the file.
-type vecRecord struct {
-	header vecHeader
-	// lost holds the lost shard indices of a reconstruct record.
-	lost []int
-	// shards holds the expected shards: the parity shards of an encode record, the whole block
-	// of a reconstruct record.
-	shards []recordBytes
+type rsWriter struct{ recordWriter }
+
+// header writes the fields that name a record. They are also the seed of the input generator, so a
+// reader rebuilds the input shards from them.
+func (w *rsWriter) header(tag byte, data, parity, size int, cauchy bool, caseIdx int) {
+	kind := rsMatrixDefault
+	if cauchy {
+		kind = rsMatrixCauchy
+	}
+	w.begin(fmt.Sprintf("tag %d, %dx%d of %d bytes, matrix %d, case %d", tag, data, parity, size, kind, caseIdx))
+	w.u8(tag)
+	w.u16(data)
+	w.u16(parity)
+	w.u32(size)
+	w.u8(kind)
+	w.u32(caseIdx)
 }
 
-// vectors is the content of the file.
-type vectors struct {
-	tables  map[byte]string
-	records []vecRecord
+// tables writes the field tables of the package, so that the Rust codec can compare the tables it
+// generates against the ones this package multiplies with.
+func (w *rsWriter) tables() {
+	for _, kind := range []byte{rsTableLog, rsTableExp, rsTableInv} {
+		var table *[256]byte
+		switch kind {
+		case rsTableLog:
+			table = &logTable
+		case rsTableExp:
+			table = &expTable
+		case rsTableInv:
+			table = &invTable
+		}
+		w.u8(rsRecordTable)
+		w.u8(kind)
+		w.u32(len(table))
+		w.bytes(table[:])
+	}
+	w.u8(rsRecordTable)
+	w.u8(rsTableMul)
+	w.u32(len(mulTable) * len(mulTable[0]))
+	for _, row := range mulTable {
+		w.bytes(row[:])
+	}
 }
 
-// readVectors loads and parses the file, and skips the test when a lone module copy does not hold
-// the file beside it.
-func readVectors(t *testing.T) *vectors {
-	t.Helper()
-	c := openRecordFile(t, vectorFile, vectorMagic, true)
-	v := &vectors{tables: map[byte]string{}}
-	for !c.done() {
-		switch tag := c.u8(); tag {
-		case recordTable:
-			kind := c.u8()
-			v.tables[kind] = string(c.take(c.u32()))
-		case recordDigestSample: // a text and its digest, which name the digest of the format
-			c.take(c.u32())
-			c.digest()
-		case recordEncode, recordReconstruct:
-			v.records = append(v.records, vecReadRecord(c, tag))
-		default:
-			c.failf("offset %d: unknown record tag %d", c.pos-1, tag)
+// digestSample writes the digest of a fixed payload, so that the reader can check its own digest
+// implementation against this package's before it trusts a single digest of the file.
+func (w *rsWriter) digestSample() {
+	payload := []byte("rs-vectors-digest-sample")
+	w.u8(rsRecordDigestSample)
+	w.u32(len(payload))
+	w.bytes(payload)
+	w.bytes(recordDigest(payload))
+}
+
+// rsShapes returns the shapes of the records: 1 to 12 data shards with 1 to 10 parity shards, and
+// 17x3, which stands outside the range.
+func rsShapes() [][2]int {
+	shapes := make([][2]int, 0, 121)
+	for data := 1; data <= 12; data++ {
+		for parity := 1; parity <= 10; parity++ {
+			shapes = append(shapes, [2]int{data, parity})
 		}
 	}
-	c.finish(t)
-	return v
+	return append(shapes, [2]int{17, 3})
 }
 
-// vecReadRecord reads one encode or reconstruct record, with its lost set and its expected shards.
-func vecReadRecord(c *recordCursor, tag byte) vecRecord {
-	var rec vecRecord
-	h := &rec.header
-	h.tag = tag
-	h.data = c.u16()
-	h.parity = c.u16()
-	h.size = c.u32()
-	h.matrix = c.u8()
-	h.caseNo = uint32(c.u32())
-	count := h.parity
-	if tag == recordReconstruct {
-		for range c.u16() {
-			rec.lost = append(rec.lost, c.u16())
+// encodeRecords writes one record per shape, shard size and matrix kind: the input shards the
+// generator fills, and the parity shards the package computes for them.
+func (w *rsWriter) encodeRecords() {
+	for _, cauchy := range []bool{false, true} {
+		for _, shape := range rsShapes() {
+			for _, size := range rsEncodeSizes {
+				data, parity := shape[0], shape[1]
+				inputs := rsInputs(data, parity, size, cauchy, 0)
+				enc := rsNew(data, parity, cauchy)
+				shards := make([][]byte, data+parity)
+				copy(shards, inputs)
+				for i := data; i < len(shards); i++ {
+					shards[i] = make([]byte, size)
+				}
+				if err := enc.Encode(shards); err != nil {
+					panic(fmt.Sprintf("encode %dx%d size %d: %v", data, parity, size, err))
+				}
+				w.header(rsRecordEncode, data, parity, size, cauchy, 0)
+				for _, shard := range shards[data:] {
+					w.blob(shard)
+				}
+			}
 		}
-		count = h.data + h.parity
 	}
-	for range count {
-		rec.shards = append(rec.shards, c.blob())
-	}
-	return rec
 }
 
-// newFor builds the encoder of a record's shape and matrix kind.
-func newFor(t *testing.T, h vecHeader) Encoder {
-	t.Helper()
+// reconstructRecords writes one record per lost shard set: the set, and every shard of the block
+// after the package has reconstructed it.
+func (w *rsWriter) reconstructRecords() {
+	for _, cauchy := range []bool{false, true} {
+		for _, shape := range rsShapes() {
+			data, parity := shape[0], shape[1]
+			sizes := rsReconstructSizes
+			if data == 5 && parity == 3 {
+				sizes = rsReconstructSizesSmall
+			}
+			for _, size := range sizes {
+				sets := rsLostSets(data, parity, size, cauchy)
+				for caseIdx, lost := range sets {
+					w.reconstructCase(data, parity, size, cauchy, caseIdx, lost)
+				}
+			}
+		}
+	}
+}
+
+// reconstructCase writes the record of one lost shard set. The block starts complete: the generator
+// fills the data shards and the package computes the parity shards. The test then drops the lost
+// shards and reconstructs them, and the record stores the whole block.
+func (w *rsWriter) reconstructCase(data, parity, size int, cauchy bool, caseIdx int, lost []int) {
+	block := rsBlock(data, parity, size, cauchy, caseIdx)
+	shards := make([][]byte, len(block))
+	copy(shards, block)
+	for _, idx := range lost {
+		shards[idx] = nil
+	}
+	enc := rsNew(data, parity, cauchy)
+	if err := enc.Reconstruct(shards); err != nil {
+		panic(fmt.Sprintf("reconstruct %dx%d size %d lost %v: %v", data, parity, size, lost, err))
+	}
+	w.header(rsRecordReconstruct, data, parity, size, cauchy, caseIdx)
+	w.u16(len(lost))
+	for _, idx := range lost {
+		w.u16(idx)
+	}
+	for _, shard := range shards {
+		w.blob(shard)
+	}
+}
+
+// rsLostSets returns the lost shard sets of a shape. The 5x3 shape gets every set of size 1 and 2,
+// in the order of the indices. Every other shape gets 10 sets that the generator draws, each with
+// between 1 and parity shards lost, which is the most the shape can recover.
+func rsLostSets(data, parity, size int, cauchy bool) [][]int {
+	total := data + parity
+	if data == 5 && parity == 3 {
+		sets := make([][]int, 0, total+total*(total-1)/2)
+		for i := range total {
+			sets = append(sets, []int{i})
+		}
+		for i := range total {
+			for j := i + 1; j < total; j++ {
+				sets = append(sets, []int{i, j})
+			}
+		}
+		return sets
+	}
+	kind := rsMatrixDefault
+	if cauchy {
+		kind = rsMatrixCauchy
+	}
+	seed := rsSeed(rsRecordReconstruct, data, parity, size, kind, 0, 0)
+	r := &splitmix{state: seed}
+	sets := make([][]int, 0, 10)
+	for range 10 {
+		lost := r.distinct(1+int(r.next()%uint64(parity)), total)
+		sets = append(sets, lost)
+	}
+	return sets
+}
+
+// rsNew builds the encoder of a shape with the matrix kind of the record. A shape that cannot be
+// built panics, which fails the test that asked for the file.
+func rsNew(data, parity int, cauchy bool) Encoder {
 	var opts []Option
-	if h.matrix == matrixCauchy {
+	if cauchy {
 		opts = append(opts, WithCauchyMatrix())
 	}
-	return mustNew(t, h.data, h.parity, opts...)
+	enc, err := New(data, parity, opts...)
+	if err != nil {
+		panic(fmt.Sprintf("new %dx%d: %v", data, parity, err))
+	}
+	return enc
 }
 
-func TestFieldTablesMatchTheGoCodec(t *testing.T) {
-	v := readVectors(t)
-	var mul []byte
-	for row := range mulTable {
-		mul = append(mul, mulTable[row][:]...)
+// rsBlock returns the complete block of a record: the generated data shards and the parity shards
+// the package computes for them.
+func rsBlock(data, parity, size int, cauchy bool, caseIdx int) [][]byte {
+	shards := rsInputs(data, parity, size, cauchy, caseIdx)
+	for i := data; i < len(shards); i++ {
+		shards[i] = make([]byte, size)
 	}
-	for kind, have := range map[byte][]byte{
-		tableLog: logTable[:], tableExp: expTable[:], tableInv: invTable[:], tableMul: mul,
-	} {
-		if v.tables[kind] != string(have) {
-			t.Errorf("table %d differs from the one of the file", kind)
-		}
+	if err := rsNew(data, parity, cauchy).Encode(shards); err != nil {
+		panic(fmt.Sprintf("encode %dx%d size %d: %v", data, parity, size, err))
 	}
+	return shards
 }
 
-func TestEncodeMatchesTheGoCodec(t *testing.T) {
-	v := readVectors(t)
-	checked := 0
-	for _, rec := range v.records {
-		if rec.header.tag != recordEncode {
-			continue
-		}
-		h := rec.header
-		rs := newFor(t, h)
-		shards := dataShardsOf(h)
-		for p := 0; p < h.parity; p++ {
-			shards = append(shards, make([]byte, h.size))
-		}
-		if err := rs.Encode(shards); err != nil {
-			t.Fatalf("encode %dx%d size %d: %v", h.data, h.parity, h.size, err)
-		}
-		for index, want := range rec.shards {
-			got := shards[h.data+index]
-			if !want.matches(got) {
-				t.Fatalf("parity shard %d of %dx%d size %d case %d matrix %d differs\n  want %s\n  got  %s",
-					index, h.data, h.parity, h.size, h.caseNo, h.matrix, want.preview(), recordPreview(got))
-			}
-		}
-		checked++
+// rsInputs fills the data shards of a record with the generator, one independent stream per shard.
+func rsInputs(data, parity, size int, cauchy bool, caseIdx int) [][]byte {
+	kind := rsMatrixDefault
+	if cauchy {
+		kind = rsMatrixCauchy
 	}
-	if checked <= 1000 {
-		t.Fatalf("only %d encode records in the file", checked)
+	shards := make([][]byte, data+parity)
+	for i := range data {
+		shards[i] = make([]byte, size)
+		seed := rsSeed(rsRecordEncode, data, parity, size, kind, caseIdx, i)
+		(&splitmix{state: seed}).fill(shards[i])
 	}
-	t.Logf("encode: %d records compared", checked)
+	return shards
 }
 
-func TestReconstructMatchesTheGoCodec(t *testing.T) {
-	v := readVectors(t)
-	checked := 0
-	for _, rec := range v.records {
-		if rec.header.tag != recordReconstruct {
-			continue
-		}
-		h := rec.header
-		rs := newFor(t, h)
-		total := h.data + h.parity
-		if len(rec.shards) != total {
-			t.Fatalf("the record holds %d shards, the shape has %d", len(rec.shards), total)
-		}
-		shards := dataShardsOf(h)
-		parity := make([][]byte, h.parity)
-		for p := range parity {
-			parity[p] = make([]byte, h.size)
-		}
-		all := make([][]byte, 0, total)
-		all = append(all, shards...)
-		all = append(all, parity...)
-		if err := rs.Encode(all); err != nil {
-			t.Fatalf("encode of the block of %dx%d size %d: %v", h.data, h.parity, h.size, err)
-		}
-		shards = append(shards, parity...)
-		for _, index := range rec.lost {
-			shards[index] = nil
-		}
-		if err := rs.Reconstruct(shards); err != nil {
-			t.Fatalf("reconstruct %dx%d size %d case %d lost %v: %v", h.data, h.parity, h.size, h.caseNo, rec.lost, err)
-		}
-		for index, want := range rec.shards {
-			got := shards[index]
-			if got == nil {
-				t.Fatalf("shard %d stayed missing after a reconstruct of %v", index, rec.lost)
-			}
-			if len(got) != h.size {
-				t.Fatalf("shard %d has the wrong length", index)
-			}
-			if !want.matches(got) {
-				t.Fatalf("shard %d of %dx%d size %d case %d lost %v differs", index, h.data, h.parity, h.size, h.caseNo, rec.lost)
-			}
-		}
-		checked++
-	}
-	if checked <= 1000 {
-		t.Fatalf("only %d reconstruct records in the file", checked)
-	}
-	t.Logf("reconstruct: %d records compared", checked)
-}
-
-// dataShardsOf draws the data shards of a record, one independent stream per shard.
-func dataShardsOf(h vecHeader) [][]byte {
-	out := make([][]byte, h.data)
-	for s := range out {
-		out[s] = drawBytes(seedOf(h, s), h.size)
-	}
-	return out
-}
-
-// seedOf is the seed of one shard of one record. The label holds the tag of the record type, the shape,
-// the shard size, the matrix kind, the case number and the shard index.
-func seedOf(h vecHeader, shard int) uint64 {
+// rsSeed folds the coordinates of one shard of one record into the seed of its generator. The Rust
+// codec runs the same arithmetic on the same bytes, so both languages fill a shard the same way.
+// The 16 label bytes hold the tag, the data shard count, the parity shard count, the shard size,
+// the matrix kind, the case number and the shard index.
+func rsSeed(tag byte, data, parity, size int, kind byte, caseIdx, shardIdx int) uint64 {
 	var label [16]byte
-	label[0] = recordEncode
-	binary.LittleEndian.PutUint16(label[1:3], uint16(h.data))
-	binary.LittleEndian.PutUint16(label[3:5], uint16(h.parity))
-	binary.LittleEndian.PutUint32(label[5:9], uint32(h.size))
-	label[9] = h.matrix
-	binary.LittleEndian.PutUint32(label[10:14], h.caseNo)
-	binary.LittleEndian.PutUint16(label[14:16], uint16(shard))
+	label[0] = tag
+	binary.LittleEndian.PutUint16(label[1:3], uint16(data))
+	binary.LittleEndian.PutUint16(label[3:5], uint16(parity))
+	binary.LittleEndian.PutUint32(label[5:9], uint32(size))
+	label[9] = kind
+	binary.LittleEndian.PutUint32(label[10:14], uint32(caseIdx))
+	binary.LittleEndian.PutUint16(label[14:16], uint16(shardIdx))
 	return recordSeed(label[:])
 }

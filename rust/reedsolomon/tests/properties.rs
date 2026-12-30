@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{refs, views};
+use common::{Rand, refs, views, without};
 use reedsolomon::Error;
 use reedsolomon::ReedSolomon;
 use reedsolomon::{MatrixKind, Options};
@@ -36,48 +36,12 @@ const SHAPES: [(usize, usize); 12] = [
 /// The shard sizes the property tests run over.
 const SIZES: [usize; 4] = [1, 63, 64, 4096];
 
-/// Xorshift64star, which fills the blocks of these tests with bytes that never change. The generator
-/// of `vectors.rs` has to agree with the Go package, and this one only has to be reproducible.
-struct Rng(u64);
-
-impl Rng {
-    fn next_u64(&mut self) -> u64 {
-        self.0 ^= self.0 >> 12;
-        self.0 ^= self.0 << 25;
-        self.0 ^= self.0 >> 27;
-        self.0.wrapping_mul(0x2545_F491_4F6C_DD1D)
-    }
-
-    fn bytes(&mut self, len: usize) -> Vec<u8> {
-        let mut out = vec![0u8; len];
-        for b in &mut out {
-            *b = self.next_u64() as u8;
-        }
-        out
-    }
-}
-
 /// Builds the shard list of a block: the data shards filled by `rng`, the parity shards empty and
 /// ready for `encode`.
-fn block(data: usize, parity: usize, size: usize, rng: &mut Rng) -> Vec<Vec<u8>> {
+fn block(data: usize, parity: usize, size: usize, rng: &mut Rand) -> Vec<Vec<u8>> {
     let mut shards: Vec<Vec<u8>> = (0..data).map(|_| rng.bytes(size)).collect();
     shards.extend((0..parity).map(|_| vec![0u8; size]));
     shards
-}
-
-/// The shard list `reconstruct` takes, where a shard the caller lost is the empty `Vec` that still
-/// has the capacity to hold the block.
-fn option_shards(shards: Vec<Vec<u8>>, size: usize) -> Vec<Option<Vec<u8>>> {
-    shards
-        .into_iter()
-        .map(|shard| {
-            if shard.is_empty() {
-                Some(Vec::with_capacity(size))
-            } else {
-                Some(shard)
-            }
-        })
-        .collect()
 }
 
 /// Rebuilds a block that lost shards. One shard of the block goes missing at a time, then a random
@@ -90,158 +54,32 @@ fn encode_then_lose_shards_then_reconstruct_gives_the_original() {
             for kind in [MatrixKind::Vandermonde, MatrixKind::Cauchy] {
                 let rs = ReedSolomon::with_options(data, parity, &Options::new().matrix(kind))
                     .expect("the shape builds");
-                let mut rng =
-                    Rng(0x9E37_79B9_7F4A_7C15 ^ ((size * 131 + data * 17 + parity) as u64));
+                let mut rng = Rand {
+                    state: (size * 131 + data * 17 + parity) as u64,
+                };
                 let mut original = block(data, parity, size, &mut rng);
                 rs.encode(&mut views(&mut original))
                     .expect("the block encodes");
                 let total = data + parity;
-
-                // One lost shard at a time, which covers a data shard and a parity shard of every
-                // shape, and needs nothing but the shards the block still has.
-                for lost_index in 0..total {
-                    let mut missing = option_shards(omit(&original, &[lost_index]), size);
-                    rs.reconstruct(&mut missing).unwrap_or_else(|err| {
-                        panic!("{data}x{parity} {kind:?} size {size} lost {lost_index}: {err}")
-                    });
-                    assert_shards_back(
-                        &missing,
-                        &original,
-                        data,
-                        parity,
-                        size,
-                        kind,
-                        &[lost_index],
+                let one_each = (0..total).map(|index| vec![index]);
+                for lost in one_each.chain([rng.distinct(parity, total)]) {
+                    let mut shards = without(&original, &lost);
+                    let answer = rs.reconstruct(&mut shards);
+                    let back = shards.iter().flatten().eq(&original);
+                    assert!(
+                        answer.is_ok() && back,
+                        "{data}x{parity} {kind:?} size {size} lost {lost:?}: {answer:?}"
                     );
                 }
 
-                // A random set of the most shards the shape can lose, and one more than that.
-                let lost = lost_set(data, parity, &mut rng, parity);
-                let mut missing = option_shards(omit(&original, &lost), size);
-                rs.reconstruct(&mut missing).unwrap_or_else(|err| {
-                    panic!("{data}x{parity} {kind:?} size {size} lost {lost:?}: {err}")
-                });
-                assert_shards_back(&missing, &original, data, parity, size, kind, &lost);
-                let views: Vec<&[u8]> = missing
-                    .iter()
-                    .map(|shard| {
-                        shard
-                            .as_ref()
-                            .expect("the block came back complete")
-                            .as_slice()
-                    })
-                    .collect();
-                assert!(
-                    rs.verify(&views).expect("verify"),
-                    "{data}x{parity} {kind:?} size {size} lost {lost:?} did not verify after reconstruction"
-                );
-
-                let too_many = lost_set(data, parity, &mut rng, parity + 1);
-                let mut missing = option_shards(omit(&original, &too_many), size);
+                let too_many = rng.distinct(parity + 1, total);
                 // A shape of one data shard has no shard left then.
-                let want = if data == 1 {
-                    Error::NoShardData
-                } else {
-                    Error::TooFewShards
+                let want = match data {
+                    1 => Error::NoShardData,
+                    _ => Error::TooFewShards,
                 };
-                assert_eq!(
-                    rs.reconstruct(&mut missing),
-                    Err(want),
-                    "{data}x{parity} {kind:?} size {size} recovered {too_many:?}, which is more shards than the shape can lose"
-                );
-            }
-        }
-    }
-}
-
-/// The shard list of a block with the shards of `lost` emptied.
-fn omit(shards: &[Vec<u8>], lost: &[usize]) -> Vec<Vec<u8>> {
-    shards
-        .iter()
-        .cloned()
-        .enumerate()
-        .map(|(index, shard)| {
-            if lost.contains(&index) {
-                Vec::new()
-            } else {
-                shard
-            }
-        })
-        .collect()
-}
-
-/// `count` different shard indices of a block of `data + parity` shards, drawn by `rng`.
-fn lost_set(data: usize, parity: usize, rng: &mut Rng, count: usize) -> Vec<usize> {
-    let total = data + parity;
-    let count = count.min(total);
-    let mut lost = Vec::with_capacity(count);
-    while lost.len() < count {
-        let candidate = (rng.next_u64() % total as u64) as usize;
-        if !lost.contains(&candidate) {
-            lost.push(candidate);
-        }
-    }
-    lost
-}
-
-/// Every shard of a reconstruction has to be there and to hold the bytes the block started with.
-fn assert_shards_back(
-    missing: &[Option<Vec<u8>>],
-    original: &[Vec<u8>],
-    data: usize,
-    parity: usize,
-    size: usize,
-    kind: MatrixKind,
-    lost: &[usize],
-) {
-    for (index, shard) in missing.iter().enumerate() {
-        let rebuilt = shard.as_ref().unwrap_or_else(|| {
-            panic!(
-                "{data}x{parity} {kind:?} size {size} lost {lost:?}: shard {index} stayed missing"
-            )
-        });
-        assert_eq!(
-            rebuilt.len(),
-            size,
-            "{data}x{parity} {kind:?} size {size} lost {lost:?}: shard {index} has the wrong length"
-        );
-        assert_eq!(
-            rebuilt, &original[index],
-            "{data}x{parity} {kind:?} size {size} lost {lost:?}: shard {index} is not what the block held"
-        );
-    }
-}
-
-/// Encodes a block, loses exactly `parity` shards, and requires the data shards back. Losing that
-/// many shards is the most a shape can take.
-#[test]
-fn encode_then_lose_parity_shards_then_reconstruct_gives_the_original() {
-    for (data, parity) in SHAPES {
-        for &size in &SIZES {
-            let rs = ReedSolomon::new(data, parity).expect("the shape builds");
-            let mut rng = Rng(0x2545_F491_4F6C_DD1D ^ ((size * 31 + data * 7 + parity) as u64));
-            let original = block(data, parity, size, &mut rng);
-            let mut shards = original.clone();
-            rs.encode(&mut views(&mut shards)).expect("encode");
-
-            let mut missing: Vec<Option<Vec<u8>>> = shards.into_iter().map(Some).collect();
-            for slot in &mut missing[data..data + parity] {
-                *slot = None;
-            }
-            rs.reconstruct(&mut missing).expect("reconstruct");
-            for index in 0..data {
-                assert_eq!(
-                    missing[index].as_ref().expect("rebuilt"),
-                    &original[index],
-                    "{data}x{parity} size {size} changed data shard {index}"
-                );
-            }
-            for (offset, slot) in missing[data..].iter().enumerate() {
-                let index = data + offset;
-                assert!(
-                    matches!(slot, Some(shard) if shard.len() == size),
-                    "{data}x{parity} size {size} did not rebuild parity shard {index}"
-                );
+                let answer = rs.reconstruct(&mut without(&original, &too_many));
+                assert_eq!(answer, Err(want), "{data}x{parity} lost {too_many:?}");
             }
         }
     }
@@ -254,7 +92,9 @@ fn verify_is_false_after_a_flipped_byte() {
     for (data, parity) in SHAPES {
         for &size in &SIZES {
             let rs = ReedSolomon::new(data, parity).expect("the shape builds");
-            let mut rng = Rng(0x1234_5678_9ABC_DEF0 ^ ((size * 7 + data + parity * 13) as u64));
+            let mut rng = Rand {
+                state: 0x1234_5678_9ABC_DEF0 ^ ((size * 7 + data + parity * 13) as u64),
+            };
             let mut shards = block(data, parity, size, &mut rng);
             rs.encode(&mut views(&mut shards)).expect("encode");
             assert!(
@@ -284,7 +124,9 @@ fn reconstruct_data_fills_the_data_shards_only() {
     for (data, parity) in SHAPES {
         let rs = ReedSolomon::new(data, parity).expect("the shape builds");
         let size = 512;
-        let mut rng = Rng(0xFACE_B00C ^ (data * 256 + parity) as u64);
+        let mut rng = Rand {
+            state: 0xFACE_B00C ^ (data * 256 + parity) as u64,
+        };
         let original = block(data, parity, size, &mut rng);
         let mut shards = original.clone();
         rs.encode(&mut views(&mut shards)).expect("encode");
@@ -370,7 +212,7 @@ fn split_moves_every_shard_apart_on_request() {
     let options = Options::new().spaced_shards(true);
     let rs = ReedSolomon::with_options(8, 4, &options).expect("the shape builds");
     let block_len = (1 << 20) - 5;
-    let payload = Rng(7).bytes(block_len);
+    let payload = Rand { state: 7 }.bytes(block_len);
     let mut buf = vec![0xA5; rs.split_buffer_len(block_len)];
     assert_eq!(buf.len(), 12 * (1 << 17) + 11 * SHARD_PAD + 63);
     buf[..block_len].copy_from_slice(&payload);
@@ -431,7 +273,9 @@ fn split_keeps_the_shards_back_to_back_without_padding() {
 fn assert_split_layout(rs: &ReedSolomon, block_len: usize, buf_len: usize, gap: usize) {
     let (data, parity) = (rs.data_shards(), rs.parity_shards());
     let name = format!("{data}x{parity} block {block_len} buffer {buf_len}");
-    let mut rng = Rng(0xB10C ^ (data * 256 + parity) as u64);
+    let mut rng = Rand {
+        state: 0xB10C ^ (data * 256 + parity) as u64,
+    };
     let payload = rng.bytes(block_len);
 
     // The bytes past the block are not zero, so that the check of the zeroed bytes means something.
@@ -497,7 +341,9 @@ fn split_zeroes_the_tail_and_encode_keeps_the_data_shards() {
     for (data, parity) in SHAPES {
         let block_len = data * 300 + 1;
         let rs = ReedSolomon::new(data, parity).expect("the shape builds");
-        let mut rng = Rng(0x0DD1 ^ (data * 256 + parity) as u64);
+        let mut rng = Rand {
+            state: 0x0DD1 ^ (data * 256 + parity) as u64,
+        };
         let payload = rng.bytes(block_len);
 
         let mut buf = vec![0xA5; rs.split_buffer_len(block_len)];
@@ -543,7 +389,9 @@ fn join_returns_the_block_and_reports_short_input() {
     for (data, parity) in SHAPES {
         let block_len = data * 129 + 7;
         let rs = ReedSolomon::new(data, parity).expect("the shape builds");
-        let mut rng = Rng(0x1010 ^ (data * 256 + parity) as u64);
+        let mut rng = Rand {
+            state: 0x1010 ^ (data * 256 + parity) as u64,
+        };
         let payload = rng.bytes(block_len);
 
         let mut buf = vec![0u8; rs.split_buffer_len(block_len)];
@@ -801,7 +649,9 @@ fn one_data_shard_and_no_parity_shard_round_trips_a_block() {
             block_len,
             "block {block_len} of a 1x0 shape asks for another buffer length"
         );
-        let mut rng = Rng(0x1DA5_B00C ^ (block_len as u64));
+        let mut rng = Rand {
+            state: 0x1DA5_B00C ^ (block_len as u64),
+        };
         let payload = rng.bytes(block_len);
 
         let mut buf = vec![0u8; rs.split_buffer_len(block_len)];

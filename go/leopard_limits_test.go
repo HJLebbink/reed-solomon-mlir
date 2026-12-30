@@ -110,7 +110,7 @@ func TestLeopard8LocatorCacheIsBounded(t *testing.T) {
 			if why := rebuildDiffers(enc, coded, lost...); why != "" {
 				t.Fatal(why)
 			}
-			if held := len(codec.locators.byPattern); held > maxCachePatterns {
+			if held := len(codec.locators.entries); held > maxCachePatterns {
 				t.Fatalf("the cache holds %d patterns, and its bound is %d", held, maxCachePatterns)
 			}
 		}

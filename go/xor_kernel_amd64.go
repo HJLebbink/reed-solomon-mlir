@@ -1,6 +1,8 @@
-//go:build !appengine && !noasm && !nogen && !nopshufb && gc && amd64
+//go:build !noasm && !nogen && !nopshufb && gc
 
 package reedsolomon
+
+import "slices"
 
 // The amd64 build joins and splits buffers on the vector registers of the widest instruction set the
 // CPU has. The build uses the 512-bit registers of AVX-512 where the CPU has the byte and word forms
@@ -37,16 +39,7 @@ var xorKernelSets = [2]xorKernelSet{
 	},
 }
 
-// init installs the sets this CPU runs. The build installs both sets where the CPU has AVX-512 with the
-// byte and word forms of that set. The build installs the set of the 256-bit registers where the CPU has
-// AVX2, and neither set where the CPU has neither instruction set. The detection of
-// galois_cpu_amd64.go reports the widest set only on top of the narrower one. The detection leaves both
-// sets out where the operating system keeps no AVX-512 register state.
+// init installs the sets this CPU runs.
 func init() {
-	if cpuAvx2 {
-		xorKernelSetsOfCPU = xorKernelSets[:1]
-	}
-	if cpuAvx512BW {
-		xorKernelSetsOfCPU = xorKernelSets[:2]
-	}
+	xorKernelSetsOfCPU = slices.DeleteFunc(xorKernelSets[:], func(set xorKernelSet) bool { return !cpuISA.runs(set.needs) })
 }

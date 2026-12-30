@@ -204,3 +204,64 @@ func TestJoinRefusesAnEmptyShard(t *testing.T) {
 		t.Errorf("Join of the bytes in front of the lost shard answers %v and wrote %q", err, out.String())
 	}
 }
+
+// TestCallsRefuseShardsOfTwoLengths hands every call that adds or rebuilds one shard a byte shorter and a byte
+// longer than the rest. A kernel reads one length from every shard of a call. A refused merge leaves the pairs
+// in front of the refused one as they were, so the caller can merge the lists again.
+func TestCallsRefuseShardsOfTwoLengths(t *testing.T) {
+	enc := mustNew(t, 4, 2)
+	for _, size := range []int{31, 33} {
+		odd := make([]byte, size)
+		shards := AllocAligned(6, 32)
+		shards[1], shards[3] = nil, odd
+		if err := enc.Reconstruct(shards); !errors.Is(err, ErrShardSize) {
+			t.Errorf("Reconstruct with a shard of %d bytes: %v", size, err)
+		}
+		if err := enc.EncodeIdx(odd, 0, AllocAligned(2, 32)); !errors.Is(err, ErrShardSize) {
+			t.Errorf("EncodeIdx of a shard of %d bytes: %v", size, err)
+		}
+		if err := enc.Update(AllocAligned(6, 32), [][]byte{nil, odd, nil, nil}); !errors.Is(err, ErrShardSize) {
+			t.Errorf("Update with a shard of %d bytes: %v", size, err)
+		}
+		dst, input := AllocAligned(6, 32), AllocAligned(6, 32)
+		input[0][0], input[1] = 1, odd
+		if err := enc.(Extensions).DecodeIdx(dst, nil, input); !errors.Is(err, ErrInvalidShardSize) || dst[0][0] != 0 {
+			t.Errorf("a merge with a shard of %d bytes: %v, and the first pair holds %d", size, err, dst[0][0])
+		}
+	}
+	// A required list is as long as the data shards or as the shape, and no other length.
+	if err := enc.ReconstructSome(AllocAligned(6, 32), make([]bool, 5)); !errors.Is(err, ErrInvalidInput) {
+		t.Errorf("ReconstructSome with a list of 5 entries: %v", err)
+	}
+	// An empty shard has no bytes to read and no room for the parity.
+	for _, opt := range []Option{WithLeopardGF(true), WithLeopardGF16(true)} {
+		shards := AllocAligned(6, 64)
+		shards[2] = nil
+		if err := mustNew(t, 4, 2, opt).Encode(shards); !errors.Is(err, ErrShardSize) {
+			t.Errorf("a Leopard Encode with an empty shard: %v", err)
+		}
+	}
+	if err := enc.EncodeIdx(make([]byte, 32), 0, [][]byte{make([]byte, 32), nil}); !errors.Is(err, ErrShardSize) {
+		t.Errorf("EncodeIdx into an empty parity shard: %v", err)
+	}
+}
+
+// TestGF16SliceCallsTakeAnEmptyInput checks that both calls answer an empty input before they look at the
+// output, which the records of leopard_api.bin do not cover.
+func TestGF16SliceCallsTakeAnEmptyInput(t *testing.T) {
+	var l LowLevel
+	l.GF16MulSliceXor(3, nil, nil)
+	l.GF16MulSliceXor8(&[8]uint16{5}, nil, &[8][]byte{2: make([]byte, 63)})
+}
+
+// TestNewAnswersNoEncoderBesideAnError asks each Leopard codec for a shape it cannot code. A nil codec inside
+// the interface would compare unequal to nil.
+func TestNewAnswersNoEncoderBesideAnError(t *testing.T) {
+	for _, opt := range []Option{WithLeopardGF(true), WithLeopardGF16(true)} {
+		for _, parity := range []int{255, 65535} {
+			if enc, err := New(1, parity, opt); (enc == nil) != (err != nil) {
+				t.Errorf("New(1, %d) answers the encoder %v and the error %v", parity, enc, err)
+			}
+		}
+	}
+}

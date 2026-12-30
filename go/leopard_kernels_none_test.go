@@ -1,4 +1,4 @@
-//go:build !(amd64 && !appengine && !noasm && !nogen && !nopshufb && gc) && !(arm64 && !appengine && !noasm && !gccgo && !nopshufb && !nogen && gc)
+//go:build !(amd64 || arm64) || noasm || nogen || nopshufb || !gc
 
 package reedsolomon
 

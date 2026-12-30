@@ -12,14 +12,15 @@
 //! stands as one atom or one gate.
 //!
 //! The multiplies of the Horner rule enter the same set of atoms. The values that a pair of outputs
-//! reaches together are the same value, so the multiply under them is one instruction for both. The
-//! union-find of [`CbitJob::new`] is what finds those pairs.
+//! reaches together are the same value, so the multiply under them is one instruction for both.
+//! [`CbitJob::new`] finds those pairs.
 //!
 //! The greedy is run many times over with the random source of the seed. A run takes the gate of the
 //! tier below the best once in a while, so that the runs differ. The best network of a round is
 //! destroyed and rebuilt a number of times to look for a cheaper one. The seed decides every choice, so
 //! the same seed writes the same network on every machine.
 
+use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
@@ -29,920 +30,358 @@ use crate::gf::{cbit_coords, gf_encode_matrix};
 use crate::kernels::Shape;
 use crate::netfile::{net_path, net_text, nets_dir, parse_net, read_net};
 
-/// `CBIT_SRC_LIM` is the greatest count of values of one sum the search takes as operands of a gate.
-/// `CBIT_RUIN_ROUNDS` and `CBIT_RUIN_MAX` are the settings of the destruction. That destruction looks
-/// for a cheaper network around the best network of a round.
-const CBIT_SRC_LIM: usize = 10;
-const CBIT_RUIN_ROUNDS: usize = 24;
-const CBIT_RUIN_MAX: usize = 4;
+/// The parts of a target that a gate may read beside the pieces of its cut.
+const OPERANDS: usize = 10;
+
+/// How often a round takes gates out of its network, and how many at most.
+const RUINS: usize = 24;
+const RUIN_MAX: usize = 4;
 
 /// The seed a run of the search takes when the command line names none.
 const DEFAULT_SEED: u64 = 20261129;
 
-/// The random source of the search: the generator PCG-DXSM of the Go package math/rand/v2. A seed must keep writing
-/// the network that a committed file holds, so the generator and its draws never change.
-struct GoRand {
-    hi: u64,
-    lo: u64,
-}
+/// The random source of the search, which is splitmix64.
+struct Random(u64);
 
-impl GoRand {
-    fn new(seed: u64) -> Self {
-        Self {
-            hi: seed ^ 0x9e37_79b9_7f4a_7c15,
-            lo: seed.wrapping_mul(0xff51_afd7_ed55_8ccd),
-        }
-    }
-
-    /// The next 64 bits of the source: the state is advanced by a multiply-add, and the value is the
-    /// double xorshift multiply of the new state.
-    fn uint64(&mut self) -> u64 {
-        const MUL_HI: u64 = 2_549_297_995_355_413_924;
-        const MUL_LO: u64 = 4_865_540_595_714_422_341;
-        const INC_HI: u64 = 6_364_136_223_846_793_005;
-        const INC_LO: u64 = 1_442_695_040_888_963_407;
-        const CHEAP_MUL: u64 = 0xda94_2042_e4dd_58b5;
-        let wide = (self.lo as u128) * (MUL_LO as u128);
-        let mut hi = (wide >> 64) as u64;
-        let mut lo = wide as u64;
-        hi = hi
-            .wrapping_add(self.hi.wrapping_mul(MUL_LO))
-            .wrapping_add(self.lo.wrapping_mul(MUL_HI));
-        let (sum, carry) = lo.overflowing_add(INC_LO);
-        lo = sum;
-        hi = hi.wrapping_add(INC_HI).wrapping_add(carry as u64);
-        self.hi = hi;
-        self.lo = lo;
-        let mut x = hi;
-        x ^= x >> 32;
-        x = x.wrapping_mul(CHEAP_MUL);
-        x ^= x >> 48;
-        x.wrapping_mul(lo | 1)
-    }
-
-    /// A value in the half-open interval `[0, n)`: the high half of a draw times `n`. A low half that would
-    /// bias the result is drawn again. For a power of two, the value is the low bits of one draw.
-    fn intn(&mut self, n: usize) -> usize {
-        let n = n as u64;
-        assert!(n > 0, "intn takes a count above zero");
-        if n & (n - 1) == 0 {
-            return (self.uint64() & (n - 1)) as usize;
-        }
-        let wide = (self.uint64() as u128) * (n as u128);
-        let mut hi = (wide >> 64) as u64;
-        let mut lo = wide as u64;
-        if lo < n {
-            let thresh = n.wrapping_neg() % n;
-            while lo < thresh {
-                let wide = (self.uint64() as u128) * (n as u128);
-                hi = (wide >> 64) as u64;
-                lo = wide as u64;
-            }
-        }
-        hi as usize
-    }
-
-    /// A value in the half-open interval `[0, 1)`: the low 53 bits of a draw over 2^53.
-    fn float64(&mut self) -> f64 {
-        let x = self.uint64() << 11 >> 11;
-        x as f64 / (1u64 << 53) as f64
+impl Random {
+    /// A value below `n`.
+    fn below(&mut self, n: usize) -> usize {
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let z = (self.0 ^ self.0 >> 30).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        let z = (z ^ z >> 27).wrapping_mul(0x94d0_49bb_1331_11eb);
+        ((u128::from(z ^ z >> 31) * n as u128) >> 64) as usize
     }
 }
 
-/// The joint XOR problem of one shape. The Horner value of every output and level stands as a set of
-/// atoms. An atom is an input register or the multiply by the beta of a Horner value.
-pub(crate) struct CbitJob {
+/// The joint XOR problem of one shape. The Horner value of every output and level is a set of atoms, one bit each: the
+/// inputs first, and behind them the multiplies of the Horner values by their betas.
+struct CbitJob {
     inputs: usize,
-    outputs: usize,
-    coef: Vec<Vec<u8>>,
-    beta: Vec<u8>,
-
-    /// `mask[i][k]` is the set of atoms the Horner value of output i and level k is the XOR of. A value
-    /// with an empty set is zero and needs no multiply. `owner[r]` is the first slot of atom r.
-    mask: Vec<[u64; 8]>,
-    owner: Vec<i32>,
-
-    /// `cid[i*8+k]` is the atom the multiply of the value of output i and level k is in, or -1 for a
-    /// value no output multiplies.
-    cid: Vec<i32>,
-
-    /// `targets` are the distinct values that need at least one gate. `vals` is the pool of atoms a
-    /// network builds on: one bit each, the inputs first, then one per multiply.
+    betas: Vec<u8>,
+    /// `values[i][k]` is the set of the value of output i and level k. An empty set is zero and needs no multiply.
+    values: Vec<[u64; 8]>,
+    /// The output and the level of the value that the atom `inputs + r` multiplies.
+    slots: Vec<(usize, usize)>,
+    /// The distinct values that need a gate, the smallest first.
     targets: Vec<u64>,
-    vals: Vec<u64>,
-    val_of: HashSet<u64>,
-}
-
-/// The union-find of the multiply slots of a job.
-struct CbitUF {
-    p: Vec<usize>,
-}
-
-impl CbitUF {
-    fn new(n: usize) -> Self {
-        Self {
-            p: (0..n).collect(),
-        }
-    }
-
-    fn find(&mut self, x: usize) -> usize {
-        let mut x = x;
-        while self.p[x] != x {
-            let g = self.p[self.p[x]];
-            self.p[x] = g;
-            x = g;
-        }
-        x
-    }
-
-    /// Joins two slots and reports whether the join changed anything. The smaller root survives, so
-    /// that the classes do not depend on the order of the joins.
-    fn union(&mut self, a: usize, b: usize) -> bool {
-        let (ra, rb) = (self.find(a), self.find(b));
-        if ra == rb {
-            return false;
-        }
-        if ra < rb {
-            self.p[rb] = ra;
-        } else {
-            self.p[ra] = rb;
-        }
-        true
-    }
 }
 
 impl CbitJob {
-    /// The joint problem of the coefficients and the betas of a shape.
-    fn new(coef: Vec<Vec<u8>>, betas: Vec<u8>) -> Self {
-        let outputs = coef.len();
-        let inputs = coef.first().map_or(0, |row| row.len());
-        let mut j = CbitJob {
-            inputs,
-            outputs,
-            coef,
-            beta: betas,
-            mask: vec![[0; 8]; outputs],
-            owner: Vec::new(),
-            cid: Vec::new(),
-            targets: Vec::new(),
-            vals: Vec::new(),
-            val_of: HashSet::new(),
-        };
-        // The rows of the outputs: the inputs whose coefficient holds the coordinate bit of the level.
-        let mut row: Vec<[u64; 8]> = vec![[0; 8]; outputs];
-        for i in 0..outputs {
-            let coord = cbit_coords(j.beta[i]).expect("the beta of a shape is a basis");
-            for (k, set) in row[i].iter_mut().enumerate() {
-                let mut bits = 0u64;
-                for input in 0..inputs {
-                    if coord[j.coef[i][input] as usize] & (1 << k) != 0 {
-                        bits |= 1u64 << input;
-                    }
+    fn new(s: &CbitShape) -> Self {
+        let inputs = s.shape.inputs as usize;
+        let coef = gf_encode_matrix(s.shape.inputs, s.shape.outputs);
+        let mut values = vec![[0; 8]; coef.len()];
+        for ((value, row), beta) in values.iter_mut().zip(&coef).zip(&s.betas) {
+            let coords = cbit_coords(*beta).expect("the beta of a shape is a basis");
+            for (j, c) in row.iter().enumerate() {
+                for (k, set) in value.iter_mut().enumerate() {
+                    *set |= u64::from(coords[*c as usize] >> k & 1) << j;
                 }
-                *set = bits;
             }
         }
-
-        // The value of a level is its row plus the multiply of the value one level above. The multiply
-        // of two slots is the same work when both the value and the constant agree. Which slots agree
-        // depends on the values, and the values depend on which slots agree. Both are therefore settled
-        // together.
-        let mut set = CbitUF::new(outputs * 8);
-        loop {
-            j.masks_with(&row, &mut |slot| set.find(slot));
-            if !j.unify(&mut set) {
-                break;
-            }
-        }
-        j.masks_with(&row, &mut |slot| set.find(slot));
-
-        // Whether a value is worth a multiply stands on its rows alone and not on the numbering of the
-        // atoms. The live slots are therefore settled first, and only the classes that hold one get a
-        // number. The values that need no multiply are left unnumbered. No atom is wasted on them, and
-        // no atom of the pool stands for nothing.
-        let mut live_slot = vec![false; outputs * 8];
-        for slot in 0..outputs * 8 {
-            live_slot[slot] = j.mask[slot / 8][slot % 8] != 0;
-        }
-        j.cid = vec![-1; outputs * 8];
-        let mut owner: Vec<i32> = Vec::new();
-        let mut cls: HashMap<usize, usize> = HashMap::new();
-        for slot in 0..outputs * 8 {
-            if !live_slot[slot] {
-                continue;
-            }
-            let r = set.find(slot);
-            let c = match cls.get(&r) {
-                Some(&c) => c,
-                None => {
-                    let c = owner.len();
-                    cls.insert(r, c);
-                    owner.push(-1);
-                    c
-                }
-            };
-            j.cid[slot] = c as i32;
-            if owner[c] < 0 {
-                owner[c] = slot as i32;
-            }
-        }
-        // The class of a slot is the atom it multiplies into, which is the position of that multiply in
-        // the pool of the job. Only a value another value multiplies has one, so a slot that feeds one
-        // without having one itself is an error.
-        let cid = j.cid.clone();
-        j.masks_with(&row, &mut |slot| {
-            let c = cid[slot];
-            assert!(
-                c >= 0,
-                "the multiply of a value no output reads feeds a value one reads"
-            );
-            c as usize
-        });
-        let n_owner = owner.len();
-        j.owner = owner;
-
-        let mut seen: HashSet<u64> = HashSet::new();
-        for i in 0..outputs {
-            for k in 0..8 {
-                let m = j.mask[i][k];
-                if m == 0 || m.count_ones() < 2 || seen.contains(&m) {
-                    continue;
-                }
-                seen.insert(m);
-                j.targets.push(m);
-            }
-        }
-        j.targets.sort_unstable_by_key(|&m| (m.count_ones(), m));
-
-        // The pool of atoms holds the input registers, then the multiply of every class. The classes are
-        // numbered in order, so the atom of class r is the value at the position inputs+r of the pool.
-        for b in 0..inputs {
-            j.vals.push(1u64 << b);
-        }
-        for r in 0..n_owner {
-            j.vals.push(1u64 << (inputs + r));
-        }
-        j.val_of = j.vals.iter().copied().collect();
-        j
-    }
-
-    /// Computes the atom set of every Horner value from the classes of the multiplies, which `cls`
-    /// numbers.
-    fn masks_with(&mut self, row: &[[u64; 8]], cls: &mut dyn FnMut(usize) -> usize) {
-        for i in 0..self.outputs {
-            self.mask[i][7] = row[i][7];
+        let rows = values.clone();
+        // Two values under one beta that ask for the same atoms share a multiply. The first pass finds the shared ones
+        // from the top level down. The second pass numbers the atoms by the order of the slots.
+        let mut seen: Vec<(u64, u8)> = Vec::new();
+        for (value, beta) in values.iter_mut().zip(&s.betas) {
             for k in (0..7).rev() {
-                let mut m = row[i][k];
-                let up = self.mask[i][k + 1];
-                if up != 0 {
-                    m |= 1u64 << (self.inputs + cls(i * 8 + k + 1));
-                }
-                self.mask[i][k] = m;
-            }
-        }
-    }
-
-    /// Joins the multiply slots whose value and constant agree, and reports whether it joined any.
-    fn unify(&self, set: &mut CbitUF) -> bool {
-        let mut changed = false;
-        let n = self.outputs * 8;
-        for a in 0..n {
-            let (ai, ak) = (a / 8, a % 8);
-            if self.mask[ai][ak] == 0 {
-                continue;
-            }
-            for b in (a + 1)..n {
-                let (bi, bk) = (b / 8, b % 8);
-                if self.mask[bi][bk] != self.mask[ai][ak] || self.beta[ai] != self.beta[bi] {
-                    continue;
-                }
-                if set.union(a, b) {
-                    changed = true;
+                if value[k + 1] != 0 {
+                    value[k] |= 1 << (inputs + place(&mut seen, (value[k + 1], *beta)));
                 }
             }
         }
-        changed
-    }
-
-    /// The output and the level of the first slot that asks for the multiply behind the pool value `r`,
-    /// which is the multiply a network writes for that atom.
-    fn mul_slot(&self, r: usize) -> Option<(usize, usize)> {
-        if r < self.inputs || r - self.inputs >= self.owner.len() || self.owner[r - self.inputs] < 0
-        {
-            return None;
-        }
-        let slot = self.owner[r - self.inputs] as usize;
-        Some((slot / 8, slot % 8))
-    }
-
-    /// The search of the job with the gates it can build already in its pool. The search skips the gates
-    /// whose operands a ruin took away. That is how a network is rebuilt around the gates that survived.
-    fn rebuild(
-        &self,
-        gates: &[CbitGate],
-        kind: XorKind,
-        src_lim: usize,
-        mix: f64,
-    ) -> CbitGreedy<'_> {
-        let mut g = CbitGreedy::new(self, kind, src_lim, mix);
-        for gt in gates {
-            let mut ops: Vec<usize> = Vec::with_capacity(gt.ops.len());
-            let mut ok = gt.ops.len() >= 2;
-            for &om in &gt.ops {
-                match g.val_idx.get(&om) {
-                    Some(&v) => ops.push(v),
-                    None => {
-                        ok = false;
-                        break;
-                    }
+        let (mut seen, mut slots) = (Vec::new(), Vec::new());
+        let mut numbered = rows;
+        for i in 0..values.len() {
+            for k in (0..8).filter(|k| values[i][*k] != 0) {
+                let at = place(&mut seen, (values[i][k], s.betas[i]));
+                if at == slots.len() {
+                    slots.push((i, k));
+                }
+                if k > 0 {
+                    numbered[i][k - 1] |= 1 << (inputs + at);
                 }
             }
-            if !ok {
-                continue;
-            }
-            let mut m = 0u64;
-            for &om in &gt.ops {
-                m ^= om;
-            }
-            if m == 0 {
-                continue;
-            }
-            g.add(m, &ops);
         }
-        g
+        let mut targets: Vec<u64> = numbered.concat();
+        targets.retain(|set| set.count_ones() > 1);
+        targets.sort_unstable_by_key(|set| (set.count_ones(), *set));
+        targets.dedup();
+        CbitJob {
+            inputs,
+            betas: s.betas.clone(),
+            values: numbered,
+            slots,
+            targets,
+        }
     }
 
-    /// The network of the job with a searched list of gates, in the shape the generator of a kernel
-    /// reads. The network holds the operations of the gates and of the multiplies, the Horner step of
-    /// every level, and the output of the shape.
-    fn net(&self, s: &CbitShape, gates: &[CbitGate]) -> Result<CbitNet, String> {
-        let mut gate_of = HashMap::new();
-        for (at, gate) in gates.iter().enumerate() {
-            gate_of.entry(gate.out).or_insert(at);
-        }
-        let mut b = NetBuilder {
-            j: self,
-            sig: HashMap::new(),
-            muls: HashMap::new(),
-            gate_of,
-            gates,
-        };
-        let mut n = CbitNet::new(s)?;
+    /// The network of the shape with the gates of a run, in the form that the generator of a kernel reads.
+    fn net(&self, s: &CbitShape, gates: &[Gate]) -> Result<CbitNet, String> {
+        let mut n = CbitNet::new(s);
         n.fold(|n, i, k| {
-            let value = b.mask_sig(n, self.mask[i][k])?;
-            let mul = if k < 7 { b.mul_of(n, i, k + 1)? } else { ZERO };
+            let value = self.signal(n, gates, self.values[i][k]);
+            let mul = match k {
+                7 => ZERO,
+                _ => self.multiply(n, gates, i, k + 1),
+            };
             Ok(CbitStep { mul, value })
         })?;
+        n.check()?;
         Ok(n)
     }
-}
 
-/// Writes the operations of a network from the atom sets of a job. The signal of a set of atoms is an
-/// input register, the multiply of a Horner value, or the gate that built it. A value is written down
-/// when something asks for it and not when the search found it. The multiply of a Horner value is an
-/// atom the search reads as given. The gates that produce that value can well have been found after the
-/// gates that read the atom.
-struct NetBuilder<'a> {
-    j: &'a CbitJob,
-    /// The signal of a set of atoms.
-    sig: HashMap<u64, i32>,
-    /// The signal of the multiply of a class of the job, keyed by the atom of the class. Two classes can
-    /// hold the same set of atoms and still be two multiplies, when their betas differ.
-    muls: HashMap<u64, i32>,
-    gate_of: HashMap<u64, usize>,
-    gates: &'a [CbitGate],
-}
-
-impl NetBuilder<'_> {
-    /// The signal of an atom: an input register by its number, or the multiply of the Horner value that
-    /// the atom stands for.
-    fn atom_sig(&mut self, n: &mut CbitNet, m: u64) -> Result<i32, String> {
-        let b = m.trailing_zeros() as usize;
-        if b < self.j.inputs {
-            return Ok(b as i32);
+    /// The signal of a set of atoms. The network holds no operation twice, so a set that is asked for again adds
+    /// nothing to it.
+    fn signal(&self, n: &mut CbitNet, gates: &[Gate], set: u64) -> i32 {
+        let atom = set.trailing_zeros() as usize;
+        match set.count_ones() {
+            0 => ZERO,
+            1 if atom < self.inputs => atom as i32,
+            1 => {
+                let (i, k) = self.slots[atom - self.inputs];
+                self.multiply(n, gates, i, k)
+            }
+            _ => {
+                let gate = gates.iter().find(|g| g.out == set);
+                let ops = &gate.expect("a run builds every target").ops;
+                let ops: Vec<i32> = ops.iter().map(|op| self.signal(n, gates, *op)).collect();
+                n.xor(&ops)
+            }
         }
-        let (i, k) = self
-            .j
-            .mul_slot(b)
-            .ok_or_else(|| format!("the atom {} of the pool multiplies nothing", b))?;
-        self.mul_of(n, i, k)
     }
 
-    /// The signal of a set of atoms: one atom, or the gate that XORs its operands into it. The operands
-    /// of a gate hold fewer atoms than the gate, so they were found before it and the recursion ends.
-    fn mask_sig(&mut self, n: &mut CbitNet, m: u64) -> Result<i32, String> {
-        if m == 0 {
-            return Ok(ZERO);
-        }
-        if let Some(&s) = self.sig.get(&m) {
-            return Ok(s);
-        }
-        if m.count_ones() == 1 {
-            return self.atom_sig(n, m);
-        }
-        let &gi = self
-            .gate_of
-            .get(&m)
-            .ok_or_else(|| format!("the sum {:#018x} of the shape holds no gate", m))?;
-        let mut ops: Vec<i32> = Vec::with_capacity(self.gates[gi].ops.len());
-        for i in 0..self.gates[gi].ops.len() {
-            let om = self.gates[gi].ops[i];
-            ops.push(self.mask_sig(n, om)?);
-        }
-        let s = n.xor(&ops);
-        self.sig.insert(m, s);
-        Ok(s)
-    }
-
-    /// The signal of the Horner value of output i and level k multiplied by the beta of output i.
-    fn mul_of(&mut self, n: &mut CbitNet, i: usize, k: usize) -> Result<i32, String> {
-        let m = self.j.mask[i][k];
-        if m == 0 {
-            return Ok(ZERO);
-        }
-        let key = 1u64 << (self.j.inputs + self.j.cid[i * 8 + k] as usize);
-        if let Some(&s) = self.muls.get(&key) {
-            return Ok(s);
-        }
-        let h = self.mask_sig(n, m)?;
-        let s = n.mul(h, self.j.beta[i]);
-        self.muls.insert(key, s);
-        Ok(s)
+    fn multiply(&self, n: &mut CbitNet, gates: &[Gate], i: usize, k: usize) -> i32 {
+        let value = self.signal(n, gates, self.values[i][k]);
+        n.mul(value, self.betas[i])
     }
 }
 
-/// One XOR instruction of a searched network over the atom pool. The gate is held by the sets of atoms
-/// of its operands and of its result. A network can therefore be rebuilt without the numbering of the
-/// run that found it.
+/// The place of an item in a list, which gains the item when it lacks it.
+fn place<T: PartialEq>(list: &mut Vec<T>, item: T) -> usize {
+    list.iter()
+        .position(|held| *held == item)
+        .unwrap_or_else(|| {
+            list.push(item);
+            list.len() - 1
+        })
+}
+
+/// One XOR instruction over sets of atoms.
 #[derive(Clone)]
-struct CbitGate {
+struct Gate {
     ops: Vec<u64>,
     out: u64,
 }
 
-/// One run of the constructive search over the pool of a job.
+/// One run of the constructive search.
 struct CbitGreedy<'a> {
     j: &'a CbitJob,
-    vals: Vec<u64>,
-    val_idx: HashMap<u64, usize>,
-    gates: Vec<CbitGate>,
-
-    /// `pieces[ti]` are the values the sum of target ti is cut into. `done[ti]` says that one of them is
-    /// the whole target. `n_left` counts what is left to reach for the targets that are not done.
-    pieces: Vec<Vec<isize>>,
-    /// `subs_of[ti]` holds the values of the pool that are a subset of the sum of target ti, in the
-    /// order of the pool. `add` appends the value it pushes, which is the only one a target can gain.
-    subs_of: Vec<Vec<isize>>,
-    done: Vec<bool>,
-    n_left: usize,
-    src_lim: usize,
-    mix: f64,
-
-    /// `pick[ti]` holds what `widest` found for the atoms a cut of target ti had left. The entries of a
-    /// target are dropped when the pool gains a value that is a subset of its sum, the only event that
-    /// can change one.
-    pick: Vec<HashMap<u64, (isize, usize, u64)>>,
-
-    /// The kind of XOR the run may add: binary XORs only, or ternary XORs as well.
     kind: XorKind,
-}
-
-/// One gate under consideration.
-#[derive(Clone)]
-struct CbitCand {
-    mask: u64,
-    ops: Vec<usize>,
-    gain: usize,
+    /// The gates so far, each behind those whose results it reads.
+    gates: Vec<Gate>,
+    /// The sets that are built: the atoms and the results of the gates.
+    pool: HashSet<u64>,
+    /// `subs[t]` holds the sets of the pool that are a part of target t, in the order in which they joined the pool.
+    subs: Vec<Vec<u64>>,
+    /// `pieces[t]` is the shortest cut of target t into sets of the pool. One piece is the target itself.
+    pieces: Vec<Vec<u64>>,
+    /// The answers of `widest`, which hold until `subs[t]` changes.
+    widest: Vec<HashMap<u64, u64>>,
 }
 
 impl<'a> CbitGreedy<'a> {
-    /// The search of a job at its start, where every target is a sum of atoms.
-    fn new(j: &'a CbitJob, kind: XorKind, src_lim: usize, mix: f64) -> Self {
-        let vals = j.vals.clone();
-        let mut val_idx: HashMap<u64, usize> = HashMap::with_capacity(vals.len() + 64);
-        for (v, &m) in vals.iter().enumerate() {
-            val_idx.insert(m, v);
-        }
-        // The values of the pool that are a subset of the sum of each target, in the order of the pool.
-        let mut subs_of: Vec<Vec<isize>> = vec![Vec::new(); j.targets.len()];
-        for (ti, &t) in j.targets.iter().enumerate() {
-            for (v, &m) in vals.iter().enumerate() {
-                if t & m == m {
-                    subs_of[ti].push(v as isize);
-                }
-            }
-        }
+    /// A run that starts with those of the gates whose operands it can build.
+    fn new(j: &'a CbitJob, kind: XorKind, gates: &[Gate]) -> Self {
+        let atoms: Vec<u64> = (0..j.inputs + j.slots.len()).map(|b| 1 << b).collect();
+        let subs = |t: &u64| atoms.iter().copied().filter(|a| t & a != 0).collect();
+        let subs: Vec<Vec<u64>> = j.targets.iter().map(subs).collect();
         let mut g = CbitGreedy {
             j,
-            vals,
-            val_idx,
-            gates: Vec::new(),
-            pieces: vec![Vec::new(); j.targets.len()],
-            subs_of,
-            done: vec![false; j.targets.len()],
-            n_left: j.targets.len(),
-            src_lim,
-            mix,
             kind,
-            pick: vec![HashMap::new(); j.targets.len()],
+            gates: Vec::new(),
+            pool: atoms.into_iter().collect(),
+            pieces: subs.clone(),
+            widest: vec![HashMap::new(); subs.len()],
+            subs,
         };
-        for ti in 0..j.targets.len() {
-            let pc = g.cover(ti, 0);
-            g.pieces[ti] = pc;
+        for gate in gates {
+            if gate.ops.iter().all(|op| g.pool.contains(op)) {
+                g.add(gate);
+            }
         }
         g
     }
 
-    /// The widest value of the pool that is a subset of the atoms `res` a cut of target `ti` has left.
-    /// The answer holds how wide it is and its set of atoms, or the value -2 when the pool holds no
-    /// subset of them. Of two values as wide as each other it names the one that stands earlier in the
-    /// pool. That is the order the list of the target holds.
-    fn widest(&mut self, ti: usize, res: u64) -> (isize, usize, u64) {
-        if let Some(&hit) = self.pick[ti].get(&res) {
-            return hit;
-        }
-        let mut best: isize = -2;
-        let mut best_n = 0;
-        let mut best_m = 0u64;
-        for &v in &self.subs_of[ti] {
-            let m = self.vals[v as usize];
-            if m & res != m {
-                continue;
-            }
-            if m.count_ones() as usize > best_n {
-                best = v;
-                best_n = m.count_ones() as usize;
-                best_m = m;
-            }
-        }
-        self.pick[ti].insert(res, (best, best_n, best_m));
-        (best, best_n, best_m)
-    }
-
-    /// Cuts the sum of a target into as few values of the pool as it finds, always taking the widest
-    /// subset of what is left. The trial value `extra` stands in the pool beside them. A target that is
-    /// a value of the pool itself comes out as one piece.
-    fn cover(&mut self, ti: usize, extra: u64) -> Vec<isize> {
-        let mut res = self.j.targets[ti];
-        let mut out: Vec<isize> = Vec::new();
-        while res != 0 {
-            let (mut best, best_n, mut best_m) = self.widest(ti, res);
-            if extra != 0 && extra & res == extra && extra.count_ones() as usize > best_n {
-                best = -1;
-                best_m = extra;
-            }
-            if best == -2 {
-                // No value covers what is left, so the atoms of that go in one by one.
-                let b = res.trailing_zeros() as usize;
-                let v = *self
-                    .val_idx
-                    .get(&(1u64 << b))
-                    .expect("an atom of a target is missing from the pool");
-                out.push(v as isize);
-                res ^= 1u64 << b;
-                continue;
-            }
-            out.push(best);
-            res ^= best_m;
-        }
-        out
-    }
-
-    /// Pushes a new value into the pool with the gate that produced it. The push adds the value to the
-    /// subset lists of the targets it belongs to, drops their remembered widest values, and refreshes
-    /// their cuts.
-    fn add(&mut self, m: u64, ops: &[usize]) -> usize {
-        if let Some(&v) = self.val_idx.get(&m) {
-            return v;
-        }
-        let v = self.vals.len();
-        self.vals.push(m);
-        self.val_idx.insert(m, v);
-        self.gates.push(CbitGate {
-            ops: ops.iter().map(|&o| self.vals[o]).collect(),
-            out: m,
-        });
-        for ti in 0..self.j.targets.len() {
-            let t = self.j.targets[ti];
-            if t & m != m {
-                continue;
-            }
-            self.subs_of[ti].push(v as isize);
-            self.pick[ti].clear();
-            if self.done[ti] {
-                continue;
-            }
-            if m == t {
-                self.done[ti] = true;
-                self.n_left -= 1;
-                self.pieces[ti] = vec![v as isize];
-                continue;
-            }
-            let pc = self.cover(ti, 0);
-            if pc.len() < self.pieces[ti].len() {
-                self.pieces[ti] = pc;
-            }
-        }
-        v
-    }
-
-    /// Replaces two pieces of the cut of a target with the value that is their XOR. That value is a
-    /// subset of the target whenever both pieces are, so the cut stays a cut of it.
-    fn merge(&mut self, ti: usize, a: usize, b: usize) {
-        let m = self.vals[a] ^ self.vals[b];
-        let v = self.add(m, &[a, b]);
-        let (a, b) = (a as isize, b as isize);
-        let mut pc: Vec<isize> = self.pieces[ti]
-            .iter()
-            .copied()
-            .filter(|&p| p != a && p != b)
+    /// The targets that are no value of the pool yet.
+    fn open(&self) -> impl Iterator<Item = usize> + use<> {
+        let open: Vec<usize> = (0..self.pieces.len())
+            .filter(|t| self.pieces[*t].len() > 1)
             .collect();
-        pc.push(v as isize);
-        self.pieces[ti] = pc;
+        open.into_iter()
     }
 
-    /// Scores a value by how many pieces it takes off the sums of the targets.
-    fn gain(&mut self, m: u64) -> usize {
+    /// Cuts target `t` into few sets of the pool and of `extra`, always taking the widest one that fits in what is
+    /// left. Of two sets as wide as each other it takes the one that joined the pool first.
+    fn cover(&mut self, t: usize, extra: u64) -> Vec<u64> {
+        let (mut rest, mut pieces) = (self.j.targets[t], Vec::new());
+        while rest != 0 {
+            let subs = self.subs[t].iter().rev().filter(|m| *m & rest == **m);
+            let mut best = *self.widest[t].entry(rest).or_insert_with(|| {
+                let widest = subs.max_by_key(|m| m.count_ones());
+                *widest.expect("the pool holds every atom")
+            });
+            if extra & rest == extra && extra.count_ones() > best.count_ones() {
+                best = extra;
+            }
+            pieces.push(best);
+            rest ^= best;
+        }
+        pieces
+    }
+
+    /// Adds a gate to the pool and shortens the cuts of the targets that its result is a part of.
+    fn add(&mut self, gate: &Gate) {
+        if !self.pool.insert(gate.out) {
+            return;
+        }
+        self.gates.push(gate.clone());
+        for t in 0..self.pieces.len() {
+            if self.j.targets[t] & gate.out != gate.out {
+                continue;
+            }
+            self.subs[t].push(gate.out);
+            self.widest[t].clear();
+            let pieces = self.cover(t, 0);
+            if pieces.len() < self.pieces[t].len() {
+                self.pieces[t] = pieces;
+            }
+        }
+    }
+
+    /// The count of pieces that a set takes off the cuts of the targets.
+    fn gain(&mut self, set: u64) -> usize {
         let mut gain = 0;
-        for ti in 0..self.j.targets.len() {
-            if self.done[ti] {
-                continue;
-            }
-            let t = self.j.targets[ti];
-            if t & m != m {
-                continue;
-            }
-            let old = self.pieces[ti].len();
-            let nw = self.cover(ti, m).len();
-            if nw < old {
-                gain += old - nw;
+        for t in self.open() {
+            if self.j.targets[t] & set == set {
+                gain += self.pieces[t]
+                    .len()
+                    .saturating_sub(self.cover(t, set).len());
             }
         }
         gain
     }
 
-    /// Lists the binary XORs, and for a ternary run also the ternary XORs, of values of the pool that
-    /// build a subset of a target still outstanding. Only the widest values and the values of the
-    /// current cut of a target are taken as operands, which is what keeps the count of gates to look at
-    /// sane.
-    fn candidates(&self) -> Vec<CbitCand> {
-        let mut seen: HashSet<u64> = HashSet::new();
-        let mut out: Vec<CbitCand> = Vec::new();
-        for ti in 0..self.j.targets.len() {
-            if self.done[ti] {
-                continue;
+    /// The gates that build a part of an open target. Only the pieces of a target and its widest parts are operands,
+    /// which keeps the count of gates low.
+    fn candidates(&self) -> Vec<Gate> {
+        let (mut seen, mut all) = (HashSet::new(), Vec::new());
+        let mut push = |ops: &[u64]| {
+            let out = ops.iter().fold(0, |sum, op| sum ^ op);
+            if out != 0 && seen.insert(out) {
+                let ops = ops.to_vec();
+                all.push(Gate { ops, out });
             }
-            let mut src: Vec<usize> = self.subs_of[ti].iter().map(|&v| v as usize).collect();
-            if src.len() > self.src_lim {
-                src.sort_unstable_by(|&a, &b| {
-                    let pa = self.vals[a].count_ones();
-                    let pb = self.vals[b].count_ones();
-                    pb.cmp(&pa).then(a.cmp(&b))
-                });
-                let mut keep: HashSet<usize> =
-                    self.pieces[ti].iter().map(|&p| p as usize).collect();
-                for &v in &src[..self.src_lim] {
-                    keep.insert(v);
-                }
-                src = keep.into_iter().collect();
-                src.sort_unstable();
-            }
-            let n = src.len();
-            for a in 0..n {
-                for b in (a + 1)..n {
-                    push_cand(&mut seen, &mut out, &self.vals, &[src[a], src[b]]);
+        };
+        for t in self.open() {
+            let mut wide = self.subs[t].clone();
+            wide.sort_by_key(|m| Reverse(m.count_ones()));
+            wide.truncate(OPERANDS);
+            let mut from = self.subs[t].clone();
+            from.retain(|m| wide.contains(m) || self.pieces[t].contains(m));
+            for (i, a) in from.iter().enumerate() {
+                for b in &from[i + 1..] {
+                    push(&[*a, *b]);
                 }
             }
-            if self.kind != XorKind::Ternary {
+            if self.kind == XorKind::Binary {
                 continue;
             }
-            for a in 0..n {
-                for b in (a + 1)..n {
-                    for c in (b + 1)..n {
-                        push_cand(&mut seen, &mut out, &self.vals, &[src[a], src[b], src[c]]);
+            for (i, a) in from.iter().enumerate() {
+                for (k, b) in from.iter().enumerate().skip(i + 1) {
+                    for c in &from[k + 1..] {
+                        push(&[*a, *b, *c]);
                     }
                 }
             }
         }
-        out
+        all
     }
 
-    /// Adds the gate that takes the most pieces off the sums of the targets. While no gate does that, it
-    /// adds the gate that merges the two widest pieces of the sum with the most pieces left. It reports
-    /// false when every target stands on its own.
-    fn step(&mut self, rnd: &mut GoRand) -> bool {
-        if self.n_left == 0 {
-            return false;
-        }
-        let mut cands = self.candidates();
-        let mut best = 0;
-        for c in cands.iter_mut() {
-            c.gain = self.gain(c.mask);
-            if c.gain > best {
-                best = c.gain;
+    /// Adds gates until every target is a value of the pool, and returns the gates that the targets need.
+    ///
+    /// A step adds a gate that takes the most pieces off the cuts. With `mix`, one step in four takes a gate that is
+    /// one piece worse, so that the runs differ. Where no gate takes a piece off, the step joins the two widest pieces
+    /// of the longest cut.
+    fn run(mut self, mix: bool, rnd: &mut Random) -> Vec<Gate> {
+        while self.open().next().is_some() {
+            let gates = self.candidates();
+            let gains: Vec<usize> = gates.iter().map(|g| self.gain(g.out)).collect();
+            let best = gains.iter().copied().max().unwrap_or(0);
+            if best == 0 {
+                self.join_widest();
+                continue;
             }
-        }
-        if best == 0 {
-            // Force progress: the two widest pieces of the sum with the most pieces left merge into
-            // one, which takes exactly one piece off that sum.
-            let mut ti: isize = -1;
-            let mut pn = 0;
-            for t in 0..self.j.targets.len() {
-                if !self.done[t] && self.pieces[t].len() > pn {
-                    ti = t as isize;
-                    pn = self.pieces[t].len();
+            let of = |gain| (0..gates.len()).filter(|at| gains[*at] == gain).collect();
+            let mut top: Vec<usize> = of(best);
+            if mix && rnd.below(4) == 0 {
+                let second: Vec<usize> = of(best - 1);
+                if !second.is_empty() {
+                    top = second;
                 }
             }
-            if ti < 0 {
-                return false;
-            }
-            let ti = ti as usize;
-            let mut pc = self.pieces[ti].clone();
-            pc.sort_unstable_by(|&a, &b| {
-                let pa = self.vals[a as usize].count_ones();
-                let pb = self.vals[b as usize].count_ones();
-                pb.cmp(&pa).then(a.cmp(&b))
-            });
-            self.merge(ti, pc[0] as usize, pc[1] as usize);
-            return true;
+            self.add(&gates[top[rnd.below(top.len())]]);
         }
-        let mut top: Vec<usize> = Vec::new();
-        for (i, c) in cands.iter().enumerate() {
-            if c.gain == best {
-                top.push(i);
+        let mut need: HashSet<u64> = self.j.targets.iter().copied().collect();
+        for gate in self.gates.iter().rev() {
+            if need.contains(&gate.out) {
+                need.extend(&gate.ops);
             }
         }
-        if self.mix > 0.0 && rnd.float64() < self.mix {
-            // Now and then take a gate of the tier below the best, so that the runs of a search differ.
-            let mut second: Vec<usize> = Vec::new();
-            for (i, c) in cands.iter().enumerate() {
-                if c.gain + 1 == best {
-                    second.push(i);
-                }
-            }
-            if !second.is_empty() {
-                top = second;
-            }
-        }
-        let p = cands[top[rnd.intn(top.len())]].clone();
-        self.add(p.mask, &p.ops);
-        true
+        self.gates.retain(|gate| need.contains(&gate.out));
+        self.gates
     }
 
-    /// Adds gates until every target of the job stands on its own, and returns the count of gates of the
-    /// run, or -1 when the run cannot finish.
-    fn run(&mut self, rnd: &mut GoRand) -> i32 {
-        let mut n = 0usize;
-        loop {
-            if !self.step(rnd) {
-                if self.n_left != 0 {
-                    return -1;
-                }
-                self.prune();
-                return self.gates.len() as i32;
-            }
-            if n > 6 * self.j.targets.len() + 16 {
-                return -1;
-            }
-            n += 1;
-        }
-    }
-
-    /// Takes the gates no target needs any more off the network. The gate a later gate replaced is not
-    /// worth an instruction, and the network should not be charged for it.
-    fn prune(&mut self) {
-        let mut gate_of: HashMap<u64, usize> = HashMap::new();
-        for (gi, gt) in self.gates.iter().enumerate() {
-            gate_of.entry(gt.out).or_insert(gi);
-        }
-        let mut need: HashSet<u64> = HashSet::new();
-        for &t in &self.j.targets {
-            walk_mask(t, &self.gates, &self.j.val_of, &gate_of, &mut need);
-        }
-        let kept: Vec<CbitGate> = self
-            .gates
-            .iter()
-            .filter(|gt| need.contains(&gt.out))
-            .cloned()
-            .collect();
-        self.gates = kept;
+    fn join_widest(&mut self) {
+        let longest = (0..self.pieces.len())
+            .rev()
+            .max_by_key(|t| self.pieces[*t].len());
+        let t = longest.expect("a target is open");
+        let mut ops = self.subs[t].clone();
+        ops.retain(|m| self.pieces[t].contains(m));
+        ops.sort_by_key(|m| Reverse(m.count_ones()));
+        ops.truncate(2);
+        let out = ops[0] ^ ops[1];
+        self.pieces[t].retain(|m| !ops.contains(m));
+        self.pieces[t].push(out);
+        self.add(&Gate { ops, out });
     }
 }
 
-/// Adds a gate over the pool values `ops`, when their XOR is neither nothing nor a value the search has
-/// already looked at.
-fn push_cand(seen: &mut HashSet<u64>, out: &mut Vec<CbitCand>, vals: &[u64], ops: &[usize]) {
-    let mut m = 0u64;
-    for &o in ops {
-        m ^= vals[o];
-    }
-    if m == 0 || seen.contains(&m) {
-        return;
-    }
-    seen.insert(m);
-    out.push(CbitCand {
-        mask: m,
-        ops: ops.to_vec(),
-        gain: 0,
-    });
-}
-
-/// Marks the set of atoms `m` and the sets behind its operands as needed, walking the gates of the run.
-/// An atom of the job is the end of a walk, because no gate produces it.
-fn walk_mask(
-    m: u64,
-    gates: &[CbitGate],
-    atoms: &HashSet<u64>,
-    gate_of: &HashMap<u64, usize>,
-    need: &mut HashSet<u64>,
-) {
-    if atoms.contains(&m) || need.contains(&m) {
-        return;
-    }
-    let Some(&gi) = gate_of.get(&m) else {
-        return;
-    };
-    need.insert(m);
-    for i in 0..gates[gi].ops.len() {
-        let om = gates[gi].ops[i];
-        walk_mask(om, gates, atoms, gate_of, need);
-    }
-}
-
-/// The gates of a network with a few of them taken out at random, and the count of those that were
-/// taken out.
-fn cbit_drop(gates: &[CbitGate], drop: usize, rnd: &mut GoRand) -> (Vec<CbitGate>, usize) {
-    if gates.is_empty() {
-        return (Vec::new(), 0);
-    }
-    let drop = drop.min(gates.len());
-    let mut doomed = vec![false; gates.len()];
-    for _ in 0..drop {
-        let i = rnd.intn(gates.len());
-        doomed[i] = true;
-    }
-    let kept: Vec<CbitGate> = gates
-        .iter()
-        .enumerate()
-        .filter(|(i, _)| !doomed[*i])
-        .map(|(_, gt)| gt.clone())
-        .collect();
-    let gone = gates.len() - kept.len();
-    (kept, gone)
-}
-
-/// Looks for the network of a shape for the targets of a kind of XOR. The rounds are the starts of the
-/// greedy. Each start is destroyed and rebuilt a number of times. The seed decides every choice the
-/// search makes, so the same seed gives the same network everywhere. The function returns the network it
-/// found beside the network of the greedy pass of the generator. A kernel of the shape is built from
-/// that greedy network when the search found nothing cheaper.
-fn search_net(
-    s: &CbitShape,
-    kind: XorKind,
-    rounds: usize,
-    seed: u64,
-) -> Result<(CbitNet, CbitNet), String> {
-    let greedy = greedy_net(s)?;
-    let coef = gf_encode_matrix(s.shape.inputs, s.shape.outputs)?;
-    let j = CbitJob::new(coef, s.betas.clone());
-    let mut rnd = GoRand::new(seed);
-    let mut best: Option<Vec<CbitGate>> = None;
-    let mut best_count: i64 = -1;
+/// Looks for the network of a shape. Every round starts a run from nothing, and then takes a few gates out of its
+/// result and builds them again, many times. The seed decides every choice.
+fn search_net(s: &CbitShape, kind: XorKind, rounds: u32, seed: u64) -> Result<CbitNet, String> {
+    let j = CbitJob::new(s);
+    let mut rnd = Random(seed);
+    let mut best: Option<Vec<Gate>> = None;
     for round in 0..rounds {
-        let mix = if round > 0 { 0.25 } else { 0.0 };
-        let mut g = CbitGreedy::new(&j, kind, CBIT_SRC_LIM, mix);
-        if g.run(&mut rnd) < 0 {
-            continue;
-        }
-        let mut cur = g.gates.clone();
-        if best_count < 0 || (cur.len() as i64) < best_count {
-            best_count = cur.len() as i64;
-            best = Some(cur.clone());
-        }
-        for _ in 0..CBIT_RUIN_ROUNDS {
-            let drop = 1 + rnd.intn(CBIT_RUIN_MAX);
-            let (split, gone) = cbit_drop(&cur, drop, &mut rnd);
-            if gone == 0 {
-                continue;
-            }
-            let mut c = j.rebuild(&split, kind, CBIT_SRC_LIM, 0.25);
-            if c.run(&mut rnd) < 0 {
-                continue;
-            }
-            if c.gates.len() < cur.len() {
-                cur = c.gates.clone();
+        let mut gates = CbitGreedy::new(&j, kind, &[]).run(round > 0, &mut rnd);
+        for _ in 0..RUINS {
+            let count = (1 + rnd.below(RUIN_MAX)).min(gates.len());
+            let gone: Vec<usize> = (0..count).map(|_| rnd.below(gates.len())).collect();
+            let mut left = gates.clone();
+            let mut at = 0..;
+            left.retain(|_| !gone.contains(&at.next().expect("a range without end")));
+            let rebuilt = CbitGreedy::new(&j, kind, &left).run(true, &mut rnd);
+            if rebuilt.len() < gates.len() {
+                gates = rebuilt;
             }
         }
-        if (cur.len() as i64) < best_count {
-            best_count = cur.len() as i64;
-            best = Some(cur.clone());
+        if best.as_ref().is_none_or(|b| gates.len() < b.len()) {
+            best = Some(gates);
         }
     }
-    let gates =
-        best.ok_or_else(|| format!("the search built no network of {}, want one", s.shape))?;
-    let n = j.net(s, &gates)?;
-    n.check()?;
-    Ok((n, greedy))
+    j.net(s, &best.ok_or("a search takes a round")?)
 }
 
 /// The shapes that the names ask for, and all of them without a name. A name such as `14x2/2` holds the counts and,
@@ -1017,7 +456,7 @@ impl SearchNetCmd {
     /// or another seed therefore never loses a committed network.
     fn search_one(&self, x: &Out, s: &CbitShape, kind: XorKind) -> Result<(), String> {
         let path = net_path(&self.nets, s, kind);
-        let (net, greedy) = search_net(s, kind, self.rounds as usize, self.seed)?;
+        let net = search_net(s, kind, self.rounds, self.seed)?;
         let held = match read_net(&path, s, kind) {
             Err(e) if self.force => {
                 x.plain(&e);
@@ -1027,7 +466,7 @@ impl SearchNetCmd {
         };
         let (bound, from) = match &held {
             Some(held) => (held.cost(), "the file"),
-            None => (greedy.cost(), "the greedy builder"),
+            None => (greedy_net(s)?.cost(), "the greedy builder"),
         };
         let counts = format!(
             "{}: {} XORs and {} multiplies, against {bound} operations of {from}",
@@ -1051,34 +490,6 @@ impl SearchNetCmd {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// The first draws of the default seed in Go. Another draw would make a seed write another network.
-    #[test]
-    fn the_random_source_draws_what_go_draws() {
-        let rand = || GoRand::new(DEFAULT_SEED);
-        let mut r = rand();
-        let draws = [
-            0x86b7_535b_08d8_1184,
-            0xd5c8_8ac0_d229_e36a,
-            0xe4ad_709e_3405_c5e3,
-        ];
-        assert_eq!([(); 3].map(|()| r.uint64()), draws);
-        let mut r = rand();
-        assert_eq!(
-            [(); 12].map(|()| r.intn(4)),
-            [0, 2, 3, 0, 3, 3, 2, 2, 1, 0, 3, 2]
-        );
-        let mut r = rand();
-        assert_eq!(
-            [(); 12].map(|()| r.intn(7)),
-            [3, 5, 6, 2, 2, 2, 4, 3, 0, 1, 4, 1]
-        );
-        let mut r = rand();
-        assert_eq!(
-            [(); 2].map(|()| r.float64()),
-            [0.7289252445921623, 0.2669376473196341]
-        );
-    }
 
     fn named(name: &str, kind: XorKind) -> CbitShape {
         let shapes = shapes_named(&[name.to_string()]).unwrap();
@@ -1109,8 +520,8 @@ mod tests {
             ("12x4/145", XorKind::Ternary, 39),
         ] {
             let s = named(name, kind);
-            let (n, greedy) = search_net(&s, kind, 200, DEFAULT_SEED).unwrap();
-            assert!(n.cost() < greedy.cost(), "{name}");
+            let n = search_net(&s, kind, 200, DEFAULT_SEED).unwrap();
+            assert!(n.cost() < greedy_net(&s).unwrap().cost(), "{name}");
             assert_eq!(n.xors(), xors, "{name}");
             let file = read_net(&net_path(&nets_dir(), &s, kind), &s, kind);
             assert_eq!(n.cost(), file.unwrap().unwrap().cost(), "{name}");
@@ -1121,7 +532,7 @@ mod tests {
     fn one_seed_writes_the_same_network_twice() {
         let s = named("14x2/2", XorKind::Ternary);
         let text = || {
-            let (n, _) = search_net(&s, XorKind::Ternary, 20, DEFAULT_SEED).unwrap();
+            let n = search_net(&s, XorKind::Ternary, 20, DEFAULT_SEED).unwrap();
             net_text(&s, XorKind::Ternary, &n)
         };
         assert_eq!(text(), text());

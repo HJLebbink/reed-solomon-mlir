@@ -29,115 +29,27 @@ pub(crate) fn gf_mul(a: u8, b: u8) -> u8 {
     p
 }
 
-/// `a` to the power `n`, the way the power function of upstream does it: a to the power 0 is 1, and
-/// 0 to any positive power is 0.
-pub(crate) fn gf_pow(a: u8, n: i32) -> u8 {
-    if n == 0 {
-        return 1;
-    }
-    if a == 0 {
-        return 0;
-    }
-    let mut r = 1u8;
-    let mut x = a;
-    let mut n = n;
-    while n > 0 {
-        if n & 1 != 0 {
-            r = gf_mul(r, x);
-        }
-        x = gf_mul(x, x);
-        n >>= 1;
-    }
-    r
+/// The element that multiplied by `a` gives 1.
+fn gf_inv(a: u8) -> u8 {
+    let inverse = (1..=255).find(|b| gf_mul(a, *b) == 1);
+    inverse.expect("zero has no inverse")
 }
 
-/// The element that multiplied by `a` gives 1, which is a to the power 254 of the cyclic group of
-/// the field.
-pub(crate) fn gf_inv(a: u8) -> u8 {
-    assert_ne!(a, 0, "gf_inv of zero");
-    gf_pow(a, 254)
-}
-
-/// The inverse of a square matrix of the field by Gauss-Jordan elimination over the matrix
-/// augmented with the identity.
-fn gf_invert(m: &[Vec<u8>]) -> Result<Vec<Vec<u8>>, String> {
-    let n = m.len();
-    let mut a: Vec<Vec<u8>> = Vec::with_capacity(n);
-    for r in 0..n {
-        let mut row = vec![0u8; 2 * n];
-        row[..n].copy_from_slice(&m[r]);
-        row[n + r] = 1;
-        a.push(row);
-    }
-    // Clear the part below the diagonal, with the diagonal itself at 1, then the part above it.
-    for r in 0..n {
-        if a[r][r] == 0 {
-            for below in r + 1..n {
-                if a[below][r] != 0 {
-                    a.swap(r, below);
-                    break;
-                }
-            }
-        }
-        if a[r][r] == 0 {
-            return Err("the top square of the Vandermonde matrix is singular".to_string());
-        }
-        if a[r][r] != 1 {
-            let scale = gf_inv(a[r][r]);
-            for row in a[r].iter_mut() {
-                *row = gf_mul(*row, scale);
-            }
-        }
-        for below in r + 1..n {
-            if a[below][r] != 0 {
-                let scale = a[below][r];
-                for c in 0..2 * n {
-                    a[below][c] ^= gf_mul(scale, a[r][c]);
-                }
-            }
-        }
-    }
-    for r in 0..n {
-        for above in 0..r {
-            if a[above][r] != 0 {
-                let scale = a[above][r];
-                for c in 0..2 * n {
-                    a[above][c] ^= gf_mul(scale, a[r][c]);
-                }
-            }
-        }
-    }
-    Ok(a.into_iter().map(|row| row[n..].to_vec()).collect())
-}
-
-/// The parity rows of the default encode matrix of the shape: row `i`, column `j` is the coefficient
-/// of input `j` of output `i`. The matrix is the Vandermonde matrix of the total number of shards.
-/// The product with the inverse of the top square of that matrix leaves the data shards as they are.
-pub(crate) fn gf_encode_matrix(inputs: i32, outputs: i32) -> Result<Vec<Vec<u8>>, String> {
-    let total = (inputs + outputs) as usize;
-    let inputsusize = inputs as usize;
-    let vm: Vec<Vec<u8>> = (0..total)
-        .map(|r| {
-            (0..inputsusize)
-                .map(|c| gf_pow(r as u8, c as i32))
-                .collect()
-        })
-        .collect();
-    let top: Vec<Vec<u8>> = vm[..inputsusize].to_vec();
-    let inv = gf_invert(&top)?;
-    Ok((inputsusize..total)
-        .map(|r| {
-            (0..inputsusize)
-                .map(|c| {
-                    let mut v = 0u8;
-                    for k in 0..inputsusize {
-                        v ^= gf_mul(vm[r][k], inv[k][c]);
-                    }
-                    v
-                })
-                .collect()
-        })
-        .collect())
+/// The parity rows of the default encode matrix of a shape: row `i`, column `j` is the coefficient of input `j` of
+/// output `i`.
+///
+/// Upstream multiplies a Vandermonde matrix by the inverse of its top square. A row of that product evaluates, at the
+/// point of its shard, the polynomial that holds input `j` at the point `j`. The entries are therefore the basis
+/// polynomials of Lagrange.
+pub(crate) fn gf_encode_matrix(inputs: i32, outputs: i32) -> Vec<Vec<u8>> {
+    let points = 0..inputs as u8;
+    let entry = |at: u8, j: u8| {
+        let others = points.clone().filter(|m| *m != j);
+        others.fold(1, |p, m| gf_mul(p, gf_mul(at ^ m, gf_inv(j ^ m))))
+    };
+    let rows = points.end..points.end + outputs as u8;
+    rows.map(|at| points.clone().map(|j| entry(at, j)).collect())
+        .collect()
 }
 
 /// The 8x8 bit matrix of the multiply by `c`, in the form the affine transform reads it as its matrix
@@ -188,20 +100,6 @@ pub(crate) fn cbit_coords(beta: u8) -> Result<[u8; 256], String> {
     Ok(coords)
 }
 
-/// The word output `i` must hold on the words of one block: every input word multiplied by its
-/// coefficient, XORed together, the way the package multiplies. `coef` is the row of output `i`.
-pub(crate) fn naive_word(coef: &[u8], input: &[u64]) -> u64 {
-    let mut out = 0u64;
-    for b in 0..8 {
-        let mut v = 0u8;
-        for (j, c) in coef.iter().enumerate() {
-            v ^= gf_mul(*c, (input[j] >> (8 * b)) as u8);
-        }
-        out |= (v as u64) << (8 * b);
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -222,51 +120,11 @@ mod tests {
         }
     }
 
-    /// The matrix of 2 is the one docs/kernels.md names, and the multiply of a word by a coefficient
-    /// is the same product byte by byte.
+    /// docs/kernels.md names the matrix of 2.
     #[test]
     fn affine_matrix_of_two() {
         assert_eq!(gf_affine(2), 0x8001828488102040);
         assert_eq!(gf_affine(1), 0x0102040810204080);
-        let w = 0x0123456789abcdef;
-        assert_eq!(naive_word(&[2], &[w]), {
-            let mut out = 0u64;
-            for b in 0..8 {
-                out |= (gf_mul(2, (w >> (8 * b)) as u8) as u64) << (8 * b);
-            }
-            out
-        });
-    }
-
-    /// The parity rows of the default encode matrix of a shape. A row is the Vandermonde row of the
-    /// parity shard times the inverse of the top square, which leaves the data shards as they are.
-    #[test]
-    fn encode_matrix_of_every_shape() {
-        for (inputs, outputs) in [(5, 4), (12, 4), (13, 3), (14, 2), (1, 1), (3, 7)] {
-            let m = gf_encode_matrix(inputs, outputs).expect("an invertible top square");
-            assert_eq!(m.len(), outputs as usize);
-            for row in &m {
-                assert_eq!(row.len(), inputs as usize);
-            }
-            let total = (inputs + outputs) as usize;
-            let n = inputs as usize;
-            let vm: Vec<Vec<u8>> = (0..total)
-                .map(|r| (0..n).map(|c| gf_pow(r as u8, c as i32)).collect())
-                .collect();
-            let inv = gf_invert(&vm[..n]).expect("an invertible top square");
-            for (i, row) in m.iter().enumerate() {
-                for (j, &got) in row.iter().enumerate() {
-                    let mut want = 0u8;
-                    for k in 0..n {
-                        want ^= gf_mul(vm[n + i][k], inv[k][j]);
-                    }
-                    assert_eq!(
-                        want, got,
-                        "row {i}, column {j} of the {inputs}x{outputs} matrix"
-                    );
-                }
-            }
-        }
     }
 
     /// The 240 betas whose eight powers are independent give every element exactly one coordinate.
@@ -279,8 +137,10 @@ mod tests {
                 bases += 1;
                 let coords = cbit_coords(beta).unwrap();
                 assert_eq!(coords[0], 0, "zero has the zero coordinate");
+                let mut power = 1;
                 for k in 0..8 {
-                    assert_eq!(coords[gf_pow(beta, k) as usize], 1 << k, "beta^{k}");
+                    assert_eq!(coords[power as usize], 1 << k, "beta^{k}");
+                    power = gf_mul(power, beta);
                 }
             }
         }

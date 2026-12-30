@@ -1,18 +1,14 @@
 package reedsolomon
 
 import (
-	"errors"
-	"fmt"
 	"reflect"
 	"sync"
 	"testing"
 )
 
 // This file covers the work allocator of the two Leopard codecs. The file covers the scratch a call
-// transforms in and the allocator that hands that scratch out. The file covers what a codec answers when
-// an allocator of its own breaks the contract of that interface. The record file of the route holds the
-// answers of both packages for the broken allocators of its cases. The tests here cover the calls of a
-// codec beside those records, and the allocator that a codec of no option keeps for itself.
+// transforms in and the allocator that hands that scratch out. The records of
+// leopard_api_shared_test.go cover an allocator that breaks the contract of that interface.
 
 // leoProbeAsks is one call of [WorkAllocator.Get] and what it asked for.
 type leoProbeAsks struct {
@@ -29,34 +25,16 @@ type leoProbeAllocator struct {
 	puts   int
 	posted [][]uintptr // the buffers of every list that came back, by their memory
 	given  map[uintptr]bool
-	broken byte
 }
 
-// The ways the probe breaks the contract of [WorkAllocator].
-const (
-	leoProbeHonest byte = iota
-	leoProbeNoBuffers
-	leoProbeShortList
-	leoProbeShortBuffer
-)
-
-// Get answers with the buffers of a call, or with the list that breaks the contract of the interface.
+// Get answers with the buffers of a call.
 func (a *leoProbeAllocator) Get(n, size int) [][]byte {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.gets = append(a.gets, leoProbeAsks{n: n, size: size})
-	switch a.broken {
-	case leoProbeNoBuffers:
-		return nil
-	case leoProbeShortList:
-		n--
-	}
 	work := make([][]byte, n)
 	for i := range work {
 		work[i] = make([]byte, size)
-		if a.broken == leoProbeShortBuffer && i == 2 {
-			work[i] = work[i][:size/2]
-		}
 	}
 	return work
 }
@@ -143,71 +121,6 @@ func TestLeopardCodecsTakeTheirScratchFromTheAllocatorNamedByAnOption(t *testing
 		}
 		if reason := alloc.balanced(); reason != "" {
 			t.Errorf("%s: %s (%d gets, %d puts)", shape.name, reason, len(alloc.gets), alloc.puts)
-		}
-	}
-}
-
-// TestLeopardCodecsReportABrokenAllocator checks what each Leopard codec answers for an allocator that
-// does not keep the contract of the interface. Three breaks are tested: a list of buffers too few, no list
-// at all, and a buffer too short for the width it was asked to hold.
-//
-// The invariant: both break reports are [ErrInvalidInput], and each report names the answer of the
-// allocator beside the count the call needed. A transform writes every byte of the buffers it is given.
-// The transform cannot carry on inside a buffer that is shorter than the chunk.
-func TestLeopardCodecsReportABrokenAllocator(t *testing.T) {
-	const size = 4096
-	kinds := []struct {
-		broken byte
-		want   func(ask leoProbeAsks) string
-	}{
-		{leoProbeNoBuffers, func(ask leoProbeAsks) string {
-			return fmt.Sprintf("invalid input: WorkAllocator returned 0 buffers, need %d", ask.n)
-		}},
-		{leoProbeShortList, func(ask leoProbeAsks) string {
-			return fmt.Sprintf("invalid input: WorkAllocator returned %d buffers, need %d", ask.n-1, ask.n)
-		}},
-		{leoProbeShortBuffer, func(ask leoProbeAsks) string {
-			return fmt.Sprintf("invalid input: WorkAllocator buffer 2 has %d bytes, need %d",
-				ask.size/2, ask.size)
-		}},
-	}
-	for _, shape := range leoProbeShapes {
-		for _, kind := range kinds {
-			for _, rebuild := range []bool{false, true} {
-				name := "Encode"
-				if rebuild {
-					name = "Reconstruct"
-				}
-				alloc := &leoProbeAllocator{broken: kind.broken}
-				enc := mustNew(t, shape.data, shape.parity, append(shape.opts, WithWorkAllocator(alloc))...)
-				shards := block(shape.data, shape.parity, size, &xorshift{1})
-				var err error
-				if rebuild {
-					for _, shard := range []int{1, shape.data, shape.data + shape.parity - 1} {
-						shards[shard] = nil
-					}
-					err = enc.Reconstruct(shards)
-				} else {
-					err = enc.Encode(shards)
-				}
-				if !errors.Is(err, ErrInvalidInput) {
-					t.Errorf("%s of %s with a broken allocator answered %v, want ErrInvalidInput",
-						name, shape.name, err)
-					continue
-				}
-				if len(alloc.gets) == 0 {
-					t.Errorf("%s of %s answered an allocator error without asking it for scratch",
-						name, shape.name)
-					continue
-				}
-				// The message names what the allocator answered with beside what the call needed, both
-				// of them counts that follow from the ask the call made.
-				ask := alloc.gets[len(alloc.gets)-1]
-				if want := kind.want(ask); err.Error() != want {
-					t.Errorf("%s of %s with a broken allocator answered %q, want %q",
-						name, shape.name, err.Error(), want)
-				}
-			}
 		}
 	}
 }

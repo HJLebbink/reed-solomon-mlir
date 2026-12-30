@@ -7,7 +7,6 @@
 | ------------ | ----------------------------------------------------------------------------- |
 | `lower`      | writes the generated files of the Go package and of the Rust crate            |
 | `test`       | runs the checks that [testing.md](testing.md) lists                           |
-| `vectors`    | writes the vector file of the Rust crate again, from upstream                 |
 | `bench`      | times the benchmarks of `go/` against another tree or against upstream        |
 | `search`     | finds the fastest kernel variant per shape: `gen`, `pick` and `clean`         |
 | `search net` | searches the XOR networks in `kernels/nets/`, as [nets.md](nets.md) describes |
@@ -23,15 +22,6 @@ steps and lists the files.
 
 The files of the crate always go into `rust/reedsolomon/src/` of this repository, also with `--out`.
 
-## `vectors`
-
-`vectors` writes `rust/reedsolomon/testdata/vectors.bin` again. The file holds what upstream computes
-at the commit that the tool pins, so every run writes the same bytes. The command copies upstream,
-adds the writer `rust/reedsolomon/testdata/rs_vectors_test.go` to the copy and runs it there.
-
-The go command downloads upstream. On a machine without network, `--package <dir>` names a local copy
-at the pinned commit. The command writes nothing into that directory.
-
 ## `bench`
 
 `bench` builds one test binary per tree and runs the two in turn. It prints the median, the slowest
@@ -41,7 +31,9 @@ and the fastest run of every benchmark.
     cargo xtask bench --base upstream --filter BenchmarkBlock --count 10 --cpu 8
     cargo xtask bench --base upstream --grid --count 10 --cpu 8
 
-`--base upstream` takes a copy of upstream, as `vectors` makes it. The command adds
+`--base upstream` takes a writable copy of upstream at the commit that `rust/xtask/src/upstream.rs`
+pins. The go command downloads it. On a machine without network, `--package <dir>` names a local copy.
+The command adds
 `go/block_test.go`, `go/api_bench_test.go` and `go/isa_bench_test.go` to the copy. These files call
 only the API that both packages share.
 
@@ -89,7 +81,7 @@ shape, because such a kernel codes one matrix only.
 
 ## Requirements
 
-`lower` needs `mlir-opt`, `mlir-translate`, `opt`, `llc`, `llvm-mc` and `llvm-objdump`. `search gen`
+`lower` needs `mlir-opt`, `mlir-translate`, `opt`, `llc`, `llvm-mc`, `llvm-objcopy` and `llvm-objdump`. `search gen`
 also needs `llvm-mca`. LLVM 23.1.6 and 23.1.7 write the committed bytes. Another version may write
 other bytes, and `lower --check` then fails.
 

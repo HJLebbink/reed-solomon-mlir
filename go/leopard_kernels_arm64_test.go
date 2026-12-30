@@ -1,4 +1,4 @@
-//go:build !appengine && !noasm && !gccgo && !nopshufb && !nogen && gc && arm64
+//go:build !noasm && !nogen && !nopshufb && gc
 
 package reedsolomon
 
@@ -6,7 +6,7 @@ package reedsolomon
 // CPU. The CPU picks between the set that folds three registers with the SHA3 extension and the set of
 // the plain binary XOR. No instruction set option changes that choice, as in upstream.
 func leoExpectedSet(isaMask) string {
-	if cpuSHA3 {
+	if cpuISA.runs(isaSHA3) {
 		return "leoNeon"
 	}
 	return "leoNeonNoSHA3"

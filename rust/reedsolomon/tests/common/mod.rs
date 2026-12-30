@@ -44,6 +44,18 @@ impl Rand {
         bytes
     }
 
+    /// Draws `count` different numbers below `total`, which are the lost shards of a block.
+    pub fn distinct(&mut self, count: usize, total: usize) -> Vec<usize> {
+        let mut drawn = Vec::new();
+        while drawn.len() < count {
+            let candidate = (self.next_u64() % total as u64) as usize;
+            if !drawn.contains(&candidate) {
+                drawn.push(candidate);
+            }
+        }
+        drawn
+    }
+
     /// Draws `count` shards of `size` bytes.
     pub fn shards(&mut self, count: usize, size: usize) -> Vec<Vec<u8>> {
         (0..count).map(|_| self.bytes(size)).collect()

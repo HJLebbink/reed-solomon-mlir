@@ -1,16 +1,4 @@
-// The shared half of the option comparison. Two tests compile this file: the replay test in
-// options_replay_test.go and the writer in testdata/rs_options_writer_test.go. The writer runs
-// inside a copy of the upstream package and records what that package answers. The replay rebuilds
-// the same calls in this package and compares the answers. What a call needs follows from the case
-// and the generator below: the options, the shape, the shard size and the bytes of every input
-// shard. The record file therefore holds only the answers.
-//
-// The cases cover the parity a call writes, the shards a rebuild writes back, and the error of a
-// call the package refused. The options of a record name the matrix and the work of the call, which
-// is what the two packages can disagree on.
-//
-// The writer copies this file and record_shared_test.go into the upstream package, so the file uses
-// only names that both packages define and names that upstream does not use.
+// The records of the calls under the matrix, goroutine and split options of New. record_shared_test.go says how this file runs.
 
 package reedsolomon
 
@@ -19,13 +7,12 @@ import (
 	"flag"
 	"fmt"
 	"slices"
+	"testing"
 )
 
-// rsOptOut is the path of the record file: the file that the writer half writes and the replay half
-// reads when it is named. A plain go test names no file, which makes the writer skip and the replay
-// take the file committed next to the replay test.
+// rsOptOut names the record file that a run writes. Without it, the run compares the committed file.
 var rsOptOut = flag.String("rs-options", "",
-	"the path of the option record file, which the writer writes and the replay reads")
+	"the path of the option record file to write")
 
 // rsOptMagic starts the record file, so that a reader can tell it from any other file.
 const rsOptMagic = "RSOPT001"
@@ -540,4 +527,67 @@ func rsOptErrName(code int) string {
 		return rsOptErrTexts[i]
 	}
 	return recordErrName(rsOptErrs, code)
+}
+
+// TestRSOptionsRecords makes every call of the option table and compares the answers with those of upstream: the error
+// of New and of every method, the parity a call wrote, the shards a rebuild wrote back, and the answer of Verify.
+func TestRSOptionsRecords(t *testing.T) {
+	w := &recordWriter{}
+	w.bytes([]byte(rsOptMagic))
+	rsOptSweep(func(c rsOptCase) bool {
+		rsOptWriteRecord(w, c, rsOptRun(c))
+		return true
+	})
+	w.finish(t, *rsOptOut, "testdata/rs_options.bin")
+}
+
+// rsOptWriteRecord writes one case: what it was, and what the package answered. A call that returned an
+// error stores the length of every shard of its list and nothing else, because what the record of a
+// refused call pins is the error.
+func rsOptWriteRecord(w *recordWriter, c rsOptCase, res rsOptResult) {
+	w.begin(c.name())
+	w.u8(c.method)
+	w.u8(byte(c.set))
+	w.u16(c.data)
+	w.u16(c.parity)
+	w.u32(c.size)
+	w.u8(byte(c.defect))
+	code := rsOptErrCode(res.err)
+	w.u8(byte(code))
+	if code == rsOptErrOther {
+		w.blob([]byte(res.err.Error()))
+	}
+	w.flag(res.err == nil && res.ok)
+	w.u16(len(res.shards))
+	for _, shard := range res.shards {
+		rsOptWriteShard(w, shard, res.err == nil)
+	}
+	w.count("set: " + rsOptSets[c.set].name)
+	w.count(rsOptMethodNames[c.method-1])
+	w.count("error: " + rsOptErrName(code))
+}
+
+// rsOptWriteShard writes the value of one shard of the list a call left behind.
+func rsOptWriteShard(w *recordWriter, shard []byte, withBytes bool) {
+	if shard == nil {
+		w.u8(rsOptTagNil)
+		return
+	}
+	w.u8(rsOptTagShard)
+	flags := byte(0)
+	if len(shard) == 0 {
+		flags |= rsOptFlagAbsent
+	}
+	if withBytes && len(shard) <= recordInlineLimit {
+		flags |= rsOptFlagBytes
+	}
+	w.u8(flags)
+	w.u32(len(shard))
+	if flags&rsOptFlagBytes != 0 {
+		w.bytes(shard)
+		return
+	}
+	if flags&rsOptFlagAbsent == 0 && withBytes {
+		w.bytes(recordDigest(shard))
+	}
 }

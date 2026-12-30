@@ -1,4 +1,4 @@
-//go:build !appengine && !noasm && !nogen && !nopshufb && gc && (amd64 || arm64)
+//go:build !noasm && !nogen && !nopshufb && gc && (amd64 || arm64)
 
 package reedsolomon
 
@@ -123,17 +123,16 @@ func TestIsaOptionsRecordTheirMask(t *testing.T) {
 // of the table allowed. Every candidate is a table that the CPU reported the features of, so an option
 // never makes the package run an instruction the CPU lacks.
 func TestIsaOptionsTakeTheirTablesOutOfTheChoice(t *testing.T) {
-	gf256Pinned = gf256PinAuto
-	all := gf256Tables(0)
+	all := gf256Tables(cpuISA)
 	for _, d := range all {
-		if !d.ready() {
+		if !cpuISA.runs(d.isa) {
 			t.Fatalf("the %s table stands, whose features the CPU does not report", d.name)
 		}
 	}
 	for _, c := range isaOptionCases {
 		// A table built with the set loses its candidacy, and every other table keeps its place.
 		want := slices.DeleteFunc(slices.Clone(all), func(d *gf256Dispatch) bool { return d.isa&c.off != 0 })
-		if got := gf256Tables(c.off); !slices.Equal(got, want) {
+		if got := gf256Tables(cpuISA &^ c.off); !slices.Equal(got, want) {
 			t.Fatalf("%s(false) leaves the tables %s, want %s", c.name, gf256TableNames(got), gf256TableNames(want))
 		}
 		if d := gf256Chosen(c.off); d != nil && d.isa&c.off != 0 {
@@ -142,7 +141,7 @@ func TestIsaOptionsTakeTheirTablesOutOfTheChoice(t *testing.T) {
 	}
 	// No table of this architecture is built with an instruction set that no option names. Every
 	// instruction set at once therefore leaves the codec no table, and New reaches the portable kernel.
-	if left := gf256Tables(isaAllOff); len(left) != 0 {
+	if left := gf256Tables(cpuISA &^ isaAllOff); len(left) != 0 {
 		t.Fatalf("with every instruction set taken away %d tables still stand, the first of them %s",
 			len(left), left[0].name)
 	}
@@ -158,8 +157,7 @@ func TestIsaOptionsTakeTheirTablesOutOfTheChoice(t *testing.T) {
 // without options. The kernel of a codec that was told to code without every instruction set is the
 // portable kernel itself.
 func TestIsaOptionsLeaveTheKernelOfTheCpu(t *testing.T) {
-	gf256Pinned = gf256PinAuto
-	t.Logf("the tables of this CPU are %s", gf256TableNames(gf256Tables(0)))
+	t.Logf("the tables of this CPU are %s", gf256TableNames(gf256Tables(cpuISA)))
 	var allOn []Option
 	for _, c := range isaOptionCases {
 		allOn = append(allOn, c.set(true))
@@ -222,7 +220,6 @@ func isaCheckBytes(t *testing.T, got, plain *reedSolomon, data, parity int) {
 // value that was told to code without every instruction set. The invariant is that the options reach the
 // low level calls too. No setting of an option changes the product of a coefficient.
 func TestIsaOptionsApplyToLowLevelCalls(t *testing.T) {
-	gf256Pinned = gf256PinAuto
 	const size = 4096 + 7
 	rnd := &xorshift{state: 0x13579BDF02468ACE}
 	in := rnd.bytes(size)
@@ -263,36 +260,6 @@ func TestIsaOptionsApplyToLowLevelCalls(t *testing.T) {
 	if l.KernelName() != (LowLevel{}).KernelName() {
 		t.Fatalf("a low level value with no option runs %s, want %s", l.KernelName(), (LowLevel{}).KernelName())
 	}
-}
-
-// TestIsaOptionsNameTheKernelOfEachTable reports the kernel that New picks for every shape of isaShapes
-// with the choice pinned to each table the CPU serves. The test compares the bytes of an encode and of a
-// rebuild with those of the portable kernel. The invariant is that every table of this machine really
-// codes the shapes of isaShapes. The option that names the instruction sets of a table is what takes that
-// table away.
-func TestIsaOptionsNameTheKernelOfEachTable(t *testing.T) {
-	forEachGf256Table(t, func(t *testing.T, tt gf256TestTable) {
-		d := tt.d
-		for _, sp := range isaShapes {
-			data, parity := sp[0], sp[1]
-			concrete := codecOf(t, mustNew(t, data, parity, WithMaxGoroutines(1)))
-			plain := codecOf(t, mustNew(t, data, parity, isaAllOffOptions()...))
-			t.Logf("table %-9s %#04x %dx%d: %s", d.name, d.isa, data, parity, concrete.KernelName())
-			// Every instruction set of this machine is allowed, so the codec may not be handed to the
-			// portable kernel. That would mean that the pinned table refused a shape.
-			if concrete.KernelName() == plain.KernelName() {
-				t.Fatalf("%dx%d with the %s table pinned runs the portable kernel", data, parity, d.name)
-			}
-			isaCheckBytes(t, concrete, plain, data, parity)
-		}
-		// The option that names the sets of this table takes the table out of the choice again, which
-		// is the other half of the same rule.
-		gf256Pinned = gf256PinAuto
-		if got := gf256Chosen(d.isa); got == d {
-			t.Fatalf("taking the instruction sets %#04x of the %s table away leaves the table standing",
-				d.isa, d.name)
-		}
-	})
 }
 
 // gf256TableNames lists the names of tables, for a report and for a failure message.

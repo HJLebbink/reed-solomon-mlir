@@ -49,21 +49,41 @@ pub(crate) fn assemble(
         &source,
     ];
     llvm.tool("llvm-mc", &args, &[])?;
-    let bytes = fs::read(&object).map_err(|e| format!("{object_name}: {e}"))?;
-    let (text, len) = text_of(&bytes)?;
+    let binary = stem.with_extension("bin");
+    let args = ["-O", "binary", "-j", ".text", &object_name];
+    llvm.tool(
+        "llvm-objcopy",
+        &[&args[..], &[&binary.to_string_lossy()]].concat(),
+        &[],
+    )?;
+    let text = fs::read(&binary).map_err(|e| format!("{}: {e}", binary.display()))?;
 
-    let mut args = vec!["-d", "--no-show-raw-insn"];
+    let mut args = vec!["-dr", "--no-show-raw-insn"];
     if !t.arm() {
         args.push("-Mintel");
     }
     args.push(&object_name);
     let listing = llvm.tool("llvm-objdump", &args, &[])?;
-    let insns = String::from_utf8_lossy(&listing)
-        .lines()
-        .filter_map(instruction)
-        .filter(|insn| insn.addr < len)
-        .collect();
+    let (len, insns) = instructions(&String::from_utf8_lossy(&listing), text.len())?;
     Ok((text, len, insns))
+}
+
+/// Reads a listing of `llvm-objdump -dr`: the bytes of the code, and its instructions. The listing names the label
+/// between the code and the pool only where a pool follows it. A kernel is copied as bytes, so an object that needs a
+/// relocation is an error.
+fn instructions(listing: &str, bytes: usize) -> Result<(usize, Vec<Insn>), String> {
+    if let Some(line) = listing.lines().find(|l| l.contains(":  R_")) {
+        return Err(format!(
+            "the kernel reaches outside its own bytes, by the relocation {}",
+            line.trim()
+        ));
+    }
+    let label = format!(" <{END_LABEL}>:");
+    let end = listing.lines().find_map(|l| l.strip_suffix(&label));
+    let len = end.map_or(Ok(bytes), |n| usize::from_str_radix(n, 16));
+    let len = len.map_err(|e| e.to_string())?;
+    let insns = listing.lines().filter_map(instruction);
+    Ok((len, insns.filter(|insn| insn.addr < len).collect()))
 }
 
 /// Reads a line such as `   12:  vmovdqu64  zmm0, zmmword ptr [rsp]`.
@@ -74,48 +94,6 @@ fn instruction(line: &str) -> Option<Insn> {
         addr: usize::from_str_radix(addr.trim(), 16).ok()?,
         text: words.join(" "),
     })
-}
-
-/// Returns the bytes of the section `.text` of a 64-bit ELF object and the value of `END_LABEL`. A kernel is copied
-/// as bytes, so an object that needs a relocation is an error.
-fn text_of(object: &[u8]) -> Result<(Vec<u8>, usize), String> {
-    const SYMBOL_TABLE: u64 = 2;
-    let int = |at: usize, width: usize| -> Option<u64> {
-        let bytes = object.get(at..at + width)?;
-        Some(bytes.iter().rev().fold(0, |n, b| n << 8 | u64::from(*b)))
-    };
-    let name = |table: usize, at: u64| -> Option<&[u8]> {
-        object.get(table + at as usize..)?.split(|b| *b == 0).next()
-    };
-    let read = || {
-        let headers = int(0x28, 8)? as usize;
-        let header = |i: u64| headers + 64 * i as usize;
-        let start = |i: u64| Some(int(header(i) + 0x18, 8)? as usize);
-        let size = |i: u64| Some(int(header(i) + 0x20, 8)? as usize);
-        let names = start(int(0x3e, 2)?)?;
-        let (mut text, mut end, mut relocated) = (None, None, false);
-        for i in 0..int(0x3c, 2)? {
-            let section = name(names, int(header(i), 4)?)?;
-            relocated |= section.starts_with(b".rel") && size(i)? > 0;
-            if section == b".text" {
-                text = object.get(start(i)?..start(i)? + size(i)?);
-            }
-            if int(header(i) + 4, 4)? == SYMBOL_TABLE {
-                let strings = start(int(header(i) + 0x28, 4)?)?;
-                for symbol in (start(i)?..start(i)? + size(i)?).step_by(24) {
-                    if name(strings, int(symbol, 4)?)? == END_LABEL.as_bytes() {
-                        end = int(symbol + 8, 8);
-                    }
-                }
-            }
-        }
-        Some((text?.to_vec(), end? as usize, relocated))
-    };
-    let (text, end, relocated) = read().ok_or("llvm-mc wrote no object with a .text")?;
-    if relocated {
-        return Err("the kernel needs a relocation, so it reaches outside its own bytes".into());
-    }
-    Ok((text, end))
 }
 
 /// Fails when an arm64 kernel names R28 or changes one of X18 to X30 without a save and a restore.
@@ -315,51 +293,16 @@ mod tests {
     use super::*;
     use crate::kernels::{GFNI512, NEON};
 
-    /// An ELF object with the sections and with a symbol table that puts `END_LABEL` at byte 4.
-    fn object(sections: &[(&str, &[u8])]) -> Vec<u8> {
-        let mut symbols = vec![0; 24];
-        symbols.extend([1u32.to_le_bytes(), [0; 4]].concat());
-        symbols.extend(4u64.to_le_bytes());
-        symbols.extend([0; 8]);
-        let label = format!("\0{END_LABEL}\0");
-        let mut all = vec![(".strtab", label.as_bytes()), (".symtab", &symbols)];
-        all.extend(sections);
-        let mut names = vec![0];
-        let mut data = vec![0; 64];
-        let mut headers = vec![0; 64];
-        let mut add = |name: &str, bytes: &[u8], names: &mut Vec<u8>| {
-            let kind = u32::from(name == ".symtab") * 2;
-            headers.extend((names.len() as u32).to_le_bytes());
-            headers.extend(kind.to_le_bytes());
-            headers.extend([0; 16]);
-            headers.extend((data.len() as u64).to_le_bytes());
-            headers.extend((bytes.len() as u64).to_le_bytes());
-            headers.extend(1u32.to_le_bytes()); // the string table of the symbols
-            headers.extend([0; 20]);
-            names.extend(format!("{name}\0").bytes());
-            data.extend(bytes);
-        };
-        for (name, bytes) in &all {
-            add(name, bytes, &mut names);
-        }
-        let mut held = names.clone();
-        held.extend(b".shstrtab\0");
-        add(".shstrtab", &held, &mut names);
-        let at = data.len() as u64;
-        data[0x28..0x30].copy_from_slice(&at.to_le_bytes());
-        data[0x3c..0x3e].copy_from_slice(&(all.len() as u16 + 2).to_le_bytes());
-        data[0x3e..0x40].copy_from_slice(&(all.len() as u16 + 1).to_le_bytes());
-        data.extend(headers);
-        data
-    }
-
     #[test]
-    fn an_object_with_a_relocation_is_refused() {
-        let text: &[u8] = &[0x90, 0xf4, 0x48, 0x8b, 0x04, 0x25];
-        assert_eq!(text_of(&object(&[(".text", text)])), Ok((text.to_vec(), 4)));
-        let relocated = object(&[(".text", text), (".rela.text", &[0; 24])]);
-        assert!(text_of(&relocated).unwrap_err().contains("relocation"));
-        assert!(text_of(b"no object").is_err());
+    fn a_listing_gives_its_code_and_refuses_a_relocation() {
+        let code = "0000000000000000 <.text>:\n       0:      \tnop\n       1:      \tret\n";
+        let pool = format!("{code}\n0000000000000002 <{END_LABEL}>:\n       2:      \tnop\n");
+        for (listing, bytes) in [(code, 2), (&pool, 3)] {
+            let (len, insns) = instructions(listing, bytes).unwrap();
+            assert_eq!((len, insns.len(), insns[1].text.as_str()), (2, 2, "ret"));
+        }
+        let relocated = format!("{pool}\t\t0000000000000002:  R_X86_64_64\tfoo\n");
+        assert!(instructions(&relocated, 3).is_err());
     }
 
     fn check(code: &str) -> Result<(), String> {

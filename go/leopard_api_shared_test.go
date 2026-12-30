@@ -1,25 +1,16 @@
-// The shared half of the Leopard API comparison: the tables of cases, the generator that draws
-// their bytes, and the calls that answer the fields of a record. Two tests compile this file: the
-// replay test in leopard_api_replay_test.go and the writer in testdata/leopard_api_writer_test.go.
-// The writer runs inside a copy of the upstream package and records what that package answers. The
-// replay rebuilds the same calls in this package and compares the answers. Every case names its
-// inputs by the tables and the generator below, so the record file holds only the answers.
-//
-// The writer copies this file and record_shared_test.go into the upstream package, so the file uses
-// only the exported API and names that upstream does not use.
+// The records of the API of the two Leopard codecs. record_shared_test.go says how this file runs.
 
 package reedsolomon
 
 import (
 	"flag"
 	"fmt"
+	"testing"
 )
 
-// leoAPIOut is the path of the record file: the file that the writer half writes and the replay half
-// reads when it is named. A plain go test leaves it empty, and the replay then takes the file committed
-// next to it.
+// leoAPIOut names the record file that a run writes. Without it, the run compares the committed file.
 var leoAPIOut = flag.String("leopard-api", "",
-	"the path of the Leopard API record file, which the writer writes and the replay reads")
+	"the path of the Leopard API record file to write")
 
 // leoAPIMagic starts the record file, so that a reader can tell it from any other file.
 const leoAPIMagic = "LEOAPI01"
@@ -113,7 +104,7 @@ var leoAPIRouteShapes = append([][2]int{
 const leoAPIIntBits = 32 << (^uint(0) >> 63)
 
 // leoAPIWideShapes are the route shapes whose counts only an int of 64 bits holds. On a build whose int
-// has 32 bits, their counts are 0 and the replay skips their records, so the test still compiles there.
+// has 32 bits, their counts are 0 and the test does not run, but it still compiles there.
 var leoAPIWideShapes = [...][2]int{
 	{(1 << 40) * (leoAPIIntBits / 64), (1 << 40) * (leoAPIIntBits / 64)},
 	{(1<<63 - 8) * (leoAPIIntBits / 64), 8},
@@ -602,5 +593,46 @@ func leoAPIFill(seed uint64, p []byte) {
 	r := splitmix{state: seed}
 	for i := range p {
 		p[i] = byte(r.next() >> 24)
+	}
+}
+
+// TestLeopardAPIRecords makes every call of the tables and compares the answers with those of upstream. An int of 32
+// bits cannot hold the shard counts of leoAPIWideShapes.
+func TestLeopardAPIRecords(t *testing.T) {
+	if leoAPIIntBits < 64 {
+		t.Skip("an int of this build cannot hold the shard counts of every record")
+	}
+	w := &recordWriter{}
+	w.bytes([]byte(leoAPIMagic))
+	leoAPISweep(func(c leoAPICase) bool {
+		fields, err := leoAPIRun(c)
+		w.begin(c.name())
+		w.u8(c.kind)
+		w.u32(c.i)
+		w.u32(c.j)
+		w.u32(len(fields))
+		for _, f := range fields {
+			leoAPIWriteField(w, f)
+		}
+		w.count(leoKindNames[c.kind])
+		w.count("error: " + recordErrName(recordErrs, recordErrCode(recordErrs, err)))
+		return true
+	})
+	w.finish(t, *leoAPIOut, "testdata/leopard_api.bin")
+}
+
+// leoAPIWriteField writes one answer behind the tag that says what it is.
+func leoAPIWriteField(w *recordWriter, f leoAPIField) {
+	switch {
+	case !f.isBytes:
+		w.u8(leoFieldNum)
+		w.u64(f.num)
+	case len(f.bytes) <= recordInlineLimit:
+		w.u8(leoFieldBytes)
+		w.u32(len(f.bytes))
+		w.bytes(f.bytes)
+	default:
+		w.u8(leoFieldDigest)
+		w.bytes(recordDigest(f.bytes))
 	}
 }

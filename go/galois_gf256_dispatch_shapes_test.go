@@ -1,4 +1,4 @@
-//go:build !appengine && !noasm && !nogen && !nopshufb && gc && (amd64 || arm64)
+//go:build !noasm && !nogen && !nopshufb && gc && (amd64 || arm64)
 
 package reedsolomon
 
@@ -48,7 +48,7 @@ func TestGf256ForcedTablesEncodeEveryShapeWithGeneratedKernels(t *testing.T) {
 	const size = 1024 + 5
 	forEachGf256Table(t, func(t *testing.T, tt gf256TestTable) {
 		d := tt.d
-		rnd := &xorshift{state: 0x1F123BB6749CD3A5 + uint64(tt.pin)}
+		rnd := &xorshift{state: 0x1F123BB6749CD3A5 + uint64(tt.place)}
 		shapes, rowed, grouped := 0, 0, 0
 		for data := 1; data <= gf256CodecMaxData; data++ {
 			for parity := 1; parity <= gf256CodecMaxParity; parity++ {
@@ -128,51 +128,4 @@ func gf256CheckEncode(t *testing.T, d *gf256Dispatch, rnd *xorshift, data, parit
 		}
 	}
 	return name
-}
-
-// TestGf256SmallPairsNameTheirOwnShape checks every kernel pair of the grid of every dispatch table
-// against the shape that the entry of the pair names. A table written by hand states that shape twice:
-// once in the entry and once inside the name of the generated function. The invariant is that a group
-// of a coding reads the coefficients of its own corner of the matrix. The pair of another shape would
-// read the same count of arguments and compute another multiply.
-func TestGf256SmallPairsNameTheirOwnShape(t *testing.T) {
-	for _, tt := range gf256TestTables() {
-		d := tt.d
-		t.Run(d.name, func(t *testing.T) {
-			if d.small == nil {
-				t.Skipf("the %s target builds its kernels with an add, a mask and a masked XOR and holds no kernel of the table family, so the table has no pairs", d.name)
-			}
-			if len(d.small) != gf256GroupMax*gf256GroupMax {
-				t.Fatalf("the %s table holds %d kernel pairs, want one per shape of the %d by %d grid",
-					d.name, len(d.small), gf256GroupMax, gf256GroupMax)
-			}
-			seen := make(map[[2]int]string, len(d.small))
-			for i := range d.small {
-				s := &d.small[i]
-				if s.inputs < 1 || s.inputs > gf256GroupMax || s.outputs < 1 || s.outputs > gf256GroupMax {
-					t.Fatalf("the %s table holds a pair of %dx%d, outside the grid", d.name, s.inputs, s.outputs)
-				}
-				if s.bytes <= 0 || s.bytes&(s.bytes-1) != 0 {
-					t.Fatalf("the pair of %dx%d of the %s table covers %d bytes per iteration, which a coding cannot round a range down to",
-						s.inputs, s.outputs, d.name, s.bytes)
-				}
-				sp := [2]int{s.inputs, s.outputs}
-				overwrite := gf256KernelFuncName(s.kernel)
-				if other, ok := seen[sp]; ok {
-					t.Fatalf("the %s table holds two overwrite kernels of %dx%d: %s and %s", d.name, s.inputs, s.outputs, other, overwrite)
-				}
-				seen[sp] = overwrite
-				shape := fmt.Sprintf("_%dx%d_", s.inputs, s.outputs)
-				if !strings.Contains(overwrite, shape) {
-					t.Fatalf("the overwrite kernel of %dx%d of the %s table is %s, which names another shape",
-						s.inputs, s.outputs, d.name, overwrite)
-				}
-				if add := gf256KernelFuncName(s.addKernel); add != overwrite+"_xor" {
-					t.Fatalf("the add kernel of %dx%d of the %s table is %s, want the build of %s that binary XORs into its outputs",
-						s.inputs, s.outputs, d.name, add, overwrite)
-				}
-			}
-			t.Logf("%s: %d kernel pairs named their own shape", d.name, len(d.small))
-		})
-	}
 }

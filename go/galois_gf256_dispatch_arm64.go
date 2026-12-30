@@ -1,4 +1,4 @@
-//go:build !appengine && !noasm && !nogen && !nopshufb && gc
+//go:build !noasm && !nogen && !nopshufb && gc
 
 package reedsolomon
 
@@ -30,25 +30,19 @@ const gf256NeonVector = 32
 // next. One eor3 folds what two plain XORs fold. The block loop of such a kernel therefore needs fewer
 // instructions than a loop that folds with two plain XORs.
 //
-// The isa field of a table names the instruction sets that the kernels of that table are built with. The
-// instruction set options of this package name those sets the same way. The readiness of a table asks the
-// CPU for those same sets. An option therefore only ever takes a table away from an encoder. Whether the
-// CPU can run a table is a question for the readiness check. The sve256 table names NEON too, because
-// some of its rows run NEON kernels. The two NEON tables differ in the ternary XOR of the SHA3 extension.
-// No option names that extension, so the CPU decides between those two tables.
+// The isa field of a table names the instruction sets that its kernels are built with. An encoder needs the CPU to
+// have all of them, and the instruction set options take a set away. The sve256 table names NEON and SHA3 too,
+// because some of its rows run NEON kernels. No option names SHA3, so the CPU decides between the two NEON tables.
 //
 // The sve256 table names no kernel pairs. A grouped coding of its CPU runs the pairs of the neon table.
 var gf256Dispatches = [3]gf256Dispatch{
-	{name: "sve256", ready: func() bool { return cpuSVE256 },
-		isa:  isaNEON | isaSVE,
+	{name: "sve256", isa: isaNEON | isaSVE | isaSHA3,
 		rows: gf256Sve256Rows, nibble: gf256NeonVector,
 		goroutineLimit: gf256TableGoroutines},
-	{name: "neon", ready: func() bool { return cpuSHA3 },
-		isa:  isaNEON,
+	{name: "neon", isa: isaNEON | isaSHA3,
 		rows: gf256NeonRows, nibble: gf256NeonVector, small: gf256NeonSmall,
 		goroutineLimit: gf256TableGoroutines},
-	{name: "nosha3", ready: func() bool { return true },
-		isa:  isaNEON,
+	{name: "nosha3", isa: isaNEON,
 		rows: gf256NeonNoSHA3Rows, nibble: gf256NeonVector, small: gf256NeonNoSHA3Small,
 		goroutineLimit: gf256TableGoroutines},
 }
@@ -56,13 +50,3 @@ var gf256Dispatches = [3]gf256Dispatch{
 // gf256TableGoroutines is the largest count of goroutines one coding call of the kernels of the target
 // starts. The tuning of a codec caps its goroutine count at this count. See kernelSpread.
 const gf256TableGoroutines = 16
-
-// The dispatch table that a test pins the choice of New to. The pin lets one machine reach every table.
-// The test is responsible for pinning a table that the CPU of the machine can run. The ready function of a
-// table tells whether the CPU can run that table. gf256PinAuto leaves the choice to the order of
-// preference above.
-const (
-	gf256PinSve256 = iota + gf256PinFirst
-	gf256PinNeon
-	gf256PinNoSHA3
-)

@@ -1,8 +1,11 @@
-//go:build !appengine && !noasm && !nogen && !nopshufb && gc && amd64
+//go:build !noasm && !nogen && !nopshufb && gc
 
 package reedsolomon
 
-import "sync"
+import (
+	"slices"
+	"sync"
+)
 
 // The amd64 build multiplies the transforms of GF(2^16) with the kernel of the widest instruction set
 // this CPU has and no option took away. A shard holds its elements split, the low bytes of the
@@ -145,21 +148,9 @@ var leoKernelSets16 = [3]leoKernelSet16{
 	},
 }
 
-// init installs the sets this CPU runs. It installs the AVX2 set where the CPU has that instruction
-// set. It installs both GFNI sets where the CPU has the affine transform on the 512-bit registers, and
-// the 256-bit set where the CPU has it on the 256-bit registers only. It installs no set where the CPU
-// has neither. A CPU with the widest set has the narrower ones too. The detection of
-// galois_cpu_amd64.go reports GFNI for both widths together, and both on top of AVX2.
+// init installs the sets this CPU runs.
 func init() {
-	if cpuAvx2 {
-		leoKernelSetsOf16 = leoKernelSets16[:1]
-	}
-	if cpuGfni256 {
-		leoKernelSetsOf16 = leoKernelSets16[:2]
-	}
-	if cpuGfni512 {
-		leoKernelSetsOf16 = leoKernelSets16[:3]
-	}
+	leoKernelSetsOf16 = slices.DeleteFunc(leoKernelSets16[:], func(set leoKernelSet16) bool { return !cpuISA.runs(set.needs) })
 }
 
 // gf2p811dMulMatrices16 answers the four 8x8 bit matrices of the multiply by the constant of exponent

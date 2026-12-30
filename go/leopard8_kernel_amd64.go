@@ -1,8 +1,11 @@
-//go:build !appengine && !noasm && !nogen && !nopshufb && gc && amd64
+//go:build !noasm && !nogen && !nopshufb && gc
 
 package reedsolomon
 
-import "encoding/binary"
+import (
+	"encoding/binary"
+	"slices"
+)
 
 // The amd64 build reads the GF(2^8) transform through the generated kernels of the three targets
 // that multiply a byte of a shard. Two targets hold the affine transform of GFNI, on the 512-bit and
@@ -10,7 +13,7 @@ import "encoding/binary"
 // holds one byte per element, so a multiply by one constant is one 8x8 bit matrix applied to every
 // byte. The two butterflies of a set differ from one another by nothing but the width of the register
 // that holds a data vector.
-// cpuGfni512, cpuGfni256 and cpuAvx2 of go/galois_cpu_amd64.go name which of the three this CPU runs.
+// cpuISA of go/galois_cpu_amd64.go names which of the three this CPU runs.
 //
 // The affine targets need no nibble table at all. The matrix of a constant is read out of the multiply
 // row of that constant, which is what makes the Cantor basis of the Leopard field irrelevant to it.
@@ -180,32 +183,19 @@ var leoKernelSets8 = [3]leoKernelSet8{
 // from, in the order of the sets. The tables are the table of the shuffle target, the one of GFNI on
 // the 256-bit registers and the one of GFNI on the 512-bit registers.
 var leoKernelSetTables8 = [3]*gf256Dispatch{
-	gf256DispatchOfPin(gf256PinAvx2),
-	gf256DispatchOfPin(gf256PinGfni256),
-	gf256DispatchOfPin(gf256PinGfni512),
+	&gf256Dispatches[3],
+	&gf256Dispatches[1],
+	&gf256Dispatches[0],
 }
 
 // init gives each set the slice entry of the 1x1 table kernel of the matrix dispatch table of its
 // target. A set therefore always multiplies with the setting that table pins for the shape, and with
-// the byte count of one pass of that setting. init then installs the sets this CPU runs. It installs
-// all three where the CPU has the affine transform on the 512-bit registers. It installs the two of
-// the narrower registers where the CPU has the affine transform there only. It installs the shuffle
-// set where the CPU has the affine transform on neither width and has AVX2. The detection of
-// go/galois_cpu_amd64.go reports the affine transform for both widths together, and it reports it on
-// top of AVX2 only.
+// the byte count of one pass of that setting. init then installs the sets this CPU runs.
 func init() {
 	for i := range leoKernelSets8 {
 		pair := gf256SmallOf(leoKernelSetTables8[i], 1, 1)
 		leoKernelSets8[i].mul = gf256SliceEntry(pair.kernel)
 		leoKernelSets8[i].mulStep = pair.bytes
 	}
-	if cpuAvx2 {
-		leoKernelSetsOf8 = leoKernelSets8[:1]
-	}
-	if cpuGfni256 {
-		leoKernelSetsOf8 = leoKernelSets8[:2]
-	}
-	if cpuGfni512 {
-		leoKernelSetsOf8 = leoKernelSets8[:3]
-	}
+	leoKernelSetsOf8 = slices.DeleteFunc(leoKernelSets8[:], func(set leoKernelSet8) bool { return !cpuISA.runs(set.needs) })
 }

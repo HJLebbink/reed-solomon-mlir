@@ -1,4 +1,4 @@
-//go:build !appengine && !noasm && !gccgo && !nopshufb && !nogen && gc
+//go:build !noasm && !nogen && !nopshufb && gc
 
 package reedsolomon
 
@@ -8,7 +8,7 @@ import "sync"
 // kernel of that build takes the eight nibble tables of one field constant and multiplies a whole
 // vector of bytes with those tables. The two sets differ in the XOR they hold. The set of the SHA3
 // extension folds three vector registers into one instruction. The other set holds the plain binary
-// XOR that every arm64 CPU runs. cpuSHA3 names which set this CPU runs. The instruction set options of
+// XOR that every arm64 CPU runs. cpuISA names which set this CPU runs. The instruction set options of
 // go/options_isa.go leave this choice alone, as they leave every other arm64 choice of the Leopard
 // codecs alone.
 
@@ -81,9 +81,9 @@ var leoKernelSets16 = [2]leoKernelSet16{
 }
 
 func init() {
-	var fold int
-	if cpuSHA3 {
-		fold = 1
+	sets := 1
+	if cpuISA.runs(isaSHA3) {
+		sets = 2
 	}
-	leoKernelSetsOf16 = leoKernelSets16[:fold+1]
+	leoKernelSetsOf16 = leoKernelSets16[:sets]
 }

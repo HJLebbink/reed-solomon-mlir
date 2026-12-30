@@ -1,21 +1,15 @@
-//! Upstream, the Go package github.com/klauspost/reedsolomon at one pinned commit, and the command `vectors` that
-//! runs it.
+//! Upstream, the Go package github.com/klauspost/reedsolomon at one pinned commit.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::cli::Out;
-use crate::tools::{output, run};
-use crate::work::{RunDir, package_dir, repository};
+use crate::tools::output;
+use crate::work::{package_dir, repository};
 
-/// The commit whose answers the vector file holds, and which `bench --base upstream` times.
+/// The commit whose answers the record files hold, and which `bench --base upstream` times.
 const UPSTREAM: &str = "github.com/klauspost/reedsolomon@f7c17fae6f4eee98b2f79b5c08f17348b2a3aec6";
 
-/// The vector file and the Go test that writes it.
-const VECTORS: &str = "rust/reedsolomon/testdata/vectors.bin";
-const WRITER: &str = "rust/reedsolomon/testdata/rs_vectors_test.go";
-
-/// The flag of the commands that copy upstream.
+/// The flag of a command that copies upstream.
 #[derive(clap::Args, Default)]
 pub(crate) struct Source {
     /// A local copy of upstream at the pinned commit [default: the go command downloads it]
@@ -63,41 +57,10 @@ fn copy_file(from: &Path, to: &Path) -> Result<(), String> {
     copied.map_err(|e| format!("{} to {}: {e}", from.display(), to.display()))
 }
 
-/// The command `vectors`.
-#[derive(clap::Args)]
-pub(crate) struct VectorsCmd {
-    #[command(flatten)]
-    source: Source,
-    /// The directory a run writes its files into and removes them from [default: rust/target/xtask]
-    #[arg(long, value_name = "DIR")]
-    work: Option<PathBuf>,
-}
-
-impl VectorsCmd {
-    pub(crate) fn run(&self, x: &Out) -> Result<(), String> {
-        let dir = RunDir::new(self.work.as_deref(), "vectors")?;
-        let copy = dir.join("upstream");
-        self.source.copy(&copy, &[WRITER])?;
-        let file = repository().join(VECTORS);
-        let flag = format!("-rs-vectors={}", file.display());
-        let args = [
-            "test",
-            "-run",
-            "TestWriteRSVectors",
-            "-count=1",
-            ".",
-            "-args",
-            &flag,
-        ];
-        run("go", &args, &copy)?;
-        x.step(&format!("wrote {}", file.display()));
-        Ok(())
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::work::RunDir;
 
     /// The go command keeps its downloads read only, and the added files must go into the copy.
     #[test]
@@ -120,9 +83,9 @@ mod tests {
             package: Some(from.clone()),
         };
         let copy = dir.join("copy");
-        source.copy(&copy, &[WRITER]).unwrap();
+        source.copy(&copy, &["go/record_shared_test.go"]).unwrap();
         fs::write(copy.join("inner/mul.go"), "changed").unwrap();
-        assert!(copy.join("rs_vectors_test.go").is_file());
+        assert!(copy.join("record_shared_test.go").is_file());
         assert_eq!(fs::read_dir(&from).unwrap().count(), 2);
 
         #[allow(clippy::permissions_set_readonly_false)]

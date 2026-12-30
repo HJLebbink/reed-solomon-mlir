@@ -1,17 +1,5 @@
-// The shared half of the API comparison. Two tests compile this file: the replay test in
-// api_replay_test.go and the writer in testdata/rs_api_writer_test.go. The writer runs inside a
-// copy of the upstream package and records what that package answers. The replay rebuilds the same
-// calls in this package and compares the answers. Every input of a call follows from the record
-// header and the generator below, so the record file holds only the answers.
-//
-// The cases name the inputs a caller hands a method, including the ones that do not fit.
-//   - A shard list is short.
-//   - A shard has another length.
-//   - A shard holds nothing.
-// The file pins down which error each of those answers with.
-//
-// The writer copies this file and record_shared_test.go into the upstream package, so the file uses
-// only the exported API and names that upstream does not use.
+// The records of every API method. The cases also name inputs that do not fit: a short list of shards, a shard of
+// another length, and a shard that holds nothing. record_shared_test.go says how this file runs.
 
 package reedsolomon
 
@@ -22,13 +10,12 @@ import (
 	"flag"
 	"fmt"
 	"reflect"
+	"testing"
 )
 
-// rsAPIOut is the path of the record file: the file that the writer half writes and the file that
-// the replay half reads when it is named. A plain go test leaves it empty, and the replay then takes
-// the file committed next to it.
+// rsAPIOut names the record file that a run writes. Without it, the run compares the committed file.
 var rsAPIOut = flag.String("rs-api", "",
-	"the path of the API record file, which the writer writes and the replay reads")
+	"the path of the API record file to write")
 
 // rsAPIMagic starts the record file, so that a reader can tell it from any other file. Version 2
 // carries the message of every error a call answers with, not only that of the ones the table of
@@ -912,3 +899,73 @@ const (
 	rsAPIFlagInPlace byte = 1 << 0
 	rsAPIFlagDigest  byte = 1 << 1
 )
+
+// TestRSAPIRecords makes every call of the table and compares the answers with those of upstream: the error of the call,
+// the shards it writes, their lengths and capacities, whether a shard still sits in the memory the caller handed, and
+// the bytes a call wrote outside the shards it returned.
+func TestRSAPIRecords(t *testing.T) {
+	w := &recordWriter{}
+	w.bytes([]byte(rsAPIMagic))
+	rsAPISweep(func(c rsAPICase) bool {
+		rsAPIWriteRecord(w, c, rsAPIRun(c))
+		return true
+	})
+	w.finish(t, *rsAPIOut, "testdata/rs_api.bin")
+}
+
+// rsAPIBufferOf answers the buffer of a call as its record holds it. A package that lays the shards of a Split apart
+// replaces it.
+var rsAPIBufferOf = func(c rsAPICase, res rsAPIResult) []byte { return res.buf }
+
+// rsAPIWriteRecord writes one case: what it was, and what the package answered.
+func rsAPIWriteRecord(w *recordWriter, c rsAPICase, res rsAPIResult) {
+	w.begin(c.name())
+	w.u8(c.method)
+	w.u16(c.data)
+	w.u16(c.parity)
+	w.u8(c.matrix)
+	w.u32(c.size)
+	w.u16(c.caseIdx)
+	code := recordErrCode(recordErrs, res.err)
+	w.u8(byte(code))
+	w.u32(res.answer)
+	if res.err != nil {
+		w.blob([]byte(res.err.Error()))
+	}
+	w.u16(len(res.shards))
+	for i, shard := range res.shards {
+		rsAPIWriteShard(w, shard, res.inPlace(i))
+	}
+	for _, run := range [][]byte{rsAPIBufferOf(c, res), res.kept} {
+		w.flag(run != nil)
+		if run != nil {
+			w.blob(run)
+		}
+	}
+	w.count(rsAPIMethodNames[c.method-1])
+	w.count("error: " + recordErrName(recordErrs, code))
+}
+
+// rsAPIWriteShard writes the value of one shard of the list a call left behind.
+func rsAPIWriteShard(w *recordWriter, shard []byte, inPlace bool) {
+	if shard == nil {
+		w.u8(rsAPITagNil)
+		return
+	}
+	w.u8(rsAPITagShard)
+	flags := byte(0)
+	if inPlace {
+		flags |= rsAPIFlagInPlace
+	}
+	if len(shard) > recordInlineLimit {
+		flags |= rsAPIFlagDigest
+	}
+	w.u8(flags)
+	w.u32(len(shard))
+	w.u32(cap(shard))
+	if flags&rsAPIFlagDigest != 0 {
+		w.bytes(recordDigest(shard))
+		return
+	}
+	w.bytes(shard)
+}

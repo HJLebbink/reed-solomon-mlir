@@ -1,4 +1,4 @@
-//go:build !appengine && !noasm && !nogen && !nopshufb && gc && (amd64 || arm64)
+//go:build !noasm && !nogen && !nopshufb && gc && (amd64 || arm64)
 
 package reedsolomon
 
@@ -33,25 +33,13 @@ func TestLowLevelSliceEntryOfEveryTable(t *testing.T) {
 	for i := range gf256Dispatches {
 		d := &gf256Dispatches[i]
 		k := &kernels[i]
-		if k.kernel == nil && k.addKernel == nil && k.tail == nil {
-			// The table holds no kernel of this shape, which is the answer of a table of a target
-			// without the build of it. A low level call of that table multiplies by table.
-			if k.call != nil || k.addCall != nil || k.tailCall != nil {
-				t.Errorf("%s: the table has no kernel of the shape but a slice entry was kept for one",
-					d.name)
-			}
+		s := gf256SmallOf(d, 1, 1)
+		if s == nil {
 			continue
 		}
-		// The name of a row is the name of the table's own kernel. A pair of the table family
-		// carries no name. The name of its function is the next best thing for a message.
-		name := k.name
-		if name == "" {
-			name = gf256KernelFuncName(k.kernel)
-		}
 		checked++
-		gf256CheckSliceEntry(t, d, k, "kernel "+name+" of", k.kernel, k.call)
-		gf256CheckSliceEntry(t, d, k, "add kernel of", k.addKernel, k.addCall)
-		gf256CheckSliceEntry(t, d, k, "masked kernel of", k.tail, k.tailCall)
+		gf256CheckSliceEntry(t, d, k, "kernel", s.kernel, k.call)
+		gf256CheckSliceEntry(t, d, k, "add kernel", s.addKernel, k.addCall)
 		if len(k.args) != 256 {
 			t.Errorf("%s: %d coefficient arguments were built, want one per coefficient",
 				d.name, len(k.args))
@@ -72,12 +60,6 @@ func TestLowLevelSliceEntryOfEveryTable(t *testing.T) {
 func gf256CheckSliceEntry(t *testing.T, d *gf256Dispatch, k *lowLevelKernel, what string,
 	kernel gf256KernelFunc, entry gf256SliceFunc) {
 	t.Helper()
-	if kernel == nil {
-		if entry != nil {
-			t.Errorf("%s: %s has no build but a slice entry was kept for it", d.name, what)
-		}
-		return
-	}
 	if entry == nil {
 		t.Errorf("%s: %s %s holds no slice entry, so every low level call of it multiplies its bytes by "+
 			"table", d.name, what, gf256KernelFuncName(kernel))

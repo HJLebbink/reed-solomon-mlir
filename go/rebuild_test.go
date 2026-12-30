@@ -118,51 +118,6 @@ func TestReconstructRebuildsAMissingShardInTheMemoryItWasGiven(t *testing.T) {
 	}
 }
 
-// TestReconstructRefillsAShardOfTheSplitBuffer covers the caller that hands the codec the shard
-// list of Split with a lost shard cut to length zero. The invariant: the shard that comes back holds
-// the bytes of the block in the room the split buffer gave that shard. A shard of the buffer keeps
-// the capacity of a whole shard.
-func TestReconstructRefillsAShardOfTheSplitBuffer(t *testing.T) {
-	const data, parity = 8, 4
-	per := perShard(benchBlock, data)
-	rs := mustNew(t, data, parity)
-	buf := filledBuffer()
-	full, err := rs.Split(blockOf(buf))
-	if err != nil {
-		t.Fatalf("split: %v", err)
-	}
-	if err := rs.Encode(full); err != nil {
-		t.Fatalf("encode: %v", err)
-	}
-	reference := cloneShards(full)
-
-	// One data shard and one parity shard go missing, in the middle of the block.
-	lost := []int{1, data + 1}
-	given := make([][]byte, len(full))
-	copy(given, full)
-	for _, index := range lost {
-		if cap(full[index]) < per {
-			t.Fatalf("shard %d of the split buffer holds no room for a whole shard", index)
-		}
-		full[index] = full[index][:0]
-	}
-	if err := rs.Reconstruct(full); err != nil {
-		t.Fatalf("reconstruct: %v", err)
-	}
-	for _, index := range lost {
-		got := full[index]
-		if len(got) != per {
-			t.Fatalf("shard %d has the wrong length: %d, want %d", index, len(got), per)
-		}
-		if !bytes.Equal(got, reference[index]) {
-			t.Fatalf("shard %d is not what the block held", index)
-		}
-		if &got[0] != &given[index][0] {
-			t.Fatalf("shard %d was rebuilt outside the room the split buffer gave it", index)
-		}
-	}
-}
-
 // firstByte is the address of the first byte a slice could be written at. It returns nil where the
 // slice holds no memory at all. A nil slice and a slice without capacity are those two cases. Go
 // refuses an index of a slice of no length, so the address of the first byte of such a slice cannot

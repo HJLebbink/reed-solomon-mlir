@@ -9,9 +9,7 @@ use crate::machine::KernelSet;
 use crate::machine_leo::{FieldKernels, Fours, LeopardKernels};
 use crate::options::IsaSet;
 
-pub use crate::machine::{
-    KernelFn, MachineKernel as X86Kernel, Pair, Ran, Row, SliceHeader, pairs, rows,
-};
+pub use crate::machine::MachineKernel as X86Kernel;
 
 // The generated files hold naked functions, whose bodies are machine code. The `unsafe_code` lint of the crate
 // rejects such functions, so these modules allow it. The kernels keep the names that they have in the Go package.

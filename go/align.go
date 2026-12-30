@@ -1,9 +1,11 @@
 package reedsolomon
 
+import "reflect"
+
 // The alignment and the capacity AllocAligned gives the shards it hands out.
 //
 // alignEach is the granularity of the capacity of a shard and alignStart is the alignment every
-// shard start gets where the build can align, both in bytes. The capacity is rounded up so that a
+// shard start gets, both in bytes. The capacity is rounded up so that a
 // shard written past its length copies itself instead of writing into its neighbor. The starts are on a
 // cache line, so that the kernels of the package read and write whole lines. The distance two shards of
 // one block are laid apart is a whole count of cache lines too. That distance is what keeps every start
@@ -15,7 +17,7 @@ const (
 )
 
 // AllocAligned allocates shards slices of each bytes each, in one block. Every shard starts on an
-// address that is a multiple of [alignStart] bytes, where the build can align. The shards of the block are
+// address that is a multiple of [alignStart] bytes. The shards of the block are
 // as far apart as the rule of [strideGap] asks. That spacing keeps a block whose shard size is a multiple of
 // the page size out of its own cache sets. The capacity of a shard is each rounded up to a multiple of
 // [alignEach] bytes and never reaches into the next shard. Writing past the length of a shard therefore
@@ -30,6 +32,13 @@ func AllocAligned(shards, each int) [][]byte {
 func cutBlock(shards, each, stride int) [][]byte {
 	block := make([]byte, shards*stride+alignStart-1)
 	return cutShards(block[alignedHead(block, 0):], shards, each, stride)
+}
+
+// alignedHead is the count of bytes to leave between the byte of data at offset at and the byte the
+// next shard starts at. That leaves the next shard on an address that is a multiple of [alignStart]
+// bytes. The bytes left behind belong to the caller, and no shard of the block reaches them.
+func alignedHead(data []byte, at int) int {
+	return int(-(reflect.ValueOf(data).Pointer() + uintptr(at)) % alignStart)
 }
 
 // alignUp is n rounded up to a multiple of align, which is a power of two.

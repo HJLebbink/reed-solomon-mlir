@@ -13,8 +13,7 @@ import (
 // binary XOR of two buffers, so a check of its own compares the fused load.
 //
 // The expected bytes are what the same call leaves with no kernel installed. The comparison needs no
-// second copy of the arithmetic. TestLeopard8EncodeMatchesTheGoCodec and
-// TestLeopard8RebuildMatchesTheGoCodec cover the portable path on its own, and both tests answer
+// second copy of the arithmetic. TestLeopard8Records covers the portable path on its own, and both tests answer
 // against the tables of the reference codec of the Go package. The replay check of this file runs both
 // tests again for every set.
 //
@@ -321,29 +320,7 @@ func TestLeopard8KernelSetsReplayTheVectors(t *testing.T) {
 	for _, way := range ways[:len(ways)-1] {
 		t.Run(way.name, func(t *testing.T) {
 			defer leo8ForceCodecs(way.set)()
-			TestLeopard8EncodeMatchesTheGoCodec(t)
-			TestLeopard8RebuildMatchesTheGoCodec(t)
-		})
-	}
-}
-
-// BenchmarkLeopard8KernelCodes times the encode and the rebuild of the shapes of the family with the
-// multiply kernel of a set taken away, once per set this CPU can run. Such a row shows what the
-// butterflies of the set alone earn. The row of the whole set in [BenchmarkLeopard8Encode] and
-// [BenchmarkLeopard8Rebuild] shows what the multiply kernel adds on top of that.
-func BenchmarkLeopard8KernelCodes(b *testing.B) {
-	for _, way := range leo8WaysOfMultiplying()[1:] {
-		trimmed := *way.set
-		trimmed.mul, trimmed.mulStep = nil, 0
-		b.Run(way.name+"-no-multiply", func(b *testing.B) {
-			defer leo8ForceCodecs(&trimmed)()
-			for _, shape := range leopard8BenchShapes {
-				enc := leo8Codec(b, shape[0], shape[1])
-				whole := leo8Block(b, enc, shape[0], shape[1], leopard8BenchSize, 0)
-				name := benchShapeName(shape[0], shape[1])
-				b.Run("encode/"+name, func(b *testing.B) { leo8BenchEncode(b, enc, whole, shape) })
-				b.Run("rebuild/"+name, func(b *testing.B) { leo8BenchRebuild(b, enc, whole, shape) })
-			}
+			TestLeopard8Records(t)
 		})
 	}
 }

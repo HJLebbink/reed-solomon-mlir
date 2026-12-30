@@ -45,8 +45,6 @@ enum Command {
     Lower(lower::LowerCmd),
     /// Check the Rust workspace, or the Go package that --out names
     Test(test::TestCmd),
-    /// Write the vector file of the Rust crate again, from upstream
-    Vectors(upstream::VectorsCmd),
     /// Time the Go package against another tree or against upstream
     Bench(bench::BenchCmd),
     /// Find the fastest kernel of a shape
@@ -72,7 +70,6 @@ fn main() -> ExitCode {
     let ran = match cli.command {
         Command::Lower(cmd) => cmd.run(&x),
         Command::Test(cmd) => cmd.run(&x),
-        Command::Vectors(cmd) => cmd.run(&x),
         Command::Bench(cmd) => cmd.run(&x),
         Command::Search(Search::Gen(cmd)) => cmd.run(&x),
         Command::Search(Search::Pick(cmd)) => cmd.run(&x),

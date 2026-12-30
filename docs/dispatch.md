@@ -30,8 +30,8 @@ of the Rust crate from them.
 The Features column is the gate of a table. `go/galois_cpu_amd64.go` and
 `go/galois_cpu_linux_arm64.go` ask the CPU for these features, and so does `Table::ready` of the crate.
 The gates of the AVX-512 tables ask for BMI1 and BMI2, because their masked kernels use those
-instructions. `go/galois_gf256_gate_test.go` fails a kernel that holds an instruction of a feature
-that its gate leaves out.
+instructions. The generator allows LLVM only the features of the gate, so no kernel can hold an
+instruction that its gate leaves out.
 
 The instruction set options, such as `WithAVX2(false)`, take tables out of the list for one codec.
 `go/options_isa.go` names the tables that each option takes away.

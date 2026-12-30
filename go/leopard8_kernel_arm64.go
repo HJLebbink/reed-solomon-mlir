@@ -1,4 +1,4 @@
-//go:build !appengine && !noasm && !gccgo && !nopshufb && !nogen && gc
+//go:build !noasm && !nogen && !nopshufb && gc
 
 package reedsolomon
 
@@ -6,7 +6,7 @@ package reedsolomon
 // kernels take the two nibble tables of a field constant and turn a whole vector of bytes into its
 // products with them. The two sets differ in the XOR they hold. The set of the SHA3 extension folds
 // three vector registers into one instruction. The other set holds the plain binary XOR that every
-// arm64 CPU runs. cpuSHA3 names which set this CPU runs.
+// arm64 CPU runs. cpuISA names which set this CPU runs.
 //
 // No Leopard kernel multiplies a buffer by one constant of GF(2^8) on its own. The multiply of the
 // rebuild therefore takes the 1x1 table kernel of the matrix codec of the same target. That kernel
@@ -121,8 +121,8 @@ var leoKernelSets8 = [2]leoKernelSet8{
 // from, in the order of the sets. The first is the table without the ternary XOR of the SHA3
 // extension, and the second is the one with it.
 var leoKernelSetTables8 = [2]*gf256Dispatch{
-	gf256DispatchOfPin(gf256PinNoSHA3),
-	gf256DispatchOfPin(gf256PinNeon),
+	&gf256Dispatches[2],
+	&gf256Dispatches[1],
 }
 
 // init gives each set the slice entry of the 1x1 table kernel of the matrix dispatch table of its
@@ -134,9 +134,9 @@ func init() {
 		leoKernelSets8[i].mul = gf256SliceEntry(pair.kernel)
 		leoKernelSets8[i].mulStep = pair.bytes
 	}
-	var fold int
-	if cpuSHA3 {
-		fold = 1
+	sets := 1
+	if cpuISA.runs(isaSHA3) {
+		sets = 2
 	}
-	leoKernelSetsOf8 = leoKernelSets8[:fold+1]
+	leoKernelSetsOf8 = leoKernelSets8[:sets]
 }

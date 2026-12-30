@@ -1,11 +1,12 @@
-// The helpers that every writer of a record file shares with the test that replays the file: the
-// generator of the input bytes, the error table, and the writer of the file itself. A writer runs
-// inside a copy of the upstream package, so this file goes into that copy beside every writer. It
-// therefore uses only the exported API and names that upstream does not use.
+// The helpers of the record files. A file *_shared_test.go makes a fixed set of calls and writes down what the package
+// answers. A normal test run compares the answers with the committed record file. A run inside a copy of upstream
+// writes that file. Every such file therefore uses only names that both packages define, and names that upstream does
+// not use. docs/testing.md lists the files and says how to write one again.
 
 package reedsolomon
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
@@ -19,7 +20,7 @@ import (
 )
 
 // splitmix is splitmix64, the generator that draws the input bytes of the records. A record file
-// holds no input, because the writer and the replay draw the same bytes from the same seed.
+// holds no input, because every run draws the same bytes from the same seed.
 type splitmix struct{ state uint64 }
 
 func (r *splitmix) next() uint64 {
@@ -68,8 +69,8 @@ func recordSeed(label []byte) uint64 {
 // allTrue is a list of n answers of true, such as the required list that asks for every shard.
 func allTrue(n int) []bool { return slices.Repeat([]bool{true}, n) }
 
-// recordErrs is the error table of the record files. A record stores the index of an error, and the
-// replay compares with errors.Is, so a joined error is found by its sentinel. Index 0 is no error.
+// recordErrs is the error table of the record files. A record stores the index of an error.
+// errors.Is finds it, so a joined error is found by its sentinel. Index 0 is no error.
 var recordErrs = []error{
 	nil,
 	ErrTooFewShards,
@@ -154,6 +155,48 @@ func recordDigest(p []byte) []byte {
 type recordWriter struct {
 	buf    []byte
 	counts map[string]int
+	marks  []recordMark
+}
+
+// recordMark is where a record starts and the case it holds.
+type recordMark struct {
+	at   int
+	name string
+}
+
+// begin starts the record of the case that name says.
+func (w *recordWriter) begin(name string) {
+	w.marks = append(w.marks, recordMark{at: len(w.buf), name: name})
+}
+
+// finish saves the records to out where the run names it, which is how a copy of upstream writes a record file. Every
+// other run compares them with the committed file, and names the first record that differs.
+func (w *recordWriter) finish(t *testing.T, out, committed string) {
+	t.Helper()
+	if out != "" {
+		w.save(t, out)
+		return
+	}
+	want, err := os.ReadFile(filepath.FromSlash(committed))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Equal(w.buf, want) {
+		t.Logf("%d records match %s", len(w.marks), committed)
+		return
+	}
+	at := 0
+	for at < min(len(want), len(w.buf)) && want[at] == w.buf[at] {
+		at++
+	}
+	first := recordMark{name: "the header"}
+	for _, m := range w.marks {
+		if m.at <= at {
+			first = m
+		}
+	}
+	t.Fatalf("%s: the record of %s differs from byte %d on: this package answers %.32x, the file holds %.32x",
+		committed, first.name, at-first.at, w.buf[at:], want[at:])
 }
 
 func (w *recordWriter) u8(v byte)      { w.buf = append(w.buf, v) }

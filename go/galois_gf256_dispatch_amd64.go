@@ -1,4 +1,4 @@
-//go:build !appengine && !noasm && !nogen && !nopshufb && gc
+//go:build !noasm && !nogen && !nopshufb && gc
 
 package reedsolomon
 
@@ -39,22 +39,17 @@ const gf256Avx512BWVector = 64
 // target. A grouped coding on such a CPU reaches the pairs of the avx2 table through the tail of
 // gf256Tables.
 //
-// The isa field of a table names the instruction sets its kernels are built with, as the instruction
-// set options of the package name them. The readiness of a table asks the CPU for those same sets, so
-// an option only ever takes a table away from an encoder and never hands one out.
+// The isa field of a table names the instruction sets its kernels are built with. An encoder needs the CPU to have
+// all of them, and the instruction set options take a set away.
 var gf256Dispatches = [4]gf256Dispatch{
-	{name: "gfni512", ready: func() bool { return cpuGfni512 },
-		isa:  isaTargetGfni512,
+	{name: "gfni512", isa: isaTargetGfni512,
 		rows: gf256Gfni512Rows, small: gf256Gfni512Small, goroutineLimit: gf256GfniGoroutines},
-	{name: "gfni256", ready: func() bool { return cpuGfni256 },
-		isa:  isaTargetGfni256,
+	{name: "gfni256", isa: isaTargetGfni256,
 		rows: gf256Gfni256Rows, small: gf256Gfni256Small, goroutineLimit: gf256GfniGoroutines},
-	{name: "avx512bw", ready: func() bool { return cpuAvx512BW },
-		isa:  isaTargetAvx512,
+	{name: "avx512bw", isa: isaTargetAvx512,
 		rows: gf256Avx512BWRows, nibble: gf256Avx512BWVector,
 		goroutineLimit: gf256TableGoroutines},
-	{name: "avx2", ready: func() bool { return cpuAvx2 },
-		isa:  isaTargetAvx2,
+	{name: "avx2", isa: isaTargetAvx2,
 		rows: gf256Avx2Rows, nibble: gf256Avx2Vector, small: gf256Avx2Small,
 		goroutineLimit: gf256TableGoroutines},
 }
@@ -68,14 +63,4 @@ const (
 
 	// gf256GfniGoroutines is the count the kernels of the GFNI family are capped at.
 	gf256GfniGoroutines = 4
-)
-
-// The dispatch table a test pins the choice of New to, so that one machine reaches every table. The
-// test is responsible for pinning a table the CPU of the machine can run, which the ready function of
-// the table reports. gf256PinAuto leaves the choice to the order of preference above.
-const (
-	gf256PinGfni512 = iota + gf256PinFirst
-	gf256PinGfni256
-	gf256PinAvx512BW
-	gf256PinAvx2
 )

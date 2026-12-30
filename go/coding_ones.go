@@ -16,8 +16,7 @@ package reedsolomon
 // are. The coding of a matrix of several ones is therefore left where the bytes are already moved in
 // vectors. Only the copy beats a kernel, because a copy reaches the move rate of the machine.
 //
-// The coding layer makes the call, so the coding layer is where the answer sits. [reedSolomon.code] and
-// [reedSolomon.codeMatrix] are the two places a coding call of the package is made. Each of the two holds
+// The coding layer makes the call, so the coding layer is where the answer sits. [reedSolomon.code] holds
 // the coefficients and the shard lists of the whole call in hand. The answer therefore costs one read of
 // the coefficients rather than one read per byte range. A kernel is told a range and one matrix only. The
 // same answer below the kernel would repeat per range of the call, and every kernel family would have to

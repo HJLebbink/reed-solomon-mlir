@@ -108,3 +108,23 @@ func TestVerifyOfAPooledBufferChecksEveryByte(t *testing.T) {
 		t.Fatalf("the block stopped verifying (ok %v, err %v)", ok, err)
 	}
 }
+
+// TestVerifyOfAWideShardChecksEveryRange verifies shards that reach past two ranges of the check, and flips one byte
+// in each range.
+func TestVerifyOfAWideShardChecksEveryRange(t *testing.T) {
+	const data, parity = 2, 4
+	each := verifyRange(parity)
+	size := 2*each + 100
+	rs := mustNew(t, data, parity)
+	shards := codedBlock(t, rs, data, parity, size, 0x7A6E)
+	if ok, err := rs.Verify(shards); !ok || err != nil {
+		t.Fatalf("the block does not verify (ok %v, err %v)", ok, err)
+	}
+	for _, at := range []int{each - 1, each, size - 1} {
+		shards[0][at] ^= 1
+		if ok, err := rs.Verify(shards); ok || err != nil {
+			t.Errorf("the flipped byte %d passed the check (ok %v, err %v)", at, ok, err)
+		}
+		shards[0][at] ^= 1
+	}
+}

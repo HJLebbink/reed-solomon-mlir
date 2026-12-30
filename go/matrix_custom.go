@@ -1,9 +1,6 @@
 package reedsolomon
 
-import (
-	"bytes"
-	"errors"
-)
+import "errors"
 
 // buildMatrixCustom returns the coding matrix whose parity rows the caller handed: the identity on top
 // of the first parityShards rows of custom, counted from its head. A row longer than the data shards
@@ -18,14 +15,14 @@ func buildMatrixCustom(custom [][]byte, dataShards, totalShards int) (matrix, er
 	if len(custom) < parityShards {
 		return nil, errCustomRows
 	}
-	parity := make(matrix, parityShards)
+	m := systematic(dataShards, totalShards)
 	for p, row := range custom[:parityShards] {
 		if len(row) < dataShards {
 			return nil, errCustomCols
 		}
-		parity[p] = bytes.Clone(row[:dataShards])
+		copy(m[dataShards+p], row)
 	}
-	return systematic(dataShards, parity), nil
+	return m, nil
 }
 
 // The two errors of a hand-written parity matrix that does not fit the shape, so that a caller is told

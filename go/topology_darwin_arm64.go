@@ -3,6 +3,7 @@
 package reedsolomon
 
 import (
+	"cmp"
 	"encoding/binary"
 	"runtime"
 	"syscall"
@@ -15,7 +16,7 @@ import (
 // numbers are therefore the same on the same machine, and a coding call cuts a block into the same
 // ranges in the two packages.
 //
-// The kernel answers nothing for a machine that names no entry. A size then stays [unknownCache],
+// The kernel answers nothing for a machine that names no entry. A size is then zero,
 // and the tuning of a coding call works with the fixed size it holds for an unknown cache. A count
 // of threads or cores then falls back to the count named below.
 
@@ -38,58 +39,28 @@ const (
 // probeTopology answers the two cache sizes and the shape of the cores of this machine from the kernel
 // entries of this file.
 func probeTopology() cpuTopology {
-	cores := sysctlCount(sysctlPhysicalCores)
-	threads := sysctlCount(sysctlThreadCount)
+	threads := sysctlInt(sysctlThreadCount)
 	if threads == 0 {
-		threads = sysctlCount(sysctlNumThreads)
+		threads = sysctlInt(sysctlNumThreads)
 	}
-	if threads == 0 {
-		threads = 1
-	}
-	// The hardware threads of the machine spread over its cores, which is the share that one core runs
-	// on. A machine that names no count of cores divides by one, which leaves every core a thread of its
-	// own. For such a machine the probe reports the count of logical cores of the program.
-	share := cores
-	if share == 0 {
-		share = 1
-	}
-	physical := cores
-	if physical == 0 {
-		physical = runtime.NumCPU()
-	}
+	// The hardware threads of the machine spread over its cores. A machine that names no count of cores gives every
+	// core one thread, and the probe then reports the count of logical cores of the program.
+	cores := sysctlInt(sysctlPhysicalCores)
 	return cpuTopology{
-		l1Data:         sysctlCacheBytes(sysctlL1Data),
-		l2:             sysctlCacheBytes(sysctlL2),
-		threadsPerCore: threads / share,
-		physicalCores:  physical,
+		l1Data:         sysctlInt(sysctlL1Data),
+		l2:             sysctlInt(sysctlL2),
+		threadsPerCore: max(threads, 1) / max(cores, 1),
+		physicalCores:  cmp.Or(cores, runtime.NumCPU()),
 	}
 }
 
-// sysctlCount is the count that the kernel entry names, or zero where the machine answers nothing for it
-// or answers it with zero.
-func sysctlCount(entry string) int {
-	value, err := syscall.SysctlUint32(entry)
-	if err != nil {
+// sysctlInt is the number that a kernel entry holds, or zero where the machine answers nothing for it. Sysctl reads
+// an entry as text and drops one zero byte from the end. The number is little endian, so that byte is its high byte.
+func sysctlInt(entry string) int {
+	raw, err := syscall.Sysctl(entry)
+	var number [8]byte
+	if err != nil || copy(number[:], raw) < len(raw) {
 		return 0
 	}
-	return int(value)
-}
-
-// sysctlCacheBytes is the bytes that the kernel entry of a cache names, or [unknownCache] where the
-// machine answers nothing for the entry or answers it with zero. The answer is also [unknownCache] where
-// the entry answers in a width that is not the eight bytes of such a count.
-func sysctlCacheBytes(entry string) int {
-	raw, err := syscall.Sysctl(entry)
-	// Sysctl reads every entry as text and drops one zero byte from the end of the answer. The high byte
-	// of a cache size is zero, so the eight bytes of the count arrive as seven.
-	if err != nil || len(raw) < 7 || len(raw) > 8 {
-		return unknownCache
-	}
-	var count [8]byte
-	copy(count[:], raw)
-	size := binary.LittleEndian.Uint64(count[:])
-	if size == 0 {
-		return unknownCache
-	}
-	return int(size)
+	return int(binary.LittleEndian.Uint64(number[:]))
 }

@@ -10,14 +10,14 @@ import "bytes"
 // A square part of this matrix can be singular, which is what the format leaves in, so a rebuild of
 // the wrong shard set of a PAR1 shape reports errSingular.
 func buildMatrixPar1(dataShards, totalShards int) matrix {
-	parity := make(matrix, totalShards-dataShards)
+	m := systematic(dataShards, totalShards)
 	row := bytes.Repeat([]byte{1}, dataShards)
-	for p := range parity {
-		parity[p] = bytes.Clone(row)
+	for _, parity := range m[dataShards:] {
+		copy(parity, row)
 		// The row below holds the next power of every base.
 		for c := range row {
 			row[c] = fieldMultiply(row[c], byte(c+1))
 		}
 	}
-	return systematic(dataShards, parity)
+	return m
 }

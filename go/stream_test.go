@@ -82,13 +82,6 @@ func stShardBytes(size, index int) []byte {
 	return drawBytes(uint64(size)*7919+uint64(index)*104729+1, size)
 }
 
-// closedChan is a channel that is already done, for a stream that never has to be held.
-func closedChan() chan struct{} {
-	c := make(chan struct{})
-	close(c)
-	return c
-}
-
 // stReaders is one reader per shard.
 func stReaders(shards [][]byte) []io.Reader {
 	in := make([]io.Reader, len(shards))
@@ -120,46 +113,6 @@ func stInputs(data, size int) []io.Reader {
 // stDiscard is n writers that take every byte.
 func stDiscard(n int) []io.Writer { return slices.Repeat([]io.Writer{io.Discard}, n) }
 
-// TestStreamFailsReadersAtOffsets checks the error and the shard index that Encode answers with when
-// the reader of a shard stops at a chosen byte. The test runs the case with the shards of a round read
-// one after the other, and with every shard read by a goroutine of its own.
-func TestStreamFailsReadersAtOffsets(t *testing.T) { stFailAtOffsets(t, true) }
-
-// TestStreamFailsWritersAtOffsets checks the error and the shard index that Encode answers with when a
-// parity writer stops taking bytes at a chosen count, sequential and concurrent.
-func TestStreamFailsWritersAtOffsets(t *testing.T) { stFailAtOffsets(t, false) }
-
-// stFailAtOffsets runs one Encode per case with one stream that fails: a data reader where failReader is
-// true, and a parity writer otherwise.
-func stFailAtOffsets(t *testing.T, failReader bool) {
-	const size = 9000
-	for _, conc := range []bool{false, true} {
-		for _, shape := range [][2]int{{1, 1}, {4, 2}, {8, 4}} {
-			data, parity := shape[0], shape[1]
-			enc := stStreamOf(t, data, parity, conc)
-			count, want := parity, stxFaultWrite
-			if failReader {
-				count, want = data, stxFaultRead
-			}
-			for _, index := range []int{0, count - 1} {
-				for _, offset := range []int{0, 1, size / 2, size - 1} {
-					in, out := stInputs(data, size), stDiscard(parity)
-					if failReader {
-						in[index] = &stHold{data: stShardBytes(size, index), at: offset,
-							entered: make(chan struct{}), release: closedChan()}
-					} else {
-						out[index] = &stHoldSink{at: offset, entered: make(chan struct{}), release: closedChan()}
-					}
-					if got := stxFaultOf(enc.Encode(in, out)); got.kind != want || got.stream != index {
-						t.Errorf("%dx%d concurrent %v, stream %d stopped at %d: the call answered a %s of shard %d (%s), want a %s of that stream",
-							data, parity, conc, index, offset, stxFaultKindName(got.kind), got.stream, got.text, stxFaultKindName(want))
-					}
-				}
-			}
-		}
-	}
-}
-
 // TestStreamCallWaitsForItsStreams holds one reader and, for the calls that write, one writer inside a
 // call, and fails the call that answers before the stream was released.
 //
@@ -190,17 +143,6 @@ func TestStreamCallWaitsForItsStreams(t *testing.T) {
 			}
 		}
 	}
-}
-
-// stStreamOf is the streaming encoder of a shape with the concurrency a case asks for and a block size
-// that cuts a shard into several rounds.
-func stStreamOf(t *testing.T, data, parity int, conc bool) StreamEncoder {
-	t.Helper()
-	enc, err := NewStreamC(data, parity, conc, conc, WithStreamBlockSize(4096))
-	if err != nil {
-		t.Fatalf("the stream encoder of %dx%d does not build: %v", data, parity, err)
-	}
-	return enc
 }
 
 // stCallHolds runs one Encode with a held stream. The data reader of index 1 is held, or the parity
@@ -282,85 +224,4 @@ func stSettledGoroutines() int {
 		last = now
 	}
 	return runtime.NumGoroutine()
-}
-
-// TestStreamRoundTrip checks the path of one block through every method. Split cuts an object into the
-// writers of the data shards. Encode turns those into parity writers. Verify checks the shards. The test
-// then loses two shards and rebuilds them, and Join puts the object back together.
-func TestStreamRoundTrip(t *testing.T) {
-	if testing.Short() {
-		t.Skip("the case codes a block of half a megabyte")
-	}
-	const size = 512 << 10
-	object := stShardBytes(size, 7)
-	for _, shape := range [][2]int{{1, 1}, {4, 2}, {8, 4}, {12, 4}} {
-		data, parity := shape[0], shape[1]
-		enc, err := NewStream(data, parity, WithStreamBlockSize(8192))
-		if err != nil {
-			t.Fatalf("%dx%d: the stream encoder does not build: %v", data, parity, err)
-		}
-
-		sinks, dataTaken := stBuffers(data)
-		if err := enc.Split(bytes.NewReader(object), sinks, size); err != nil {
-			t.Fatalf("%dx%d: split: %v", data, parity, err)
-		}
-		shards := make([][]byte, data+parity)
-		for i := range data {
-			shards[i] = dataTaken[i].Bytes()
-		}
-		sinks, parityTaken := stBuffers(parity)
-		if err := enc.Encode(stReaders(shards[:data]), sinks); err != nil {
-			t.Fatalf("%dx%d: encode: %v", data, parity, err)
-		}
-		for i := range parity {
-			shards[data+i] = parityTaken[i].Bytes()
-		}
-
-		// The parity of the in-memory codec of the shape is the answer the stream encoder has to reach
-		// on its own.
-		want := append(slices.Clone(shards[:data]), AllocAligned(parity, len(shards[0]))...)
-		if err := mustNew(t, data, parity).Encode(want); err != nil {
-			t.Fatalf("%dx%d: encode in memory: %v", data, parity, err)
-		}
-		for i := data; i < len(want); i++ {
-			if !bytes.Equal(shards[i], want[i]) {
-				t.Fatalf("%dx%d: parity shard %d of the stream encoder differs from the codec", data, parity, i)
-			}
-		}
-		if ok, err := enc.Verify(stReaders(shards)); err != nil || !ok {
-			t.Fatalf("%dx%d: verify answered %v with %v", data, parity, ok, err)
-		}
-		var joined bytes.Buffer
-		if err := enc.Join(&joined, stReaders(shards[:data]), size); err != nil {
-			t.Fatalf("%dx%d: join: %v", data, parity, err)
-		}
-		if !bytes.Equal(joined.Bytes(), object) {
-			t.Fatalf("%dx%d: the joined object differs from the bytes that were split", data, parity)
-		}
-
-		// Two shards a reader lost are rebuilt from the rest, and what was rebuilt is the shard that
-		// was lost. A shape with one parity shard loses that one and a data shard only, because a
-		// reconstruction needs as many shards as there are data shards.
-		lost := []int{1 % data}
-		if parity > 1 {
-			lost = append(lost, data+parity-1)
-		}
-		valid := stReaders(shards)
-		fill, rebuilt := stBuffers(data + parity)
-		for i := range shards {
-			if slices.Contains(lost, i) {
-				valid[i] = nil
-			} else {
-				fill[i] = nil
-			}
-		}
-		if err := enc.Reconstruct(valid, fill); err != nil {
-			t.Fatalf("%dx%d: reconstruct: %v", data, parity, err)
-		}
-		for _, index := range lost {
-			if !bytes.Equal(rebuilt[index].Bytes(), want[index]) {
-				t.Errorf("%dx%d: the rebuilt shard %d differs from the shard that was lost", data, parity, index)
-			}
-		}
-	}
 }

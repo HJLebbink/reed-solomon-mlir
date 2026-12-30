@@ -45,7 +45,9 @@ func TestAllocAlignedLaysTheShardsOfABlockApart(t *testing.T) {
 		}
 	}
 	// The method of the codec gives the layout of the package function, one shard per shard of the shape.
-	checkShardBlock(t, mustNew(t, 6, 2).(Extensions).AllocAligned(100), 8, 100, strideOfBlock(8, 100))
+	for _, opt := range []Option{WithLeopardGF(false), WithLeopardGF(true)} {
+		checkShardBlock(t, mustNew(t, 6, 2, opt).(Extensions).AllocAligned(100), 8, 100, strideOfBlock(8, 100))
+	}
 }
 
 // TestAllocAlignedGapLaysTheShardsApart checks the same block at a padding the caller of cutBlock
@@ -84,7 +86,7 @@ func checkShardBlock(t *testing.T, got [][]byte, shards, each, stride int) {
 		if cap(shard) != capacity {
 			t.Errorf("shard %d has room for %d bytes, want %d", i, cap(shard), capacity)
 		}
-		if alignsStart && addressOf(shard)%alignStart != 0 {
+		if addressOf(shard)%alignStart != 0 {
 			t.Errorf("shard %d starts %d bytes off a %d byte boundary", i,
 				addressOf(shard)%alignStart, alignStart)
 		}
@@ -243,7 +245,7 @@ func TestSplitLaysTheShardsOfABlockApart(t *testing.T) {
 					dataStride, parStride, head := per, per, 0
 					switch {
 					case layout.spacing == spaceBack || gap == 0 &&
-						!(alignsStart && total > 1 && per >= minPadded && per&(alignStart-1) != 0):
+						!(total > 1 && per >= minPadded && per&(alignStart-1) != 0):
 					// no shard moves
 					case gap != 0 && layout.spacing == spaceAll && end(per+gap, per+gap, gap) <= cap(buf):
 						dataStride, parStride, head = per+gap, per+gap, gap

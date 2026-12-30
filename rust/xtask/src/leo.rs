@@ -25,11 +25,6 @@ impl LeoForm {
     fn four(&self) -> bool {
         self.file.contains("fft4")
     }
-
-    /// Whether the constants of the first pair and of both pairs are zero.
-    fn no12(&self) -> bool {
-        self.file.contains("no12")
-    }
 }
 
 static LEO_FORMS: [LeoForm; 14] = [
@@ -127,7 +122,6 @@ fn leo_kernel(t: &'static Target, f: &'static LeoForm) -> Kernel {
         k.rust = Some("x: *mut u8, y: *mut u8, constant: *const u64, bytes: usize");
     }
     k.files.push(f.file);
-    k.doc = leo_doc(&k, f, side, sides);
     k
 }
 
@@ -161,128 +155,6 @@ fn constants_type(t: &Target, bits: i32) -> String {
     match t.arm() {
         true => format!("[3 * {tables} * 16]byte"),
         false => format!("[3 * {}]uint64", 2 * tables),
-    }
-}
-
-/// The comment of the Go declaration of a kernel.
-fn leo_doc(k: &Kernel, f: &LeoForm, side: i32, sides: i32) -> String {
-    let (t, bytes) = (k.target, k.bytes);
-    let split = f.bits == 16;
-    let (field, layout) = match split {
-        true => (
-            "GF(2^16)",
-            "A shard holds its elements split. The first 32 bytes of a block are the low bytes of the 32 \
-             elements of that block. The 32 bytes above those are the high bytes of the same elements. The \
-             multiply of one element therefore reads the nibbles of both bytes of that element.",
-        ),
-        false => (
-            "GF(2^8)",
-            "A shard holds one byte per element. A data vector of the kernel is a run of elements.",
-        ),
-    };
-    let vector = match (split, side, sides) {
-        (false, ..) => format!("{side} bytes"),
-        (true, 16, _) => "16 bytes: half of the low or of the high bytes of one block".to_string(),
-        (true, _, 1) => "32 bytes: the low or the high bytes of one block".to_string(),
-        (true, ..) => "64 bytes: the low or the high bytes of two blocks".to_string(),
-    };
-    let phrase = match (t.affine(), split) {
-        (true, false) => "with the affine transform of one 8x8 bit matrix".to_string(),
-        (false, true) => format!("{} of every byte of a product", t.phrase),
-        _ => t.phrase.to_string(),
-    };
-    let argument = match f.four() {
-        true => "A block of consts",
-        false => "The argument table",
-    };
-    let table = table_text(t, f.bits, argument);
-    let left = format!(
-        "A kernel writes whole blocks of {bytes} bytes, so the bytes a call leaves below one block, from \
-         n>>{s}<<{s} on, are left as they were.",
-        s = k.shift()
-    );
-    if f.four() {
-        let direction = if f.name.starts_with('i') {
-            "inverse"
-        } else {
-            "forward"
-        };
-        let constants = match f.no12() {
-            false => "The kernel multiplies with all three constants of the group.",
-            true => {
-                "The kernel leaves the multiply of the constant of the first pair and the constant of both pairs out. \
-                 A skew entry of the zero element needs no multiply with such a constant, because the product of the \
-                 zero element adds nothing."
-            }
-        };
-        return format!(
-            "{} does the 4-way butterfly of the {direction} FFT of a {field} Leopard codec. The kernel takes \
-             the four buffers of one group of a transform. The kernel does {bytes} bytes of each buffer at a \
-             time {phrase}. {layout} One data vector of a kernel holds {vector}. consts holds the blocks of \
-             the three field constants of one group laid end to end. The block of the constant of the first \
-             pair stands at the head of consts. The block of the constant of both pairs stands above that \
-             block. The block of the constant of the second pair stands above the other two blocks. Each \
-             block is as wide as the constant argument of a two-buffer kernel of the family. {table} The \
-             four buffers take the two layers of one group of the {direction} transform. Each buffer is read \
-             once and written once. {left} {constants}",
-            k.name
-        );
-    }
-    let (does, writes) = match f.file {
-        "leo-fft2.mlir" => (
-            "the 2-way butterfly of the forward FFT of the pair of shards",
-            "x takes the product of y with the constant above the bytes x held. y takes the new x above the \
-             bytes y held.",
-        ),
-        "leo-ifft2.mlir" => (
-            "the 2-way butterfly of the inverse FFT of the pair of shards",
-            "x takes the product of x XOR y with the constant above the bytes x held. y takes x XOR y of the \
-             bytes the pair held.",
-        ),
-        "leo-muladd.mlir" => (
-            "the multiply of one shard by one field constant",
-            "x takes the product of y with the constant above the bytes x held. y is left as the caller filled \
-             it.",
-        ),
-        _ => (
-            "the multiply of one shard by one field constant",
-            "x takes the product of y with the constant in place of the bytes x held. y is left as the caller \
-             filled it.",
-        ),
-    };
-    format!(
-        "{} takes two shards of a {field} Leopard codec. The kernel does {does}. The kernel does {bytes} bytes \
-         at a time {phrase}. {layout} One data vector of a kernel holds {vector}. {table} {writes} {left}",
-        k.name
-    )
-}
-
-/// Says what the bytes of one constant hold, which the comment calls `argument`.
-fn table_text(t: &Target, bits: i32, argument: &str) -> String {
-    let words = match t.arm() {
-        true => "",
-        false if bits == 16 => "the sixteen 64-bit words that hold ",
-        false => "the four 64-bit words that hold ",
-    };
-    match (t.affine(), bits) {
-        (true, 16) => format!(
-            "{argument} holds the four 64-bit words that hold the four 8x8 bit matrices of one field constant. \
-             gf2p811dMulMatrices16 fills the four words: A and B write the low byte of a product, and C and D \
-             write the high byte of the product."
-        ),
-        (true, _) => format!(
-            "{argument} holds the one 8x8 bit matrix of the multiply by one field constant. That matrix is the \
-             one word of the block, and the multiply row of the constant gives it to the affine transform."
-        ),
-        (false, 16) => format!(
-            "{argument} holds {words}the eight 16-byte nibble tables of one field constant. The four tables at the \
-             head of the block write the low byte of a product, and the four tables above those write the high \
-             byte of the product. The eight tables stand in the order of the four nibbles of the element."
-        ),
-        (false, _) => format!(
-            "{argument} holds {words}the two 16-byte nibble tables of one field constant. The low-nibble table \
-             stands at the head of the block, and the high-nibble table stands 16 bytes into the block."
-        ),
     }
 }
 
@@ -324,20 +196,5 @@ mod tests {
         }
         assert!(names.contains(&"leoGFNI_fftDIT4No12_64_u1".to_string()));
         assert!(!names.contains(&"leoAvx2_fftDIT4_32_u1".to_string()));
-    }
-
-    #[test]
-    fn the_comment_of_a_kernel_names_its_field_and_the_bytes_it_leaves_alone() {
-        let k = leo_kernel(&GFNI256, &LEO_FORMS[0]);
-        assert!(k.doc.contains("GF(2^16) Leopard codec"), "{}", k.doc);
-        assert!(k.doc.contains("from n>>6<<6 on"), "{}", k.doc);
-        let k = leo_kernel(&NEON, &LEO_FORMS[13]);
-        assert!(k.doc.contains("GF(2^8) Leopard codec"), "{}", k.doc);
-        assert!(
-            k.doc
-                .contains("leaves the multiply of the constant of the first pair"),
-            "{}",
-            k.doc
-        );
     }
 }

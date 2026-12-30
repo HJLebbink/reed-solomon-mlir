@@ -1,4 +1,4 @@
-//go:build !appengine && !noasm && !nogen && !nopshufb && gc
+//go:build !noasm && !nogen && !nopshufb && gc
 
 package reedsolomon
 

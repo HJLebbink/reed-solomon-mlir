@@ -5,7 +5,7 @@
 //! for every lost shard set. This test rebuilds each case in Rust and compares the bytes. A shard of
 //! a record holds its bytes, or its SHA-256 digest when the shard is too big to commit.
 //!
-//! `cargo xtask vectors` runs the Go test that writes the file.
+//! `go/vectors_test.go` writes the file.
 
 mod common;
 

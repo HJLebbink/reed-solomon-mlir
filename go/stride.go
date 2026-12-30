@@ -72,10 +72,9 @@ func shardStride(shards, each int) int {
 // one shard. The shards need to be past the size that the small caches hold together. The shard size
 // needs to leave a start off a cache line. A size that the cache line divides already starts every shard
 // where a line begins. A size that is a multiple of the page is moved apart by [strideGap], and
-// [strideGap] reaches the same alignment on the way. A build that cannot read the address of a slice has
-// the answer false, because the build can promise no start at an address it cannot look at.
+// [strideGap] reaches the same alignment on the way.
 func linedApart(per, shards int) bool {
-	return alignsStart && shards > 1 && per >= minPadded && per&(alignStart-1) != 0
+	return shards > 1 && per >= minPadded && per&(alignStart-1) != 0
 }
 
 // lineShardStride is the distance between the starts of two shards that [linedApart] lays apart: the

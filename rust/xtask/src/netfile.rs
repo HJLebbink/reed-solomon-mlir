@@ -53,7 +53,7 @@ fn header(s: &CbitShape) -> [String; 2] {
 
 /// Reads the network of the shape `s` and checks that it computes the matrix of the shape.
 pub(crate) fn parse_net(text: &str, s: &CbitShape, kind: XorKind) -> Result<CbitNet, String> {
-    let mut net = CbitNet::new(s)?;
+    let mut net = CbitNet::new(s);
     let mut lines = text
         .lines()
         .map(str::trim)

@@ -147,7 +147,7 @@ fn table_file(t: &'static Target, kernels: &Kernels) -> Result<String, String> {
                 "\n// The parity coefficients of the default matrix of {sh}, held inside the\n\
                  // coefficient-bit kernel.\n#[rustfmt::skip]\nstatic {}: &[u8] = &[{}];\n",
                 fixed(sh),
-                hex_list(&gf_encode_matrix(sh.inputs, sh.outputs)?.concat())
+                hex_list(&gf_encode_matrix(sh.inputs, sh.outputs).concat())
             );
         }
     }
@@ -170,7 +170,7 @@ fn rows_table(rows: &[DispatchRow]) -> String {
     );
     for r in rows {
         s += &format!(
-            "    Row {{ name: \"{kernel}\", inputs: {}, outputs: {}, bytes: {}, fixed: {}, kernel: {kernel}, \
+            "    Row {{ inputs: {}, outputs: {}, bytes: {}, fixed: {}, kernel: {kernel}, \
              add: {}, tail: {} }},\n",
             r.shape.inputs,
             r.shape.outputs,

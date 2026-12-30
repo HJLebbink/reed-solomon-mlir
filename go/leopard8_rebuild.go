@@ -1,7 +1,5 @@
 package reedsolomon
 
-import "sync"
-
 // The rebuild of the GF(2^8) Leopard codec: the error locator and the transforms between the
 // shards a reader still has and the shards it lost. The last steps are the two writes that hand the
 // answer back.
@@ -13,54 +11,12 @@ import "sync"
 // buffer of its own position, again multiplied by the factor of that position. The call undoes that
 // last multiply as it writes the shard out.
 //
-// The factors depend on the shape and on which shards are missing alone, so a codec keeps the locators
-// it has evaluated. The key holds every lost shard of the call, data and parity both, and the mode of
-// the call. The mode is what tells two data-only rebuilds that lost different parity shards apart. A
-// key of the data losses alone would join those two calls on one entry and hand the second the factors
-// of the first. The bytes such a call writes would then be those of a block that lost other shards.
+// The factors depend on the shape and on which shards are missing alone, data and parity both, so a codec keeps the
+// locators it has evaluated.
 
 // leo8Locator is the error locator of one loss pattern: the multiply row index of every position of the
 // rebuild transform.
 type leo8Locator [leo8Elements]byte
-
-// leo8LossKey names one rebuild of one shape: which shards were missing, and whether the call also
-// rebuilt parity shards. Both halves of the pattern belong in the key, because the factors of the data
-// positions depend on the lost parity shards too.
-type leo8LossKey struct {
-	lost      shardPattern
-	parityToo bool
-}
-
-// leo8LocatorCache holds the locators one codec has evaluated, at most [maxCachePatterns] of them. One
-// cache serves any number of goroutines: the lock covers the map, and an entry is read only once stored.
-type leo8LocatorCache struct {
-	mu        sync.Mutex
-	byPattern map[leo8LossKey]leo8Locator
-}
-
-// newLeo8LocatorCache returns the empty cache of one codec.
-func newLeo8LocatorCache() *leo8LocatorCache {
-	return &leo8LocatorCache{byPattern: make(map[leo8LossKey]leo8Locator)}
-}
-
-// locator returns the locator of the pattern key, evaluating it where the cache holds none. A full cache
-// starts over empty, because one locator costs about as much to evaluate as a few kilobytes to code.
-func (c *leo8LocatorCache) locator(enc *leopardFF8, key leo8LossKey, lost []bool) leo8Locator {
-	c.mu.Lock()
-	cached, held := c.byPattern[key]
-	c.mu.Unlock()
-	if held {
-		return cached
-	}
-	built := buildLeo8Locator(enc, lost)
-	c.mu.Lock()
-	if len(c.byPattern) >= maxCachePatterns {
-		clear(c.byPattern)
-	}
-	c.byPattern[key] = built
-	c.mu.Unlock()
-	return built
-}
 
 // buildLeo8Locator evaluates the error locator of a loss pattern, which lost names by shard index. The
 // pattern is spread over the positions of the rebuild transform, one entry per position, with the padding
@@ -93,18 +49,6 @@ func buildLeo8Locator(enc *leopardFF8, lost []bool) leo8Locator {
 	return locator
 }
 
-// leo8LossPattern is the cache key of a loss pattern. The key holds one bit per shard of the shape that
-// is missing, and the sign of a call that rebuilds parity shards as well.
-func leo8LossPattern(lost []bool, parityToo bool) leo8LossKey {
-	key := leo8LossKey{parityToo: parityToo}
-	for i, missing := range lost {
-		if missing {
-			key.lost[i/64] |= 1 << (i % 64)
-		}
-	}
-	return key
-}
-
 // reconstruct rebuilds the missing shards of shards below last. last is the total shard count for a call
 // that rebuilds parity too, and the data shard count for one that leaves a missing parity shard empty.
 //
@@ -121,6 +65,7 @@ func (enc *leopardFF8) reconstruct(shards [][]byte, last int) error {
 	}
 	size := shardSize(shards)
 	lost := make([]bool, enc.totalShards)
+	var pattern shardPattern
 	present := 0
 	dataLost := false
 	for i, shard := range shards {
@@ -129,6 +74,7 @@ func (enc *leopardFF8) reconstruct(shards [][]byte, last int) error {
 			continue
 		}
 		lost[i] = true
+		pattern.add(i)
 		dataLost = dataLost || i < enc.dataShards
 	}
 	if present == enc.totalShards {
@@ -143,12 +89,7 @@ func (enc *leopardFF8) reconstruct(shards [][]byte, last int) error {
 	if size%leoUnit != 0 {
 		return ErrInvalidShardSize
 	}
-	var locator leo8Locator
-	if enc.locators != nil {
-		locator = enc.locators.locator(enc, leo8LossPattern(lost, last == enc.totalShards), lost)
-	} else {
-		locator = buildLeo8Locator(enc, lost)
-	}
+	locator, _ := enc.locators.get(pattern, func() (leo8Locator, error) { return buildLeo8Locator(enc, lost), nil })
 	// The shards to fill, and the memory of each of them, decided before any buffer is written. A shard
 	// that already reaches a whole shard is lengthened into its own memory; the rest take new memory.
 	positions := make([]int, 0, last)

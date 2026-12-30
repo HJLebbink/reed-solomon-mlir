@@ -10,7 +10,7 @@ use crate::lower::{Code, GENERATOR};
 use crate::rows::{dispatch_pairs, dispatch_rows};
 
 /// The build constraint of every generated file, which the hand-written files that call the kernels carry too.
-pub(crate) const BUILD_LINE: &str = "!appengine && !noasm && !nogen && !nopshufb && gc";
+pub(crate) const BUILD_LINE: &str = "!noasm && !nogen && !nopshufb && gc";
 
 /// The front of a generated file.
 pub(crate) fn head(generator: &str, build: &str) -> String {
@@ -24,9 +24,10 @@ pub(crate) fn pair(kernels: &[(&Kernel, &Code)], lead: &str) -> Result<[String; 
     let mut decl = format!("package reedsolomon\n{lead}");
     for (k, code) in kernels {
         asm += &kernel(k, code);
-        decl += &declaration(&k.doc, &format!("{}{}", k.name, k.params));
+        decl += &declaration(&k.name, &k.params);
         if k.slice {
-            decl += &declaration(&slice_doc(k), &slice_signature(k));
+            let params = "(matrix []uint64, in []byte, out []byte, n int)";
+            decl += &declaration(&format!("{}_slice", k.name), params);
         }
     }
     // The slice entries stand behind the kernels, so a new entry never moves the code of a kernel.
@@ -171,53 +172,9 @@ fn glue(k: &Kernel, spare: i64) -> String {
         + "\tMOVQ\tBX, SP\n\tRET\n"
 }
 
-fn declaration(doc: &str, signature: &str) -> String {
-    format!(
-        "\n// {}\n//\n//go:noescape\nfunc {signature}\n",
-        wrap(doc).join("\n// ")
-    )
-}
-
-/// The words of a comment in lines of at most 78 columns.
-fn wrap(text: &str) -> Vec<String> {
-    let mut lines: Vec<String> = Vec::new();
-    for word in text.split_whitespace() {
-        match lines.last_mut() {
-            Some(line) if line.len() + 1 + word.len() <= 78 => *line += &format!(" {word}"),
-            _ => lines.push(word.to_string()),
-        }
-    }
-    lines
-}
-
-/// The Go signature of the slice entry of a 1x1 kernel, which takes its two shards as plain slices.
-fn slice_signature(k: &Kernel) -> String {
-    format!(
-        "{}_slice(matrix []uint64, in []byte, out []byte, n int)",
-        k.name
-    )
-}
-
-fn slice_doc(k: &Kernel) -> String {
-    let (does, form) = match k.name.ends_with("_xor") {
-        true => (
-            "adds the product into the bytes that stand in out.",
-            " The kernel behind the entry reads each output where the kernel writes it. The kernel binary \
-             XORs its result into the bytes that stood there.",
-        ),
-        false => ("writes the product into out.", ""),
-    };
-    format!(
-        "{}_slice multiplies the bytes [0, n) of in by the coefficient the argument matrix holds and {does} One \
-         pass of the block loop covers {} bytes. The kernel of the shape reads its two shards as lists \
-         of one entry each. One entry of such a list holds the three words of a slice header: the base \
-         pointer, the count and the capacity of the bytes. The entry hands the kernel the address of its \
-         own in argument as the list of one shard, and the same for out.{form} The kernel leaves the bytes of out \
-         from (n>>{s})<<{s} on unchanged.",
-        k.name,
-        k.bytes,
-        s = k.shift(),
-    )
+/// docs/kernels.md and docs/leopard.md describe the kernels by the parts of their names.
+fn declaration(name: &str, params: &str) -> String {
+    format!("\n//go:noescape\nfunc {name}{params}\n")
 }
 
 /// The slice entry of a 1x1 kernel. The header of a slice argument is a shard list of one entry, so the entry hands
@@ -304,7 +261,7 @@ fn rows_table(t: &'static Target) -> String {
             r.kernel, r.bytes
         );
         if r.cbit {
-            fields += "cbit: true, ";
+            fields += &format!("fixed: cbitMatrix{}, ", r.shape);
         }
         fields += &format!("kernel: {}", r.kernel);
         for (field, name) in [("addKernel", &r.add), ("tail", &r.tail)] {
@@ -338,63 +295,20 @@ fn pairs_table(t: &'static Target) -> String {
     s + "}\n"
 }
 
-/// The parity rows that the coefficient-bit kernels of an architecture hold, and the function that finds them.
-pub(crate) fn cbit_tables(arch: &Arch) -> Result<String, String> {
-    let shapes = cbit_shapes_of(arch);
+/// The parity coefficients that the coefficient-bit kernels of an architecture hold, which their rows name.
+pub(crate) fn cbit_tables(arch: &Arch) -> String {
     let mut s = String::new();
-    for sh in &shapes {
-        let Shape { inputs, outputs } = *sh;
-        let name = format!("cbitMatrix{sh}");
-        let noun = if outputs == 1 { "output" } else { "outputs" };
+    for sh in cbit_shapes_of(arch) {
         s += &format!(
-            "\n// {name} holds the parity rows of the default encode matrix of\n\
-             // {inputs} inputs and {outputs} {noun}.\n\
-             // {name}[i][j] is the coefficient of input j of output i. The kernels of the\n\
-             // coefficient-bit family were built for these coefficients and no others.\n\
-             var {name} = [{outputs}][{inputs}]byte{{\n"
+            "\n// cbitMatrix{sh} holds the parity rows of the default encode matrix of {sh}, one row per output.\n\
+             var cbitMatrix{sh} = []byte{{\n"
         );
-        for row in gf_encode_matrix(inputs, outputs)? {
-            s += &format!("\t{{{}}},\n", hex_list(&row));
+        for row in gf_encode_matrix(sh.inputs, sh.outputs) {
+            s += &format!("\t{},\n", hex_list(&row));
         }
         s += "}\n";
     }
-    s += "\n// gf256CbitTable returns the parity rows of the default encode matrix of inputs data shards and\n\
-          // outputs parity shards. The coefficient-bit kernels of a shape were built for these rows. The\n\
-          // function returns nil for a shape without such kernels.\n\
-          func gf256CbitTable(inputs, outputs int) [][]byte {\n\tswitch inputs {\n";
-    let mut cases: Vec<i32> = Vec::new();
-    for sh in &shapes {
-        if !cases.contains(&sh.inputs) {
-            cases.push(sh.inputs);
-        }
-    }
-    for inputs in cases {
-        s += &format!("\tcase {inputs}:\n");
-        let rows = |sh: &Shape| {
-            let rows: Vec<String> = (0..sh.outputs)
-                .map(|i| format!("cbitMatrix{sh}[{i}][:]"))
-                .collect();
-            format!("[][]byte{{{}}}", rows.join(", "))
-        };
-        let of_case: Vec<&Shape> = shapes.iter().filter(|sh| sh.inputs == inputs).collect();
-        if let [only] = of_case[..] {
-            s += &format!(
-                "\t\tif outputs != {} {{\n\t\t\treturn nil\n\t\t}}\n\t\treturn {}\n",
-                only.outputs,
-                rows(only)
-            );
-            continue;
-        }
-        for sh in of_case {
-            s += &format!(
-                "\t\tif outputs == {} {{\n\t\t\treturn {}\n\t\t}}\n",
-                sh.outputs,
-                rows(sh)
-            );
-        }
-        s += "\t\treturn nil\n";
-    }
-    Ok(s + "\t}\n\treturn nil\n}\n")
+    s
 }
 
 pub(crate) fn hex_list(bytes: &[u8]) -> String {
@@ -405,7 +319,7 @@ pub(crate) fn hex_list(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernels::{AMD64, ARM64, Form, GFNI512, Knob, NEON, shape, table_kernel};
+    use crate::kernels::{Form, GFNI512, Knob, NEON, shape, table_kernel};
 
     fn one(t: &'static Target) -> Kernel {
         table_kernel(
@@ -487,18 +401,5 @@ mod tests {
             "\tLONG\t$0x03020100\t// insn\n\tWORD\t$0x0504\n\tBYTE\t$0x06\n"
         );
         assert_eq!(data(&NEON, &bytes[..4], ""), "\tWORD\t$0x03020100\n");
-    }
-
-    /// A coefficient-bit row of the dispatch runs only when the package finds the table of its shape.
-    #[test]
-    fn every_architecture_has_the_tables_of_its_coefficient_bit_rows() {
-        for arch in [&AMD64, &ARM64] {
-            let text = cbit_tables(arch).unwrap();
-            for t in KERNEL_TARGETS.iter().filter(|t| t.arch.go == arch.go) {
-                for r in dispatch_rows(t).iter().filter(|r| r.cbit) {
-                    assert!(text.contains(&format!("var cbitMatrix{} ", r.shape)));
-                }
-            }
-        }
     }
 }

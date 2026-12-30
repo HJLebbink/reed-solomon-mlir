@@ -27,50 +27,36 @@ three ways:
 A record file holds the answers of upstream to a fixed set of calls. A test of `go/` makes the same
 calls and compares the answers. A change to a kernel never rewrites a record file.
 
-The paths below are relative to `go/testdata/`. Each file sits beside the writer that produced it.
+One test file makes the calls of one record file. The record files are in `go/testdata/`, except for
+the last one, and the test files are in `go/`.
 
-| Record file             | Holds the answers of                                                  | Writer                        | Shared file                   | Flag                |
-| ----------------------- | --------------------------------------------------------------------- | ----------------------------- | ----------------------------- | ------------------- |
-| `rs_api.bin`            | every API method, five shapes and sizes                               | `rs_api_writer_test.go`       | `rs_api_shared_test.go`       | `-rs-api`           |
-| `rs_options.bin`        | the same calls under the matrix, goroutine and split options of `New` | `rs_options_writer_test.go`   | `rs_options_shared_test.go`   | `-rs-options`       |
-| `rs_stream.bin`         | the stream encoder                                                    | `rs_stream_writer_test.go`    | `rs_stream_shared_test.go`    | `-rs-stream`        |
-| `minio_shapes.bin`      | encode and rebuild of the 64 MinIO shapes                             | `minio_shapes_writer_test.go` | `minio_shapes_shared_test.go` | `-minio-shapes`     |
-| `lowlevel/records.bin`  | `GalMulSlice`, `GalMulSliceXor` and `Inv`                             | `lowlevel_records_test.go`    | `lowlevel_shared_test.go`     | `-lowlevel-records` |
-| `leopard_api.bin`       | the API of the two Leopard codecs                                     | `leopard_api_writer_test.go`  | `leopard_api_shared_test.go`  | `-leopard-api`      |
-| `leopard16/vectors.bin` | the Leopard codec of GF(2^16)                                         | `writer_test.go`              | `leopard16_shared_test.go`    | `-leo16-vectors`    |
-| `leopard8/records.bin`  | the Leopard codec of GF(2^8)                                          | `leopard8_vectors_test.go`    | `leopard8_shared_test.go`     | `-leopard8-vectors` |
-
-The tests that replay them:
-
-| Record file             | Replay                       |
-| ----------------------- | ---------------------------- |
-| `rs_api.bin`            | `api_replay_test.go`         |
-| `rs_options.bin`        | `options_replay_test.go`     |
-| `rs_stream.bin`         | `stream_replay_test.go`      |
-| `minio_shapes.bin`      | `minio_shapes_test.go`       |
-| `lowlevel/records.bin`  | `lowlevel_test.go`           |
-| `leopard_api.bin`       | `leopard_api_replay_test.go` |
-| `leopard16/vectors.bin` | `leopard16_vectors_test.go`  |
-| `leopard8/records.bin`  | `leopard8_test.go`           |
+| Record file                             | Holds the answers of                                                  | Test file                     | Test                    | Flag                |
+| --------------------------------------- | --------------------------------------------------------------------- | ----------------------------- | ----------------------- | ------------------- |
+| `rs_api.bin`                            | every API method, five shapes and sizes                               | `rs_api_shared_test.go`       | `TestRSAPIRecords`      | `-rs-api`           |
+| `rs_options.bin`                        | the same calls under the matrix, goroutine and split options of `New` | `rs_options_shared_test.go`   | `TestRSOptionsRecords`  | `-rs-options`       |
+| `rs_stream.bin`                         | the stream encoder                                                    | `rs_stream_shared_test.go`    | `TestRSStreamRecords`   | `-rs-stream`        |
+| `minio_shapes.bin`                      | encode and rebuild of the 64 MinIO shapes                             | `minio_shapes_shared_test.go` | `TestMinIOShapeRecords` | `-minio-shapes`     |
+| `lowlevel/records.bin`                  | `GalMulSlice`, `GalMulSliceXor` and `Inv`                             | `lowlevel_shared_test.go`     | `TestLowLevelRecords`   | `-lowlevel-records` |
+| `leopard_api.bin`                       | the API of the two Leopard codecs                                     | `leopard_api_shared_test.go`  | `TestLeopardAPIRecords` | `-leopard-api`      |
+| `leopard16/vectors.bin`                 | the Leopard codec of GF(2^16)                                         | `leopard16_shared_test.go`    | `TestLeopard16Records`  | `-leo16-vectors`    |
+| `leopard8/records.bin`                  | the Leopard codec of GF(2^8)                                          | `leopard8_shared_test.go`     | `TestLeopard8Records`   | `-leopard8-vectors` |
+| `rust/reedsolomon/testdata/vectors.bin` | the encode and rebuild cases of the Rust crate                        | `vectors_test.go`             | `TestRSVectors`         | `-rs-vectors`       |
 
 ## Write a record file again
 
-Every writer is a Go test of the upstream package. It runs inside a writable copy of upstream at
-the commit that the tool pins. Three files go into that copy:
+The same test writes the record file when it runs inside a writable copy of upstream, at the commit
+that the tool pins, and its flag names a file. These files go into that copy:
 
-- the writer;
-- the Shared file of the table, which holds what the writer shares with the test that replays the
-  file;
-- `go/record_shared_test.go`, which holds the helpers of all writers.
+- the test file of the table;
+- `go/record_shared_test.go`, which holds the helpers of all record files;
+- for a Leopard codec, `upstream_test.go` beside its record file, which holds the names that upstream
+  gives to the internals the test reads.
 
 These two commands write `minio_shapes.bin`. `<copy>` is the copy of upstream, and `<path>` is the
 file to write:
 
-    cp go/testdata/minio_shapes_writer_test.go go/minio_shapes_shared_test.go go/record_shared_test.go <copy>/
-    cd <copy> && go test -run TestWriteMinIOShapeRecords -count=1 -v . -args -minio-shapes=<path>
-
-The other files follow the same steps, with the writer, the shared file and the flag of their row.
-A plain `go test` names no path, so a normal run of a writer skips and writes nothing.
+    cp go/minio_shapes_shared_test.go go/record_shared_test.go <copy>/
+    cd <copy> && go test -run TestMinIOShapeRecords -count=1 -v . -args -minio-shapes=<path>
 
 ## The tests of the Rust crate
 
@@ -105,9 +91,3 @@ sizes are below one pass of every block loop that is wider than they are. There 
 the row codes the whole call, or the portable kernel does when the row has none. `cpu.rs` reads
 CPUID and XGETBV the way `go/galois_cpu_amd64.go` does and compares the table at the head of the
 order of preference with the one the crate chose, naming both.
-
-## The vector file of the Rust crate
-
-`rust/reedsolomon/testdata/vectors.bin` holds what upstream computes for the encode and rebuild
-cases of the crate. `cargo xtask vectors` writes it again. [xtask.md](xtask.md) describes the
-command.

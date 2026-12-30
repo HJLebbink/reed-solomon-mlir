@@ -2,7 +2,7 @@
 //! [`ReedSolomon`], as every caller does.
 
 #[path = "../../tests/common/mod.rs"]
-pub(super) mod common;
+pub(crate) mod common;
 mod gf16;
 mod gf8;
 

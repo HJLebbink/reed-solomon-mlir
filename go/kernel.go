@@ -40,12 +40,6 @@ type kernel interface {
 	// and the output it codes, and writes no byte outside the range.
 	code(coefs []byte, inputs [][]byte, outputs [][]byte, start, stop int, clear bool)
 
-	// codeOther multiplies a matrix other than the one the kernel was built for, over the same
-	// arguments code takes. A kernel that answers every matrix the same way has nothing to choose
-	// and codes the call through code. A kernel that was built for one matrix of one shape looks for
-	// the kernels of the shape of this call and runs those where it finds them.
-	codeOther(coefs []byte, inputs [][]byte, outputs [][]byte, start, stop int, clear bool)
-
 	// spread tells how the coding calls of a codec that runs this kernel share their bytes out. The
 	// tuning of [New] asks the kernel once, while [New] builds the codec.
 	spread() kernelSpread
@@ -109,12 +103,6 @@ func (tableKernel) code(coefs []byte, inputs [][]byte, outputs [][]byte, start, 
 			}
 		}
 	}
-}
-
-// codeOther codes a matrix other than the one the kernel was built for. The portable kernel reads the
-// coefficients of the call it is given, so it codes that matrix the way it codes every other one.
-func (k tableKernel) codeOther(coefs []byte, inputs, outputs [][]byte, start, stop int, clear bool) {
-	k.code(coefs, inputs, outputs, start, stop, clear)
 }
 
 // spread is the sharing out of a coding call of the portable kernel. A range has to reach a whole cache

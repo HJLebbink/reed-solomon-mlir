@@ -1,4 +1,4 @@
-//go:build !appengine && !noasm && !nogen && !nopshufb && gc && amd64
+//go:build !noasm && !nogen && !nopshufb && gc
 
 package reedsolomon
 
@@ -8,12 +8,12 @@ package reedsolomon
 // AVX-512 and AVX2. The GFNI set of the 256-bit registers needs the affine transform there and AVX2. The
 // set of the byte shuffle needs AVX2 alone.
 func leoExpectedSet(off isaMask) string {
-	switch {
-	case cpuGfni512 && off&(isaGFNI512|isaAVX512|isaAVX2) == 0:
+	switch isa := cpuISA &^ off; {
+	case isa.runs(isaGFNI512 | isaAVX512 | isaAVX2):
 		return "leoGFNI"
-	case cpuGfni256 && off&(isaGFNI256|isaAVX2) == 0:
+	case isa.runs(isaGFNI256 | isaAVX2):
 		return "leoGFNI256"
-	case cpuAvx2 && off&isaAVX2 == 0:
+	case isa.runs(isaAVX2):
 		return "leoAvx2"
 	}
 	return ""
