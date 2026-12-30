@@ -1,7 +1,6 @@
 //! The replay of the records of the Go codec of GF(2^16).
 
 use super::common::fnv1a;
-use super::common::records::Sample;
 use super::*;
 use crate::leopard::gf16;
 use sha2::{Digest as _, Sha256};
@@ -108,7 +107,6 @@ type Coordinates = ((usize, usize), Fill);
 struct Replay {
     codecs: HashMap<(usize, usize), ReedSolomon>,
     last: Option<(Coordinates, Vec<Vec<u8>>)>,
-    sample: Sample,
 }
 
 impl Replay {
@@ -157,14 +155,7 @@ impl Replay {
             return false;
         };
         let shape = (data, parity);
-        let is_sampled = method == NEW || self.sample.picks((data + parity) * fill.size);
         match method {
-            ENCODE | RECONSTRUCT | RECONSTRUCT_DATA | RECONSTRUCT_SOME if !is_sampled => {
-                if is_answered {
-                    skip_answer(cursor, method);
-                }
-                false
-            }
             NEW => {
                 let answer = Leopard::<u16>::new(data, parity, &Options::new());
                 assert_eq!(go_message(&answer), error, "{data}x{parity}");
@@ -231,11 +222,6 @@ impl Replay {
 /// Steps over the answer of a call that this module does not carry.
 fn skip_answer(cursor: &mut Cursor, method: u8) {
     match method {
-        ENCODE => {
-            for _ in 0..cursor.u16() {
-                read_shard(cursor);
-            }
-        }
         VERIFY => {
             cursor.u8();
         }
@@ -247,17 +233,6 @@ fn skip_answer(cursor: &mut Cursor, method: u8) {
         JOIN => {
             cursor.u32();
             read_shard(cursor);
-        }
-        RECONSTRUCT | RECONSTRUCT_DATA | RECONSTRUCT_SOME => {
-            if method == RECONSTRUCT_SOME {
-                cursor.u8();
-            }
-            let lost = cursor.u16();
-            cursor.take(2 * lost);
-            for _ in 0..cursor.u16() {
-                read_shard(cursor);
-            }
-            cursor.take(32);
         }
         SHARD_SIZE_MULTIPLE => assert_eq!(cursor.u32(), UNIT),
         _ => panic!("method {method} has no answer"),
@@ -298,10 +273,7 @@ fn records_match() {
             tag => panic!("unknown record tag {tag}"),
         }
     }
-    println!("calls replayed per method: {replayed:?}");
-    if Sample::IS_WHOLE {
-        assert_eq!(replayed, [0, 66, 0, 395, 359, 718, 0, 0, 0, 0, 0, 0, 29]);
-    }
+    assert_eq!(replayed, [0, 66, 0, 395, 359, 718, 0, 0, 0, 0, 0, 0, 29]);
 }
 
 /// The multiplies on their own refuse slices that do not hold the same whole count of units.

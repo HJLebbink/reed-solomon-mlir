@@ -18,14 +18,8 @@ package reedsolomon
 // covers 64 bytes, one data vector. The loop of xor_kernel.go finishes the bytes below the last whole
 // group of a call.
 //
-// Both settings are the ones that ran fastest on core 2 of an Intel Core i9-11900K. Each candidate ran
-// against the loop of xor_kernel.go at 4096 bytes and at 87360 bytes of either form. The result of a
-// candidate is the median of five runs, and the numbers are beside each setting in XOR_FAMILIES. Of the
-// four settings of the 256-bit family, four vectors lost the least: 0.76 percent of the widest setting
-// at 4096 bytes. One vector of that family lost 7.11 percent of the form that adds. Of the four settings
-// of the widest family, none lost more than 2 percent of any other at either size. One vector of that
-// family lost the least, 1.31 percent at 87360 bytes. One vector of 64 bytes is also the unit of a shard
-// of both Leopard codecs. A call over a whole chunk of a shard therefore leaves no byte to the loop.
+// XOR_FAMILIES of the generator holds the timings that chose both settings. A group is a whole count of
+// 64-byte units, so a call over a chunk of a Leopard shard leaves no byte to the loop.
 var xorKernelSets = [2]xorKernelSet{
 	{
 		name:  "xorAvx2",

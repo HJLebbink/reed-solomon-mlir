@@ -1,6 +1,7 @@
 [workspace]
 members = ["reedsolomon", "xtask"]
-resolver = "2"
+# Picks versions of the dependencies that build with `rust-version`.
+resolver = "3"
 
 [workspace.package]
 version = "0.1.0"
@@ -8,12 +9,19 @@ edition = "2024"
 rust-version = "1.100"
 license = "MIT"
 repository = "https://github.com/HJLebbink/reed-solomon-mlir"
-description = "Reed-Solomon erasure codec that matches the Go package github.com/klauspost/reedsolomon byte for byte."
+description = "Fast Reed-Solomon erasure coding, with SIMD kernels for x86-64 and arm64"
 
-# Every `unsafe` block must carry a `// SAFETY:` comment that names the invariant its call rests on.
-# Section 5 of docs/code-style.md holds the rule.
+# Section 5 of docs/code-style.md holds the rules behind these lints. Every `unsafe` block carries a `// SAFETY:`
+# comment that names the invariant its call rests on.
+[workspace.lints.rust]
+missing_docs = "deny"
+
 [workspace.lints.clippy]
 undocumented_unsafe_blocks = "deny"
+
+# The records and the comparisons with the portable kernel run many times faster with the first optimizations.
+[profile.test]
+opt-level = 1
 
 # The profile that the block benchmark of rust/reedsolomon/benches measures.
 [profile.bench]

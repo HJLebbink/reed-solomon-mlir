@@ -23,27 +23,6 @@ pub fn read(name: &str) -> Option<Vec<u8>> {
     }
 }
 
-/// Picks the records that a replay runs. A release build runs all of them, for which a dev build needs
-/// more than a minute. A dev build runs every record of a small block, and one in 16 of the others.
-#[derive(Default)]
-pub struct Sample {
-    large_blocks: usize,
-}
-
-impl Sample {
-    /// Whether every record is picked.
-    pub const IS_WHOLE: bool = !cfg!(debug_assertions);
-
-    /// Whether the replay runs the next record, whose block holds `bytes` bytes.
-    pub fn picks(&mut self, bytes: usize) -> bool {
-        if Self::IS_WHOLE || bytes <= 32 << 10 {
-            return true;
-        }
-        self.large_blocks += 1;
-        self.large_blocks % 16 == 1
-    }
-}
-
 /// Reads the fields of a record file one after the other, every integer low byte first. A read past the
 /// end of the file panics.
 pub struct Cursor<'a>(pub &'a [u8]);

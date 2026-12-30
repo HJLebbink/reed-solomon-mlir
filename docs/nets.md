@@ -1,8 +1,8 @@
-# The XOR networks in `nets/`
+# The XOR networks in `kernels/nets/`
 
 A coefficient-bit kernel runs a network of XORs and multiplies. [kernels.md](kernels.md) explains
 the network. The greedy builder of the generator builds the network of every shape. A shape can also
-take the network from a text file in `nets/`. This document explains those files and the search that
+take the network from a text file in `kernels/nets/`. This document explains those files and the search that
 writes the files.
 
 ## Two kinds of network
@@ -19,7 +19,7 @@ The ternary targets do a ternary XOR in one instruction.
 ## The committed files
 
 The name of a file gives the shape, the beta of the outputs and the kind, for example
-`nets/12x4-145-ternary.txt`. `nets/` holds three files:
+`kernels/nets/12x4-145-ternary.txt`. `kernels/nets/` holds three files:
 
 | File                   | XORs                    | Greedy builder | Kernels that use the file |
 | ---------------------- | ----------------------- | -------------- | ------------------------- |
@@ -27,7 +27,7 @@ The name of a file gives the shape, the beta of the outputs and the kind, for ex
 | `14x2-2-ternary.txt`   | 15, of which 13 ternary | 31 binary      | NEON with SHA3, 14x2      |
 | `14x2-2-binary.txt`    | 27 binary               | 31 binary      | NEON without SHA3, 14x2   |
 
-A file stays in `nets/` only when the kernels of the file measured faster. The kernels of the two 14x2
+A file stays in `kernels/nets/` only when the kernels of the file measured faster. The kernels of the two 14x2
 files measure up to 7.7% above the greedy kernels at 4096 bytes on the Arm Cortex-X925 and Cortex-A725
 cores of an NVIDIA GB10.
 
@@ -39,14 +39,13 @@ therefore buy nothing.
 ## How `lower` uses a file
 
 1. `lower` reads the file.
-2. `lower` checks the network against the encode matrix of the shape. The check applies the network
-   to all single-bit inputs and to random inputs.
+2. `lower` checks the network against the encode matrix of the shape. A network is linear, so `lower`
+   applies it to every single input bit and thereby proves it for all inputs.
 3. `lower` refuses a binary file that holds a ternary XOR.
 4. Only after these checks does `lower` write a kernel from the network.
 
-A file that fails a check stops the lowering with an error. `lower` does not fall back to the greedy
-builder. A silent fallback would leave unknown which network a kernel came from. The report of
-`lower` says `from the committed network` or `from the greedy pass` for each kernel.
+A shape with a file never falls back to the greedy builder. A file that fails a check stops the
+lowering with an error.
 
 ## The file format
 

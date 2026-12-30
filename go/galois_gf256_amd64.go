@@ -7,7 +7,7 @@ package reedsolomon
 // mulGFNI_4x4_64_mlir_u1h takes 4 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*4+i], as gf256Argument fills it. The
 // kernel reads the 16 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -19,7 +19,7 @@ func mulGFNI_4x4_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // iteration of the kernel of the shape. One pass of the block loop covers 64
 // bytes, and the kernel multiplies with the AVX-512 GFNI affine transform.
 // matrix holds the 8x8 bit matrix of input j by output i at matrix[j*4+i], as
-// genGFNIMatrix fills it. The kernel reads the 16 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 16 coefficients of the shape
 // before the block loop. The kernel loads and stores every data vector through a
 // mask built from n. The kernel reads and writes no byte below start and no byte
 // at or above start+n.
@@ -30,7 +30,7 @@ func mulGFNI_4x4_64_tail_h(matrix []uint64, in [][]byte, out [][]byte, start int
 // mulGFNI_5x4_64_mlir_u2l takes 5 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*4+i], as gf256Argument fills it. The
 // kernel reads the 20 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -40,7 +40,7 @@ func mulGFNI_5x4_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_6x4_64_mlir_u2l takes 6 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*4+i], as gf256Argument fills it. The
 // kernel reads the 24 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -50,7 +50,7 @@ func mulGFNI_6x4_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_7x4_64_mlir_u2h takes 7 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*4+i], as gf256Argument fills it. The
 // kernel reads the 28 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -60,7 +60,7 @@ func mulGFNI_7x4_64_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_8x4_64_mlir_u2h takes 8 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*4+i], as gf256Argument fills it. The
 // kernel reads the 32 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -70,7 +70,7 @@ func mulGFNI_8x4_64_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_9x4_64_mlir_u2h takes 9 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*4+i], as gf256Argument fills it. The
 // kernel reads the 36 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -80,7 +80,7 @@ func mulGFNI_9x4_64_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_10x4_64_mlir_u2l takes 10 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*4+i], as gf256Argument fills it. The
 // kernel reads the 40 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -90,7 +90,7 @@ func mulGFNI_10x4_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_11x4_64_mlir_u2l takes 11 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*4+i], as gf256Argument fills it. The
 // kernel reads the 44 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -102,7 +102,7 @@ func mulGFNI_11x4_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start 
 // iteration of the kernel of the shape. One pass of the block loop covers 64
 // bytes, and the kernel multiplies with the AVX-512 GFNI affine transform.
 // matrix holds the 8x8 bit matrix of input j by output i at matrix[j*4+i], as
-// genGFNIMatrix fills it. The kernel reads the 44 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 44 coefficients of the shape
 // inside the block loop. The kernel loads and stores every data vector through a
 // mask built from n. The kernel reads and writes no byte below start and no byte
 // at or above start+n.
@@ -113,7 +113,7 @@ func mulGFNI_11x4_64_tail_l(matrix []uint64, in [][]byte, out [][]byte, start in
 // mulGFNI_12x4_64_mlir_u2l takes 12 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*4+i], as gf256Argument fills it. The
 // kernel reads the 48 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -125,7 +125,7 @@ func mulGFNI_12x4_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start 
 // iteration of the kernel of the shape. One pass of the block loop covers 64
 // bytes, and the kernel multiplies with the AVX-512 GFNI affine transform.
 // matrix holds the 8x8 bit matrix of input j by output i at matrix[j*4+i], as
-// genGFNIMatrix fills it. The kernel reads the 48 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 48 coefficients of the shape
 // inside the block loop. The kernel loads and stores every data vector through a
 // mask built from n. The kernel reads and writes no byte below start and no byte
 // at or above start+n.
@@ -136,7 +136,7 @@ func mulGFNI_12x4_64_tail_l(matrix []uint64, in [][]byte, out [][]byte, start in
 // mulGFNI_12x1_64_mlir_u2h takes 12 inputs and produces 1 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*1+i], as gf256Argument fills it. The
 // kernel reads the 12 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -146,7 +146,7 @@ func mulGFNI_12x1_64_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_12x2_64_mlir_u2h takes 12 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*2+i], as gf256Argument fills it. The
 // kernel reads the 24 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -156,7 +156,7 @@ func mulGFNI_12x2_64_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_12x3_64_mlir_u2l takes 12 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*3+i], as gf256Argument fills it. The
 // kernel reads the 36 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -166,7 +166,7 @@ func mulGFNI_12x3_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_11x1_64_mlir_u2h takes 11 inputs and produces 1 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*1+i], as gf256Argument fills it. The
 // kernel reads the 11 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -176,7 +176,7 @@ func mulGFNI_11x1_64_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_11x2_64_mlir_u2h takes 11 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*2+i], as gf256Argument fills it. The
 // kernel reads the 22 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -186,7 +186,7 @@ func mulGFNI_11x2_64_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_14x2_64_mlir_u2h takes 14 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*2+i], as gf256Argument fills it. The
 // kernel reads the 28 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -196,7 +196,7 @@ func mulGFNI_14x2_64_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_11x3_64_mlir_u2l takes 11 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*3+i], as gf256Argument fills it. The
 // kernel reads the 33 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -206,7 +206,7 @@ func mulGFNI_11x3_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_13x3_64_mlir_u2h takes 13 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*3+i], as gf256Argument fills it. The
 // kernel reads the 39 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -216,7 +216,7 @@ func mulGFNI_13x3_64_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_11x5_64_mlir_u2l_znver4 takes 11 inputs and produces 5 outputs of a
 // GF(2^8) matrix multiply. One pass of the block loop covers 128 bytes, and the
 // kernel multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8
-// bit matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix fills it.
+// bit matrix of input j by output i at matrix[j*5+i], as gf256Argument fills it.
 // The kernel reads the 55 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -226,7 +226,7 @@ func mulGFNI_11x5_64_mlir_u2l_znver4(matrix []uint64, in [][]byte, out [][]byte,
 // mulGFNI_2x2_64_mlir_u1h takes 2 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*2+i], as gf256Argument fills it. The
 // kernel reads the 4 coefficients of the shape before the block loop. The kernel
 // leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -236,7 +236,7 @@ func mulGFNI_2x2_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_3x3_64_mlir_u1h takes 3 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*3+i], as gf256Argument fills it. The
 // kernel reads the 9 coefficients of the shape before the block loop. The kernel
 // leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -246,7 +246,7 @@ func mulGFNI_3x3_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_4x2_64_mlir_u2l takes 4 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*2+i], as gf256Argument fills it. The
 // kernel reads the 8 coefficients of the shape inside the block loop. The kernel
 // leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -256,7 +256,7 @@ func mulGFNI_4x2_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_5x5_64_mlir_u2h takes 5 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*5+i], as gf256Argument fills it. The
 // kernel reads the 25 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -266,7 +266,7 @@ func mulGFNI_5x5_64_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_7x3_64_mlir_u2l takes 7 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*3+i], as gf256Argument fills it. The
 // kernel reads the 21 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -276,7 +276,7 @@ func mulGFNI_7x3_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_8x8_64_mlir_u2l takes 8 inputs and produces 8 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*8+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*8+i], as gf256Argument fills it. The
 // kernel reads the 64 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -286,7 +286,7 @@ func mulGFNI_8x8_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_9x1_64_mlir_u1h takes 9 inputs and produces 1 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*1+i], as gf256Argument fills it. The
 // kernel reads the 9 coefficients of the shape before the block loop. The kernel
 // leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -296,7 +296,7 @@ func mulGFNI_9x1_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_10x6_64_mlir_u2l takes 10 inputs and produces 6 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*6+i], as gf256Argument fills it. The
 // kernel reads the 60 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -306,7 +306,7 @@ func mulGFNI_10x6_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_10x10_64_mlir_u2l takes 10 inputs and produces 10 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*10+i], as genGFNIMatrix fills it.
+// matrix of input j by output i at matrix[j*10+i], as gf256Argument fills it.
 // The kernel reads the 100 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -316,7 +316,7 @@ func mulGFNI_10x10_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start
 // mulGFNI_2x1_64_mlir_u2l takes 2 inputs and produces 1 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*1+i], as gf256Argument fills it. The
 // kernel reads the 2 coefficients of the shape inside the block loop. The kernel
 // leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -326,7 +326,7 @@ func mulGFNI_2x1_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_3x1_64_mlir_u2l takes 3 inputs and produces 1 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*1+i], as gf256Argument fills it. The
 // kernel reads the 3 coefficients of the shape inside the block loop. The kernel
 // leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -336,7 +336,7 @@ func mulGFNI_3x1_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_4x1_64_mlir_u1h takes 4 inputs and produces 1 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*1+i], as gf256Argument fills it. The
 // kernel reads the 4 coefficients of the shape before the block loop. The kernel
 // leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -346,7 +346,7 @@ func mulGFNI_4x1_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_6x1_64_mlir_u1h takes 6 inputs and produces 1 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*1+i], as gf256Argument fills it. The
 // kernel reads the 6 coefficients of the shape before the block loop. The kernel
 // leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -356,7 +356,7 @@ func mulGFNI_6x1_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_7x1_64_mlir_u1h takes 7 inputs and produces 1 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*1+i], as gf256Argument fills it. The
 // kernel reads the 7 coefficients of the shape before the block loop. The kernel
 // leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -366,7 +366,7 @@ func mulGFNI_7x1_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_8x1_64_mlir_u1h takes 8 inputs and produces 1 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*1+i], as gf256Argument fills it. The
 // kernel reads the 8 coefficients of the shape before the block loop. The kernel
 // leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -376,7 +376,7 @@ func mulGFNI_8x1_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_10x1_64_mlir_u1h takes 10 inputs and produces 1 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*1+i], as gf256Argument fills it. The
 // kernel reads the 10 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -386,7 +386,7 @@ func mulGFNI_10x1_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_1x2_64_mlir_u2l takes 1 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*2+i], as gf256Argument fills it. The
 // kernel reads the 2 coefficients of the shape inside the block loop. The kernel
 // leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -396,7 +396,7 @@ func mulGFNI_1x2_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_3x2_64_mlir_u2l takes 3 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*2+i], as gf256Argument fills it. The
 // kernel reads the 6 coefficients of the shape inside the block loop. The kernel
 // leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -406,7 +406,7 @@ func mulGFNI_3x2_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_5x2_64_mlir_u2l takes 5 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*2+i], as gf256Argument fills it. The
 // kernel reads the 10 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -416,7 +416,7 @@ func mulGFNI_5x2_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_6x2_64_mlir_u2l takes 6 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*2+i], as gf256Argument fills it. The
 // kernel reads the 12 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -426,7 +426,7 @@ func mulGFNI_6x2_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_7x2_64_mlir_u1h takes 7 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*2+i], as gf256Argument fills it. The
 // kernel reads the 14 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -436,7 +436,7 @@ func mulGFNI_7x2_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_8x2_64_mlir_u1h takes 8 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*2+i], as gf256Argument fills it. The
 // kernel reads the 16 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -446,7 +446,7 @@ func mulGFNI_8x2_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_9x2_64_mlir_u2l takes 9 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*2+i], as gf256Argument fills it. The
 // kernel reads the 18 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -456,7 +456,7 @@ func mulGFNI_9x2_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_10x2_64_mlir_u2l takes 10 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*2+i], as gf256Argument fills it. The
 // kernel reads the 20 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -466,7 +466,7 @@ func mulGFNI_10x2_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_1x3_64_mlir_u1h takes 1 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*3+i], as gf256Argument fills it. The
 // kernel reads the 3 coefficients of the shape before the block loop. The kernel
 // leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -476,7 +476,7 @@ func mulGFNI_1x3_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_4x3_64_mlir_u2l takes 4 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*3+i], as gf256Argument fills it. The
 // kernel reads the 12 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -486,7 +486,7 @@ func mulGFNI_4x3_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_6x3_64_mlir_u2l takes 6 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*3+i], as gf256Argument fills it. The
 // kernel reads the 18 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -496,7 +496,7 @@ func mulGFNI_6x3_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_8x3_64_mlir_u2l takes 8 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*3+i], as gf256Argument fills it. The
 // kernel reads the 24 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -506,7 +506,7 @@ func mulGFNI_8x3_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_9x3_64_mlir_u1h takes 9 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*3+i], as gf256Argument fills it. The
 // kernel reads the 27 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -516,7 +516,7 @@ func mulGFNI_9x3_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_10x3_64_mlir_u2l takes 10 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*3+i], as gf256Argument fills it. The
 // kernel reads the 30 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -526,7 +526,7 @@ func mulGFNI_10x3_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_1x4_64_mlir_u1h takes 1 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*4+i], as gf256Argument fills it. The
 // kernel reads the 4 coefficients of the shape before the block loop. The kernel
 // leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -536,7 +536,7 @@ func mulGFNI_1x4_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_2x4_64_mlir_u1l takes 2 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*4+i], as gf256Argument fills it. The
 // kernel reads the 8 coefficients of the shape inside the block loop. The kernel
 // leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -546,7 +546,7 @@ func mulGFNI_2x4_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_3x4_64_mlir_u2l takes 3 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*4+i], as gf256Argument fills it. The
 // kernel reads the 12 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -556,7 +556,7 @@ func mulGFNI_3x4_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_3x5_64_mlir_u1h takes 3 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*5+i], as gf256Argument fills it. The
 // kernel reads the 15 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -566,7 +566,7 @@ func mulGFNI_3x5_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_4x5_64_mlir_u2l takes 4 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*5+i], as gf256Argument fills it. The
 // kernel reads the 20 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -576,7 +576,7 @@ func mulGFNI_4x5_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_6x5_64_mlir_u2l takes 6 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*5+i], as gf256Argument fills it. The
 // kernel reads the 30 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -586,7 +586,7 @@ func mulGFNI_6x5_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_7x5_64_mlir_u2l takes 7 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*5+i], as gf256Argument fills it. The
 // kernel reads the 35 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -596,7 +596,7 @@ func mulGFNI_7x5_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_8x5_64_mlir_u2l takes 8 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*5+i], as gf256Argument fills it. The
 // kernel reads the 40 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -606,7 +606,7 @@ func mulGFNI_8x5_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_9x5_64_mlir_u2l takes 9 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*5+i], as gf256Argument fills it. The
 // kernel reads the 45 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -616,7 +616,7 @@ func mulGFNI_9x5_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_10x5_64_mlir_u2h takes 10 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*5+i], as gf256Argument fills it. The
 // kernel reads the 50 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -626,7 +626,7 @@ func mulGFNI_10x5_64_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_1x9_64_mlir_u1h takes 1 inputs and produces 9 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*9+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*9+i], as gf256Argument fills it. The
 // kernel reads the 9 coefficients of the shape before the block loop. The kernel
 // leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -636,7 +636,7 @@ func mulGFNI_1x9_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_1x10_64_mlir_u1h takes 1 inputs and produces 10 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*10+i], as genGFNIMatrix fills it.
+// matrix of input j by output i at matrix[j*10+i], as gf256Argument fills it.
 // The kernel reads the 10 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -646,7 +646,7 @@ func mulGFNI_1x10_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_2x6_64_mlir_u1h takes 2 inputs and produces 6 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*6+i], as gf256Argument fills it. The
 // kernel reads the 12 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -656,7 +656,7 @@ func mulGFNI_2x6_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_2x8_64_mlir_u2l takes 2 inputs and produces 8 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*8+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*8+i], as gf256Argument fills it. The
 // kernel reads the 16 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -666,7 +666,7 @@ func mulGFNI_2x8_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_2x9_64_mlir_u2l takes 2 inputs and produces 9 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*9+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*9+i], as gf256Argument fills it. The
 // kernel reads the 18 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -676,7 +676,7 @@ func mulGFNI_2x9_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_2x10_64_mlir_u1h takes 2 inputs and produces 10 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*10+i], as genGFNIMatrix fills it.
+// matrix of input j by output i at matrix[j*10+i], as gf256Argument fills it.
 // The kernel reads the 20 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -686,7 +686,7 @@ func mulGFNI_2x10_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_3x6_64_mlir_u1h takes 3 inputs and produces 6 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*6+i], as gf256Argument fills it. The
 // kernel reads the 18 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -696,7 +696,7 @@ func mulGFNI_3x6_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_4x6_64_mlir_u2l takes 4 inputs and produces 6 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*6+i], as gf256Argument fills it. The
 // kernel reads the 24 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -706,7 +706,7 @@ func mulGFNI_4x6_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_4x7_64_mlir_u2l takes 4 inputs and produces 7 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*7+i], as gf256Argument fills it. The
 // kernel reads the 28 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -716,7 +716,7 @@ func mulGFNI_4x7_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_4x8_64_mlir_u2l takes 4 inputs and produces 8 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*8+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*8+i], as gf256Argument fills it. The
 // kernel reads the 32 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -726,7 +726,7 @@ func mulGFNI_4x8_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_5x6_64_mlir_u2l takes 5 inputs and produces 6 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*6+i], as gf256Argument fills it. The
 // kernel reads the 30 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -736,7 +736,7 @@ func mulGFNI_5x6_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_5x7_64_mlir_u2l takes 5 inputs and produces 7 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*7+i], as gf256Argument fills it. The
 // kernel reads the 35 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -746,7 +746,7 @@ func mulGFNI_5x7_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_5x8_64_mlir_u2l takes 5 inputs and produces 8 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*8+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*8+i], as gf256Argument fills it. The
 // kernel reads the 40 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -756,7 +756,7 @@ func mulGFNI_5x8_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_6x6_64_mlir_u2l takes 6 inputs and produces 6 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*6+i], as gf256Argument fills it. The
 // kernel reads the 36 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -766,7 +766,7 @@ func mulGFNI_6x6_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_6x7_64_mlir_u2l takes 6 inputs and produces 7 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*7+i], as gf256Argument fills it. The
 // kernel reads the 42 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -776,7 +776,7 @@ func mulGFNI_6x7_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_6x8_64_mlir_u2l takes 6 inputs and produces 8 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*8+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*8+i], as gf256Argument fills it. The
 // kernel reads the 48 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -786,7 +786,7 @@ func mulGFNI_6x8_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_7x6_64_mlir_u2l takes 7 inputs and produces 6 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*6+i], as gf256Argument fills it. The
 // kernel reads the 42 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -796,7 +796,7 @@ func mulGFNI_7x6_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_7x7_64_mlir_u2l takes 7 inputs and produces 7 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*7+i], as gf256Argument fills it. The
 // kernel reads the 49 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -806,7 +806,7 @@ func mulGFNI_7x7_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_8x6_64_mlir_u2l takes 8 inputs and produces 6 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*6+i], as gf256Argument fills it. The
 // kernel reads the 48 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -816,7 +816,7 @@ func mulGFNI_8x6_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_8x7_64_mlir_u2l takes 8 inputs and produces 7 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*7+i], as gf256Argument fills it. The
 // kernel reads the 56 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -826,7 +826,7 @@ func mulGFNI_8x7_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_8x9_64_mlir_u2l takes 8 inputs and produces 9 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*9+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*9+i], as gf256Argument fills it. The
 // kernel reads the 72 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -836,7 +836,7 @@ func mulGFNI_8x9_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_8x10_64_mlir_u2l takes 8 inputs and produces 10 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*10+i], as genGFNIMatrix fills it.
+// matrix of input j by output i at matrix[j*10+i], as gf256Argument fills it.
 // The kernel reads the 80 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -846,7 +846,7 @@ func mulGFNI_8x10_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_9x6_64_mlir_u2l takes 9 inputs and produces 6 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*6+i], as gf256Argument fills it. The
 // kernel reads the 54 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -856,7 +856,7 @@ func mulGFNI_9x6_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_9x7_64_mlir_u2l_znver4 takes 9 inputs and produces 7 outputs of a
 // GF(2^8) matrix multiply. One pass of the block loop covers 128 bytes, and the
 // kernel multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8
-// bit matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix fills it.
+// bit matrix of input j by output i at matrix[j*7+i], as gf256Argument fills it.
 // The kernel reads the 63 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -866,7 +866,7 @@ func mulGFNI_9x7_64_mlir_u2l_znver4(matrix []uint64, in [][]byte, out [][]byte, 
 // mulGFNI_10x7_64_mlir_u2l takes 10 inputs and produces 7 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*7+i], as gf256Argument fills it. The
 // kernel reads the 70 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -876,7 +876,7 @@ func mulGFNI_10x7_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_10x8_64_mlir_u2l takes 10 inputs and produces 8 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*8+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*8+i], as gf256Argument fills it. The
 // kernel reads the 80 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -886,7 +886,7 @@ func mulGFNI_10x8_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_10x9_64_mlir_u2l takes 10 inputs and produces 9 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*9+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*9+i], as gf256Argument fills it. The
 // kernel reads the 90 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -896,7 +896,7 @@ func mulGFNI_10x9_64_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_12x1_64_mlir_u2h_xor takes 12 inputs and produces 1 outputs of a
 // GF(2^8) matrix multiply. One pass of the block loop covers 128 bytes, and the
 // kernel multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8
-// bit matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix fills it.
+// bit matrix of input j by output i at matrix[j*1+i], as gf256Argument fills it.
 // The kernel reads the 12 coefficients of the shape before the block loop. It
 // reads an output where it writes it and XORs its result into the bytes that
 // stood there. The kernel leaves the bytes of out from start+(n>>7)<<7 on
@@ -908,7 +908,7 @@ func mulGFNI_12x1_64_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, st
 // mulGFNI_12x2_64_mlir_u2h_xor takes 12 inputs and produces 2 outputs of a
 // GF(2^8) matrix multiply. One pass of the block loop covers 128 bytes, and the
 // kernel multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8
-// bit matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix fills it.
+// bit matrix of input j by output i at matrix[j*2+i], as gf256Argument fills it.
 // The kernel reads the 24 coefficients of the shape before the block loop. It
 // reads an output where it writes it and XORs its result into the bytes that
 // stood there. The kernel leaves the bytes of out from start+(n>>7)<<7 on
@@ -920,7 +920,7 @@ func mulGFNI_12x2_64_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, st
 // mulGFNI_12x3_64_mlir_u2l_xor takes 12 inputs and produces 3 outputs of a
 // GF(2^8) matrix multiply. One pass of the block loop covers 128 bytes, and the
 // kernel multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8
-// bit matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix fills it.
+// bit matrix of input j by output i at matrix[j*3+i], as gf256Argument fills it.
 // The kernel reads the 36 coefficients of the shape inside the block loop. It
 // reads an output where it writes it and XORs its result into the bytes that
 // stood there. The kernel leaves the bytes of out from start+(n>>7)<<7 on
@@ -932,7 +932,7 @@ func mulGFNI_12x3_64_mlir_u2l_xor(matrix []uint64, in [][]byte, out [][]byte, st
 // mulGFNI_1x1_64_mlir_u1h takes 1 inputs and produces 1 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*1+i], as gf256Argument fills it. The
 // kernel reads the 1 coefficients of the shape before the block loop. The kernel
 // leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -954,7 +954,7 @@ func mulGFNI_1x1_64_mlir_u1h_slice(matrix []uint64, in []byte, out []byte, n int
 // mulGFNI_2x1_64_mlir_u1l takes 2 inputs and produces 1 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*1+i], as gf256Argument fills it. The
 // kernel reads the 2 coefficients of the shape inside the block loop. The kernel
 // leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -964,7 +964,7 @@ func mulGFNI_2x1_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_3x1_64_mlir_u1l takes 3 inputs and produces 1 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*1+i], as gf256Argument fills it. The
 // kernel reads the 3 coefficients of the shape inside the block loop. The kernel
 // leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -974,7 +974,7 @@ func mulGFNI_3x1_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_5x1_64_mlir_u1h takes 5 inputs and produces 1 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*1+i], as gf256Argument fills it. The
 // kernel reads the 5 coefficients of the shape before the block loop. The kernel
 // leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -984,7 +984,7 @@ func mulGFNI_5x1_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_1x2_64_mlir_u1l takes 1 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*2+i], as gf256Argument fills it. The
 // kernel reads the 2 coefficients of the shape inside the block loop. The kernel
 // leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -994,7 +994,7 @@ func mulGFNI_1x2_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_3x2_64_mlir_u1l takes 3 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*2+i], as gf256Argument fills it. The
 // kernel reads the 6 coefficients of the shape inside the block loop. The kernel
 // leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1004,7 +1004,7 @@ func mulGFNI_3x2_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_4x2_64_mlir_u1l takes 4 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*2+i], as gf256Argument fills it. The
 // kernel reads the 8 coefficients of the shape inside the block loop. The kernel
 // leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1014,7 +1014,7 @@ func mulGFNI_4x2_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_5x2_64_mlir_u1l takes 5 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*2+i], as gf256Argument fills it. The
 // kernel reads the 10 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1024,7 +1024,7 @@ func mulGFNI_5x2_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_6x2_64_mlir_u1l takes 6 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*2+i], as gf256Argument fills it. The
 // kernel reads the 12 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1034,7 +1034,7 @@ func mulGFNI_6x2_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_9x2_64_mlir_u1l takes 9 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*2+i], as gf256Argument fills it. The
 // kernel reads the 18 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1044,7 +1044,7 @@ func mulGFNI_9x2_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_10x2_64_mlir_u1l takes 10 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*2+i], as gf256Argument fills it. The
 // kernel reads the 20 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1054,7 +1054,7 @@ func mulGFNI_10x2_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_2x3_64_mlir_u1h takes 2 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*3+i], as gf256Argument fills it. The
 // kernel reads the 6 coefficients of the shape before the block loop. The kernel
 // leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1064,7 +1064,7 @@ func mulGFNI_2x3_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_4x3_64_mlir_u1l takes 4 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*3+i], as gf256Argument fills it. The
 // kernel reads the 12 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1074,7 +1074,7 @@ func mulGFNI_4x3_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_5x3_64_mlir_u1h takes 5 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*3+i], as gf256Argument fills it. The
 // kernel reads the 15 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1084,7 +1084,7 @@ func mulGFNI_5x3_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_6x3_64_mlir_u1l takes 6 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*3+i], as gf256Argument fills it. The
 // kernel reads the 18 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1094,7 +1094,7 @@ func mulGFNI_6x3_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_7x3_64_mlir_u1l takes 7 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*3+i], as gf256Argument fills it. The
 // kernel reads the 21 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1104,7 +1104,7 @@ func mulGFNI_7x3_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_8x3_64_mlir_u1l takes 8 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*3+i], as gf256Argument fills it. The
 // kernel reads the 24 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1114,7 +1114,7 @@ func mulGFNI_8x3_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_10x3_64_mlir_u1h takes 10 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*3+i], as gf256Argument fills it. The
 // kernel reads the 30 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1124,7 +1124,7 @@ func mulGFNI_10x3_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_3x4_64_mlir_u1l takes 3 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*4+i], as gf256Argument fills it. The
 // kernel reads the 12 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1134,7 +1134,7 @@ func mulGFNI_3x4_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_5x4_64_mlir_u1l takes 5 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*4+i], as gf256Argument fills it. The
 // kernel reads the 20 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1144,7 +1144,7 @@ func mulGFNI_5x4_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_6x4_64_mlir_u1l takes 6 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*4+i], as gf256Argument fills it. The
 // kernel reads the 24 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1154,7 +1154,7 @@ func mulGFNI_6x4_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_7x4_64_mlir_u1h takes 7 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*4+i], as gf256Argument fills it. The
 // kernel reads the 28 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1164,7 +1164,7 @@ func mulGFNI_7x4_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_8x4_64_mlir_u1h takes 8 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*4+i], as gf256Argument fills it. The
 // kernel reads the 32 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1174,7 +1174,7 @@ func mulGFNI_8x4_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_9x4_64_mlir_u1h takes 9 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*4+i], as gf256Argument fills it. The
 // kernel reads the 36 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1184,7 +1184,7 @@ func mulGFNI_9x4_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_10x4_64_mlir_u1h takes 10 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*4+i], as gf256Argument fills it. The
 // kernel reads the 40 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1194,7 +1194,7 @@ func mulGFNI_10x4_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_1x5_64_mlir_u1h takes 1 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*5+i], as gf256Argument fills it. The
 // kernel reads the 5 coefficients of the shape before the block loop. The kernel
 // leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1204,7 +1204,7 @@ func mulGFNI_1x5_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_2x5_64_mlir_u1h takes 2 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*5+i], as gf256Argument fills it. The
 // kernel reads the 10 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1214,7 +1214,7 @@ func mulGFNI_2x5_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_4x5_64_mlir_u1l takes 4 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*5+i], as gf256Argument fills it. The
 // kernel reads the 20 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1224,7 +1224,7 @@ func mulGFNI_4x5_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_5x5_64_mlir_u1h takes 5 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*5+i], as gf256Argument fills it. The
 // kernel reads the 25 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1234,7 +1234,7 @@ func mulGFNI_5x5_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_6x5_64_mlir_u1l takes 6 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*5+i], as gf256Argument fills it. The
 // kernel reads the 30 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1244,7 +1244,7 @@ func mulGFNI_6x5_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_7x5_64_mlir_u1l takes 7 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*5+i], as gf256Argument fills it. The
 // kernel reads the 35 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1254,7 +1254,7 @@ func mulGFNI_7x5_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_8x5_64_mlir_u1l takes 8 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*5+i], as gf256Argument fills it. The
 // kernel reads the 40 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1264,7 +1264,7 @@ func mulGFNI_8x5_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_9x5_64_mlir_u1l takes 9 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*5+i], as gf256Argument fills it. The
 // kernel reads the 45 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1274,7 +1274,7 @@ func mulGFNI_9x5_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_10x5_64_mlir_u1h takes 10 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*5+i], as gf256Argument fills it. The
 // kernel reads the 50 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1284,7 +1284,7 @@ func mulGFNI_10x5_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_1x6_64_mlir_u1h takes 1 inputs and produces 6 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*6+i], as gf256Argument fills it. The
 // kernel reads the 6 coefficients of the shape before the block loop. The kernel
 // leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1294,7 +1294,7 @@ func mulGFNI_1x6_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_4x6_64_mlir_u1l takes 4 inputs and produces 6 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*6+i], as gf256Argument fills it. The
 // kernel reads the 24 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1304,7 +1304,7 @@ func mulGFNI_4x6_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_5x6_64_mlir_u1l takes 5 inputs and produces 6 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*6+i], as gf256Argument fills it. The
 // kernel reads the 30 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1314,7 +1314,7 @@ func mulGFNI_5x6_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_6x6_64_mlir_u1l takes 6 inputs and produces 6 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*6+i], as gf256Argument fills it. The
 // kernel reads the 36 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1324,7 +1324,7 @@ func mulGFNI_6x6_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_7x6_64_mlir_u1l takes 7 inputs and produces 6 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*6+i], as gf256Argument fills it. The
 // kernel reads the 42 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1334,7 +1334,7 @@ func mulGFNI_7x6_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_8x6_64_mlir_u1l takes 8 inputs and produces 6 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*6+i], as gf256Argument fills it. The
 // kernel reads the 48 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1344,7 +1344,7 @@ func mulGFNI_8x6_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_9x6_64_mlir_u1l takes 9 inputs and produces 6 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*6+i], as gf256Argument fills it. The
 // kernel reads the 54 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1354,7 +1354,7 @@ func mulGFNI_9x6_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_10x6_64_mlir_u1l takes 10 inputs and produces 6 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*6+i], as gf256Argument fills it. The
 // kernel reads the 60 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1364,7 +1364,7 @@ func mulGFNI_10x6_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_1x7_64_mlir_u1h takes 1 inputs and produces 7 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*7+i], as gf256Argument fills it. The
 // kernel reads the 7 coefficients of the shape before the block loop. The kernel
 // leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1374,7 +1374,7 @@ func mulGFNI_1x7_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_2x7_64_mlir_u1h takes 2 inputs and produces 7 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*7+i], as gf256Argument fills it. The
 // kernel reads the 14 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1384,7 +1384,7 @@ func mulGFNI_2x7_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_3x7_64_mlir_u1h takes 3 inputs and produces 7 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*7+i], as gf256Argument fills it. The
 // kernel reads the 21 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1394,7 +1394,7 @@ func mulGFNI_3x7_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_4x7_64_mlir_u1l takes 4 inputs and produces 7 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*7+i], as gf256Argument fills it. The
 // kernel reads the 28 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1404,7 +1404,7 @@ func mulGFNI_4x7_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_5x7_64_mlir_u1l takes 5 inputs and produces 7 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*7+i], as gf256Argument fills it. The
 // kernel reads the 35 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1414,7 +1414,7 @@ func mulGFNI_5x7_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_6x7_64_mlir_u1l takes 6 inputs and produces 7 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*7+i], as gf256Argument fills it. The
 // kernel reads the 42 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1424,7 +1424,7 @@ func mulGFNI_6x7_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_7x7_64_mlir_u1l takes 7 inputs and produces 7 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*7+i], as gf256Argument fills it. The
 // kernel reads the 49 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1434,7 +1434,7 @@ func mulGFNI_7x7_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_8x7_64_mlir_u1l takes 8 inputs and produces 7 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*7+i], as gf256Argument fills it. The
 // kernel reads the 56 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1444,7 +1444,7 @@ func mulGFNI_8x7_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_9x7_64_mlir_u1l_znver4 takes 9 inputs and produces 7 outputs of a
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8
-// bit matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix fills it.
+// bit matrix of input j by output i at matrix[j*7+i], as gf256Argument fills it.
 // The kernel reads the 63 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1454,7 +1454,7 @@ func mulGFNI_9x7_64_mlir_u1l_znver4(matrix []uint64, in [][]byte, out [][]byte, 
 // mulGFNI_10x7_64_mlir_u1l takes 10 inputs and produces 7 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*7+i], as gf256Argument fills it. The
 // kernel reads the 70 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1464,7 +1464,7 @@ func mulGFNI_10x7_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_1x8_64_mlir_u1h takes 1 inputs and produces 8 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*8+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*8+i], as gf256Argument fills it. The
 // kernel reads the 8 coefficients of the shape before the block loop. The kernel
 // leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1474,7 +1474,7 @@ func mulGFNI_1x8_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_2x8_64_mlir_u1l takes 2 inputs and produces 8 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*8+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*8+i], as gf256Argument fills it. The
 // kernel reads the 16 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1484,7 +1484,7 @@ func mulGFNI_2x8_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_3x8_64_mlir_u1h takes 3 inputs and produces 8 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*8+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*8+i], as gf256Argument fills it. The
 // kernel reads the 24 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1494,7 +1494,7 @@ func mulGFNI_3x8_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_4x8_64_mlir_u1l takes 4 inputs and produces 8 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*8+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*8+i], as gf256Argument fills it. The
 // kernel reads the 32 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1504,7 +1504,7 @@ func mulGFNI_4x8_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_5x8_64_mlir_u1l takes 5 inputs and produces 8 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*8+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*8+i], as gf256Argument fills it. The
 // kernel reads the 40 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1514,7 +1514,7 @@ func mulGFNI_5x8_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_6x8_64_mlir_u1l takes 6 inputs and produces 8 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*8+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*8+i], as gf256Argument fills it. The
 // kernel reads the 48 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1524,7 +1524,7 @@ func mulGFNI_6x8_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_7x8_64_mlir_u1h takes 7 inputs and produces 8 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*8+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*8+i], as gf256Argument fills it. The
 // kernel reads the 56 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1534,7 +1534,7 @@ func mulGFNI_7x8_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_8x8_64_mlir_u1l takes 8 inputs and produces 8 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*8+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*8+i], as gf256Argument fills it. The
 // kernel reads the 64 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1544,7 +1544,7 @@ func mulGFNI_8x8_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_9x8_64_mlir_u1l takes 9 inputs and produces 8 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*8+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*8+i], as gf256Argument fills it. The
 // kernel reads the 72 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1554,7 +1554,7 @@ func mulGFNI_9x8_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_10x8_64_mlir_u1l takes 10 inputs and produces 8 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*8+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*8+i], as gf256Argument fills it. The
 // kernel reads the 80 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1564,7 +1564,7 @@ func mulGFNI_10x8_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_2x9_64_mlir_u1l takes 2 inputs and produces 9 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*9+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*9+i], as gf256Argument fills it. The
 // kernel reads the 18 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1574,7 +1574,7 @@ func mulGFNI_2x9_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_3x9_64_mlir_u1h takes 3 inputs and produces 9 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*9+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*9+i], as gf256Argument fills it. The
 // kernel reads the 27 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1584,7 +1584,7 @@ func mulGFNI_3x9_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_4x9_64_mlir_u1h takes 4 inputs and produces 9 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*9+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*9+i], as gf256Argument fills it. The
 // kernel reads the 36 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1594,7 +1594,7 @@ func mulGFNI_4x9_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_5x9_64_mlir_u1h takes 5 inputs and produces 9 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*9+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*9+i], as gf256Argument fills it. The
 // kernel reads the 45 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1604,7 +1604,7 @@ func mulGFNI_5x9_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_6x9_64_mlir_u1h takes 6 inputs and produces 9 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*9+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*9+i], as gf256Argument fills it. The
 // kernel reads the 54 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1614,7 +1614,7 @@ func mulGFNI_6x9_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_7x9_64_mlir_u1h takes 7 inputs and produces 9 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*9+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*9+i], as gf256Argument fills it. The
 // kernel reads the 63 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1624,7 +1624,7 @@ func mulGFNI_7x9_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_8x9_64_mlir_u1l takes 8 inputs and produces 9 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*9+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*9+i], as gf256Argument fills it. The
 // kernel reads the 72 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1634,7 +1634,7 @@ func mulGFNI_8x9_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_9x9_64_mlir_u1l takes 9 inputs and produces 9 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*9+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*9+i], as gf256Argument fills it. The
 // kernel reads the 81 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1644,7 +1644,7 @@ func mulGFNI_9x9_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start i
 // mulGFNI_10x9_64_mlir_u1l takes 10 inputs and produces 9 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*9+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*9+i], as gf256Argument fills it. The
 // kernel reads the 90 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1654,7 +1654,7 @@ func mulGFNI_10x9_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_3x10_64_mlir_u1h takes 3 inputs and produces 10 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*10+i], as genGFNIMatrix fills it.
+// matrix of input j by output i at matrix[j*10+i], as gf256Argument fills it.
 // The kernel reads the 30 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1664,7 +1664,7 @@ func mulGFNI_3x10_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_4x10_64_mlir_u1h takes 4 inputs and produces 10 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*10+i], as genGFNIMatrix fills it.
+// matrix of input j by output i at matrix[j*10+i], as gf256Argument fills it.
 // The kernel reads the 40 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1674,7 +1674,7 @@ func mulGFNI_4x10_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_5x10_64_mlir_u1h takes 5 inputs and produces 10 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*10+i], as genGFNIMatrix fills it.
+// matrix of input j by output i at matrix[j*10+i], as gf256Argument fills it.
 // The kernel reads the 50 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1684,7 +1684,7 @@ func mulGFNI_5x10_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_6x10_64_mlir_u1h takes 6 inputs and produces 10 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*10+i], as genGFNIMatrix fills it.
+// matrix of input j by output i at matrix[j*10+i], as gf256Argument fills it.
 // The kernel reads the 60 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1694,7 +1694,7 @@ func mulGFNI_6x10_64_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_7x10_64_mlir_u1l takes 7 inputs and produces 10 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*10+i], as genGFNIMatrix fills it.
+// matrix of input j by output i at matrix[j*10+i], as gf256Argument fills it.
 // The kernel reads the 70 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1704,7 +1704,7 @@ func mulGFNI_7x10_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_8x10_64_mlir_u1l takes 8 inputs and produces 10 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*10+i], as genGFNIMatrix fills it.
+// matrix of input j by output i at matrix[j*10+i], as gf256Argument fills it.
 // The kernel reads the 80 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1714,7 +1714,7 @@ func mulGFNI_8x10_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_9x10_64_mlir_u1l takes 9 inputs and produces 10 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*10+i], as genGFNIMatrix fills it.
+// matrix of input j by output i at matrix[j*10+i], as gf256Argument fills it.
 // The kernel reads the 90 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1724,7 +1724,7 @@ func mulGFNI_9x10_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start 
 // mulGFNI_10x10_64_mlir_u1l takes 10 inputs and produces 10 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*10+i], as genGFNIMatrix fills it.
+// matrix of input j by output i at matrix[j*10+i], as gf256Argument fills it.
 // The kernel reads the 100 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -1734,7 +1734,7 @@ func mulGFNI_10x10_64_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start
 // mulGFNI_1x1_64_mlir_u1h_xor takes 1 inputs and produces 1 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*1+i], as gf256Argument fills it. The
 // kernel reads the 1 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -1759,7 +1759,7 @@ func mulGFNI_1x1_64_mlir_u1h_xor_slice(matrix []uint64, in []byte, out []byte, n
 // mulGFNI_2x1_64_mlir_u1l_xor takes 2 inputs and produces 1 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*1+i], as gf256Argument fills it. The
 // kernel reads the 2 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -1770,7 +1770,7 @@ func mulGFNI_2x1_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_3x1_64_mlir_u1l_xor takes 3 inputs and produces 1 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*1+i], as gf256Argument fills it. The
 // kernel reads the 3 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -1781,7 +1781,7 @@ func mulGFNI_3x1_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_4x1_64_mlir_u1h_xor takes 4 inputs and produces 1 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*1+i], as gf256Argument fills it. The
 // kernel reads the 4 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -1792,7 +1792,7 @@ func mulGFNI_4x1_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_5x1_64_mlir_u1h_xor takes 5 inputs and produces 1 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*1+i], as gf256Argument fills it. The
 // kernel reads the 5 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -1803,7 +1803,7 @@ func mulGFNI_5x1_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_6x1_64_mlir_u1h_xor takes 6 inputs and produces 1 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*1+i], as gf256Argument fills it. The
 // kernel reads the 6 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -1814,7 +1814,7 @@ func mulGFNI_6x1_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_7x1_64_mlir_u1h_xor takes 7 inputs and produces 1 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*1+i], as gf256Argument fills it. The
 // kernel reads the 7 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -1825,7 +1825,7 @@ func mulGFNI_7x1_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_8x1_64_mlir_u1h_xor takes 8 inputs and produces 1 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*1+i], as gf256Argument fills it. The
 // kernel reads the 8 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -1836,7 +1836,7 @@ func mulGFNI_8x1_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_9x1_64_mlir_u1h_xor takes 9 inputs and produces 1 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*1+i], as gf256Argument fills it. The
 // kernel reads the 9 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -1847,7 +1847,7 @@ func mulGFNI_9x1_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_10x1_64_mlir_u1h_xor takes 10 inputs and produces 1 outputs of a
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8
-// bit matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix fills it.
+// bit matrix of input j by output i at matrix[j*1+i], as gf256Argument fills it.
 // The kernel reads the 10 coefficients of the shape before the block loop. It
 // reads an output where it writes it and XORs its result into the bytes that
 // stood there. The kernel leaves the bytes of out from start+(n>>6)<<6 on
@@ -1859,7 +1859,7 @@ func mulGFNI_10x1_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, st
 // mulGFNI_1x2_64_mlir_u1l_xor takes 1 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*2+i], as gf256Argument fills it. The
 // kernel reads the 2 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -1870,7 +1870,7 @@ func mulGFNI_1x2_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_2x2_64_mlir_u1h_xor takes 2 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*2+i], as gf256Argument fills it. The
 // kernel reads the 4 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -1881,7 +1881,7 @@ func mulGFNI_2x2_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_3x2_64_mlir_u1l_xor takes 3 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*2+i], as gf256Argument fills it. The
 // kernel reads the 6 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -1892,7 +1892,7 @@ func mulGFNI_3x2_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_4x2_64_mlir_u1l_xor takes 4 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*2+i], as gf256Argument fills it. The
 // kernel reads the 8 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -1903,7 +1903,7 @@ func mulGFNI_4x2_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_5x2_64_mlir_u1l_xor takes 5 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*2+i], as gf256Argument fills it. The
 // kernel reads the 10 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -1914,7 +1914,7 @@ func mulGFNI_5x2_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_6x2_64_mlir_u1l_xor takes 6 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*2+i], as gf256Argument fills it. The
 // kernel reads the 12 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -1925,7 +1925,7 @@ func mulGFNI_6x2_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_7x2_64_mlir_u1h_xor takes 7 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*2+i], as gf256Argument fills it. The
 // kernel reads the 14 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -1936,7 +1936,7 @@ func mulGFNI_7x2_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_8x2_64_mlir_u1h_xor takes 8 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*2+i], as gf256Argument fills it. The
 // kernel reads the 16 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -1947,7 +1947,7 @@ func mulGFNI_8x2_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_9x2_64_mlir_u1l_xor takes 9 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*2+i], as gf256Argument fills it. The
 // kernel reads the 18 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -1958,7 +1958,7 @@ func mulGFNI_9x2_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_10x2_64_mlir_u1l_xor takes 10 inputs and produces 2 outputs of a
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8
-// bit matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix fills it.
+// bit matrix of input j by output i at matrix[j*2+i], as gf256Argument fills it.
 // The kernel reads the 20 coefficients of the shape inside the block loop. It
 // reads an output where it writes it and XORs its result into the bytes that
 // stood there. The kernel leaves the bytes of out from start+(n>>6)<<6 on
@@ -1970,7 +1970,7 @@ func mulGFNI_10x2_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, st
 // mulGFNI_1x3_64_mlir_u1h_xor takes 1 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*3+i], as gf256Argument fills it. The
 // kernel reads the 3 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -1981,7 +1981,7 @@ func mulGFNI_1x3_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_2x3_64_mlir_u1h_xor takes 2 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*3+i], as gf256Argument fills it. The
 // kernel reads the 6 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -1992,7 +1992,7 @@ func mulGFNI_2x3_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_3x3_64_mlir_u1h_xor takes 3 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*3+i], as gf256Argument fills it. The
 // kernel reads the 9 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2003,7 +2003,7 @@ func mulGFNI_3x3_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_4x3_64_mlir_u1l_xor takes 4 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*3+i], as gf256Argument fills it. The
 // kernel reads the 12 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2014,7 +2014,7 @@ func mulGFNI_4x3_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_5x3_64_mlir_u1h_xor takes 5 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*3+i], as gf256Argument fills it. The
 // kernel reads the 15 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2025,7 +2025,7 @@ func mulGFNI_5x3_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_6x3_64_mlir_u1l_xor takes 6 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*3+i], as gf256Argument fills it. The
 // kernel reads the 18 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2036,7 +2036,7 @@ func mulGFNI_6x3_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_7x3_64_mlir_u1l_xor takes 7 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*3+i], as gf256Argument fills it. The
 // kernel reads the 21 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2047,7 +2047,7 @@ func mulGFNI_7x3_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_8x3_64_mlir_u1l_xor takes 8 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*3+i], as gf256Argument fills it. The
 // kernel reads the 24 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2058,7 +2058,7 @@ func mulGFNI_8x3_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_9x3_64_mlir_u1h_xor takes 9 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*3+i], as gf256Argument fills it. The
 // kernel reads the 27 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2069,7 +2069,7 @@ func mulGFNI_9x3_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_10x3_64_mlir_u1h_xor takes 10 inputs and produces 3 outputs of a
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8
-// bit matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix fills it.
+// bit matrix of input j by output i at matrix[j*3+i], as gf256Argument fills it.
 // The kernel reads the 30 coefficients of the shape before the block loop. It
 // reads an output where it writes it and XORs its result into the bytes that
 // stood there. The kernel leaves the bytes of out from start+(n>>6)<<6 on
@@ -2081,7 +2081,7 @@ func mulGFNI_10x3_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, st
 // mulGFNI_1x4_64_mlir_u1h_xor takes 1 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*4+i], as gf256Argument fills it. The
 // kernel reads the 4 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2092,7 +2092,7 @@ func mulGFNI_1x4_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_2x4_64_mlir_u1l_xor takes 2 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*4+i], as gf256Argument fills it. The
 // kernel reads the 8 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2103,7 +2103,7 @@ func mulGFNI_2x4_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_3x4_64_mlir_u1l_xor takes 3 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*4+i], as gf256Argument fills it. The
 // kernel reads the 12 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2114,7 +2114,7 @@ func mulGFNI_3x4_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_4x4_64_mlir_u1h_xor takes 4 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*4+i], as gf256Argument fills it. The
 // kernel reads the 16 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2125,7 +2125,7 @@ func mulGFNI_4x4_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_5x4_64_mlir_u1l_xor takes 5 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*4+i], as gf256Argument fills it. The
 // kernel reads the 20 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2136,7 +2136,7 @@ func mulGFNI_5x4_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_6x4_64_mlir_u1l_xor takes 6 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*4+i], as gf256Argument fills it. The
 // kernel reads the 24 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2147,7 +2147,7 @@ func mulGFNI_6x4_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_7x4_64_mlir_u1h_xor takes 7 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*4+i], as gf256Argument fills it. The
 // kernel reads the 28 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2158,7 +2158,7 @@ func mulGFNI_7x4_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_8x4_64_mlir_u1h_xor takes 8 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*4+i], as gf256Argument fills it. The
 // kernel reads the 32 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2169,7 +2169,7 @@ func mulGFNI_8x4_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_9x4_64_mlir_u1h_xor takes 9 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*4+i], as gf256Argument fills it. The
 // kernel reads the 36 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2180,7 +2180,7 @@ func mulGFNI_9x4_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_10x4_64_mlir_u1h_xor takes 10 inputs and produces 4 outputs of a
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8
-// bit matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix fills it.
+// bit matrix of input j by output i at matrix[j*4+i], as gf256Argument fills it.
 // The kernel reads the 40 coefficients of the shape before the block loop. It
 // reads an output where it writes it and XORs its result into the bytes that
 // stood there. The kernel leaves the bytes of out from start+(n>>6)<<6 on
@@ -2192,7 +2192,7 @@ func mulGFNI_10x4_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, st
 // mulGFNI_1x5_64_mlir_u1h_xor takes 1 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*5+i], as gf256Argument fills it. The
 // kernel reads the 5 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2203,7 +2203,7 @@ func mulGFNI_1x5_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_2x5_64_mlir_u1h_xor takes 2 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*5+i], as gf256Argument fills it. The
 // kernel reads the 10 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2214,7 +2214,7 @@ func mulGFNI_2x5_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_3x5_64_mlir_u1h_xor takes 3 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*5+i], as gf256Argument fills it. The
 // kernel reads the 15 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2225,7 +2225,7 @@ func mulGFNI_3x5_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_4x5_64_mlir_u1l_xor takes 4 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*5+i], as gf256Argument fills it. The
 // kernel reads the 20 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2236,7 +2236,7 @@ func mulGFNI_4x5_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_5x5_64_mlir_u1h_xor takes 5 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*5+i], as gf256Argument fills it. The
 // kernel reads the 25 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2247,7 +2247,7 @@ func mulGFNI_5x5_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_6x5_64_mlir_u1l_xor takes 6 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*5+i], as gf256Argument fills it. The
 // kernel reads the 30 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2258,7 +2258,7 @@ func mulGFNI_6x5_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_7x5_64_mlir_u1l_xor takes 7 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*5+i], as gf256Argument fills it. The
 // kernel reads the 35 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2269,7 +2269,7 @@ func mulGFNI_7x5_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_8x5_64_mlir_u1l_xor takes 8 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*5+i], as gf256Argument fills it. The
 // kernel reads the 40 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2280,7 +2280,7 @@ func mulGFNI_8x5_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_9x5_64_mlir_u1l_xor takes 9 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*5+i], as gf256Argument fills it. The
 // kernel reads the 45 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2291,7 +2291,7 @@ func mulGFNI_9x5_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_10x5_64_mlir_u1h_xor takes 10 inputs and produces 5 outputs of a
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8
-// bit matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix fills it.
+// bit matrix of input j by output i at matrix[j*5+i], as gf256Argument fills it.
 // The kernel reads the 50 coefficients of the shape before the block loop. It
 // reads an output where it writes it and XORs its result into the bytes that
 // stood there. The kernel leaves the bytes of out from start+(n>>6)<<6 on
@@ -2303,7 +2303,7 @@ func mulGFNI_10x5_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, st
 // mulGFNI_1x6_64_mlir_u1h_xor takes 1 inputs and produces 6 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*6+i], as gf256Argument fills it. The
 // kernel reads the 6 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2314,7 +2314,7 @@ func mulGFNI_1x6_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_2x6_64_mlir_u1h_xor takes 2 inputs and produces 6 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*6+i], as gf256Argument fills it. The
 // kernel reads the 12 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2325,7 +2325,7 @@ func mulGFNI_2x6_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_3x6_64_mlir_u1h_xor takes 3 inputs and produces 6 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*6+i], as gf256Argument fills it. The
 // kernel reads the 18 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2336,7 +2336,7 @@ func mulGFNI_3x6_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_4x6_64_mlir_u1l_xor takes 4 inputs and produces 6 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*6+i], as gf256Argument fills it. The
 // kernel reads the 24 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2347,7 +2347,7 @@ func mulGFNI_4x6_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_5x6_64_mlir_u1l_xor takes 5 inputs and produces 6 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*6+i], as gf256Argument fills it. The
 // kernel reads the 30 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2358,7 +2358,7 @@ func mulGFNI_5x6_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_6x6_64_mlir_u1l_xor takes 6 inputs and produces 6 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*6+i], as gf256Argument fills it. The
 // kernel reads the 36 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2369,7 +2369,7 @@ func mulGFNI_6x6_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_7x6_64_mlir_u1l_xor takes 7 inputs and produces 6 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*6+i], as gf256Argument fills it. The
 // kernel reads the 42 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2380,7 +2380,7 @@ func mulGFNI_7x6_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_8x6_64_mlir_u1l_xor takes 8 inputs and produces 6 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*6+i], as gf256Argument fills it. The
 // kernel reads the 48 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2391,7 +2391,7 @@ func mulGFNI_8x6_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_9x6_64_mlir_u1l_xor takes 9 inputs and produces 6 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*6+i], as gf256Argument fills it. The
 // kernel reads the 54 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2402,7 +2402,7 @@ func mulGFNI_9x6_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_10x6_64_mlir_u1l_xor takes 10 inputs and produces 6 outputs of a
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8
-// bit matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix fills it.
+// bit matrix of input j by output i at matrix[j*6+i], as gf256Argument fills it.
 // The kernel reads the 60 coefficients of the shape inside the block loop. It
 // reads an output where it writes it and XORs its result into the bytes that
 // stood there. The kernel leaves the bytes of out from start+(n>>6)<<6 on
@@ -2414,7 +2414,7 @@ func mulGFNI_10x6_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, st
 // mulGFNI_1x7_64_mlir_u1h_xor takes 1 inputs and produces 7 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*7+i], as gf256Argument fills it. The
 // kernel reads the 7 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2425,7 +2425,7 @@ func mulGFNI_1x7_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_2x7_64_mlir_u1h_xor takes 2 inputs and produces 7 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*7+i], as gf256Argument fills it. The
 // kernel reads the 14 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2436,7 +2436,7 @@ func mulGFNI_2x7_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_3x7_64_mlir_u1h_xor takes 3 inputs and produces 7 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*7+i], as gf256Argument fills it. The
 // kernel reads the 21 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2447,7 +2447,7 @@ func mulGFNI_3x7_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_4x7_64_mlir_u1l_xor takes 4 inputs and produces 7 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*7+i], as gf256Argument fills it. The
 // kernel reads the 28 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2458,7 +2458,7 @@ func mulGFNI_4x7_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_5x7_64_mlir_u1l_xor takes 5 inputs and produces 7 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*7+i], as gf256Argument fills it. The
 // kernel reads the 35 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2469,7 +2469,7 @@ func mulGFNI_5x7_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_6x7_64_mlir_u1l_xor takes 6 inputs and produces 7 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*7+i], as gf256Argument fills it. The
 // kernel reads the 42 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2480,7 +2480,7 @@ func mulGFNI_6x7_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_7x7_64_mlir_u1l_xor takes 7 inputs and produces 7 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*7+i], as gf256Argument fills it. The
 // kernel reads the 49 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2491,7 +2491,7 @@ func mulGFNI_7x7_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_8x7_64_mlir_u1l_xor takes 8 inputs and produces 7 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*7+i], as gf256Argument fills it. The
 // kernel reads the 56 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2502,7 +2502,7 @@ func mulGFNI_8x7_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_9x7_64_mlir_u1l_znver4_xor takes 9 inputs and produces 7 outputs of a
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8
-// bit matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix fills it.
+// bit matrix of input j by output i at matrix[j*7+i], as gf256Argument fills it.
 // The kernel reads the 63 coefficients of the shape inside the block loop. It
 // reads an output where it writes it and XORs its result into the bytes that
 // stood there. The kernel leaves the bytes of out from start+(n>>6)<<6 on
@@ -2514,7 +2514,7 @@ func mulGFNI_9x7_64_mlir_u1l_znver4_xor(matrix []uint64, in [][]byte, out [][]by
 // mulGFNI_10x7_64_mlir_u1l_xor takes 10 inputs and produces 7 outputs of a
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8
-// bit matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix fills it.
+// bit matrix of input j by output i at matrix[j*7+i], as gf256Argument fills it.
 // The kernel reads the 70 coefficients of the shape inside the block loop. It
 // reads an output where it writes it and XORs its result into the bytes that
 // stood there. The kernel leaves the bytes of out from start+(n>>6)<<6 on
@@ -2526,7 +2526,7 @@ func mulGFNI_10x7_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, st
 // mulGFNI_1x8_64_mlir_u1h_xor takes 1 inputs and produces 8 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*8+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*8+i], as gf256Argument fills it. The
 // kernel reads the 8 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2537,7 +2537,7 @@ func mulGFNI_1x8_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_2x8_64_mlir_u1l_xor takes 2 inputs and produces 8 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*8+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*8+i], as gf256Argument fills it. The
 // kernel reads the 16 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2548,7 +2548,7 @@ func mulGFNI_2x8_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_3x8_64_mlir_u1h_xor takes 3 inputs and produces 8 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*8+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*8+i], as gf256Argument fills it. The
 // kernel reads the 24 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2559,7 +2559,7 @@ func mulGFNI_3x8_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_4x8_64_mlir_u1l_xor takes 4 inputs and produces 8 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*8+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*8+i], as gf256Argument fills it. The
 // kernel reads the 32 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2570,7 +2570,7 @@ func mulGFNI_4x8_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_5x8_64_mlir_u1l_xor takes 5 inputs and produces 8 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*8+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*8+i], as gf256Argument fills it. The
 // kernel reads the 40 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2581,7 +2581,7 @@ func mulGFNI_5x8_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_6x8_64_mlir_u1l_xor takes 6 inputs and produces 8 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*8+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*8+i], as gf256Argument fills it. The
 // kernel reads the 48 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2592,7 +2592,7 @@ func mulGFNI_6x8_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_7x8_64_mlir_u1h_xor takes 7 inputs and produces 8 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*8+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*8+i], as gf256Argument fills it. The
 // kernel reads the 56 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2603,7 +2603,7 @@ func mulGFNI_7x8_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_8x8_64_mlir_u1l_xor takes 8 inputs and produces 8 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*8+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*8+i], as gf256Argument fills it. The
 // kernel reads the 64 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2614,7 +2614,7 @@ func mulGFNI_8x8_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_9x8_64_mlir_u1l_xor takes 9 inputs and produces 8 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*8+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*8+i], as gf256Argument fills it. The
 // kernel reads the 72 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2625,7 +2625,7 @@ func mulGFNI_9x8_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_10x8_64_mlir_u1l_xor takes 10 inputs and produces 8 outputs of a
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8
-// bit matrix of input j by output i at matrix[j*8+i], as genGFNIMatrix fills it.
+// bit matrix of input j by output i at matrix[j*8+i], as gf256Argument fills it.
 // The kernel reads the 80 coefficients of the shape inside the block loop. It
 // reads an output where it writes it and XORs its result into the bytes that
 // stood there. The kernel leaves the bytes of out from start+(n>>6)<<6 on
@@ -2637,7 +2637,7 @@ func mulGFNI_10x8_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, st
 // mulGFNI_1x9_64_mlir_u1h_xor takes 1 inputs and produces 9 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*9+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*9+i], as gf256Argument fills it. The
 // kernel reads the 9 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2648,7 +2648,7 @@ func mulGFNI_1x9_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_2x9_64_mlir_u1l_xor takes 2 inputs and produces 9 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*9+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*9+i], as gf256Argument fills it. The
 // kernel reads the 18 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2659,7 +2659,7 @@ func mulGFNI_2x9_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_3x9_64_mlir_u1h_xor takes 3 inputs and produces 9 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*9+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*9+i], as gf256Argument fills it. The
 // kernel reads the 27 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2670,7 +2670,7 @@ func mulGFNI_3x9_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_4x9_64_mlir_u1h_xor takes 4 inputs and produces 9 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*9+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*9+i], as gf256Argument fills it. The
 // kernel reads the 36 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2681,7 +2681,7 @@ func mulGFNI_4x9_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_5x9_64_mlir_u1h_xor takes 5 inputs and produces 9 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*9+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*9+i], as gf256Argument fills it. The
 // kernel reads the 45 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2692,7 +2692,7 @@ func mulGFNI_5x9_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_6x9_64_mlir_u1h_xor takes 6 inputs and produces 9 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*9+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*9+i], as gf256Argument fills it. The
 // kernel reads the 54 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2703,7 +2703,7 @@ func mulGFNI_6x9_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_7x9_64_mlir_u1h_xor takes 7 inputs and produces 9 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*9+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*9+i], as gf256Argument fills it. The
 // kernel reads the 63 coefficients of the shape before the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2714,7 +2714,7 @@ func mulGFNI_7x9_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_8x9_64_mlir_u1l_xor takes 8 inputs and produces 9 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*9+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*9+i], as gf256Argument fills it. The
 // kernel reads the 72 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2725,7 +2725,7 @@ func mulGFNI_8x9_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_9x9_64_mlir_u1l_xor takes 9 inputs and produces 9 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8 bit
-// matrix of input j by output i at matrix[j*9+i], as genGFNIMatrix fills it. The
+// matrix of input j by output i at matrix[j*9+i], as gf256Argument fills it. The
 // kernel reads the 81 coefficients of the shape inside the block loop. It reads
 // an output where it writes it and XORs its result into the bytes that stood
 // there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
@@ -2736,7 +2736,7 @@ func mulGFNI_9x9_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI_10x9_64_mlir_u1l_xor takes 10 inputs and produces 9 outputs of a
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8
-// bit matrix of input j by output i at matrix[j*9+i], as genGFNIMatrix fills it.
+// bit matrix of input j by output i at matrix[j*9+i], as gf256Argument fills it.
 // The kernel reads the 90 coefficients of the shape inside the block loop. It
 // reads an output where it writes it and XORs its result into the bytes that
 // stood there. The kernel leaves the bytes of out from start+(n>>6)<<6 on
@@ -2748,7 +2748,7 @@ func mulGFNI_10x9_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, st
 // mulGFNI_1x10_64_mlir_u1h_xor takes 1 inputs and produces 10 outputs of a
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8
-// bit matrix of input j by output i at matrix[j*10+i], as genGFNIMatrix fills
+// bit matrix of input j by output i at matrix[j*10+i], as gf256Argument fills
 // it. The kernel reads the 10 coefficients of the shape before the block loop.
 // It reads an output where it writes it and XORs its result into the bytes that
 // stood there. The kernel leaves the bytes of out from start+(n>>6)<<6 on
@@ -2760,7 +2760,7 @@ func mulGFNI_1x10_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, st
 // mulGFNI_2x10_64_mlir_u1h_xor takes 2 inputs and produces 10 outputs of a
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8
-// bit matrix of input j by output i at matrix[j*10+i], as genGFNIMatrix fills
+// bit matrix of input j by output i at matrix[j*10+i], as gf256Argument fills
 // it. The kernel reads the 20 coefficients of the shape before the block loop.
 // It reads an output where it writes it and XORs its result into the bytes that
 // stood there. The kernel leaves the bytes of out from start+(n>>6)<<6 on
@@ -2772,7 +2772,7 @@ func mulGFNI_2x10_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, st
 // mulGFNI_3x10_64_mlir_u1h_xor takes 3 inputs and produces 10 outputs of a
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8
-// bit matrix of input j by output i at matrix[j*10+i], as genGFNIMatrix fills
+// bit matrix of input j by output i at matrix[j*10+i], as gf256Argument fills
 // it. The kernel reads the 30 coefficients of the shape before the block loop.
 // It reads an output where it writes it and XORs its result into the bytes that
 // stood there. The kernel leaves the bytes of out from start+(n>>6)<<6 on
@@ -2784,7 +2784,7 @@ func mulGFNI_3x10_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, st
 // mulGFNI_4x10_64_mlir_u1h_xor takes 4 inputs and produces 10 outputs of a
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8
-// bit matrix of input j by output i at matrix[j*10+i], as genGFNIMatrix fills
+// bit matrix of input j by output i at matrix[j*10+i], as gf256Argument fills
 // it. The kernel reads the 40 coefficients of the shape before the block loop.
 // It reads an output where it writes it and XORs its result into the bytes that
 // stood there. The kernel leaves the bytes of out from start+(n>>6)<<6 on
@@ -2796,7 +2796,7 @@ func mulGFNI_4x10_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, st
 // mulGFNI_5x10_64_mlir_u1h_xor takes 5 inputs and produces 10 outputs of a
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8
-// bit matrix of input j by output i at matrix[j*10+i], as genGFNIMatrix fills
+// bit matrix of input j by output i at matrix[j*10+i], as gf256Argument fills
 // it. The kernel reads the 50 coefficients of the shape before the block loop.
 // It reads an output where it writes it and XORs its result into the bytes that
 // stood there. The kernel leaves the bytes of out from start+(n>>6)<<6 on
@@ -2808,7 +2808,7 @@ func mulGFNI_5x10_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, st
 // mulGFNI_6x10_64_mlir_u1h_xor takes 6 inputs and produces 10 outputs of a
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8
-// bit matrix of input j by output i at matrix[j*10+i], as genGFNIMatrix fills
+// bit matrix of input j by output i at matrix[j*10+i], as gf256Argument fills
 // it. The kernel reads the 60 coefficients of the shape before the block loop.
 // It reads an output where it writes it and XORs its result into the bytes that
 // stood there. The kernel leaves the bytes of out from start+(n>>6)<<6 on
@@ -2820,7 +2820,7 @@ func mulGFNI_6x10_64_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, st
 // mulGFNI_7x10_64_mlir_u1l_xor takes 7 inputs and produces 10 outputs of a
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8
-// bit matrix of input j by output i at matrix[j*10+i], as genGFNIMatrix fills
+// bit matrix of input j by output i at matrix[j*10+i], as gf256Argument fills
 // it. The kernel reads the 70 coefficients of the shape inside the block loop.
 // It reads an output where it writes it and XORs its result into the bytes that
 // stood there. The kernel leaves the bytes of out from start+(n>>6)<<6 on
@@ -2832,7 +2832,7 @@ func mulGFNI_7x10_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, st
 // mulGFNI_8x10_64_mlir_u1l_xor takes 8 inputs and produces 10 outputs of a
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8
-// bit matrix of input j by output i at matrix[j*10+i], as genGFNIMatrix fills
+// bit matrix of input j by output i at matrix[j*10+i], as gf256Argument fills
 // it. The kernel reads the 80 coefficients of the shape inside the block loop.
 // It reads an output where it writes it and XORs its result into the bytes that
 // stood there. The kernel leaves the bytes of out from start+(n>>6)<<6 on
@@ -2844,7 +2844,7 @@ func mulGFNI_8x10_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, st
 // mulGFNI_9x10_64_mlir_u1l_xor takes 9 inputs and produces 10 outputs of a
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8
-// bit matrix of input j by output i at matrix[j*10+i], as genGFNIMatrix fills
+// bit matrix of input j by output i at matrix[j*10+i], as gf256Argument fills
 // it. The kernel reads the 90 coefficients of the shape inside the block loop.
 // It reads an output where it writes it and XORs its result into the bytes that
 // stood there. The kernel leaves the bytes of out from start+(n>>6)<<6 on
@@ -2856,7 +2856,7 @@ func mulGFNI_9x10_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, st
 // mulGFNI_10x10_64_mlir_u1l_xor takes 10 inputs and produces 10 outputs of a
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the AVX-512 GFNI affine transform. matrix holds the 8x8
-// bit matrix of input j by output i at matrix[j*10+i], as genGFNIMatrix fills
+// bit matrix of input j by output i at matrix[j*10+i], as gf256Argument fills
 // it. The kernel reads the 100 coefficients of the shape inside the block loop.
 // It reads an output where it writes it and XORs its result into the bytes that
 // stood there. The kernel leaves the bytes of out from start+(n>>6)<<6 on
@@ -2868,7 +2868,7 @@ func mulGFNI_10x10_64_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, s
 // mulGFNI256_4x4_32_mlir_u1l takes 4 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*4+i], as gf256Argument
 // fills it. The kernel reads the 16 coefficients of the shape inside the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -2879,7 +2879,7 @@ func mulGFNI256_4x4_32_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, star
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*4+i], as
-// genGFNIMatrix fills it. The kernel reads the 40 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 40 coefficients of the shape
 // inside the block loop. The kernel leaves the bytes of out from start+(n>>6)<<6
 // on unchanged.
 //
@@ -2890,7 +2890,7 @@ func mulGFNI256_10x4_32_mlir_u2l_spr(matrix []uint64, in [][]byte, out [][]byte,
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*4+i], as
-// genGFNIMatrix fills it. The kernel reads the 48 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 48 coefficients of the shape
 // inside the block loop. The kernel leaves the bytes of out from start+(n>>6)<<6
 // on unchanged.
 //
@@ -2900,7 +2900,7 @@ func mulGFNI256_12x4_32_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI256_2x1_32_mlir_u2h takes 2 inputs and produces 1 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*1+i], as gf256Argument
 // fills it. The kernel reads the 2 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -2910,7 +2910,7 @@ func mulGFNI256_2x1_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_3x1_32_mlir_u2h takes 3 inputs and produces 1 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*1+i], as gf256Argument
 // fills it. The kernel reads the 3 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -2920,7 +2920,7 @@ func mulGFNI256_3x1_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_4x1_32_mlir_u2h takes 4 inputs and produces 1 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*1+i], as gf256Argument
 // fills it. The kernel reads the 4 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -2930,7 +2930,7 @@ func mulGFNI256_4x1_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_6x1_32_mlir_u2h takes 6 inputs and produces 1 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*1+i], as gf256Argument
 // fills it. The kernel reads the 6 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -2940,7 +2940,7 @@ func mulGFNI256_6x1_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_8x1_32_mlir_u2h takes 8 inputs and produces 1 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*1+i], as gf256Argument
 // fills it. The kernel reads the 8 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -2950,7 +2950,7 @@ func mulGFNI256_8x1_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_9x1_32_mlir_u4h takes 9 inputs and produces 1 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 128 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*1+i], as gf256Argument
 // fills it. The kernel reads the 9 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
@@ -2961,7 +2961,7 @@ func mulGFNI256_9x1_32_mlir_u4h(matrix []uint64, in [][]byte, out [][]byte, star
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*1+i], as
-// genGFNIMatrix fills it. The kernel reads the 10 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 10 coefficients of the shape
 // before the block loop. The kernel leaves the bytes of out from start+(n>>6)<<6
 // on unchanged.
 //
@@ -2972,7 +2972,7 @@ func mulGFNI256_10x1_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, sta
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*1+i], as
-// genGFNIMatrix fills it. The kernel reads the 12 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 12 coefficients of the shape
 // before the block loop. The kernel leaves the bytes of out from start+(n>>6)<<6
 // on unchanged.
 //
@@ -2982,7 +2982,7 @@ func mulGFNI256_12x1_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI256_1x2_32_mlir_u2h takes 1 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*2+i], as gf256Argument
 // fills it. The kernel reads the 2 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -2992,7 +2992,7 @@ func mulGFNI256_1x2_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_2x2_32_mlir_u2h takes 2 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*2+i], as gf256Argument
 // fills it. The kernel reads the 4 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -3002,7 +3002,7 @@ func mulGFNI256_2x2_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_3x2_32_mlir_u2h takes 3 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*2+i], as gf256Argument
 // fills it. The kernel reads the 6 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -3012,7 +3012,7 @@ func mulGFNI256_3x2_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_4x2_32_mlir_u2h takes 4 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*2+i], as gf256Argument
 // fills it. The kernel reads the 8 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -3022,7 +3022,7 @@ func mulGFNI256_4x2_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_5x2_32_mlir_u2h takes 5 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*2+i], as gf256Argument
 // fills it. The kernel reads the 10 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -3032,7 +3032,7 @@ func mulGFNI256_5x2_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_9x2_32_mlir_u2h takes 9 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*2+i], as gf256Argument
 // fills it. The kernel reads the 18 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -3042,7 +3042,7 @@ func mulGFNI256_9x2_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_1x3_32_mlir_u2h takes 1 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*3+i], as gf256Argument
 // fills it. The kernel reads the 3 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -3052,7 +3052,7 @@ func mulGFNI256_1x3_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_2x3_32_mlir_u2h takes 2 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*3+i], as gf256Argument
 // fills it. The kernel reads the 6 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -3062,7 +3062,7 @@ func mulGFNI256_2x3_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_3x3_32_mlir_u2h takes 3 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*3+i], as gf256Argument
 // fills it. The kernel reads the 9 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -3072,7 +3072,7 @@ func mulGFNI256_3x3_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_4x3_32_mlir_u2h takes 4 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*3+i], as gf256Argument
 // fills it. The kernel reads the 12 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -3082,7 +3082,7 @@ func mulGFNI256_4x3_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_5x3_32_mlir_u2h takes 5 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*3+i], as gf256Argument
 // fills it. The kernel reads the 15 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -3092,7 +3092,7 @@ func mulGFNI256_5x3_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_7x3_32_mlir_u2h takes 7 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*3+i], as gf256Argument
 // fills it. The kernel reads the 21 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -3103,7 +3103,7 @@ func mulGFNI256_7x3_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, star
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*3+i], as
-// genGFNIMatrix fills it. The kernel reads the 36 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 36 coefficients of the shape
 // inside the block loop. The kernel leaves the bytes of out from start+(n>>6)<<6
 // on unchanged.
 //
@@ -3113,7 +3113,7 @@ func mulGFNI256_12x3_32_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI256_1x4_32_mlir_u2h takes 1 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*4+i], as gf256Argument
 // fills it. The kernel reads the 4 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -3123,7 +3123,7 @@ func mulGFNI256_1x4_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_2x4_32_mlir_u2h takes 2 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*4+i], as gf256Argument
 // fills it. The kernel reads the 8 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -3133,7 +3133,7 @@ func mulGFNI256_2x4_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_3x4_32_mlir_u2h takes 3 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*4+i], as gf256Argument
 // fills it. The kernel reads the 12 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -3143,7 +3143,7 @@ func mulGFNI256_3x4_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_6x4_32_mlir_u2h takes 6 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*4+i], as gf256Argument
 // fills it. The kernel reads the 24 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -3153,7 +3153,7 @@ func mulGFNI256_6x4_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_1x5_32_mlir_u2h takes 1 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*5+i], as gf256Argument
 // fills it. The kernel reads the 5 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -3163,7 +3163,7 @@ func mulGFNI256_1x5_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_2x5_32_mlir_u2h takes 2 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*5+i], as gf256Argument
 // fills it. The kernel reads the 10 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -3173,7 +3173,7 @@ func mulGFNI256_2x5_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_3x5_32_mlir_u2h takes 3 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*5+i], as gf256Argument
 // fills it. The kernel reads the 15 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -3183,7 +3183,7 @@ func mulGFNI256_3x5_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_5x5_32_mlir_u2h takes 5 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*5+i], as gf256Argument
 // fills it. The kernel reads the 25 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -3193,7 +3193,7 @@ func mulGFNI256_5x5_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_1x6_32_mlir_u2h takes 1 inputs and produces 6 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*6+i], as gf256Argument
 // fills it. The kernel reads the 6 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -3203,7 +3203,7 @@ func mulGFNI256_1x6_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_2x6_32_mlir_u2h takes 2 inputs and produces 6 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*6+i], as gf256Argument
 // fills it. The kernel reads the 12 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -3213,7 +3213,7 @@ func mulGFNI256_2x6_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_1x7_32_mlir_u2h takes 1 inputs and produces 7 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*7+i], as gf256Argument
 // fills it. The kernel reads the 7 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -3223,7 +3223,7 @@ func mulGFNI256_1x7_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_1x8_32_mlir_u2h takes 1 inputs and produces 8 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*8+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*8+i], as gf256Argument
 // fills it. The kernel reads the 8 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -3233,7 +3233,7 @@ func mulGFNI256_1x8_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_1x9_32_mlir_u2h takes 1 inputs and produces 9 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*9+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*9+i], as gf256Argument
 // fills it. The kernel reads the 9 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -3244,7 +3244,7 @@ func mulGFNI256_1x9_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, star
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*10+i], as
-// genGFNIMatrix fills it. The kernel reads the 10 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 10 coefficients of the shape
 // before the block loop. The kernel leaves the bytes of out from start+(n>>6)<<6
 // on unchanged.
 //
@@ -3255,7 +3255,7 @@ func mulGFNI256_1x10_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, sta
 // GF(2^8) matrix multiply. One pass of the block loop covers 128 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*2+i], as
-// genGFNIMatrix fills it. The kernel reads the 16 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 16 coefficients of the shape
 // before the block loop. The kernel leaves the bytes of out from start+(n>>7)<<7
 // on unchanged.
 //
@@ -3266,7 +3266,7 @@ func mulGFNI256_8x2_32_mlir_u4h_znver4(matrix []uint64, in [][]byte, out [][]byt
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*4+i], as
-// genGFNIMatrix fills it. The kernel reads the 32 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 32 coefficients of the shape
 // inside the block loop. The kernel leaves the bytes of out from start+(n>>6)<<6
 // on unchanged.
 //
@@ -3277,7 +3277,7 @@ func mulGFNI256_8x4_32_mlir_u2l_spr(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*4+i], as
-// genGFNIMatrix fills it. The kernel reads the 36 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 36 coefficients of the shape
 // inside the block loop. The kernel leaves the bytes of out from start+(n>>6)<<6
 // on unchanged.
 //
@@ -3288,7 +3288,7 @@ func mulGFNI256_9x4_32_mlir_u2l_spr(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*4+i], as
-// genGFNIMatrix fills it. The kernel reads the 44 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 44 coefficients of the shape
 // inside the block loop. The kernel leaves the bytes of out from start+(n>>6)<<6
 // on unchanged.
 //
@@ -3299,7 +3299,7 @@ func mulGFNI256_11x4_32_mlir_u2l_spr(matrix []uint64, in [][]byte, out [][]byte,
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*6+i], as
-// genGFNIMatrix fills it. The kernel reads the 48 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 48 coefficients of the shape
 // inside the block loop. The kernel leaves the bytes of out from start+(n>>6)<<6
 // on unchanged.
 //
@@ -3310,7 +3310,7 @@ func mulGFNI256_8x6_32_mlir_u2l_znver4(matrix []uint64, in [][]byte, out [][]byt
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*6+i], as
-// genGFNIMatrix fills it. The kernel reads the 60 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 60 coefficients of the shape
 // inside the block loop. The kernel leaves the bytes of out from start+(n>>6)<<6
 // on unchanged.
 //
@@ -3321,7 +3321,7 @@ func mulGFNI256_10x6_32_mlir_u2l_znver4(matrix []uint64, in [][]byte, out [][]by
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*8+i], as
-// genGFNIMatrix fills it. The kernel reads the 64 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 64 coefficients of the shape
 // inside the block loop. The kernel leaves the bytes of out from start+(n>>5)<<5
 // on unchanged.
 //
@@ -3332,7 +3332,7 @@ func mulGFNI256_8x8_32_mlir_u1l_znver4(matrix []uint64, in [][]byte, out [][]byt
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*1+i], as
-// genGFNIMatrix fills it. The kernel reads the 12 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 12 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -3344,7 +3344,7 @@ func mulGFNI256_12x1_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte,
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*3+i], as
-// genGFNIMatrix fills it. The kernel reads the 36 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 36 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -3355,7 +3355,7 @@ func mulGFNI256_12x3_32_mlir_u2l_xor(matrix []uint64, in [][]byte, out [][]byte,
 // mulGFNI256_1x1_32_mlir_u1h takes 1 inputs and produces 1 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*1+i], as gf256Argument
 // fills it. The kernel reads the 1 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3377,7 +3377,7 @@ func mulGFNI256_1x1_32_mlir_u1h_slice(matrix []uint64, in []byte, out []byte, n 
 // mulGFNI256_5x1_32_mlir_u1h takes 5 inputs and produces 1 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*1+i], as gf256Argument
 // fills it. The kernel reads the 5 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3387,7 +3387,7 @@ func mulGFNI256_5x1_32_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_7x1_32_mlir_u1h takes 7 inputs and produces 1 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*1+i], as gf256Argument
 // fills it. The kernel reads the 7 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3397,7 +3397,7 @@ func mulGFNI256_7x1_32_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_9x1_32_mlir_u2h takes 9 inputs and produces 1 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*1+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*1+i], as gf256Argument
 // fills it. The kernel reads the 9 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -3407,7 +3407,7 @@ func mulGFNI256_9x1_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_6x2_32_mlir_u1h takes 6 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*2+i], as gf256Argument
 // fills it. The kernel reads the 12 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3417,7 +3417,7 @@ func mulGFNI256_6x2_32_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_7x2_32_mlir_u2h takes 7 inputs and produces 2 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*2+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*2+i], as gf256Argument
 // fills it. The kernel reads the 14 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -3428,7 +3428,7 @@ func mulGFNI256_7x2_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, star
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*2+i], as
-// genGFNIMatrix fills it. The kernel reads the 16 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 16 coefficients of the shape
 // before the block loop. The kernel leaves the bytes of out from start+(n>>6)<<6
 // on unchanged.
 //
@@ -3439,7 +3439,7 @@ func mulGFNI256_8x2_32_mlir_u2h_znver4(matrix []uint64, in [][]byte, out [][]byt
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*2+i], as
-// genGFNIMatrix fills it. The kernel reads the 20 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 20 coefficients of the shape
 // inside the block loop. The kernel leaves the bytes of out from start+(n>>6)<<6
 // on unchanged.
 //
@@ -3449,7 +3449,7 @@ func mulGFNI256_10x2_32_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI256_6x3_32_mlir_u1h takes 6 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*3+i], as gf256Argument
 // fills it. The kernel reads the 18 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3459,7 +3459,7 @@ func mulGFNI256_6x3_32_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_8x3_32_mlir_u2h takes 8 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 64 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*3+i], as gf256Argument
 // fills it. The kernel reads the 24 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
@@ -3469,7 +3469,7 @@ func mulGFNI256_8x3_32_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_9x3_32_mlir_u1h takes 9 inputs and produces 3 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*3+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*3+i], as gf256Argument
 // fills it. The kernel reads the 27 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3480,7 +3480,7 @@ func mulGFNI256_9x3_32_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, star
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*3+i], as
-// genGFNIMatrix fills it. The kernel reads the 30 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 30 coefficients of the shape
 // inside the block loop. The kernel leaves the bytes of out from start+(n>>6)<<6
 // on unchanged.
 //
@@ -3490,7 +3490,7 @@ func mulGFNI256_10x3_32_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI256_5x4_32_mlir_u1h takes 5 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*4+i], as gf256Argument
 // fills it. The kernel reads the 20 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3500,7 +3500,7 @@ func mulGFNI256_5x4_32_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_7x4_32_mlir_u1h takes 7 inputs and produces 4 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*4+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*4+i], as gf256Argument
 // fills it. The kernel reads the 28 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3510,7 +3510,7 @@ func mulGFNI256_7x4_32_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_4x5_32_mlir_u1h takes 4 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*5+i], as gf256Argument
 // fills it. The kernel reads the 20 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3520,7 +3520,7 @@ func mulGFNI256_4x5_32_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_6x5_32_mlir_u1h takes 6 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*5+i], as gf256Argument
 // fills it. The kernel reads the 30 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3530,7 +3530,7 @@ func mulGFNI256_6x5_32_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_7x5_32_mlir_u1l takes 7 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*5+i], as gf256Argument
 // fills it. The kernel reads the 35 coefficients of the shape inside the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3540,7 +3540,7 @@ func mulGFNI256_7x5_32_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_8x5_32_mlir_u1l takes 8 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*5+i], as gf256Argument
 // fills it. The kernel reads the 40 coefficients of the shape inside the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3550,7 +3550,7 @@ func mulGFNI256_8x5_32_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_9x5_32_mlir_u1l takes 9 inputs and produces 5 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*5+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*5+i], as gf256Argument
 // fills it. The kernel reads the 45 coefficients of the shape inside the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3561,7 +3561,7 @@ func mulGFNI256_9x5_32_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, star
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*5+i], as
-// genGFNIMatrix fills it. The kernel reads the 50 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 50 coefficients of the shape
 // inside the block loop. The kernel leaves the bytes of out from start+(n>>5)<<5
 // on unchanged.
 //
@@ -3571,7 +3571,7 @@ func mulGFNI256_10x5_32_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI256_3x6_32_mlir_u1h takes 3 inputs and produces 6 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*6+i], as gf256Argument
 // fills it. The kernel reads the 18 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3581,7 +3581,7 @@ func mulGFNI256_3x6_32_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_4x6_32_mlir_u1h takes 4 inputs and produces 6 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*6+i], as gf256Argument
 // fills it. The kernel reads the 24 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3591,7 +3591,7 @@ func mulGFNI256_4x6_32_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_5x6_32_mlir_u1h takes 5 inputs and produces 6 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*6+i], as gf256Argument
 // fills it. The kernel reads the 30 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3601,7 +3601,7 @@ func mulGFNI256_5x6_32_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_6x6_32_mlir_u1l takes 6 inputs and produces 6 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*6+i], as gf256Argument
 // fills it. The kernel reads the 36 coefficients of the shape inside the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3611,7 +3611,7 @@ func mulGFNI256_6x6_32_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_7x6_32_mlir_u1l takes 7 inputs and produces 6 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*6+i], as gf256Argument
 // fills it. The kernel reads the 42 coefficients of the shape inside the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3621,7 +3621,7 @@ func mulGFNI256_7x6_32_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_9x6_32_mlir_u1l takes 9 inputs and produces 6 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*6+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*6+i], as gf256Argument
 // fills it. The kernel reads the 54 coefficients of the shape inside the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3631,7 +3631,7 @@ func mulGFNI256_9x6_32_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_2x7_32_mlir_u1h takes 2 inputs and produces 7 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*7+i], as gf256Argument
 // fills it. The kernel reads the 14 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3641,7 +3641,7 @@ func mulGFNI256_2x7_32_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_3x7_32_mlir_u1h takes 3 inputs and produces 7 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*7+i], as gf256Argument
 // fills it. The kernel reads the 21 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3651,7 +3651,7 @@ func mulGFNI256_3x7_32_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_4x7_32_mlir_u1h takes 4 inputs and produces 7 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*7+i], as gf256Argument
 // fills it. The kernel reads the 28 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3661,7 +3661,7 @@ func mulGFNI256_4x7_32_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_5x7_32_mlir_u1l takes 5 inputs and produces 7 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*7+i], as gf256Argument
 // fills it. The kernel reads the 35 coefficients of the shape inside the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3671,7 +3671,7 @@ func mulGFNI256_5x7_32_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_6x7_32_mlir_u1l takes 6 inputs and produces 7 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*7+i], as gf256Argument
 // fills it. The kernel reads the 42 coefficients of the shape inside the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3681,7 +3681,7 @@ func mulGFNI256_6x7_32_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_7x7_32_mlir_u1l takes 7 inputs and produces 7 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*7+i], as gf256Argument
 // fills it. The kernel reads the 49 coefficients of the shape inside the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3691,7 +3691,7 @@ func mulGFNI256_7x7_32_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_8x7_32_mlir_u1l takes 8 inputs and produces 7 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*7+i], as gf256Argument
 // fills it. The kernel reads the 56 coefficients of the shape inside the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3701,7 +3701,7 @@ func mulGFNI256_8x7_32_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_9x7_32_mlir_u1l takes 9 inputs and produces 7 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*7+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*7+i], as gf256Argument
 // fills it. The kernel reads the 63 coefficients of the shape inside the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3712,7 +3712,7 @@ func mulGFNI256_9x7_32_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, star
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*7+i], as
-// genGFNIMatrix fills it. The kernel reads the 70 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 70 coefficients of the shape
 // inside the block loop. The kernel leaves the bytes of out from start+(n>>5)<<5
 // on unchanged.
 //
@@ -3722,7 +3722,7 @@ func mulGFNI256_10x7_32_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI256_2x8_32_mlir_u1h takes 2 inputs and produces 8 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*8+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*8+i], as gf256Argument
 // fills it. The kernel reads the 16 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3732,7 +3732,7 @@ func mulGFNI256_2x8_32_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_3x8_32_mlir_u1h takes 3 inputs and produces 8 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*8+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*8+i], as gf256Argument
 // fills it. The kernel reads the 24 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3742,7 +3742,7 @@ func mulGFNI256_3x8_32_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_4x8_32_mlir_u1h takes 4 inputs and produces 8 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*8+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*8+i], as gf256Argument
 // fills it. The kernel reads the 32 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3752,7 +3752,7 @@ func mulGFNI256_4x8_32_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_5x8_32_mlir_u1l takes 5 inputs and produces 8 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*8+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*8+i], as gf256Argument
 // fills it. The kernel reads the 40 coefficients of the shape inside the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3762,7 +3762,7 @@ func mulGFNI256_5x8_32_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_6x8_32_mlir_u1l takes 6 inputs and produces 8 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*8+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*8+i], as gf256Argument
 // fills it. The kernel reads the 48 coefficients of the shape inside the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3772,7 +3772,7 @@ func mulGFNI256_6x8_32_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_7x8_32_mlir_u1l takes 7 inputs and produces 8 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*8+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*8+i], as gf256Argument
 // fills it. The kernel reads the 56 coefficients of the shape inside the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3782,7 +3782,7 @@ func mulGFNI256_7x8_32_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_9x8_32_mlir_u1l takes 9 inputs and produces 8 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*8+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*8+i], as gf256Argument
 // fills it. The kernel reads the 72 coefficients of the shape inside the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3793,7 +3793,7 @@ func mulGFNI256_9x8_32_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, star
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*8+i], as
-// genGFNIMatrix fills it. The kernel reads the 80 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 80 coefficients of the shape
 // inside the block loop. The kernel leaves the bytes of out from start+(n>>5)<<5
 // on unchanged.
 //
@@ -3803,7 +3803,7 @@ func mulGFNI256_10x8_32_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, sta
 // mulGFNI256_2x9_32_mlir_u1h takes 2 inputs and produces 9 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*9+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*9+i], as gf256Argument
 // fills it. The kernel reads the 18 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3813,7 +3813,7 @@ func mulGFNI256_2x9_32_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_3x9_32_mlir_u1h takes 3 inputs and produces 9 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*9+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*9+i], as gf256Argument
 // fills it. The kernel reads the 27 coefficients of the shape before the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3823,7 +3823,7 @@ func mulGFNI256_3x9_32_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_4x9_32_mlir_u1l takes 4 inputs and produces 9 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*9+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*9+i], as gf256Argument
 // fills it. The kernel reads the 36 coefficients of the shape inside the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3833,7 +3833,7 @@ func mulGFNI256_4x9_32_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_5x9_32_mlir_u1l takes 5 inputs and produces 9 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*9+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*9+i], as gf256Argument
 // fills it. The kernel reads the 45 coefficients of the shape inside the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3843,7 +3843,7 @@ func mulGFNI256_5x9_32_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_6x9_32_mlir_u1l takes 6 inputs and produces 9 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*9+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*9+i], as gf256Argument
 // fills it. The kernel reads the 54 coefficients of the shape inside the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3853,7 +3853,7 @@ func mulGFNI256_6x9_32_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_7x9_32_mlir_u1l takes 7 inputs and produces 9 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*9+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*9+i], as gf256Argument
 // fills it. The kernel reads the 63 coefficients of the shape inside the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3863,7 +3863,7 @@ func mulGFNI256_7x9_32_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_8x9_32_mlir_u1l takes 8 inputs and produces 9 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*9+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*9+i], as gf256Argument
 // fills it. The kernel reads the 72 coefficients of the shape inside the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3873,7 +3873,7 @@ func mulGFNI256_8x9_32_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, star
 // mulGFNI256_9x9_32_mlir_u1l takes 9 inputs and produces 9 outputs of a GF(2^8)
 // matrix multiply. One pass of the block loop covers 32 bytes, and the kernel
 // multiplies with the GFNI affine transform of a 256-bit register. matrix holds
-// the 8x8 bit matrix of input j by output i at matrix[j*9+i], as genGFNIMatrix
+// the 8x8 bit matrix of input j by output i at matrix[j*9+i], as gf256Argument
 // fills it. The kernel reads the 81 coefficients of the shape inside the block
 // loop. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
@@ -3884,7 +3884,7 @@ func mulGFNI256_9x9_32_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, star
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*9+i], as
-// genGFNIMatrix fills it. The kernel reads the 90 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 90 coefficients of the shape
 // inside the block loop. The kernel leaves the bytes of out from start+(n>>5)<<5
 // on unchanged.
 //
@@ -3895,7 +3895,7 @@ func mulGFNI256_10x9_32_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, sta
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*10+i], as
-// genGFNIMatrix fills it. The kernel reads the 20 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 20 coefficients of the shape
 // before the block loop. The kernel leaves the bytes of out from start+(n>>5)<<5
 // on unchanged.
 //
@@ -3906,7 +3906,7 @@ func mulGFNI256_2x10_32_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, sta
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*10+i], as
-// genGFNIMatrix fills it. The kernel reads the 30 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 30 coefficients of the shape
 // before the block loop. The kernel leaves the bytes of out from start+(n>>5)<<5
 // on unchanged.
 //
@@ -3917,7 +3917,7 @@ func mulGFNI256_3x10_32_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, sta
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*10+i], as
-// genGFNIMatrix fills it. The kernel reads the 40 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 40 coefficients of the shape
 // inside the block loop. The kernel leaves the bytes of out from start+(n>>5)<<5
 // on unchanged.
 //
@@ -3928,7 +3928,7 @@ func mulGFNI256_4x10_32_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, sta
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*10+i], as
-// genGFNIMatrix fills it. The kernel reads the 50 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 50 coefficients of the shape
 // inside the block loop. The kernel leaves the bytes of out from start+(n>>5)<<5
 // on unchanged.
 //
@@ -3939,7 +3939,7 @@ func mulGFNI256_5x10_32_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, sta
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*10+i], as
-// genGFNIMatrix fills it. The kernel reads the 60 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 60 coefficients of the shape
 // inside the block loop. The kernel leaves the bytes of out from start+(n>>5)<<5
 // on unchanged.
 //
@@ -3950,7 +3950,7 @@ func mulGFNI256_6x10_32_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, sta
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*10+i], as
-// genGFNIMatrix fills it. The kernel reads the 70 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 70 coefficients of the shape
 // inside the block loop. The kernel leaves the bytes of out from start+(n>>5)<<5
 // on unchanged.
 //
@@ -3961,7 +3961,7 @@ func mulGFNI256_7x10_32_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, sta
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*10+i], as
-// genGFNIMatrix fills it. The kernel reads the 80 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 80 coefficients of the shape
 // inside the block loop. The kernel leaves the bytes of out from start+(n>>5)<<5
 // on unchanged.
 //
@@ -3972,7 +3972,7 @@ func mulGFNI256_8x10_32_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, sta
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*10+i], as
-// genGFNIMatrix fills it. The kernel reads the 90 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 90 coefficients of the shape
 // inside the block loop. The kernel leaves the bytes of out from start+(n>>5)<<5
 // on unchanged.
 //
@@ -3983,7 +3983,7 @@ func mulGFNI256_9x10_32_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, sta
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*10+i], as
-// genGFNIMatrix fills it. The kernel reads the 100 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 100 coefficients of the shape
 // inside the block loop. The kernel leaves the bytes of out from start+(n>>5)<<5
 // on unchanged.
 //
@@ -3994,7 +3994,7 @@ func mulGFNI256_10x10_32_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, st
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*1+i], as
-// genGFNIMatrix fills it. The kernel reads the 1 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 1 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4020,7 +4020,7 @@ func mulGFNI256_1x1_32_mlir_u1h_xor_slice(matrix []uint64, in []byte, out []byte
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*1+i], as
-// genGFNIMatrix fills it. The kernel reads the 2 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 2 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4032,7 +4032,7 @@ func mulGFNI256_2x1_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*1+i], as
-// genGFNIMatrix fills it. The kernel reads the 3 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 3 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4044,7 +4044,7 @@ func mulGFNI256_3x1_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*1+i], as
-// genGFNIMatrix fills it. The kernel reads the 4 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 4 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4056,7 +4056,7 @@ func mulGFNI256_4x1_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*1+i], as
-// genGFNIMatrix fills it. The kernel reads the 5 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 5 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4068,7 +4068,7 @@ func mulGFNI256_5x1_32_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*1+i], as
-// genGFNIMatrix fills it. The kernel reads the 6 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 6 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4080,7 +4080,7 @@ func mulGFNI256_6x1_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*1+i], as
-// genGFNIMatrix fills it. The kernel reads the 7 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 7 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4092,7 +4092,7 @@ func mulGFNI256_7x1_32_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*1+i], as
-// genGFNIMatrix fills it. The kernel reads the 8 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 8 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4104,7 +4104,7 @@ func mulGFNI256_8x1_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*1+i], as
-// genGFNIMatrix fills it. The kernel reads the 9 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 9 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4116,7 +4116,7 @@ func mulGFNI256_9x1_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*1+i], as
-// genGFNIMatrix fills it. The kernel reads the 10 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 10 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4128,7 +4128,7 @@ func mulGFNI256_10x1_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte,
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*2+i], as
-// genGFNIMatrix fills it. The kernel reads the 2 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 2 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4140,7 +4140,7 @@ func mulGFNI256_1x2_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*2+i], as
-// genGFNIMatrix fills it. The kernel reads the 4 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 4 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4152,7 +4152,7 @@ func mulGFNI256_2x2_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*2+i], as
-// genGFNIMatrix fills it. The kernel reads the 6 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 6 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4164,7 +4164,7 @@ func mulGFNI256_3x2_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*2+i], as
-// genGFNIMatrix fills it. The kernel reads the 8 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 8 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4176,7 +4176,7 @@ func mulGFNI256_4x2_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*2+i], as
-// genGFNIMatrix fills it. The kernel reads the 10 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 10 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4188,7 +4188,7 @@ func mulGFNI256_5x2_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*2+i], as
-// genGFNIMatrix fills it. The kernel reads the 12 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 12 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4200,7 +4200,7 @@ func mulGFNI256_6x2_32_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*2+i], as
-// genGFNIMatrix fills it. The kernel reads the 14 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 14 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4212,7 +4212,7 @@ func mulGFNI256_7x2_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // a GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*2+i], as
-// genGFNIMatrix fills it. The kernel reads the 16 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 16 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4224,7 +4224,7 @@ func mulGFNI256_8x2_32_mlir_u2h_znver4_xor(matrix []uint64, in [][]byte, out [][
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*2+i], as
-// genGFNIMatrix fills it. The kernel reads the 18 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 18 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4236,7 +4236,7 @@ func mulGFNI256_9x2_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*2+i], as
-// genGFNIMatrix fills it. The kernel reads the 20 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 20 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4248,7 +4248,7 @@ func mulGFNI256_10x2_32_mlir_u2l_xor(matrix []uint64, in [][]byte, out [][]byte,
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*3+i], as
-// genGFNIMatrix fills it. The kernel reads the 3 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 3 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4260,7 +4260,7 @@ func mulGFNI256_1x3_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*3+i], as
-// genGFNIMatrix fills it. The kernel reads the 6 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 6 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4272,7 +4272,7 @@ func mulGFNI256_2x3_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*3+i], as
-// genGFNIMatrix fills it. The kernel reads the 9 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 9 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4284,7 +4284,7 @@ func mulGFNI256_3x3_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*3+i], as
-// genGFNIMatrix fills it. The kernel reads the 12 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 12 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4296,7 +4296,7 @@ func mulGFNI256_4x3_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*3+i], as
-// genGFNIMatrix fills it. The kernel reads the 15 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 15 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4308,7 +4308,7 @@ func mulGFNI256_5x3_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*3+i], as
-// genGFNIMatrix fills it. The kernel reads the 18 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 18 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4320,7 +4320,7 @@ func mulGFNI256_6x3_32_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*3+i], as
-// genGFNIMatrix fills it. The kernel reads the 21 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 21 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4332,7 +4332,7 @@ func mulGFNI256_7x3_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*3+i], as
-// genGFNIMatrix fills it. The kernel reads the 24 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 24 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4344,7 +4344,7 @@ func mulGFNI256_8x3_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*3+i], as
-// genGFNIMatrix fills it. The kernel reads the 27 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 27 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4356,7 +4356,7 @@ func mulGFNI256_9x3_32_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*3+i], as
-// genGFNIMatrix fills it. The kernel reads the 30 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 30 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4368,7 +4368,7 @@ func mulGFNI256_10x3_32_mlir_u2l_xor(matrix []uint64, in [][]byte, out [][]byte,
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*4+i], as
-// genGFNIMatrix fills it. The kernel reads the 4 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 4 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4380,7 +4380,7 @@ func mulGFNI256_1x4_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*4+i], as
-// genGFNIMatrix fills it. The kernel reads the 8 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 8 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4392,7 +4392,7 @@ func mulGFNI256_2x4_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*4+i], as
-// genGFNIMatrix fills it. The kernel reads the 12 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 12 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4404,7 +4404,7 @@ func mulGFNI256_3x4_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*4+i], as
-// genGFNIMatrix fills it. The kernel reads the 16 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 16 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4416,7 +4416,7 @@ func mulGFNI256_4x4_32_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*4+i], as
-// genGFNIMatrix fills it. The kernel reads the 20 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 20 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4428,7 +4428,7 @@ func mulGFNI256_5x4_32_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*4+i], as
-// genGFNIMatrix fills it. The kernel reads the 24 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 24 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4440,7 +4440,7 @@ func mulGFNI256_6x4_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*4+i], as
-// genGFNIMatrix fills it. The kernel reads the 28 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 28 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4452,7 +4452,7 @@ func mulGFNI256_7x4_32_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*4+i], as
-// genGFNIMatrix fills it. The kernel reads the 32 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 32 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4464,7 +4464,7 @@ func mulGFNI256_8x4_32_mlir_u2l_spr_xor(matrix []uint64, in [][]byte, out [][]by
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*4+i], as
-// genGFNIMatrix fills it. The kernel reads the 36 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 36 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4476,7 +4476,7 @@ func mulGFNI256_9x4_32_mlir_u2l_spr_xor(matrix []uint64, in [][]byte, out [][]by
 // a GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*4+i], as
-// genGFNIMatrix fills it. The kernel reads the 40 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 40 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4488,7 +4488,7 @@ func mulGFNI256_10x4_32_mlir_u2l_spr_xor(matrix []uint64, in [][]byte, out [][]b
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*5+i], as
-// genGFNIMatrix fills it. The kernel reads the 5 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 5 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4500,7 +4500,7 @@ func mulGFNI256_1x5_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*5+i], as
-// genGFNIMatrix fills it. The kernel reads the 10 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 10 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4512,7 +4512,7 @@ func mulGFNI256_2x5_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*5+i], as
-// genGFNIMatrix fills it. The kernel reads the 15 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 15 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4524,7 +4524,7 @@ func mulGFNI256_3x5_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*5+i], as
-// genGFNIMatrix fills it. The kernel reads the 20 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 20 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4536,7 +4536,7 @@ func mulGFNI256_4x5_32_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*5+i], as
-// genGFNIMatrix fills it. The kernel reads the 25 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 25 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4548,7 +4548,7 @@ func mulGFNI256_5x5_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*5+i], as
-// genGFNIMatrix fills it. The kernel reads the 30 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 30 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4560,7 +4560,7 @@ func mulGFNI256_6x5_32_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*5+i], as
-// genGFNIMatrix fills it. The kernel reads the 35 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 35 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4572,7 +4572,7 @@ func mulGFNI256_7x5_32_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*5+i], as
-// genGFNIMatrix fills it. The kernel reads the 40 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 40 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4584,7 +4584,7 @@ func mulGFNI256_8x5_32_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*5+i], as
-// genGFNIMatrix fills it. The kernel reads the 45 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 45 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4596,7 +4596,7 @@ func mulGFNI256_9x5_32_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*5+i], as
-// genGFNIMatrix fills it. The kernel reads the 50 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 50 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4608,7 +4608,7 @@ func mulGFNI256_10x5_32_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte,
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*6+i], as
-// genGFNIMatrix fills it. The kernel reads the 6 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 6 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4620,7 +4620,7 @@ func mulGFNI256_1x6_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*6+i], as
-// genGFNIMatrix fills it. The kernel reads the 12 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 12 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4632,7 +4632,7 @@ func mulGFNI256_2x6_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*6+i], as
-// genGFNIMatrix fills it. The kernel reads the 18 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 18 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4644,7 +4644,7 @@ func mulGFNI256_3x6_32_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*6+i], as
-// genGFNIMatrix fills it. The kernel reads the 24 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 24 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4656,7 +4656,7 @@ func mulGFNI256_4x6_32_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*6+i], as
-// genGFNIMatrix fills it. The kernel reads the 30 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 30 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4668,7 +4668,7 @@ func mulGFNI256_5x6_32_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*6+i], as
-// genGFNIMatrix fills it. The kernel reads the 36 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 36 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4680,7 +4680,7 @@ func mulGFNI256_6x6_32_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*6+i], as
-// genGFNIMatrix fills it. The kernel reads the 42 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 42 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4692,7 +4692,7 @@ func mulGFNI256_7x6_32_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // a GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*6+i], as
-// genGFNIMatrix fills it. The kernel reads the 48 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 48 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4704,7 +4704,7 @@ func mulGFNI256_8x6_32_mlir_u2l_znver4_xor(matrix []uint64, in [][]byte, out [][
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*6+i], as
-// genGFNIMatrix fills it. The kernel reads the 54 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 54 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4716,7 +4716,7 @@ func mulGFNI256_9x6_32_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // of a GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and
 // the kernel multiplies with the GFNI affine transform of a 256-bit register.
 // matrix holds the 8x8 bit matrix of input j by output i at matrix[j*6+i], as
-// genGFNIMatrix fills it. The kernel reads the 60 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 60 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4728,7 +4728,7 @@ func mulGFNI256_10x6_32_mlir_u2l_znver4_xor(matrix []uint64, in [][]byte, out []
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*7+i], as
-// genGFNIMatrix fills it. The kernel reads the 7 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 7 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4740,7 +4740,7 @@ func mulGFNI256_1x7_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*7+i], as
-// genGFNIMatrix fills it. The kernel reads the 14 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 14 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4752,7 +4752,7 @@ func mulGFNI256_2x7_32_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*7+i], as
-// genGFNIMatrix fills it. The kernel reads the 21 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 21 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4764,7 +4764,7 @@ func mulGFNI256_3x7_32_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*7+i], as
-// genGFNIMatrix fills it. The kernel reads the 28 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 28 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4776,7 +4776,7 @@ func mulGFNI256_4x7_32_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*7+i], as
-// genGFNIMatrix fills it. The kernel reads the 35 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 35 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4788,7 +4788,7 @@ func mulGFNI256_5x7_32_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*7+i], as
-// genGFNIMatrix fills it. The kernel reads the 42 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 42 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4800,7 +4800,7 @@ func mulGFNI256_6x7_32_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*7+i], as
-// genGFNIMatrix fills it. The kernel reads the 49 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 49 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4812,7 +4812,7 @@ func mulGFNI256_7x7_32_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*7+i], as
-// genGFNIMatrix fills it. The kernel reads the 56 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 56 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4824,7 +4824,7 @@ func mulGFNI256_8x7_32_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*7+i], as
-// genGFNIMatrix fills it. The kernel reads the 63 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 63 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4836,7 +4836,7 @@ func mulGFNI256_9x7_32_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*7+i], as
-// genGFNIMatrix fills it. The kernel reads the 70 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 70 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4848,7 +4848,7 @@ func mulGFNI256_10x7_32_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte,
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*8+i], as
-// genGFNIMatrix fills it. The kernel reads the 8 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 8 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4860,7 +4860,7 @@ func mulGFNI256_1x8_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*8+i], as
-// genGFNIMatrix fills it. The kernel reads the 16 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 16 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4872,7 +4872,7 @@ func mulGFNI256_2x8_32_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*8+i], as
-// genGFNIMatrix fills it. The kernel reads the 24 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 24 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4884,7 +4884,7 @@ func mulGFNI256_3x8_32_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*8+i], as
-// genGFNIMatrix fills it. The kernel reads the 32 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 32 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4896,7 +4896,7 @@ func mulGFNI256_4x8_32_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*8+i], as
-// genGFNIMatrix fills it. The kernel reads the 40 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 40 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4908,7 +4908,7 @@ func mulGFNI256_5x8_32_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*8+i], as
-// genGFNIMatrix fills it. The kernel reads the 48 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 48 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4920,7 +4920,7 @@ func mulGFNI256_6x8_32_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*8+i], as
-// genGFNIMatrix fills it. The kernel reads the 56 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 56 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4932,7 +4932,7 @@ func mulGFNI256_7x8_32_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // a GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*8+i], as
-// genGFNIMatrix fills it. The kernel reads the 64 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 64 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4944,7 +4944,7 @@ func mulGFNI256_8x8_32_mlir_u1l_znver4_xor(matrix []uint64, in [][]byte, out [][
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*8+i], as
-// genGFNIMatrix fills it. The kernel reads the 72 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 72 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4956,7 +4956,7 @@ func mulGFNI256_9x8_32_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*8+i], as
-// genGFNIMatrix fills it. The kernel reads the 80 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 80 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4968,7 +4968,7 @@ func mulGFNI256_10x8_32_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte,
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*9+i], as
-// genGFNIMatrix fills it. The kernel reads the 9 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 9 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -4980,7 +4980,7 @@ func mulGFNI256_1x9_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*9+i], as
-// genGFNIMatrix fills it. The kernel reads the 18 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 18 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -4992,7 +4992,7 @@ func mulGFNI256_2x9_32_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*9+i], as
-// genGFNIMatrix fills it. The kernel reads the 27 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 27 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -5004,7 +5004,7 @@ func mulGFNI256_3x9_32_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*9+i], as
-// genGFNIMatrix fills it. The kernel reads the 36 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 36 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -5016,7 +5016,7 @@ func mulGFNI256_4x9_32_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*9+i], as
-// genGFNIMatrix fills it. The kernel reads the 45 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 45 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -5028,7 +5028,7 @@ func mulGFNI256_5x9_32_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*9+i], as
-// genGFNIMatrix fills it. The kernel reads the 54 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 54 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -5040,7 +5040,7 @@ func mulGFNI256_6x9_32_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*9+i], as
-// genGFNIMatrix fills it. The kernel reads the 63 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 63 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -5052,7 +5052,7 @@ func mulGFNI256_7x9_32_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*9+i], as
-// genGFNIMatrix fills it. The kernel reads the 72 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 72 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -5064,7 +5064,7 @@ func mulGFNI256_8x9_32_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*9+i], as
-// genGFNIMatrix fills it. The kernel reads the 81 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 81 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -5076,7 +5076,7 @@ func mulGFNI256_9x9_32_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, 
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*9+i], as
-// genGFNIMatrix fills it. The kernel reads the 90 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 90 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -5088,7 +5088,7 @@ func mulGFNI256_10x9_32_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte,
 // GF(2^8) matrix multiply. One pass of the block loop covers 64 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*10+i], as
-// genGFNIMatrix fills it. The kernel reads the 10 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 10 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>6)<<6 on unchanged.
@@ -5100,7 +5100,7 @@ func mulGFNI256_1x10_32_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte,
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*10+i], as
-// genGFNIMatrix fills it. The kernel reads the 20 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 20 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -5112,7 +5112,7 @@ func mulGFNI256_2x10_32_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte,
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*10+i], as
-// genGFNIMatrix fills it. The kernel reads the 30 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 30 coefficients of the shape
 // before the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -5124,7 +5124,7 @@ func mulGFNI256_3x10_32_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte,
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*10+i], as
-// genGFNIMatrix fills it. The kernel reads the 40 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 40 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -5136,7 +5136,7 @@ func mulGFNI256_4x10_32_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte,
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*10+i], as
-// genGFNIMatrix fills it. The kernel reads the 50 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 50 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -5148,7 +5148,7 @@ func mulGFNI256_5x10_32_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte,
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*10+i], as
-// genGFNIMatrix fills it. The kernel reads the 60 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 60 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -5160,7 +5160,7 @@ func mulGFNI256_6x10_32_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte,
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*10+i], as
-// genGFNIMatrix fills it. The kernel reads the 70 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 70 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -5172,7 +5172,7 @@ func mulGFNI256_7x10_32_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte,
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*10+i], as
-// genGFNIMatrix fills it. The kernel reads the 80 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 80 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -5184,7 +5184,7 @@ func mulGFNI256_8x10_32_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte,
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*10+i], as
-// genGFNIMatrix fills it. The kernel reads the 90 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 90 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -5196,7 +5196,7 @@ func mulGFNI256_9x10_32_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte,
 // GF(2^8) matrix multiply. One pass of the block loop covers 32 bytes, and the
 // kernel multiplies with the GFNI affine transform of a 256-bit register. matrix
 // holds the 8x8 bit matrix of input j by output i at matrix[j*10+i], as
-// genGFNIMatrix fills it. The kernel reads the 100 coefficients of the shape
+// gf256Argument fills it. The kernel reads the 100 coefficients of the shape
 // inside the block loop. It reads an output where it writes it and XORs its
 // result into the bytes that stood there. The kernel leaves the bytes of out
 // from start+(n>>5)<<5 on unchanged.
@@ -5210,9 +5210,9 @@ func mulGFNI256_10x10_32_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 2 coefficients of the shape before the block loop. The kernel
-// leaves the bytes of out from start+(n>>7)<<7 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 2 coefficients of the shape before the block loop. The kernel leaves
+// the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx2_2x1_mlir_u4h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5223,9 +5223,9 @@ func mulAvx2_2x1_mlir_u4h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 3 coefficients of the shape before the block loop. The kernel
-// leaves the bytes of out from start+(n>>7)<<7 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 3 coefficients of the shape before the block loop. The kernel leaves
+// the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx2_3x1_mlir_u4h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5236,9 +5236,9 @@ func mulAvx2_3x1_mlir_u4h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 4 coefficients of the shape before the block loop. The kernel
-// leaves the bytes of out from start+(n>>7)<<7 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 4 coefficients of the shape before the block loop. The kernel leaves
+// the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx2_4x1_mlir_u4h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5249,9 +5249,9 @@ func mulAvx2_4x1_mlir_u4h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 5 coefficients of the shape before the block loop. The kernel
-// leaves the bytes of out from start+(n>>7)<<7 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 5 coefficients of the shape before the block loop. The kernel leaves
+// the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx2_5x1_mlir_u4h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5262,9 +5262,9 @@ func mulAvx2_5x1_mlir_u4h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 6 coefficients of the shape before the block loop. The kernel
-// leaves the bytes of out from start+(n>>7)<<7 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 6 coefficients of the shape before the block loop. The kernel leaves
+// the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx2_6x1_mlir_u4h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5275,9 +5275,9 @@ func mulAvx2_6x1_mlir_u4h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 7 coefficients of the shape before the block loop. The kernel
-// leaves the bytes of out from start+(n>>7)<<7 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 7 coefficients of the shape before the block loop. The kernel leaves
+// the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx2_7x1_mlir_u4h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5288,9 +5288,9 @@ func mulAvx2_7x1_mlir_u4h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 8 coefficients of the shape before the block loop. The kernel
-// leaves the bytes of out from start+(n>>7)<<7 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 8 coefficients of the shape before the block loop. The kernel leaves
+// the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx2_8x1_mlir_u4h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5301,9 +5301,9 @@ func mulAvx2_8x1_mlir_u4h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 9 coefficients of the shape before the block loop. The kernel
-// leaves the bytes of out from start+(n>>7)<<7 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 9 coefficients of the shape before the block loop. The kernel leaves
+// the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx2_9x1_mlir_u4h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5314,9 +5314,9 @@ func mulAvx2_9x1_mlir_u4h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 10 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 10 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx2_10x1_mlir_u4l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5327,9 +5327,9 @@ func mulAvx2_10x1_mlir_u4l(matrix []uint64, in [][]byte, out [][]byte, start int
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*2+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 2 coefficients of the shape before the block loop. The kernel
-// leaves the bytes of out from start+(n>>6)<<6 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 2 coefficients of the shape before the block loop. The kernel leaves
+// the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_1x2_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5340,9 +5340,9 @@ func mulAvx2_1x2_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*2+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 4 coefficients of the shape before the block loop. The kernel
-// leaves the bytes of out from start+(n>>6)<<6 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 4 coefficients of the shape before the block loop. The kernel leaves
+// the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_2x2_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5353,9 +5353,9 @@ func mulAvx2_2x2_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*2+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 8 coefficients of the shape before the block loop. The kernel
-// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 8 coefficients of the shape before the block loop. The kernel leaves
+// the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_4x2_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5366,9 +5366,9 @@ func mulAvx2_4x2_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*2+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 10 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 10 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_5x2_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5379,9 +5379,9 @@ func mulAvx2_5x2_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*2+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 12 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 12 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_6x2_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5392,9 +5392,9 @@ func mulAvx2_6x2_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*2+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 14 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 14 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_7x2_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5405,9 +5405,9 @@ func mulAvx2_7x2_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*2+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 16 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 16 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_8x2_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5418,9 +5418,9 @@ func mulAvx2_8x2_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*4+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 4 coefficients of the shape before the block loop. The kernel
-// leaves the bytes of out from start+(n>>6)<<6 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 4 coefficients of the shape before the block loop. The kernel leaves
+// the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_1x4_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5431,9 +5431,9 @@ func mulAvx2_1x4_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*4+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 8 coefficients of the shape before the block loop. The kernel
-// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 8 coefficients of the shape before the block loop. The kernel leaves
+// the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_2x4_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5444,9 +5444,9 @@ func mulAvx2_2x4_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*4+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 12 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 12 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_3x4_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5457,9 +5457,9 @@ func mulAvx2_3x4_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*4+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 16 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 16 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_4x4_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5470,9 +5470,9 @@ func mulAvx2_4x4_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*4+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 20 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 20 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_5x4_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5483,9 +5483,9 @@ func mulAvx2_5x4_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*5+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 5 coefficients of the shape before the block loop. The kernel
-// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 5 coefficients of the shape before the block loop. The kernel leaves
+// the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_1x5_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5496,9 +5496,9 @@ func mulAvx2_1x5_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*5+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 10 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 10 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_2x5_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5509,9 +5509,9 @@ func mulAvx2_2x5_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*5+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 25 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 25 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_5x5_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5522,9 +5522,9 @@ func mulAvx2_5x5_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*6+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 6 coefficients of the shape before the block loop. The kernel
-// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 6 coefficients of the shape before the block loop. The kernel leaves
+// the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_1x6_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5535,9 +5535,9 @@ func mulAvx2_1x6_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*6+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 18 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 18 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_3x6_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5548,8 +5548,8 @@ func mulAvx2_3x6_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // two 32-byte nibble table vectors of input j by output i in the block of 64
 // bytes that begins at word 8*(j*2+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 32 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 32.
-// The kernel reads the 20 coefficients of the shape inside the block loop. The
+// into the block. gf256Argument fills the block for the vector length of 32. The
+// kernel reads the 20 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
@@ -5561,9 +5561,9 @@ func mulAvx2_10x2_mlir_u2l_znver4(matrix []uint64, in [][]byte, out [][]byte, st
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*3+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 30 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 30 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_10x3_mlir_u2l_spr(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5574,9 +5574,9 @@ func mulAvx2_10x3_mlir_u2l_spr(matrix []uint64, in [][]byte, out [][]byte, start
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*3+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 33 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 33 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_11x3_mlir_u2l_spr(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5587,9 +5587,9 @@ func mulAvx2_11x3_mlir_u2l_spr(matrix []uint64, in [][]byte, out [][]byte, start
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*4+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 24 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 24 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_6x4_mlir_u1l_spr(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5600,9 +5600,9 @@ func mulAvx2_6x4_mlir_u1l_spr(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*6+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 36 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 36 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_6x6_mlir_u1l_spr(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5613,9 +5613,9 @@ func mulAvx2_6x6_mlir_u1l_spr(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*6+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 60 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 60 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_10x6_mlir_u1l_spr(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5626,9 +5626,9 @@ func mulAvx2_10x6_mlir_u1l_spr(matrix []uint64, in [][]byte, out [][]byte, start
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*7+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 56 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 56 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_8x7_mlir_u1l_spr(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5639,9 +5639,9 @@ func mulAvx2_8x7_mlir_u1l_spr(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*7+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 63 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 63 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_9x7_mlir_u1l_spr(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5652,9 +5652,9 @@ func mulAvx2_9x7_mlir_u1l_spr(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*8+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 64 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 64 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_8x8_mlir_u1l_spr(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5665,9 +5665,9 @@ func mulAvx2_8x8_mlir_u1l_spr(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*10+i). The low-nibble table of a coefficient stands
 // at the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 10 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 10 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_1x10_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5678,8 +5678,8 @@ func mulAvx2_1x10_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int
 // two 32-byte nibble table vectors of input j by output i in the block of 64
 // bytes that begins at word 8*(j*1+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 32 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 32.
-// The kernel reads the 12 coefficients of the shape inside the block loop. The
+// into the block. gf256Argument fills the block for the vector length of 32. The
+// kernel reads the 12 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
@@ -5691,8 +5691,8 @@ func mulAvx2_12x1_mlir_u4l_znver4(matrix []uint64, in [][]byte, out [][]byte, st
 // two 32-byte nibble table vectors of input j by output i in the block of 64
 // bytes that begins at word 8*(j*2+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 32 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 32.
-// The kernel reads the 24 coefficients of the shape inside the block loop. The
+// into the block. gf256Argument fills the block for the vector length of 32. The
+// kernel reads the 24 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
@@ -5704,11 +5704,10 @@ func mulAvx2_12x2_mlir_u2l_znver4(matrix []uint64, in [][]byte, out [][]byte, st
 // two 32-byte nibble table vectors of input j by output i in the block of 64
 // bytes that begins at word 8*(j*1+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 32 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 32.
-// The kernel reads the 12 coefficients of the shape inside the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>7)<<7 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 32. The
+// kernel reads the 12 coefficients of the shape inside the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx2_12x1_mlir_u4l_znver4_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5719,11 +5718,10 @@ func mulAvx2_12x1_mlir_u4l_znver4_xor(matrix []uint64, in [][]byte, out [][]byte
 // two 32-byte nibble table vectors of input j by output i in the block of 64
 // bytes that begins at word 8*(j*2+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 32 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 32.
-// The kernel reads the 24 coefficients of the shape inside the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>6)<<6 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 32. The
+// kernel reads the 24 coefficients of the shape inside the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_12x2_mlir_u2l_znver4_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5734,9 +5732,9 @@ func mulAvx2_12x2_mlir_u2l_znver4_xor(matrix []uint64, in [][]byte, out [][]byte
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 1 coefficients of the shape before the block loop. The kernel
-// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 1 coefficients of the shape before the block loop. The kernel leaves
+// the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_1x1_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5759,9 +5757,9 @@ func mulAvx2_1x1_mlir_u1h_slice(matrix []uint64, in []byte, out []byte, n int)
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 2 coefficients of the shape before the block loop. The kernel
-// leaves the bytes of out from start+(n>>6)<<6 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 2 coefficients of the shape before the block loop. The kernel leaves
+// the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_2x1_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5772,9 +5770,9 @@ func mulAvx2_2x1_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 3 coefficients of the shape before the block loop. The kernel
-// leaves the bytes of out from start+(n>>6)<<6 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 3 coefficients of the shape before the block loop. The kernel leaves
+// the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_3x1_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5785,9 +5783,9 @@ func mulAvx2_3x1_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 4 coefficients of the shape before the block loop. The kernel
-// leaves the bytes of out from start+(n>>6)<<6 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 4 coefficients of the shape before the block loop. The kernel leaves
+// the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_4x1_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5798,9 +5796,9 @@ func mulAvx2_4x1_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 5 coefficients of the shape before the block loop. The kernel
-// leaves the bytes of out from start+(n>>6)<<6 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 5 coefficients of the shape before the block loop. The kernel leaves
+// the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_5x1_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5811,9 +5809,9 @@ func mulAvx2_5x1_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 6 coefficients of the shape before the block loop. The kernel
-// leaves the bytes of out from start+(n>>6)<<6 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 6 coefficients of the shape before the block loop. The kernel leaves
+// the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_6x1_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5824,9 +5822,9 @@ func mulAvx2_6x1_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 7 coefficients of the shape before the block loop. The kernel
-// leaves the bytes of out from start+(n>>6)<<6 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 7 coefficients of the shape before the block loop. The kernel leaves
+// the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_7x1_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5837,9 +5835,9 @@ func mulAvx2_7x1_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 8 coefficients of the shape before the block loop. The kernel
-// leaves the bytes of out from start+(n>>6)<<6 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 8 coefficients of the shape before the block loop. The kernel leaves
+// the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_8x1_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5850,9 +5848,9 @@ func mulAvx2_8x1_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 9 coefficients of the shape before the block loop. The kernel
-// leaves the bytes of out from start+(n>>6)<<6 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 9 coefficients of the shape before the block loop. The kernel leaves
+// the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_9x1_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5863,9 +5861,9 @@ func mulAvx2_9x1_mlir_u2h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 10 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 10 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_10x1_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5876,9 +5874,9 @@ func mulAvx2_10x1_mlir_u2l(matrix []uint64, in [][]byte, out [][]byte, start int
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*2+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 6 coefficients of the shape before the block loop. The kernel
-// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 6 coefficients of the shape before the block loop. The kernel leaves
+// the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_3x2_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5889,9 +5887,9 @@ func mulAvx2_3x2_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*2+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 18 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 18 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_9x2_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5902,9 +5900,9 @@ func mulAvx2_9x2_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*3+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 3 coefficients of the shape before the block loop. The kernel
-// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 3 coefficients of the shape before the block loop. The kernel leaves
+// the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_1x3_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5915,9 +5913,9 @@ func mulAvx2_1x3_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*3+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 6 coefficients of the shape before the block loop. The kernel
-// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 6 coefficients of the shape before the block loop. The kernel leaves
+// the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_2x3_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5928,9 +5926,9 @@ func mulAvx2_2x3_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*3+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 9 coefficients of the shape before the block loop. The kernel
-// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 9 coefficients of the shape before the block loop. The kernel leaves
+// the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_3x3_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5941,9 +5939,9 @@ func mulAvx2_3x3_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*3+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 12 coefficients of the shape before the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 12 coefficients of the shape before the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_4x3_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5954,9 +5952,9 @@ func mulAvx2_4x3_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*3+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 15 coefficients of the shape before the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 15 coefficients of the shape before the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_5x3_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5967,9 +5965,9 @@ func mulAvx2_5x3_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*3+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 18 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 18 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_6x3_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5980,9 +5978,9 @@ func mulAvx2_6x3_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*3+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 21 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 21 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_7x3_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -5993,9 +5991,9 @@ func mulAvx2_7x3_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*3+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 24 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 24 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_8x3_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6006,9 +6004,9 @@ func mulAvx2_8x3_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*3+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 27 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 27 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_9x3_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6019,9 +6017,9 @@ func mulAvx2_9x3_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*4+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 28 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 28 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_7x4_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6032,9 +6030,9 @@ func mulAvx2_7x4_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*4+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 32 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 32 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_8x4_mlir_u1l_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6045,9 +6043,9 @@ func mulAvx2_8x4_mlir_u1l_znver4(matrix []uint64, in [][]byte, out [][]byte, sta
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*4+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 36 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 36 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_9x4_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6058,9 +6056,9 @@ func mulAvx2_9x4_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*4+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 40 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 40 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_10x4_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6071,9 +6069,9 @@ func mulAvx2_10x4_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*5+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 15 coefficients of the shape before the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 15 coefficients of the shape before the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_3x5_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6084,9 +6082,9 @@ func mulAvx2_3x5_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*5+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 20 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 20 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_4x5_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6097,9 +6095,9 @@ func mulAvx2_4x5_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*5+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 30 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 30 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_6x5_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6110,9 +6108,9 @@ func mulAvx2_6x5_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*5+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 35 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 35 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_7x5_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6123,9 +6121,9 @@ func mulAvx2_7x5_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*5+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 40 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 40 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_8x5_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6136,9 +6134,9 @@ func mulAvx2_8x5_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*5+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 45 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 45 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_9x5_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6149,9 +6147,9 @@ func mulAvx2_9x5_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*5+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 50 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 50 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_10x5_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6162,9 +6160,9 @@ func mulAvx2_10x5_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*6+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 12 coefficients of the shape before the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 12 coefficients of the shape before the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_2x6_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6175,9 +6173,9 @@ func mulAvx2_2x6_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*6+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 24 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 24 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_4x6_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6188,9 +6186,9 @@ func mulAvx2_4x6_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*6+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 30 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 30 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_5x6_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6201,9 +6199,9 @@ func mulAvx2_5x6_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*6+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 42 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 42 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_7x6_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6214,9 +6212,9 @@ func mulAvx2_7x6_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*6+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 48 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 48 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_8x6_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6227,9 +6225,9 @@ func mulAvx2_8x6_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*6+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 54 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 54 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_9x6_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6240,9 +6238,9 @@ func mulAvx2_9x6_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*7+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 7 coefficients of the shape before the block loop. The kernel
-// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 7 coefficients of the shape before the block loop. The kernel leaves
+// the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_1x7_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6253,9 +6251,9 @@ func mulAvx2_1x7_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*7+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 14 coefficients of the shape before the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 14 coefficients of the shape before the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_2x7_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6266,9 +6264,9 @@ func mulAvx2_2x7_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*7+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 21 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 21 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_3x7_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6279,9 +6277,9 @@ func mulAvx2_3x7_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*7+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 28 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 28 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_4x7_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6292,9 +6290,9 @@ func mulAvx2_4x7_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*7+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 35 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 35 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_5x7_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6305,9 +6303,9 @@ func mulAvx2_5x7_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*7+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 42 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 42 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_6x7_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6318,9 +6316,9 @@ func mulAvx2_6x7_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*7+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 49 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 49 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_7x7_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6331,9 +6329,9 @@ func mulAvx2_7x7_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*7+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 70 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 70 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_10x7_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6344,9 +6342,9 @@ func mulAvx2_10x7_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*8+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 8 coefficients of the shape before the block loop. The kernel
-// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 8 coefficients of the shape before the block loop. The kernel leaves
+// the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_1x8_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6357,9 +6355,9 @@ func mulAvx2_1x8_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*8+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 16 coefficients of the shape before the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 16 coefficients of the shape before the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_2x8_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6370,9 +6368,9 @@ func mulAvx2_2x8_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*8+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 24 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 24 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_3x8_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6383,9 +6381,9 @@ func mulAvx2_3x8_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*8+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 32 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 32 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_4x8_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6396,9 +6394,9 @@ func mulAvx2_4x8_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*8+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 40 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 40 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_5x8_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6409,9 +6407,9 @@ func mulAvx2_5x8_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*8+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 48 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 48 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_6x8_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6422,9 +6420,9 @@ func mulAvx2_6x8_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*8+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 56 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 56 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_7x8_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6435,9 +6433,9 @@ func mulAvx2_7x8_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*8+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 72 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 72 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_9x8_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6448,9 +6446,9 @@ func mulAvx2_9x8_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*8+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 80 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 80 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_10x8_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6461,9 +6459,9 @@ func mulAvx2_10x8_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*9+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 9 coefficients of the shape before the block loop. The kernel
-// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 9 coefficients of the shape before the block loop. The kernel leaves
+// the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_1x9_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6474,9 +6472,9 @@ func mulAvx2_1x9_mlir_u1h(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*9+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 18 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 18 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_2x9_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6487,9 +6485,9 @@ func mulAvx2_2x9_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*9+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 27 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 27 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_3x9_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6500,9 +6498,9 @@ func mulAvx2_3x9_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*9+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 36 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 36 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_4x9_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6513,9 +6511,9 @@ func mulAvx2_4x9_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*9+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 45 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 45 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_5x9_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6526,9 +6524,9 @@ func mulAvx2_5x9_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*9+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 54 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 54 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_6x9_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6539,9 +6537,9 @@ func mulAvx2_6x9_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*9+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 63 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 63 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_7x9_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6552,9 +6550,9 @@ func mulAvx2_7x9_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*9+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 72 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 72 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_8x9_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6565,9 +6563,9 @@ func mulAvx2_8x9_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*9+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 81 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 81 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_9x9_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6578,9 +6576,9 @@ func mulAvx2_9x9_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*9+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 90 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 90 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_10x9_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6591,9 +6589,9 @@ func mulAvx2_10x9_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*10+i). The low-nibble table of a coefficient stands
 // at the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 20 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 20 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_2x10_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6604,9 +6602,9 @@ func mulAvx2_2x10_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*10+i). The low-nibble table of a coefficient stands
 // at the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 30 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 30 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_3x10_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6617,9 +6615,9 @@ func mulAvx2_3x10_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*10+i). The low-nibble table of a coefficient stands
 // at the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 40 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 40 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_4x10_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6630,9 +6628,9 @@ func mulAvx2_4x10_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*10+i). The low-nibble table of a coefficient stands
 // at the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 50 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 50 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_5x10_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6643,9 +6641,9 @@ func mulAvx2_5x10_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*10+i). The low-nibble table of a coefficient stands
 // at the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 60 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 60 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_6x10_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6656,9 +6654,9 @@ func mulAvx2_6x10_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*10+i). The low-nibble table of a coefficient stands
 // at the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 70 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 70 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_7x10_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6669,9 +6667,9 @@ func mulAvx2_7x10_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*10+i). The low-nibble table of a coefficient stands
 // at the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 80 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 80 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_8x10_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6682,9 +6680,9 @@ func mulAvx2_8x10_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*10+i). The low-nibble table of a coefficient stands
 // at the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 90 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 90 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_9x10_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6695,9 +6693,9 @@ func mulAvx2_9x10_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*10+i). The low-nibble table of a coefficient stands
 // at the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 100 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 100 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_10x10_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6708,10 +6706,10 @@ func mulAvx2_10x10_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start in
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 1 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 1 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_1x1_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6736,10 +6734,10 @@ func mulAvx2_1x1_mlir_u1h_xor_slice(matrix []uint64, in []byte, out []byte, n in
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 2 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 2 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_2x1_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6750,10 +6748,10 @@ func mulAvx2_2x1_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 2 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 2 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx2_2x1_mlir_u4h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6764,10 +6762,10 @@ func mulAvx2_2x1_mlir_u4h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 3 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 3 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_3x1_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6778,10 +6776,10 @@ func mulAvx2_3x1_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 3 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 3 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx2_3x1_mlir_u4h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6792,10 +6790,10 @@ func mulAvx2_3x1_mlir_u4h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 4 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 4 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_4x1_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6806,10 +6804,10 @@ func mulAvx2_4x1_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 4 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 4 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx2_4x1_mlir_u4h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6820,10 +6818,10 @@ func mulAvx2_4x1_mlir_u4h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 5 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 5 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_5x1_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6834,10 +6832,10 @@ func mulAvx2_5x1_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 5 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 5 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx2_5x1_mlir_u4h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6848,10 +6846,10 @@ func mulAvx2_5x1_mlir_u4h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 6 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 6 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_6x1_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6862,10 +6860,10 @@ func mulAvx2_6x1_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 6 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 6 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx2_6x1_mlir_u4h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6876,10 +6874,10 @@ func mulAvx2_6x1_mlir_u4h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 7 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 7 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_7x1_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6890,10 +6888,10 @@ func mulAvx2_7x1_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 7 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 7 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx2_7x1_mlir_u4h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6904,10 +6902,10 @@ func mulAvx2_7x1_mlir_u4h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 8 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 8 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_8x1_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6918,10 +6916,10 @@ func mulAvx2_8x1_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 8 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 8 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx2_8x1_mlir_u4h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6932,10 +6930,10 @@ func mulAvx2_8x1_mlir_u4h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 9 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 9 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_9x1_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6946,10 +6944,10 @@ func mulAvx2_9x1_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 9 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 9 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx2_9x1_mlir_u4h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6960,10 +6958,10 @@ func mulAvx2_9x1_mlir_u4h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 10 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 10 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_10x1_mlir_u2l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6974,10 +6972,10 @@ func mulAvx2_10x1_mlir_u2l_xor(matrix []uint64, in [][]byte, out [][]byte, start
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*1+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 10 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 10 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx2_10x1_mlir_u4l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -6988,10 +6986,10 @@ func mulAvx2_10x1_mlir_u4l_xor(matrix []uint64, in [][]byte, out [][]byte, start
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*2+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 2 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 2 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_1x2_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7002,10 +7000,10 @@ func mulAvx2_1x2_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*2+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 4 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 4 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_2x2_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7016,10 +7014,10 @@ func mulAvx2_2x2_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*2+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 6 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 6 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_3x2_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7030,10 +7028,10 @@ func mulAvx2_3x2_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*2+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 8 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 8 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_4x2_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7044,10 +7042,10 @@ func mulAvx2_4x2_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*2+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 10 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 10 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_5x2_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7058,10 +7056,10 @@ func mulAvx2_5x2_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*2+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 12 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 12 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_6x2_mlir_u2l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7072,10 +7070,10 @@ func mulAvx2_6x2_mlir_u2l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*2+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 14 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 14 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_7x2_mlir_u2l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7086,10 +7084,10 @@ func mulAvx2_7x2_mlir_u2l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*2+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 16 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 16 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_8x2_mlir_u2l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7100,10 +7098,10 @@ func mulAvx2_8x2_mlir_u2l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*2+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 18 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 18 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_9x2_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7114,11 +7112,10 @@ func mulAvx2_9x2_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // two 32-byte nibble table vectors of input j by output i in the block of 64
 // bytes that begins at word 8*(j*2+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 32 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 32.
-// The kernel reads the 20 coefficients of the shape inside the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>6)<<6 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 32. The
+// kernel reads the 20 coefficients of the shape inside the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_10x2_mlir_u2l_znver4_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7129,10 +7126,10 @@ func mulAvx2_10x2_mlir_u2l_znver4_xor(matrix []uint64, in [][]byte, out [][]byte
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*3+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 3 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 3 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_1x3_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7143,10 +7140,10 @@ func mulAvx2_1x3_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*3+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 6 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 6 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_2x3_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7157,10 +7154,10 @@ func mulAvx2_2x3_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*3+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 9 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 9 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_3x3_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7171,10 +7168,10 @@ func mulAvx2_3x3_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*3+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 12 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 12 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_4x3_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7185,10 +7182,10 @@ func mulAvx2_4x3_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*3+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 15 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 15 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_5x3_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7199,10 +7196,10 @@ func mulAvx2_5x3_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*3+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 18 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 18 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_6x3_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7213,10 +7210,10 @@ func mulAvx2_6x3_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*3+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 21 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 21 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_7x3_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7227,10 +7224,10 @@ func mulAvx2_7x3_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*3+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 24 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 24 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_8x3_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7241,10 +7238,10 @@ func mulAvx2_8x3_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*3+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 27 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 27 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_9x3_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7255,11 +7252,10 @@ func mulAvx2_9x3_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // two 32-byte nibble table vectors of input j by output i in the block of 64
 // bytes that begins at word 8*(j*3+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 32 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 32.
-// The kernel reads the 30 coefficients of the shape inside the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>6)<<6 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 32. The
+// kernel reads the 30 coefficients of the shape inside the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_10x3_mlir_u2l_spr_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7270,10 +7266,10 @@ func mulAvx2_10x3_mlir_u2l_spr_xor(matrix []uint64, in [][]byte, out [][]byte, s
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*4+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 4 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 4 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx2_1x4_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7284,10 +7280,10 @@ func mulAvx2_1x4_mlir_u2h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*4+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 8 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 8 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_2x4_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7298,10 +7294,10 @@ func mulAvx2_2x4_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*4+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 12 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 12 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_3x4_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7312,10 +7308,10 @@ func mulAvx2_3x4_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*4+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 16 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 16 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_4x4_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7326,10 +7322,10 @@ func mulAvx2_4x4_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*4+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 20 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 20 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_5x4_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7340,11 +7336,10 @@ func mulAvx2_5x4_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // two 32-byte nibble table vectors of input j by output i in the block of 64
 // bytes that begins at word 8*(j*4+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 32 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 32.
-// The kernel reads the 24 coefficients of the shape inside the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>5)<<5 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 32. The
+// kernel reads the 24 coefficients of the shape inside the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_6x4_mlir_u1l_spr_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7355,10 +7350,10 @@ func mulAvx2_6x4_mlir_u1l_spr_xor(matrix []uint64, in [][]byte, out [][]byte, st
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*4+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 28 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 28 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_7x4_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7369,11 +7364,10 @@ func mulAvx2_7x4_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // two 32-byte nibble table vectors of input j by output i in the block of 64
 // bytes that begins at word 8*(j*4+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 32 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 32.
-// The kernel reads the 32 coefficients of the shape inside the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>5)<<5 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 32. The
+// kernel reads the 32 coefficients of the shape inside the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_8x4_mlir_u1l_znver4_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7384,10 +7378,10 @@ func mulAvx2_8x4_mlir_u1l_znver4_xor(matrix []uint64, in [][]byte, out [][]byte,
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*4+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 36 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 36 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_9x4_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7398,10 +7392,10 @@ func mulAvx2_9x4_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*4+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 40 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 40 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_10x4_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7412,10 +7406,10 @@ func mulAvx2_10x4_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*5+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 5 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 5 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_1x5_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7426,10 +7420,10 @@ func mulAvx2_1x5_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*5+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 10 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 10 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_2x5_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7440,10 +7434,10 @@ func mulAvx2_2x5_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*5+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 15 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 15 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_3x5_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7454,10 +7448,10 @@ func mulAvx2_3x5_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*5+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 20 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 20 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_4x5_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7468,10 +7462,10 @@ func mulAvx2_4x5_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*5+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 25 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 25 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_5x5_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7482,10 +7476,10 @@ func mulAvx2_5x5_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*5+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 30 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 30 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_6x5_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7496,10 +7490,10 @@ func mulAvx2_6x5_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*5+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 35 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 35 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_7x5_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7510,10 +7504,10 @@ func mulAvx2_7x5_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*5+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 40 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 40 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_8x5_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7524,10 +7518,10 @@ func mulAvx2_8x5_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*5+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 45 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 45 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_9x5_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7538,10 +7532,10 @@ func mulAvx2_9x5_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*5+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 50 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 50 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_10x5_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7552,10 +7546,10 @@ func mulAvx2_10x5_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*6+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 6 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 6 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_1x6_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7566,10 +7560,10 @@ func mulAvx2_1x6_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*6+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 12 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 12 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_2x6_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7580,10 +7574,10 @@ func mulAvx2_2x6_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*6+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 18 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 18 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_3x6_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7594,10 +7588,10 @@ func mulAvx2_3x6_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*6+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 24 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 24 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_4x6_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7608,10 +7602,10 @@ func mulAvx2_4x6_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*6+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 30 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 30 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_5x6_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7622,11 +7616,10 @@ func mulAvx2_5x6_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // two 32-byte nibble table vectors of input j by output i in the block of 64
 // bytes that begins at word 8*(j*6+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 32 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 32.
-// The kernel reads the 36 coefficients of the shape inside the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>5)<<5 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 32. The
+// kernel reads the 36 coefficients of the shape inside the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_6x6_mlir_u1l_spr_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7637,10 +7630,10 @@ func mulAvx2_6x6_mlir_u1l_spr_xor(matrix []uint64, in [][]byte, out [][]byte, st
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*6+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 42 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 42 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_7x6_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7651,10 +7644,10 @@ func mulAvx2_7x6_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*6+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 48 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 48 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_8x6_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7665,10 +7658,10 @@ func mulAvx2_8x6_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*6+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 54 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 54 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_9x6_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7679,11 +7672,10 @@ func mulAvx2_9x6_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // two 32-byte nibble table vectors of input j by output i in the block of 64
 // bytes that begins at word 8*(j*6+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 32 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 32.
-// The kernel reads the 60 coefficients of the shape inside the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>5)<<5 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 32. The
+// kernel reads the 60 coefficients of the shape inside the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_10x6_mlir_u1l_spr_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7694,10 +7686,10 @@ func mulAvx2_10x6_mlir_u1l_spr_xor(matrix []uint64, in [][]byte, out [][]byte, s
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*7+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 7 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 7 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_1x7_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7708,10 +7700,10 @@ func mulAvx2_1x7_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*7+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 14 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 14 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_2x7_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7722,10 +7714,10 @@ func mulAvx2_2x7_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*7+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 21 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 21 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_3x7_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7736,10 +7728,10 @@ func mulAvx2_3x7_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*7+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 28 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 28 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_4x7_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7750,10 +7742,10 @@ func mulAvx2_4x7_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*7+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 35 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 35 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_5x7_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7764,10 +7756,10 @@ func mulAvx2_5x7_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*7+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 42 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 42 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_6x7_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7778,10 +7770,10 @@ func mulAvx2_6x7_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*7+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 49 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 49 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_7x7_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7792,11 +7784,10 @@ func mulAvx2_7x7_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // two 32-byte nibble table vectors of input j by output i in the block of 64
 // bytes that begins at word 8*(j*7+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 32 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 32.
-// The kernel reads the 56 coefficients of the shape inside the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>5)<<5 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 32. The
+// kernel reads the 56 coefficients of the shape inside the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_8x7_mlir_u1l_spr_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7807,11 +7798,10 @@ func mulAvx2_8x7_mlir_u1l_spr_xor(matrix []uint64, in [][]byte, out [][]byte, st
 // two 32-byte nibble table vectors of input j by output i in the block of 64
 // bytes that begins at word 8*(j*7+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 32 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 32.
-// The kernel reads the 63 coefficients of the shape inside the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>5)<<5 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 32. The
+// kernel reads the 63 coefficients of the shape inside the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_9x7_mlir_u1l_spr_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7822,10 +7812,10 @@ func mulAvx2_9x7_mlir_u1l_spr_xor(matrix []uint64, in [][]byte, out [][]byte, st
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*7+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 70 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 70 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_10x7_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7836,10 +7826,10 @@ func mulAvx2_10x7_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*8+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 8 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 8 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_1x8_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7850,10 +7840,10 @@ func mulAvx2_1x8_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*8+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 16 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 16 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_2x8_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7864,10 +7854,10 @@ func mulAvx2_2x8_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*8+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 24 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 24 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_3x8_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7878,10 +7868,10 @@ func mulAvx2_3x8_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*8+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 32 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 32 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_4x8_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7892,10 +7882,10 @@ func mulAvx2_4x8_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*8+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 40 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 40 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_5x8_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7906,10 +7896,10 @@ func mulAvx2_5x8_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*8+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 48 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 48 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_6x8_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7920,10 +7910,10 @@ func mulAvx2_6x8_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*8+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 56 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 56 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_7x8_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7934,11 +7924,10 @@ func mulAvx2_7x8_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // two 32-byte nibble table vectors of input j by output i in the block of 64
 // bytes that begins at word 8*(j*8+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 32 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 32.
-// The kernel reads the 64 coefficients of the shape inside the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>5)<<5 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 32. The
+// kernel reads the 64 coefficients of the shape inside the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_8x8_mlir_u1l_spr_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7949,10 +7938,10 @@ func mulAvx2_8x8_mlir_u1l_spr_xor(matrix []uint64, in [][]byte, out [][]byte, st
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*8+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 72 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 72 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_9x8_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7963,10 +7952,10 @@ func mulAvx2_9x8_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*8+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 80 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 80 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_10x8_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7977,10 +7966,10 @@ func mulAvx2_10x8_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*9+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 9 coefficients of the shape before the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 9 coefficients of the shape before the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_1x9_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -7991,10 +7980,10 @@ func mulAvx2_1x9_mlir_u1h_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*9+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 18 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 18 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_2x9_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8005,10 +7994,10 @@ func mulAvx2_2x9_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*9+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 27 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 27 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_3x9_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8019,10 +8008,10 @@ func mulAvx2_3x9_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*9+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 36 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 36 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_4x9_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8033,10 +8022,10 @@ func mulAvx2_4x9_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*9+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 45 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 45 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_5x9_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8047,10 +8036,10 @@ func mulAvx2_5x9_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*9+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 54 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 54 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_6x9_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8061,10 +8050,10 @@ func mulAvx2_6x9_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*9+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 63 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 63 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_7x9_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8075,10 +8064,10 @@ func mulAvx2_7x9_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*9+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 72 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 72 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_8x9_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8089,10 +8078,10 @@ func mulAvx2_8x9_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*9+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 81 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 81 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_9x9_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8103,10 +8092,10 @@ func mulAvx2_9x9_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start 
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*9+i). The low-nibble table of a coefficient stands at
 // the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 90 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 90 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_10x9_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8117,10 +8106,10 @@ func mulAvx2_10x9_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*10+i). The low-nibble table of a coefficient stands
 // at the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 10 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 10 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_1x10_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8131,10 +8120,10 @@ func mulAvx2_1x10_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*10+i). The low-nibble table of a coefficient stands
 // at the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 20 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 20 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_2x10_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8145,10 +8134,10 @@ func mulAvx2_2x10_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*10+i). The low-nibble table of a coefficient stands
 // at the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 30 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 30 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_3x10_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8159,10 +8148,10 @@ func mulAvx2_3x10_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*10+i). The low-nibble table of a coefficient stands
 // at the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 40 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 40 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_4x10_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8173,10 +8162,10 @@ func mulAvx2_4x10_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*10+i). The low-nibble table of a coefficient stands
 // at the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 50 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 50 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_5x10_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8187,10 +8176,10 @@ func mulAvx2_5x10_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*10+i). The low-nibble table of a coefficient stands
 // at the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 60 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 60 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_6x10_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8201,10 +8190,10 @@ func mulAvx2_6x10_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*10+i). The low-nibble table of a coefficient stands
 // at the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 70 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 70 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_7x10_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8215,10 +8204,10 @@ func mulAvx2_7x10_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*10+i). The low-nibble table of a coefficient stands
 // at the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 80 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 80 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_8x10_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8229,10 +8218,10 @@ func mulAvx2_8x10_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start
 // 32-byte nibble table vectors of input j by output i in the block of 64 bytes
 // that begins at word 8*(j*10+i). The low-nibble table of a coefficient stands
 // at the head of the block, and the high-nibble table stands 32 bytes into the
-// block. genCodeGenMatrix fills the block for the vector length of 32. The
-// kernel reads the 90 coefficients of the shape inside the block loop. It reads
-// an output where it writes it and XORs its result into the bytes that stood
-// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
+// block. gf256Argument fills the block for the vector length of 32. The kernel
+// reads the 90 coefficients of the shape inside the block loop. It reads an
+// output where it writes it and XORs its result into the bytes that stood there.
+// The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_9x10_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8243,11 +8232,10 @@ func mulAvx2_9x10_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start
 // two 32-byte nibble table vectors of input j by output i in the block of 64
 // bytes that begins at word 8*(j*10+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 32 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 32.
-// The kernel reads the 100 coefficients of the shape inside the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>5)<<5 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 32. The
+// kernel reads the 100 coefficients of the shape inside the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
 func mulAvx2_10x10_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8258,9 +8246,9 @@ func mulAvx2_10x10_mlir_u1l_xor(matrix []uint64, in [][]byte, out [][]byte, star
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*1+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 8 coefficients of the shape inside the block loop. The
-// kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 8 coefficients of the shape inside the block loop. The kernel
+// leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx512BW_8x1_mlir_u2l_spr(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8272,11 +8260,11 @@ func mulAvx512BW_8x1_mlir_u2l_spr(matrix []uint64, in [][]byte, out [][]byte, st
 // matrix holds the two 64-byte nibble table vectors of input j by output i in
 // the block of 128 bytes that begins at word 16*(j*1+i). The low-nibble table of
 // a coefficient stands at the head of the block, and the high-nibble table
-// stands 64 bytes into the block. genCodeGenMatrix fills the block for the
-// vector length of 64. The kernel reads the 8 coefficients of the shape inside
-// the block loop. The kernel loads and stores every data vector through a mask
-// built from n. The kernel reads and writes no byte below start and no byte at
-// or above start+n.
+// stands 64 bytes into the block. gf256Argument fills the block for the vector
+// length of 64. The kernel reads the 8 coefficients of the shape inside the
+// block loop. The kernel loads and stores every data vector through a mask built
+// from n. The kernel reads and writes no byte below start and no byte at or
+// above start+n.
 //
 //go:noescape
 func mulAvx512BW_8x1_tail_l_spr(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8287,8 +8275,8 @@ func mulAvx512BW_8x1_tail_l_spr(matrix []uint64, in [][]byte, out [][]byte, star
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*2+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 16 coefficients of the shape before the block loop. The
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 16 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>8)<<8 on unchanged.
 //
 //go:noescape
@@ -8301,11 +8289,11 @@ func mulAvx512BW_8x2_mlir_u4h_znver4(matrix []uint64, in [][]byte, out [][]byte,
 // matrix holds the two 64-byte nibble table vectors of input j by output i in
 // the block of 128 bytes that begins at word 16*(j*2+i). The low-nibble table of
 // a coefficient stands at the head of the block, and the high-nibble table
-// stands 64 bytes into the block. genCodeGenMatrix fills the block for the
-// vector length of 64. The kernel reads the 16 coefficients of the shape before
-// the block loop. The kernel loads and stores every data vector through a mask
-// built from n. The kernel reads and writes no byte below start and no byte at
-// or above start+n.
+// stands 64 bytes into the block. gf256Argument fills the block for the vector
+// length of 64. The kernel reads the 16 coefficients of the shape before the
+// block loop. The kernel loads and stores every data vector through a mask built
+// from n. The kernel reads and writes no byte below start and no byte at or
+// above start+n.
 //
 //go:noescape
 func mulAvx512BW_8x2_tail_h_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8316,8 +8304,8 @@ func mulAvx512BW_8x2_tail_h_znver4(matrix []uint64, in [][]byte, out [][]byte, s
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*3+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 24 coefficients of the shape inside the block loop. The
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 24 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>8)<<8 on unchanged.
 //
 //go:noescape
@@ -8330,11 +8318,11 @@ func mulAvx512BW_8x3_mlir_u4l_znver4(matrix []uint64, in [][]byte, out [][]byte,
 // matrix holds the two 64-byte nibble table vectors of input j by output i in
 // the block of 128 bytes that begins at word 16*(j*3+i). The low-nibble table of
 // a coefficient stands at the head of the block, and the high-nibble table
-// stands 64 bytes into the block. genCodeGenMatrix fills the block for the
-// vector length of 64. The kernel reads the 24 coefficients of the shape inside
-// the block loop. The kernel loads and stores every data vector through a mask
-// built from n. The kernel reads and writes no byte below start and no byte at
-// or above start+n.
+// stands 64 bytes into the block. gf256Argument fills the block for the vector
+// length of 64. The kernel reads the 24 coefficients of the shape inside the
+// block loop. The kernel loads and stores every data vector through a mask built
+// from n. The kernel reads and writes no byte below start and no byte at or
+// above start+n.
 //
 //go:noescape
 func mulAvx512BW_8x3_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8345,8 +8333,8 @@ func mulAvx512BW_8x3_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, s
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*4+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 32 coefficients of the shape inside the block loop. The
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 32 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>8)<<8 on unchanged.
 //
 //go:noescape
@@ -8359,11 +8347,11 @@ func mulAvx512BW_8x4_mlir_u4l_spr(matrix []uint64, in [][]byte, out [][]byte, st
 // matrix holds the two 64-byte nibble table vectors of input j by output i in
 // the block of 128 bytes that begins at word 16*(j*4+i). The low-nibble table of
 // a coefficient stands at the head of the block, and the high-nibble table
-// stands 64 bytes into the block. genCodeGenMatrix fills the block for the
-// vector length of 64. The kernel reads the 32 coefficients of the shape inside
-// the block loop. The kernel loads and stores every data vector through a mask
-// built from n. The kernel reads and writes no byte below start and no byte at
-// or above start+n.
+// stands 64 bytes into the block. gf256Argument fills the block for the vector
+// length of 64. The kernel reads the 32 coefficients of the shape inside the
+// block loop. The kernel loads and stores every data vector through a mask built
+// from n. The kernel reads and writes no byte below start and no byte at or
+// above start+n.
 //
 //go:noescape
 func mulAvx512BW_8x4_tail_l_spr(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8374,8 +8362,8 @@ func mulAvx512BW_8x4_tail_l_spr(matrix []uint64, in [][]byte, out [][]byte, star
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*1+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 12 coefficients of the shape inside the block loop. The
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 12 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
@@ -8388,11 +8376,11 @@ func mulAvx512BW_12x1_mlir_u2l_spr(matrix []uint64, in [][]byte, out [][]byte, s
 // matrix holds the two 64-byte nibble table vectors of input j by output i in
 // the block of 128 bytes that begins at word 16*(j*1+i). The low-nibble table of
 // a coefficient stands at the head of the block, and the high-nibble table
-// stands 64 bytes into the block. genCodeGenMatrix fills the block for the
-// vector length of 64. The kernel reads the 12 coefficients of the shape inside
-// the block loop. The kernel loads and stores every data vector through a mask
-// built from n. The kernel reads and writes no byte below start and no byte at
-// or above start+n.
+// stands 64 bytes into the block. gf256Argument fills the block for the vector
+// length of 64. The kernel reads the 12 coefficients of the shape inside the
+// block loop. The kernel loads and stores every data vector through a mask built
+// from n. The kernel reads and writes no byte below start and no byte at or
+// above start+n.
 //
 //go:noescape
 func mulAvx512BW_12x1_tail_l_spr(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8403,8 +8391,8 @@ func mulAvx512BW_12x1_tail_l_spr(matrix []uint64, in [][]byte, out [][]byte, sta
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*2+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 24 coefficients of the shape before the block loop. The
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 24 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
@@ -8417,11 +8405,11 @@ func mulAvx512BW_12x2_mlir_u2h_znver4(matrix []uint64, in [][]byte, out [][]byte
 // matrix holds the two 64-byte nibble table vectors of input j by output i in
 // the block of 128 bytes that begins at word 16*(j*2+i). The low-nibble table of
 // a coefficient stands at the head of the block, and the high-nibble table
-// stands 64 bytes into the block. genCodeGenMatrix fills the block for the
-// vector length of 64. The kernel reads the 24 coefficients of the shape before
-// the block loop. The kernel loads and stores every data vector through a mask
-// built from n. The kernel reads and writes no byte below start and no byte at
-// or above start+n.
+// stands 64 bytes into the block. gf256Argument fills the block for the vector
+// length of 64. The kernel reads the 24 coefficients of the shape before the
+// block loop. The kernel loads and stores every data vector through a mask built
+// from n. The kernel reads and writes no byte below start and no byte at or
+// above start+n.
 //
 //go:noescape
 func mulAvx512BW_12x2_tail_h_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8432,8 +8420,8 @@ func mulAvx512BW_12x2_tail_h_znver4(matrix []uint64, in [][]byte, out [][]byte, 
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*3+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 36 coefficients of the shape inside the block loop. The
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 36 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
@@ -8446,11 +8434,11 @@ func mulAvx512BW_12x3_mlir_u2l_znver4(matrix []uint64, in [][]byte, out [][]byte
 // matrix holds the two 64-byte nibble table vectors of input j by output i in
 // the block of 128 bytes that begins at word 16*(j*3+i). The low-nibble table of
 // a coefficient stands at the head of the block, and the high-nibble table
-// stands 64 bytes into the block. genCodeGenMatrix fills the block for the
-// vector length of 64. The kernel reads the 36 coefficients of the shape inside
-// the block loop. The kernel loads and stores every data vector through a mask
-// built from n. The kernel reads and writes no byte below start and no byte at
-// or above start+n.
+// stands 64 bytes into the block. gf256Argument fills the block for the vector
+// length of 64. The kernel reads the 36 coefficients of the shape inside the
+// block loop. The kernel loads and stores every data vector through a mask built
+// from n. The kernel reads and writes no byte below start and no byte at or
+// above start+n.
 //
 //go:noescape
 func mulAvx512BW_12x3_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8461,8 +8449,8 @@ func mulAvx512BW_12x3_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, 
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*4+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 48 coefficients of the shape inside the block loop. The
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 48 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
@@ -8475,11 +8463,11 @@ func mulAvx512BW_12x4_mlir_u2l_znver4(matrix []uint64, in [][]byte, out [][]byte
 // matrix holds the two 64-byte nibble table vectors of input j by output i in
 // the block of 128 bytes that begins at word 16*(j*4+i). The low-nibble table of
 // a coefficient stands at the head of the block, and the high-nibble table
-// stands 64 bytes into the block. genCodeGenMatrix fills the block for the
-// vector length of 64. The kernel reads the 48 coefficients of the shape inside
-// the block loop. The kernel loads and stores every data vector through a mask
-// built from n. The kernel reads and writes no byte below start and no byte at
-// or above start+n.
+// stands 64 bytes into the block. gf256Argument fills the block for the vector
+// length of 64. The kernel reads the 48 coefficients of the shape inside the
+// block loop. The kernel loads and stores every data vector through a mask built
+// from n. The kernel reads and writes no byte below start and no byte at or
+// above start+n.
 //
 //go:noescape
 func mulAvx512BW_12x4_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8490,9 +8478,9 @@ func mulAvx512BW_12x4_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, 
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*2+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 8 coefficients of the shape before the block loop. The
-// kernel leaves the bytes of out from start+(n>>8)<<8 on unchanged.
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 8 coefficients of the shape before the block loop. The kernel
+// leaves the bytes of out from start+(n>>8)<<8 on unchanged.
 //
 //go:noescape
 func mulAvx512BW_4x2_mlir_u4h_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8504,11 +8492,11 @@ func mulAvx512BW_4x2_mlir_u4h_znver4(matrix []uint64, in [][]byte, out [][]byte,
 // matrix holds the two 64-byte nibble table vectors of input j by output i in
 // the block of 128 bytes that begins at word 16*(j*2+i). The low-nibble table of
 // a coefficient stands at the head of the block, and the high-nibble table
-// stands 64 bytes into the block. genCodeGenMatrix fills the block for the
-// vector length of 64. The kernel reads the 8 coefficients of the shape before
-// the block loop. The kernel loads and stores every data vector through a mask
-// built from n. The kernel reads and writes no byte below start and no byte at
-// or above start+n.
+// stands 64 bytes into the block. gf256Argument fills the block for the vector
+// length of 64. The kernel reads the 8 coefficients of the shape before the
+// block loop. The kernel loads and stores every data vector through a mask built
+// from n. The kernel reads and writes no byte below start and no byte at or
+// above start+n.
 //
 //go:noescape
 func mulAvx512BW_4x2_tail_h_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8519,8 +8507,8 @@ func mulAvx512BW_4x2_tail_h_znver4(matrix []uint64, in [][]byte, out [][]byte, s
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*2+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 12 coefficients of the shape before the block loop. The
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 12 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
@@ -8533,11 +8521,11 @@ func mulAvx512BW_6x2_mlir_u2h_znver4(matrix []uint64, in [][]byte, out [][]byte,
 // matrix holds the two 64-byte nibble table vectors of input j by output i in
 // the block of 128 bytes that begins at word 16*(j*2+i). The low-nibble table of
 // a coefficient stands at the head of the block, and the high-nibble table
-// stands 64 bytes into the block. genCodeGenMatrix fills the block for the
-// vector length of 64. The kernel reads the 12 coefficients of the shape before
-// the block loop. The kernel loads and stores every data vector through a mask
-// built from n. The kernel reads and writes no byte below start and no byte at
-// or above start+n.
+// stands 64 bytes into the block. gf256Argument fills the block for the vector
+// length of 64. The kernel reads the 12 coefficients of the shape before the
+// block loop. The kernel loads and stores every data vector through a mask built
+// from n. The kernel reads and writes no byte below start and no byte at or
+// above start+n.
 //
 //go:noescape
 func mulAvx512BW_6x2_tail_h_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8548,8 +8536,8 @@ func mulAvx512BW_6x2_tail_h_znver4(matrix []uint64, in [][]byte, out [][]byte, s
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*2+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 14 coefficients of the shape before the block loop. The
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 14 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
@@ -8562,11 +8550,11 @@ func mulAvx512BW_7x2_mlir_u2h_znver4(matrix []uint64, in [][]byte, out [][]byte,
 // matrix holds the two 64-byte nibble table vectors of input j by output i in
 // the block of 128 bytes that begins at word 16*(j*2+i). The low-nibble table of
 // a coefficient stands at the head of the block, and the high-nibble table
-// stands 64 bytes into the block. genCodeGenMatrix fills the block for the
-// vector length of 64. The kernel reads the 14 coefficients of the shape before
-// the block loop. The kernel loads and stores every data vector through a mask
-// built from n. The kernel reads and writes no byte below start and no byte at
-// or above start+n.
+// stands 64 bytes into the block. gf256Argument fills the block for the vector
+// length of 64. The kernel reads the 14 coefficients of the shape before the
+// block loop. The kernel loads and stores every data vector through a mask built
+// from n. The kernel reads and writes no byte below start and no byte at or
+// above start+n.
 //
 //go:noescape
 func mulAvx512BW_7x2_tail_h_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8577,8 +8565,8 @@ func mulAvx512BW_7x2_tail_h_znver4(matrix []uint64, in [][]byte, out [][]byte, s
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*2+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 20 coefficients of the shape before the block loop. The
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 20 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
@@ -8591,11 +8579,11 @@ func mulAvx512BW_10x2_mlir_u2h_znver4(matrix []uint64, in [][]byte, out [][]byte
 // matrix holds the two 64-byte nibble table vectors of input j by output i in
 // the block of 128 bytes that begins at word 16*(j*2+i). The low-nibble table of
 // a coefficient stands at the head of the block, and the high-nibble table
-// stands 64 bytes into the block. genCodeGenMatrix fills the block for the
-// vector length of 64. The kernel reads the 20 coefficients of the shape before
-// the block loop. The kernel loads and stores every data vector through a mask
-// built from n. The kernel reads and writes no byte below start and no byte at
-// or above start+n.
+// stands 64 bytes into the block. gf256Argument fills the block for the vector
+// length of 64. The kernel reads the 20 coefficients of the shape before the
+// block loop. The kernel loads and stores every data vector through a mask built
+// from n. The kernel reads and writes no byte below start and no byte at or
+// above start+n.
 //
 //go:noescape
 func mulAvx512BW_10x2_tail_h_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8606,8 +8594,8 @@ func mulAvx512BW_10x2_tail_h_znver4(matrix []uint64, in [][]byte, out [][]byte, 
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*2+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 28 coefficients of the shape before the block loop. The
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 28 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>8)<<8 on unchanged.
 //
 //go:noescape
@@ -8620,11 +8608,11 @@ func mulAvx512BW_14x2_mlir_u4h_znver4(matrix []uint64, in [][]byte, out [][]byte
 // matrix holds the two 64-byte nibble table vectors of input j by output i in
 // the block of 128 bytes that begins at word 16*(j*2+i). The low-nibble table of
 // a coefficient stands at the head of the block, and the high-nibble table
-// stands 64 bytes into the block. genCodeGenMatrix fills the block for the
-// vector length of 64. The kernel reads the 28 coefficients of the shape before
-// the block loop. The kernel loads and stores every data vector through a mask
-// built from n. The kernel reads and writes no byte below start and no byte at
-// or above start+n.
+// stands 64 bytes into the block. gf256Argument fills the block for the vector
+// length of 64. The kernel reads the 28 coefficients of the shape before the
+// block loop. The kernel loads and stores every data vector through a mask built
+// from n. The kernel reads and writes no byte below start and no byte at or
+// above start+n.
 //
 //go:noescape
 func mulAvx512BW_14x2_tail_h_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8635,9 +8623,9 @@ func mulAvx512BW_14x2_tail_h_znver4(matrix []uint64, in [][]byte, out [][]byte, 
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*3+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 9 coefficients of the shape before the block loop. The
-// kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 9 coefficients of the shape before the block loop. The kernel
+// leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx512BW_3x3_mlir_u1h_spr(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8649,11 +8637,11 @@ func mulAvx512BW_3x3_mlir_u1h_spr(matrix []uint64, in [][]byte, out [][]byte, st
 // matrix holds the two 64-byte nibble table vectors of input j by output i in
 // the block of 128 bytes that begins at word 16*(j*3+i). The low-nibble table of
 // a coefficient stands at the head of the block, and the high-nibble table
-// stands 64 bytes into the block. genCodeGenMatrix fills the block for the
-// vector length of 64. The kernel reads the 9 coefficients of the shape before
-// the block loop. The kernel loads and stores every data vector through a mask
-// built from n. The kernel reads and writes no byte below start and no byte at
-// or above start+n.
+// stands 64 bytes into the block. gf256Argument fills the block for the vector
+// length of 64. The kernel reads the 9 coefficients of the shape before the
+// block loop. The kernel loads and stores every data vector through a mask built
+// from n. The kernel reads and writes no byte below start and no byte at or
+// above start+n.
 //
 //go:noescape
 func mulAvx512BW_3x3_tail_h_spr(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8664,8 +8652,8 @@ func mulAvx512BW_3x3_tail_h_spr(matrix []uint64, in [][]byte, out [][]byte, star
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*3+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 12 coefficients of the shape inside the block loop. The
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 12 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>8)<<8 on unchanged.
 //
 //go:noescape
@@ -8678,11 +8666,11 @@ func mulAvx512BW_4x3_mlir_u4l_znver4(matrix []uint64, in [][]byte, out [][]byte,
 // matrix holds the two 64-byte nibble table vectors of input j by output i in
 // the block of 128 bytes that begins at word 16*(j*3+i). The low-nibble table of
 // a coefficient stands at the head of the block, and the high-nibble table
-// stands 64 bytes into the block. genCodeGenMatrix fills the block for the
-// vector length of 64. The kernel reads the 12 coefficients of the shape inside
-// the block loop. The kernel loads and stores every data vector through a mask
-// built from n. The kernel reads and writes no byte below start and no byte at
-// or above start+n.
+// stands 64 bytes into the block. gf256Argument fills the block for the vector
+// length of 64. The kernel reads the 12 coefficients of the shape inside the
+// block loop. The kernel loads and stores every data vector through a mask built
+// from n. The kernel reads and writes no byte below start and no byte at or
+// above start+n.
 //
 //go:noescape
 func mulAvx512BW_4x3_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8693,8 +8681,8 @@ func mulAvx512BW_4x3_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, s
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*3+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 15 coefficients of the shape before the block loop. The
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 15 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>8)<<8 on unchanged.
 //
 //go:noescape
@@ -8707,11 +8695,11 @@ func mulAvx512BW_5x3_mlir_u4h_znver4(matrix []uint64, in [][]byte, out [][]byte,
 // matrix holds the two 64-byte nibble table vectors of input j by output i in
 // the block of 128 bytes that begins at word 16*(j*3+i). The low-nibble table of
 // a coefficient stands at the head of the block, and the high-nibble table
-// stands 64 bytes into the block. genCodeGenMatrix fills the block for the
-// vector length of 64. The kernel reads the 15 coefficients of the shape before
-// the block loop. The kernel loads and stores every data vector through a mask
-// built from n. The kernel reads and writes no byte below start and no byte at
-// or above start+n.
+// stands 64 bytes into the block. gf256Argument fills the block for the vector
+// length of 64. The kernel reads the 15 coefficients of the shape before the
+// block loop. The kernel loads and stores every data vector through a mask built
+// from n. The kernel reads and writes no byte below start and no byte at or
+// above start+n.
 //
 //go:noescape
 func mulAvx512BW_5x3_tail_h_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8722,8 +8710,8 @@ func mulAvx512BW_5x3_tail_h_znver4(matrix []uint64, in [][]byte, out [][]byte, s
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*3+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 18 coefficients of the shape before the block loop. The
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 18 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>8)<<8 on unchanged.
 //
 //go:noescape
@@ -8736,11 +8724,11 @@ func mulAvx512BW_6x3_mlir_u4h_znver4(matrix []uint64, in [][]byte, out [][]byte,
 // matrix holds the two 64-byte nibble table vectors of input j by output i in
 // the block of 128 bytes that begins at word 16*(j*3+i). The low-nibble table of
 // a coefficient stands at the head of the block, and the high-nibble table
-// stands 64 bytes into the block. genCodeGenMatrix fills the block for the
-// vector length of 64. The kernel reads the 18 coefficients of the shape before
-// the block loop. The kernel loads and stores every data vector through a mask
-// built from n. The kernel reads and writes no byte below start and no byte at
-// or above start+n.
+// stands 64 bytes into the block. gf256Argument fills the block for the vector
+// length of 64. The kernel reads the 18 coefficients of the shape before the
+// block loop. The kernel loads and stores every data vector through a mask built
+// from n. The kernel reads and writes no byte below start and no byte at or
+// above start+n.
 //
 //go:noescape
 func mulAvx512BW_6x3_tail_h_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8751,8 +8739,8 @@ func mulAvx512BW_6x3_tail_h_znver4(matrix []uint64, in [][]byte, out [][]byte, s
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*3+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 30 coefficients of the shape before the block loop. The
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 30 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>8)<<8 on unchanged.
 //
 //go:noescape
@@ -8765,11 +8753,11 @@ func mulAvx512BW_10x3_mlir_u4h_znver4(matrix []uint64, in [][]byte, out [][]byte
 // matrix holds the two 64-byte nibble table vectors of input j by output i in
 // the block of 128 bytes that begins at word 16*(j*3+i). The low-nibble table of
 // a coefficient stands at the head of the block, and the high-nibble table
-// stands 64 bytes into the block. genCodeGenMatrix fills the block for the
-// vector length of 64. The kernel reads the 30 coefficients of the shape before
-// the block loop. The kernel loads and stores every data vector through a mask
-// built from n. The kernel reads and writes no byte below start and no byte at
-// or above start+n.
+// stands 64 bytes into the block. gf256Argument fills the block for the vector
+// length of 64. The kernel reads the 30 coefficients of the shape before the
+// block loop. The kernel loads and stores every data vector through a mask built
+// from n. The kernel reads and writes no byte below start and no byte at or
+// above start+n.
 //
 //go:noescape
 func mulAvx512BW_10x3_tail_h_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8780,8 +8768,8 @@ func mulAvx512BW_10x3_tail_h_znver4(matrix []uint64, in [][]byte, out [][]byte, 
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*3+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 33 coefficients of the shape inside the block loop. The
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 33 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>8)<<8 on unchanged.
 //
 //go:noescape
@@ -8794,11 +8782,11 @@ func mulAvx512BW_11x3_mlir_u4l_znver4(matrix []uint64, in [][]byte, out [][]byte
 // matrix holds the two 64-byte nibble table vectors of input j by output i in
 // the block of 128 bytes that begins at word 16*(j*3+i). The low-nibble table of
 // a coefficient stands at the head of the block, and the high-nibble table
-// stands 64 bytes into the block. genCodeGenMatrix fills the block for the
-// vector length of 64. The kernel reads the 33 coefficients of the shape inside
-// the block loop. The kernel loads and stores every data vector through a mask
-// built from n. The kernel reads and writes no byte below start and no byte at
-// or above start+n.
+// stands 64 bytes into the block. gf256Argument fills the block for the vector
+// length of 64. The kernel reads the 33 coefficients of the shape inside the
+// block loop. The kernel loads and stores every data vector through a mask built
+// from n. The kernel reads and writes no byte below start and no byte at or
+// above start+n.
 //
 //go:noescape
 func mulAvx512BW_11x3_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8809,8 +8797,8 @@ func mulAvx512BW_11x3_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, 
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*3+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 39 coefficients of the shape inside the block loop. The
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 39 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
@@ -8823,11 +8811,11 @@ func mulAvx512BW_13x3_mlir_u2l_znver4(matrix []uint64, in [][]byte, out [][]byte
 // matrix holds the two 64-byte nibble table vectors of input j by output i in
 // the block of 128 bytes that begins at word 16*(j*3+i). The low-nibble table of
 // a coefficient stands at the head of the block, and the high-nibble table
-// stands 64 bytes into the block. genCodeGenMatrix fills the block for the
-// vector length of 64. The kernel reads the 39 coefficients of the shape inside
-// the block loop. The kernel loads and stores every data vector through a mask
-// built from n. The kernel reads and writes no byte below start and no byte at
-// or above start+n.
+// stands 64 bytes into the block. gf256Argument fills the block for the vector
+// length of 64. The kernel reads the 39 coefficients of the shape inside the
+// block loop. The kernel loads and stores every data vector through a mask built
+// from n. The kernel reads and writes no byte below start and no byte at or
+// above start+n.
 //
 //go:noescape
 func mulAvx512BW_13x3_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8838,8 +8826,8 @@ func mulAvx512BW_13x3_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, 
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*4+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 24 coefficients of the shape inside the block loop. The
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 24 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>8)<<8 on unchanged.
 //
 //go:noescape
@@ -8852,11 +8840,11 @@ func mulAvx512BW_6x4_mlir_u4l_spr(matrix []uint64, in [][]byte, out [][]byte, st
 // matrix holds the two 64-byte nibble table vectors of input j by output i in
 // the block of 128 bytes that begins at word 16*(j*4+i). The low-nibble table of
 // a coefficient stands at the head of the block, and the high-nibble table
-// stands 64 bytes into the block. genCodeGenMatrix fills the block for the
-// vector length of 64. The kernel reads the 24 coefficients of the shape inside
-// the block loop. The kernel loads and stores every data vector through a mask
-// built from n. The kernel reads and writes no byte below start and no byte at
-// or above start+n.
+// stands 64 bytes into the block. gf256Argument fills the block for the vector
+// length of 64. The kernel reads the 24 coefficients of the shape inside the
+// block loop. The kernel loads and stores every data vector through a mask built
+// from n. The kernel reads and writes no byte below start and no byte at or
+// above start+n.
 //
 //go:noescape
 func mulAvx512BW_6x4_tail_l_spr(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8867,8 +8855,8 @@ func mulAvx512BW_6x4_tail_l_spr(matrix []uint64, in [][]byte, out [][]byte, star
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*4+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 28 coefficients of the shape before the block loop. The
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 28 coefficients of the shape before the block loop. The
 // kernel leaves the bytes of out from start+(n>>8)<<8 on unchanged.
 //
 //go:noescape
@@ -8881,11 +8869,11 @@ func mulAvx512BW_7x4_mlir_u4h_znver4(matrix []uint64, in [][]byte, out [][]byte,
 // matrix holds the two 64-byte nibble table vectors of input j by output i in
 // the block of 128 bytes that begins at word 16*(j*4+i). The low-nibble table of
 // a coefficient stands at the head of the block, and the high-nibble table
-// stands 64 bytes into the block. genCodeGenMatrix fills the block for the
-// vector length of 64. The kernel reads the 28 coefficients of the shape before
-// the block loop. The kernel loads and stores every data vector through a mask
-// built from n. The kernel reads and writes no byte below start and no byte at
-// or above start+n.
+// stands 64 bytes into the block. gf256Argument fills the block for the vector
+// length of 64. The kernel reads the 28 coefficients of the shape before the
+// block loop. The kernel loads and stores every data vector through a mask built
+// from n. The kernel reads and writes no byte below start and no byte at or
+// above start+n.
 //
 //go:noescape
 func mulAvx512BW_7x4_tail_h_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8896,8 +8884,8 @@ func mulAvx512BW_7x4_tail_h_znver4(matrix []uint64, in [][]byte, out [][]byte, s
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*4+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 36 coefficients of the shape inside the block loop. The
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 36 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>8)<<8 on unchanged.
 //
 //go:noescape
@@ -8910,11 +8898,11 @@ func mulAvx512BW_9x4_mlir_u4l_spr(matrix []uint64, in [][]byte, out [][]byte, st
 // matrix holds the two 64-byte nibble table vectors of input j by output i in
 // the block of 128 bytes that begins at word 16*(j*4+i). The low-nibble table of
 // a coefficient stands at the head of the block, and the high-nibble table
-// stands 64 bytes into the block. genCodeGenMatrix fills the block for the
-// vector length of 64. The kernel reads the 36 coefficients of the shape inside
-// the block loop. The kernel loads and stores every data vector through a mask
-// built from n. The kernel reads and writes no byte below start and no byte at
-// or above start+n.
+// stands 64 bytes into the block. gf256Argument fills the block for the vector
+// length of 64. The kernel reads the 36 coefficients of the shape inside the
+// block loop. The kernel loads and stores every data vector through a mask built
+// from n. The kernel reads and writes no byte below start and no byte at or
+// above start+n.
 //
 //go:noescape
 func mulAvx512BW_9x4_tail_l_spr(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8925,8 +8913,8 @@ func mulAvx512BW_9x4_tail_l_spr(matrix []uint64, in [][]byte, out [][]byte, star
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*4+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 44 coefficients of the shape inside the block loop. The
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 44 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
@@ -8939,11 +8927,11 @@ func mulAvx512BW_11x4_mlir_u2l_znver4(matrix []uint64, in [][]byte, out [][]byte
 // matrix holds the two 64-byte nibble table vectors of input j by output i in
 // the block of 128 bytes that begins at word 16*(j*4+i). The low-nibble table of
 // a coefficient stands at the head of the block, and the high-nibble table
-// stands 64 bytes into the block. genCodeGenMatrix fills the block for the
-// vector length of 64. The kernel reads the 44 coefficients of the shape inside
-// the block loop. The kernel loads and stores every data vector through a mask
-// built from n. The kernel reads and writes no byte below start and no byte at
-// or above start+n.
+// stands 64 bytes into the block. gf256Argument fills the block for the vector
+// length of 64. The kernel reads the 44 coefficients of the shape inside the
+// block loop. The kernel loads and stores every data vector through a mask built
+// from n. The kernel reads and writes no byte below start and no byte at or
+// above start+n.
 //
 //go:noescape
 func mulAvx512BW_11x4_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8954,8 +8942,8 @@ func mulAvx512BW_11x4_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, 
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*5+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 40 coefficients of the shape inside the block loop. The
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 40 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>8)<<8 on unchanged.
 //
 //go:noescape
@@ -8968,11 +8956,11 @@ func mulAvx512BW_8x5_mlir_u4l_znver4(matrix []uint64, in [][]byte, out [][]byte,
 // matrix holds the two 64-byte nibble table vectors of input j by output i in
 // the block of 128 bytes that begins at word 16*(j*5+i). The low-nibble table of
 // a coefficient stands at the head of the block, and the high-nibble table
-// stands 64 bytes into the block. genCodeGenMatrix fills the block for the
-// vector length of 64. The kernel reads the 40 coefficients of the shape inside
-// the block loop. The kernel loads and stores every data vector through a mask
-// built from n. The kernel reads and writes no byte below start and no byte at
-// or above start+n.
+// stands 64 bytes into the block. gf256Argument fills the block for the vector
+// length of 64. The kernel reads the 40 coefficients of the shape inside the
+// block loop. The kernel loads and stores every data vector through a mask built
+// from n. The kernel reads and writes no byte below start and no byte at or
+// above start+n.
 //
 //go:noescape
 func mulAvx512BW_8x5_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -8983,8 +8971,8 @@ func mulAvx512BW_8x5_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, s
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*5+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 50 coefficients of the shape inside the block loop. The
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 50 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
@@ -8997,11 +8985,11 @@ func mulAvx512BW_10x5_mlir_u2l_znver4(matrix []uint64, in [][]byte, out [][]byte
 // matrix holds the two 64-byte nibble table vectors of input j by output i in
 // the block of 128 bytes that begins at word 16*(j*5+i). The low-nibble table of
 // a coefficient stands at the head of the block, and the high-nibble table
-// stands 64 bytes into the block. genCodeGenMatrix fills the block for the
-// vector length of 64. The kernel reads the 50 coefficients of the shape inside
-// the block loop. The kernel loads and stores every data vector through a mask
-// built from n. The kernel reads and writes no byte below start and no byte at
-// or above start+n.
+// stands 64 bytes into the block. gf256Argument fills the block for the vector
+// length of 64. The kernel reads the 50 coefficients of the shape inside the
+// block loop. The kernel loads and stores every data vector through a mask built
+// from n. The kernel reads and writes no byte below start and no byte at or
+// above start+n.
 //
 //go:noescape
 func mulAvx512BW_10x5_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9012,8 +9000,8 @@ func mulAvx512BW_10x5_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, 
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*6+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 36 coefficients of the shape inside the block loop. The
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 36 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
@@ -9026,11 +9014,11 @@ func mulAvx512BW_6x6_mlir_u2l_znver4(matrix []uint64, in [][]byte, out [][]byte,
 // matrix holds the two 64-byte nibble table vectors of input j by output i in
 // the block of 128 bytes that begins at word 16*(j*6+i). The low-nibble table of
 // a coefficient stands at the head of the block, and the high-nibble table
-// stands 64 bytes into the block. genCodeGenMatrix fills the block for the
-// vector length of 64. The kernel reads the 36 coefficients of the shape inside
-// the block loop. The kernel loads and stores every data vector through a mask
-// built from n. The kernel reads and writes no byte below start and no byte at
-// or above start+n.
+// stands 64 bytes into the block. gf256Argument fills the block for the vector
+// length of 64. The kernel reads the 36 coefficients of the shape inside the
+// block loop. The kernel loads and stores every data vector through a mask built
+// from n. The kernel reads and writes no byte below start and no byte at or
+// above start+n.
 //
 //go:noescape
 func mulAvx512BW_6x6_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9041,8 +9029,8 @@ func mulAvx512BW_6x6_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, s
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*6+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 48 coefficients of the shape inside the block loop. The
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 48 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
@@ -9055,11 +9043,11 @@ func mulAvx512BW_8x6_mlir_u2l_znver4(matrix []uint64, in [][]byte, out [][]byte,
 // matrix holds the two 64-byte nibble table vectors of input j by output i in
 // the block of 128 bytes that begins at word 16*(j*6+i). The low-nibble table of
 // a coefficient stands at the head of the block, and the high-nibble table
-// stands 64 bytes into the block. genCodeGenMatrix fills the block for the
-// vector length of 64. The kernel reads the 48 coefficients of the shape inside
-// the block loop. The kernel loads and stores every data vector through a mask
-// built from n. The kernel reads and writes no byte below start and no byte at
-// or above start+n.
+// stands 64 bytes into the block. gf256Argument fills the block for the vector
+// length of 64. The kernel reads the 48 coefficients of the shape inside the
+// block loop. The kernel loads and stores every data vector through a mask built
+// from n. The kernel reads and writes no byte below start and no byte at or
+// above start+n.
 //
 //go:noescape
 func mulAvx512BW_8x6_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9070,8 +9058,8 @@ func mulAvx512BW_8x6_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, s
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*6+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 54 coefficients of the shape inside the block loop. The
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 54 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
@@ -9084,11 +9072,11 @@ func mulAvx512BW_9x6_mlir_u2l_znver4(matrix []uint64, in [][]byte, out [][]byte,
 // matrix holds the two 64-byte nibble table vectors of input j by output i in
 // the block of 128 bytes that begins at word 16*(j*6+i). The low-nibble table of
 // a coefficient stands at the head of the block, and the high-nibble table
-// stands 64 bytes into the block. genCodeGenMatrix fills the block for the
-// vector length of 64. The kernel reads the 54 coefficients of the shape inside
-// the block loop. The kernel loads and stores every data vector through a mask
-// built from n. The kernel reads and writes no byte below start and no byte at
-// or above start+n.
+// stands 64 bytes into the block. gf256Argument fills the block for the vector
+// length of 64. The kernel reads the 54 coefficients of the shape inside the
+// block loop. The kernel loads and stores every data vector through a mask built
+// from n. The kernel reads and writes no byte below start and no byte at or
+// above start+n.
 //
 //go:noescape
 func mulAvx512BW_9x6_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9099,8 +9087,8 @@ func mulAvx512BW_9x6_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, s
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*6+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 60 coefficients of the shape inside the block loop. The
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 60 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
@@ -9113,11 +9101,11 @@ func mulAvx512BW_10x6_mlir_u2l_znver4(matrix []uint64, in [][]byte, out [][]byte
 // matrix holds the two 64-byte nibble table vectors of input j by output i in
 // the block of 128 bytes that begins at word 16*(j*6+i). The low-nibble table of
 // a coefficient stands at the head of the block, and the high-nibble table
-// stands 64 bytes into the block. genCodeGenMatrix fills the block for the
-// vector length of 64. The kernel reads the 60 coefficients of the shape inside
-// the block loop. The kernel loads and stores every data vector through a mask
-// built from n. The kernel reads and writes no byte below start and no byte at
-// or above start+n.
+// stands 64 bytes into the block. gf256Argument fills the block for the vector
+// length of 64. The kernel reads the 60 coefficients of the shape inside the
+// block loop. The kernel loads and stores every data vector through a mask built
+// from n. The kernel reads and writes no byte below start and no byte at or
+// above start+n.
 //
 //go:noescape
 func mulAvx512BW_10x6_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9128,8 +9116,8 @@ func mulAvx512BW_10x6_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, 
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*7+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 49 coefficients of the shape inside the block loop. The
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 49 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
@@ -9142,11 +9130,11 @@ func mulAvx512BW_7x7_mlir_u2l_znver4(matrix []uint64, in [][]byte, out [][]byte,
 // matrix holds the two 64-byte nibble table vectors of input j by output i in
 // the block of 128 bytes that begins at word 16*(j*7+i). The low-nibble table of
 // a coefficient stands at the head of the block, and the high-nibble table
-// stands 64 bytes into the block. genCodeGenMatrix fills the block for the
-// vector length of 64. The kernel reads the 49 coefficients of the shape inside
-// the block loop. The kernel loads and stores every data vector through a mask
-// built from n. The kernel reads and writes no byte below start and no byte at
-// or above start+n.
+// stands 64 bytes into the block. gf256Argument fills the block for the vector
+// length of 64. The kernel reads the 49 coefficients of the shape inside the
+// block loop. The kernel loads and stores every data vector through a mask built
+// from n. The kernel reads and writes no byte below start and no byte at or
+// above start+n.
 //
 //go:noescape
 func mulAvx512BW_7x7_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9157,8 +9145,8 @@ func mulAvx512BW_7x7_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, s
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*7+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 56 coefficients of the shape inside the block loop. The
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 56 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
@@ -9171,11 +9159,11 @@ func mulAvx512BW_8x7_mlir_u2l_znver4(matrix []uint64, in [][]byte, out [][]byte,
 // matrix holds the two 64-byte nibble table vectors of input j by output i in
 // the block of 128 bytes that begins at word 16*(j*7+i). The low-nibble table of
 // a coefficient stands at the head of the block, and the high-nibble table
-// stands 64 bytes into the block. genCodeGenMatrix fills the block for the
-// vector length of 64. The kernel reads the 56 coefficients of the shape inside
-// the block loop. The kernel loads and stores every data vector through a mask
-// built from n. The kernel reads and writes no byte below start and no byte at
-// or above start+n.
+// stands 64 bytes into the block. gf256Argument fills the block for the vector
+// length of 64. The kernel reads the 56 coefficients of the shape inside the
+// block loop. The kernel loads and stores every data vector through a mask built
+// from n. The kernel reads and writes no byte below start and no byte at or
+// above start+n.
 //
 //go:noescape
 func mulAvx512BW_8x7_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9186,8 +9174,8 @@ func mulAvx512BW_8x7_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, s
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*7+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 63 coefficients of the shape inside the block loop. The
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 63 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
@@ -9200,11 +9188,11 @@ func mulAvx512BW_9x7_mlir_u2l_znver4(matrix []uint64, in [][]byte, out [][]byte,
 // matrix holds the two 64-byte nibble table vectors of input j by output i in
 // the block of 128 bytes that begins at word 16*(j*7+i). The low-nibble table of
 // a coefficient stands at the head of the block, and the high-nibble table
-// stands 64 bytes into the block. genCodeGenMatrix fills the block for the
-// vector length of 64. The kernel reads the 63 coefficients of the shape inside
-// the block loop. The kernel loads and stores every data vector through a mask
-// built from n. The kernel reads and writes no byte below start and no byte at
-// or above start+n.
+// stands 64 bytes into the block. gf256Argument fills the block for the vector
+// length of 64. The kernel reads the 63 coefficients of the shape inside the
+// block loop. The kernel loads and stores every data vector through a mask built
+// from n. The kernel reads and writes no byte below start and no byte at or
+// above start+n.
 //
 //go:noescape
 func mulAvx512BW_9x7_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9215,8 +9203,8 @@ func mulAvx512BW_9x7_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, s
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*8+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 64 coefficients of the shape inside the block loop. The
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 64 coefficients of the shape inside the block loop. The
 // kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
@@ -9229,11 +9217,11 @@ func mulAvx512BW_8x8_mlir_u2l_znver4(matrix []uint64, in [][]byte, out [][]byte,
 // matrix holds the two 64-byte nibble table vectors of input j by output i in
 // the block of 128 bytes that begins at word 16*(j*8+i). The low-nibble table of
 // a coefficient stands at the head of the block, and the high-nibble table
-// stands 64 bytes into the block. genCodeGenMatrix fills the block for the
-// vector length of 64. The kernel reads the 64 coefficients of the shape inside
-// the block loop. The kernel loads and stores every data vector through a mask
-// built from n. The kernel reads and writes no byte below start and no byte at
-// or above start+n.
+// stands 64 bytes into the block. gf256Argument fills the block for the vector
+// length of 64. The kernel reads the 64 coefficients of the shape inside the
+// block loop. The kernel loads and stores every data vector through a mask built
+// from n. The kernel reads and writes no byte below start and no byte at or
+// above start+n.
 //
 //go:noescape
 func mulAvx512BW_8x8_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9244,11 +9232,10 @@ func mulAvx512BW_8x8_tail_l_znver4(matrix []uint64, in [][]byte, out [][]byte, s
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*1+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 8 coefficients of the shape inside the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>7)<<7 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 8 coefficients of the shape inside the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx512BW_8x1_mlir_u2l_spr_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9259,11 +9246,10 @@ func mulAvx512BW_8x1_mlir_u2l_spr_xor(matrix []uint64, in [][]byte, out [][]byte
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*2+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 16 coefficients of the shape before the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>8)<<8 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 16 coefficients of the shape before the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>8)<<8 on unchanged.
 //
 //go:noescape
 func mulAvx512BW_8x2_mlir_u4h_znver4_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9274,11 +9260,10 @@ func mulAvx512BW_8x2_mlir_u4h_znver4_xor(matrix []uint64, in [][]byte, out [][]b
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*3+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 24 coefficients of the shape inside the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>8)<<8 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 24 coefficients of the shape inside the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>8)<<8 on unchanged.
 //
 //go:noescape
 func mulAvx512BW_8x3_mlir_u4l_znver4_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9289,11 +9274,10 @@ func mulAvx512BW_8x3_mlir_u4l_znver4_xor(matrix []uint64, in [][]byte, out [][]b
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*4+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 32 coefficients of the shape inside the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>8)<<8 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 32 coefficients of the shape inside the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>8)<<8 on unchanged.
 //
 //go:noescape
 func mulAvx512BW_8x4_mlir_u4l_spr_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9304,11 +9288,10 @@ func mulAvx512BW_8x4_mlir_u4l_spr_xor(matrix []uint64, in [][]byte, out [][]byte
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*1+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 12 coefficients of the shape inside the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>7)<<7 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 12 coefficients of the shape inside the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx512BW_12x1_mlir_u2l_spr_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9319,11 +9302,11 @@ func mulAvx512BW_12x1_mlir_u2l_spr_xor(matrix []uint64, in [][]byte, out [][]byt
 // the two 64-byte nibble table vectors of input j by output i in the block of
 // 128 bytes that begins at word 16*(j*2+i). The low-nibble table of a
 // coefficient stands at the head of the block, and the high-nibble table stands
-// 64 bytes into the block. genCodeGenMatrix fills the block for the vector
-// length of 64. The kernel reads the 24 coefficients of the shape before the
-// block loop. It reads an output where it writes it and XORs its result into the
-// bytes that stood there. The kernel leaves the bytes of out from
-// start+(n>>7)<<7 on unchanged.
+// 64 bytes into the block. gf256Argument fills the block for the vector length
+// of 64. The kernel reads the 24 coefficients of the shape before the block
+// loop. It reads an output where it writes it and XORs its result into the bytes
+// that stood there. The kernel leaves the bytes of out from start+(n>>7)<<7 on
+// unchanged.
 //
 //go:noescape
 func mulAvx512BW_12x2_mlir_u2h_znver4_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9334,11 +9317,11 @@ func mulAvx512BW_12x2_mlir_u2h_znver4_xor(matrix []uint64, in [][]byte, out [][]
 // the two 64-byte nibble table vectors of input j by output i in the block of
 // 128 bytes that begins at word 16*(j*3+i). The low-nibble table of a
 // coefficient stands at the head of the block, and the high-nibble table stands
-// 64 bytes into the block. genCodeGenMatrix fills the block for the vector
-// length of 64. The kernel reads the 36 coefficients of the shape inside the
-// block loop. It reads an output where it writes it and XORs its result into the
-// bytes that stood there. The kernel leaves the bytes of out from
-// start+(n>>7)<<7 on unchanged.
+// 64 bytes into the block. gf256Argument fills the block for the vector length
+// of 64. The kernel reads the 36 coefficients of the shape inside the block
+// loop. It reads an output where it writes it and XORs its result into the bytes
+// that stood there. The kernel leaves the bytes of out from start+(n>>7)<<7 on
+// unchanged.
 //
 //go:noescape
 func mulAvx512BW_12x3_mlir_u2l_znver4_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9349,11 +9332,11 @@ func mulAvx512BW_12x3_mlir_u2l_znver4_xor(matrix []uint64, in [][]byte, out [][]
 // the two 64-byte nibble table vectors of input j by output i in the block of
 // 128 bytes that begins at word 16*(j*4+i). The low-nibble table of a
 // coefficient stands at the head of the block, and the high-nibble table stands
-// 64 bytes into the block. genCodeGenMatrix fills the block for the vector
-// length of 64. The kernel reads the 48 coefficients of the shape inside the
-// block loop. It reads an output where it writes it and XORs its result into the
-// bytes that stood there. The kernel leaves the bytes of out from
-// start+(n>>7)<<7 on unchanged.
+// 64 bytes into the block. gf256Argument fills the block for the vector length
+// of 64. The kernel reads the 48 coefficients of the shape inside the block
+// loop. It reads an output where it writes it and XORs its result into the bytes
+// that stood there. The kernel leaves the bytes of out from start+(n>>7)<<7 on
+// unchanged.
 //
 //go:noescape
 func mulAvx512BW_12x4_mlir_u2l_znver4_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9364,11 +9347,10 @@ func mulAvx512BW_12x4_mlir_u2l_znver4_xor(matrix []uint64, in [][]byte, out [][]
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*2+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 8 coefficients of the shape before the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>8)<<8 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 8 coefficients of the shape before the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>8)<<8 on unchanged.
 //
 //go:noescape
 func mulAvx512BW_4x2_mlir_u4h_znver4_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9379,11 +9361,10 @@ func mulAvx512BW_4x2_mlir_u4h_znver4_xor(matrix []uint64, in [][]byte, out [][]b
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*2+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 12 coefficients of the shape before the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>7)<<7 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 12 coefficients of the shape before the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx512BW_6x2_mlir_u2h_znver4_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9394,11 +9375,10 @@ func mulAvx512BW_6x2_mlir_u2h_znver4_xor(matrix []uint64, in [][]byte, out [][]b
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*2+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 14 coefficients of the shape before the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>7)<<7 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 14 coefficients of the shape before the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx512BW_7x2_mlir_u2h_znver4_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9409,11 +9389,11 @@ func mulAvx512BW_7x2_mlir_u2h_znver4_xor(matrix []uint64, in [][]byte, out [][]b
 // the two 64-byte nibble table vectors of input j by output i in the block of
 // 128 bytes that begins at word 16*(j*2+i). The low-nibble table of a
 // coefficient stands at the head of the block, and the high-nibble table stands
-// 64 bytes into the block. genCodeGenMatrix fills the block for the vector
-// length of 64. The kernel reads the 20 coefficients of the shape before the
-// block loop. It reads an output where it writes it and XORs its result into the
-// bytes that stood there. The kernel leaves the bytes of out from
-// start+(n>>7)<<7 on unchanged.
+// 64 bytes into the block. gf256Argument fills the block for the vector length
+// of 64. The kernel reads the 20 coefficients of the shape before the block
+// loop. It reads an output where it writes it and XORs its result into the bytes
+// that stood there. The kernel leaves the bytes of out from start+(n>>7)<<7 on
+// unchanged.
 //
 //go:noescape
 func mulAvx512BW_10x2_mlir_u2h_znver4_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9424,11 +9404,11 @@ func mulAvx512BW_10x2_mlir_u2h_znver4_xor(matrix []uint64, in [][]byte, out [][]
 // the two 64-byte nibble table vectors of input j by output i in the block of
 // 128 bytes that begins at word 16*(j*2+i). The low-nibble table of a
 // coefficient stands at the head of the block, and the high-nibble table stands
-// 64 bytes into the block. genCodeGenMatrix fills the block for the vector
-// length of 64. The kernel reads the 28 coefficients of the shape before the
-// block loop. It reads an output where it writes it and XORs its result into the
-// bytes that stood there. The kernel leaves the bytes of out from
-// start+(n>>8)<<8 on unchanged.
+// 64 bytes into the block. gf256Argument fills the block for the vector length
+// of 64. The kernel reads the 28 coefficients of the shape before the block
+// loop. It reads an output where it writes it and XORs its result into the bytes
+// that stood there. The kernel leaves the bytes of out from start+(n>>8)<<8 on
+// unchanged.
 //
 //go:noescape
 func mulAvx512BW_14x2_mlir_u4h_znver4_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9439,11 +9419,10 @@ func mulAvx512BW_14x2_mlir_u4h_znver4_xor(matrix []uint64, in [][]byte, out [][]
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*3+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 9 coefficients of the shape before the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>6)<<6 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 9 coefficients of the shape before the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
 func mulAvx512BW_3x3_mlir_u1h_spr_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9454,11 +9433,10 @@ func mulAvx512BW_3x3_mlir_u1h_spr_xor(matrix []uint64, in [][]byte, out [][]byte
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*3+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 12 coefficients of the shape inside the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>8)<<8 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 12 coefficients of the shape inside the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>8)<<8 on unchanged.
 //
 //go:noescape
 func mulAvx512BW_4x3_mlir_u4l_znver4_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9469,11 +9447,10 @@ func mulAvx512BW_4x3_mlir_u4l_znver4_xor(matrix []uint64, in [][]byte, out [][]b
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*3+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 15 coefficients of the shape before the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>8)<<8 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 15 coefficients of the shape before the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>8)<<8 on unchanged.
 //
 //go:noescape
 func mulAvx512BW_5x3_mlir_u4h_znver4_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9484,11 +9461,10 @@ func mulAvx512BW_5x3_mlir_u4h_znver4_xor(matrix []uint64, in [][]byte, out [][]b
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*3+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 18 coefficients of the shape before the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>8)<<8 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 18 coefficients of the shape before the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>8)<<8 on unchanged.
 //
 //go:noescape
 func mulAvx512BW_6x3_mlir_u4h_znver4_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9499,11 +9475,11 @@ func mulAvx512BW_6x3_mlir_u4h_znver4_xor(matrix []uint64, in [][]byte, out [][]b
 // the two 64-byte nibble table vectors of input j by output i in the block of
 // 128 bytes that begins at word 16*(j*3+i). The low-nibble table of a
 // coefficient stands at the head of the block, and the high-nibble table stands
-// 64 bytes into the block. genCodeGenMatrix fills the block for the vector
-// length of 64. The kernel reads the 30 coefficients of the shape before the
-// block loop. It reads an output where it writes it and XORs its result into the
-// bytes that stood there. The kernel leaves the bytes of out from
-// start+(n>>8)<<8 on unchanged.
+// 64 bytes into the block. gf256Argument fills the block for the vector length
+// of 64. The kernel reads the 30 coefficients of the shape before the block
+// loop. It reads an output where it writes it and XORs its result into the bytes
+// that stood there. The kernel leaves the bytes of out from start+(n>>8)<<8 on
+// unchanged.
 //
 //go:noescape
 func mulAvx512BW_10x3_mlir_u4h_znver4_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9514,11 +9490,11 @@ func mulAvx512BW_10x3_mlir_u4h_znver4_xor(matrix []uint64, in [][]byte, out [][]
 // the two 64-byte nibble table vectors of input j by output i in the block of
 // 128 bytes that begins at word 16*(j*3+i). The low-nibble table of a
 // coefficient stands at the head of the block, and the high-nibble table stands
-// 64 bytes into the block. genCodeGenMatrix fills the block for the vector
-// length of 64. The kernel reads the 33 coefficients of the shape inside the
-// block loop. It reads an output where it writes it and XORs its result into the
-// bytes that stood there. The kernel leaves the bytes of out from
-// start+(n>>8)<<8 on unchanged.
+// 64 bytes into the block. gf256Argument fills the block for the vector length
+// of 64. The kernel reads the 33 coefficients of the shape inside the block
+// loop. It reads an output where it writes it and XORs its result into the bytes
+// that stood there. The kernel leaves the bytes of out from start+(n>>8)<<8 on
+// unchanged.
 //
 //go:noescape
 func mulAvx512BW_11x3_mlir_u4l_znver4_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9529,11 +9505,11 @@ func mulAvx512BW_11x3_mlir_u4l_znver4_xor(matrix []uint64, in [][]byte, out [][]
 // the two 64-byte nibble table vectors of input j by output i in the block of
 // 128 bytes that begins at word 16*(j*3+i). The low-nibble table of a
 // coefficient stands at the head of the block, and the high-nibble table stands
-// 64 bytes into the block. genCodeGenMatrix fills the block for the vector
-// length of 64. The kernel reads the 39 coefficients of the shape inside the
-// block loop. It reads an output where it writes it and XORs its result into the
-// bytes that stood there. The kernel leaves the bytes of out from
-// start+(n>>7)<<7 on unchanged.
+// 64 bytes into the block. gf256Argument fills the block for the vector length
+// of 64. The kernel reads the 39 coefficients of the shape inside the block
+// loop. It reads an output where it writes it and XORs its result into the bytes
+// that stood there. The kernel leaves the bytes of out from start+(n>>7)<<7 on
+// unchanged.
 //
 //go:noescape
 func mulAvx512BW_13x3_mlir_u2l_znver4_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9544,11 +9520,10 @@ func mulAvx512BW_13x3_mlir_u2l_znver4_xor(matrix []uint64, in [][]byte, out [][]
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*4+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 24 coefficients of the shape inside the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>8)<<8 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 24 coefficients of the shape inside the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>8)<<8 on unchanged.
 //
 //go:noescape
 func mulAvx512BW_6x4_mlir_u4l_spr_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9559,11 +9534,10 @@ func mulAvx512BW_6x4_mlir_u4l_spr_xor(matrix []uint64, in [][]byte, out [][]byte
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*4+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 28 coefficients of the shape before the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>8)<<8 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 28 coefficients of the shape before the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>8)<<8 on unchanged.
 //
 //go:noescape
 func mulAvx512BW_7x4_mlir_u4h_znver4_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9574,11 +9548,10 @@ func mulAvx512BW_7x4_mlir_u4h_znver4_xor(matrix []uint64, in [][]byte, out [][]b
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*4+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 36 coefficients of the shape inside the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>8)<<8 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 36 coefficients of the shape inside the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>8)<<8 on unchanged.
 //
 //go:noescape
 func mulAvx512BW_9x4_mlir_u4l_spr_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9589,11 +9562,11 @@ func mulAvx512BW_9x4_mlir_u4l_spr_xor(matrix []uint64, in [][]byte, out [][]byte
 // the two 64-byte nibble table vectors of input j by output i in the block of
 // 128 bytes that begins at word 16*(j*4+i). The low-nibble table of a
 // coefficient stands at the head of the block, and the high-nibble table stands
-// 64 bytes into the block. genCodeGenMatrix fills the block for the vector
-// length of 64. The kernel reads the 44 coefficients of the shape inside the
-// block loop. It reads an output where it writes it and XORs its result into the
-// bytes that stood there. The kernel leaves the bytes of out from
-// start+(n>>7)<<7 on unchanged.
+// 64 bytes into the block. gf256Argument fills the block for the vector length
+// of 64. The kernel reads the 44 coefficients of the shape inside the block
+// loop. It reads an output where it writes it and XORs its result into the bytes
+// that stood there. The kernel leaves the bytes of out from start+(n>>7)<<7 on
+// unchanged.
 //
 //go:noescape
 func mulAvx512BW_11x4_mlir_u2l_znver4_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9604,11 +9577,10 @@ func mulAvx512BW_11x4_mlir_u2l_znver4_xor(matrix []uint64, in [][]byte, out [][]
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*5+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 40 coefficients of the shape inside the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>8)<<8 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 40 coefficients of the shape inside the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>8)<<8 on unchanged.
 //
 //go:noescape
 func mulAvx512BW_8x5_mlir_u4l_znver4_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9619,11 +9591,11 @@ func mulAvx512BW_8x5_mlir_u4l_znver4_xor(matrix []uint64, in [][]byte, out [][]b
 // the two 64-byte nibble table vectors of input j by output i in the block of
 // 128 bytes that begins at word 16*(j*5+i). The low-nibble table of a
 // coefficient stands at the head of the block, and the high-nibble table stands
-// 64 bytes into the block. genCodeGenMatrix fills the block for the vector
-// length of 64. The kernel reads the 50 coefficients of the shape inside the
-// block loop. It reads an output where it writes it and XORs its result into the
-// bytes that stood there. The kernel leaves the bytes of out from
-// start+(n>>7)<<7 on unchanged.
+// 64 bytes into the block. gf256Argument fills the block for the vector length
+// of 64. The kernel reads the 50 coefficients of the shape inside the block
+// loop. It reads an output where it writes it and XORs its result into the bytes
+// that stood there. The kernel leaves the bytes of out from start+(n>>7)<<7 on
+// unchanged.
 //
 //go:noescape
 func mulAvx512BW_10x5_mlir_u2l_znver4_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9634,11 +9606,10 @@ func mulAvx512BW_10x5_mlir_u2l_znver4_xor(matrix []uint64, in [][]byte, out [][]
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*6+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 36 coefficients of the shape inside the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>7)<<7 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 36 coefficients of the shape inside the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx512BW_6x6_mlir_u2l_znver4_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9649,11 +9620,10 @@ func mulAvx512BW_6x6_mlir_u2l_znver4_xor(matrix []uint64, in [][]byte, out [][]b
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*6+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 48 coefficients of the shape inside the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>7)<<7 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 48 coefficients of the shape inside the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx512BW_8x6_mlir_u2l_znver4_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9664,11 +9634,10 @@ func mulAvx512BW_8x6_mlir_u2l_znver4_xor(matrix []uint64, in [][]byte, out [][]b
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*6+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 54 coefficients of the shape inside the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>7)<<7 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 54 coefficients of the shape inside the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx512BW_9x6_mlir_u2l_znver4_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9679,11 +9648,11 @@ func mulAvx512BW_9x6_mlir_u2l_znver4_xor(matrix []uint64, in [][]byte, out [][]b
 // the two 64-byte nibble table vectors of input j by output i in the block of
 // 128 bytes that begins at word 16*(j*6+i). The low-nibble table of a
 // coefficient stands at the head of the block, and the high-nibble table stands
-// 64 bytes into the block. genCodeGenMatrix fills the block for the vector
-// length of 64. The kernel reads the 60 coefficients of the shape inside the
-// block loop. It reads an output where it writes it and XORs its result into the
-// bytes that stood there. The kernel leaves the bytes of out from
-// start+(n>>7)<<7 on unchanged.
+// 64 bytes into the block. gf256Argument fills the block for the vector length
+// of 64. The kernel reads the 60 coefficients of the shape inside the block
+// loop. It reads an output where it writes it and XORs its result into the bytes
+// that stood there. The kernel leaves the bytes of out from start+(n>>7)<<7 on
+// unchanged.
 //
 //go:noescape
 func mulAvx512BW_10x6_mlir_u2l_znver4_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9694,11 +9663,10 @@ func mulAvx512BW_10x6_mlir_u2l_znver4_xor(matrix []uint64, in [][]byte, out [][]
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*7+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 49 coefficients of the shape inside the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>7)<<7 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 49 coefficients of the shape inside the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx512BW_7x7_mlir_u2l_znver4_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9709,11 +9677,10 @@ func mulAvx512BW_7x7_mlir_u2l_znver4_xor(matrix []uint64, in [][]byte, out [][]b
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*7+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 56 coefficients of the shape inside the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>7)<<7 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 56 coefficients of the shape inside the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx512BW_8x7_mlir_u2l_znver4_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9724,11 +9691,10 @@ func mulAvx512BW_8x7_mlir_u2l_znver4_xor(matrix []uint64, in [][]byte, out [][]b
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*7+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 63 coefficients of the shape inside the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>7)<<7 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 63 coefficients of the shape inside the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx512BW_9x7_mlir_u2l_znver4_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
@@ -9739,11 +9705,10 @@ func mulAvx512BW_9x7_mlir_u2l_znver4_xor(matrix []uint64, in [][]byte, out [][]b
 // two 64-byte nibble table vectors of input j by output i in the block of 128
 // bytes that begins at word 16*(j*8+i). The low-nibble table of a coefficient
 // stands at the head of the block, and the high-nibble table stands 64 bytes
-// into the block. genCodeGenMatrix fills the block for the vector length of 64.
-// The kernel reads the 64 coefficients of the shape inside the block loop. It
-// reads an output where it writes it and XORs its result into the bytes that
-// stood there. The kernel leaves the bytes of out from start+(n>>7)<<7 on
-// unchanged.
+// into the block. gf256Argument fills the block for the vector length of 64. The
+// kernel reads the 64 coefficients of the shape inside the block loop. It reads
+// an output where it writes it and XORs its result into the bytes that stood
+// there. The kernel leaves the bytes of out from start+(n>>7)<<7 on unchanged.
 //
 //go:noescape
 func mulAvx512BW_8x8_mlir_u2l_znver4_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)

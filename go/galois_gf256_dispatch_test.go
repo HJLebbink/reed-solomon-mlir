@@ -4,7 +4,10 @@ package reedsolomon
 
 import (
 	"bytes"
+	"encoding/binary"
 	"fmt"
+	"math/bits"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -14,18 +17,17 @@ import (
 // A row of a dispatch table is checked against the portable kernel of the same coefficients. That
 // kernel is the reference these generated kernels are judged on. The row and the portable kernel must
 // write the same bytes over the range of the call. The generated kernel must leave every byte outside
-// that range alone. The rows come from the
-// tables themselves, so a row that does not match its MLIR source fails here instead of in the field.
+// that range alone. The rows come from the tables themselves, so a row that does not match its MLIR
+// source fails here instead of in the field.
 //
 // The kernel pairs of the grid are checked the same way, one form at a time. The overwrite kernel of a
 // pair runs with a call that clears its outputs, and the add kernel runs with a call that keeps them.
 // Each form is checked over the bytes of a range rounded down to one iteration of the pair. A grouped
 // coding calls a pair with exactly that range.
 //
-// The tables of an architecture stand in one list that the test file of the architecture names. Each
-// test of this file reaches all of those tables on a machine that has the features of all of them. A
-// test either reads a table directly or pins the choice of New to that table. A machine without the
-// features of a table skips that table and says so.
+// gf256TestTables lists the tables of the architecture. Each test of this file reaches all of those
+// tables on a machine that has the features of all of them. A test either reads a table directly or pins
+// the choice of New to that table. A machine without the features of a table skips that table and says so.
 //
 // The input shard list a row is called with holds exactly the inputs of the shape, which is what a
 // coding call hands the kernel too. A row whose kernel read a header beyond that list would fault or
@@ -54,6 +56,38 @@ type gf256TestTable struct {
 	pin int
 }
 
+// gf256TestTables names the dispatch tables of the architecture, in the order of preference the dispatch
+// tries them in.
+func gf256TestTables() []gf256TestTable {
+	tables := make([]gf256TestTable, len(gf256Dispatches))
+	for i := range gf256Dispatches {
+		tables[i] = gf256TestTable{d: &gf256Dispatches[i], pin: gf256PinFirst + i}
+	}
+	return tables
+}
+
+// use pins the choice of New to the table until t ends. It skips t where the CPU lacks a feature of the
+// kernels of the table.
+func (tt gf256TestTable) use(t testing.TB) {
+	t.Helper()
+	if !tt.d.ready() {
+		t.Skipf("the CPU cannot run the kernels of the %s table", tt.d.name)
+	}
+	gf256Pinned = tt.pin
+	t.Cleanup(func() { gf256Pinned = gf256PinAuto })
+}
+
+// forEachGf256Table runs check once per dispatch table of the architecture, as a sub-test that has the
+// choice of New pinned to the table.
+func forEachGf256Table(t *testing.T, check func(t *testing.T, tt gf256TestTable)) {
+	for _, tt := range gf256TestTables() {
+		t.Run(tt.d.name, func(t *testing.T) {
+			tt.use(t)
+			check(t, tt)
+		})
+	}
+}
+
 // TestGf256RowsMatchThePortableKernel runs every row of every dispatch table over the ranges of
 // gf256RowLengths and compares the bytes with those of the portable kernel over the same range. The
 // test guards one invariant: a generated kernel of a table is the portable kernel of its own
@@ -61,45 +95,40 @@ type gf256TestTable struct {
 // kernel is given. The kernel pairs of the grid of the table are run over the same ranges, both forms
 // of each pair.
 func TestGf256RowsMatchThePortableKernel(t *testing.T) {
-	for i, tt := range gf256TestTables() {
+	forEachGf256Table(t, func(t *testing.T, tt gf256TestTable) {
 		d := tt.d
-		t.Run(d.name, func(t *testing.T) {
-			if !d.ready() {
-				t.Skipf("the CPU has no %s, so the %d rows of the table cannot run here", d.name, len(d.rows))
-			}
-			rnd := &xorshift{state: uint64(0x9E3779B97F4A7C15) + uint64(i)}
-			checked := 0
-			for j := range d.rows {
-				r := &d.rows[j]
-				t.Run(r.name, func(t *testing.T) {
-					gf256CheckRow(t, d, r, rnd)
-				})
-				checked++
-				if r.tail != nil {
-					lengths := gf256RowLengths(r.bytes)
-					tails, largest := 0, 0
-					for _, n := range lengths {
-						if left := n % r.bytes; left != 0 {
-							tails++
-							largest = max(largest, left)
-						}
+		rnd := &xorshift{state: 0x9E3779B97F4A7C15 + uint64(tt.pin)}
+		checked := 0
+		for j := range d.rows {
+			r := &d.rows[j]
+			t.Run(r.name, func(t *testing.T) {
+				gf256CheckRow(t, d, r, rnd)
+			})
+			checked++
+			if r.tail != nil {
+				lengths := gf256RowLengths(r.bytes)
+				tails, largest := 0, 0
+				for _, n := range lengths {
+					if left := n % r.bytes; left != 0 {
+						tails++
+						largest = max(largest, left)
 					}
-					t.Logf("row %s: the masked kernel %s wrote the bytes below the last whole iteration of %d of the %d lengths, the largest tail %d bytes",
-						r.name, gf256KernelName(r.tail), tails, len(lengths), largest)
 				}
+				t.Logf("row %s: the masked kernel %s wrote the bytes below the last whole iteration of %d of the %d lengths, the largest tail %d bytes",
+					r.name, gf256KernelFuncName(r.tail), tails, len(lengths), largest)
 			}
-			pairs := 0
-			for j := range d.small {
-				s := &d.small[j]
-				t.Run(fmt.Sprintf("grid/%dx%d", s.inputs, s.outputs), func(t *testing.T) {
-					gf256CheckPair(t, d, s, false, rnd)
-					gf256CheckPair(t, d, s, true, rnd)
-				})
-				pairs++
-			}
-			t.Logf("%s: %d rows and %d kernel pairs checked against the portable kernel", d.name, checked, pairs)
-		})
-	}
+		}
+		pairs := 0
+		for j := range d.small {
+			s := &d.small[j]
+			t.Run(fmt.Sprintf("grid/%dx%d", s.inputs, s.outputs), func(t *testing.T) {
+				gf256CheckPair(t, d, s, false, rnd)
+				gf256CheckPair(t, d, s, true, rnd)
+			})
+			pairs++
+		}
+		t.Logf("%s: %d rows and %d kernel pairs checked against the portable kernel", d.name, checked, pairs)
+	})
 }
 
 // gf256CheckRow checks one row of one dispatch table.
@@ -110,12 +139,16 @@ func TestGf256RowsMatchThePortableKernel(t *testing.T) {
 // its shape, because those are the only rows the kernel of the row holds.
 func gf256CheckRow(t *testing.T, d *gf256Dispatch, r *gf256Row, rnd *xorshift) {
 	t.Helper()
-	rows, coefs := gf256RowCoefs(t, r, rnd)
-	k := &gf256Kernel{
-		row: r, coefs: coefs, matrix: gf256Argument(d, r, rows),
-		inputs: r.inputs, outputs: r.outputs, bytes: r.bytes,
-	}
+	coefs := gf256RowCoefs(t, r, rnd)
+	k := gf256KernelOfRow(d, r, coefs)
 	gf256CheckCoding(t, r.name, r.inputs, r.outputs, r.bytes, k.code, coefs, true, rnd)
+}
+
+// gf256KernelOfRow returns the kernel of an encoder that codes coefs with the row r of the table d. The plan is
+// the one an encoder builds from a table that holds no other row.
+func gf256KernelOfRow(d *gf256Dispatch, r *gf256Row, coefs []byte) *gf256Kernel {
+	alone := &gf256Dispatch{rows: []gf256Row{*r}, nibble: d.nibble}
+	return &gf256Kernel{plan: gf256CallPlanOf([]*gf256Dispatch{alone}, r.inputs, r.outputs, coefs, true)}
 }
 
 // gf256CheckPair checks one kernel pair of the grid of a dispatch table, the overwrite kernel of the
@@ -128,12 +161,12 @@ func gf256CheckPair(t *testing.T, d *gf256Dispatch, s *gf256Small, add bool, rnd
 	t.Helper()
 	name := gf256PairName(s, add)
 	r := &gf256Row{name: name, inputs: s.inputs, outputs: s.outputs, bytes: s.bytes}
-	rows, coefs := gf256RowCoefs(t, r, rnd)
+	coefs := gf256RowCoefs(t, r, rnd)
 	kernel := s.kernel
 	if add {
 		kernel = s.addKernel
 	}
-	matrix := gf256GroupArgument(d, rows, s.inputs, 0, s.outputs, 0)
+	matrix := gf256Argument(d, coefs, s.inputs, 0, s.inputs, 0, s.outputs)
 	coder := func(coefs []byte, inputs, outputs [][]byte, start, stop int, clear bool) {
 		// The bytes of the range that no whole iteration of the pair covers go to the portable
 		// kernel, as they do in the grouped coding of an encoder.
@@ -233,35 +266,28 @@ func TestGf256GroupedCodingServesBothFormsOfItsOutputs(t *testing.T) {
 		{data: 16, parity: 4, parts: 2},
 		{data: 16, parity: 12, parts: 4},
 	}
-	for _, tt := range gf256TestTables() {
-		t.Run(tt.d.name, func(t *testing.T) {
-			if !tt.d.ready() {
-				t.Skipf("the CPU has no %s, so the encoder of the table cannot run here", tt.d.name)
+	forEachGf256Table(t, func(t *testing.T, tt gf256TestTable) {
+		rnd := &xorshift{state: 0x6C6ACD1E5F00D1ED}
+		for _, sp := range shapes {
+			concrete := codecOf(t, mustNew(t, sp.data, sp.parity))
+			k, ok := concrete.kern.(*gf256Kernel)
+			if !ok || k.plan == nil {
+				t.Fatalf("%dx%d runs %s, want the kernel pairs of the grid",
+					sp.data, sp.parity, concrete.KernelName())
 			}
-			gf256Pinned = tt.pin
-			defer func() { gf256Pinned = gf256PinAuto }()
-			rnd := &xorshift{state: 0x6C6ACD1E5F00D1ED}
-			for _, sp := range shapes {
-				concrete := codecOf(t, mustNew(t, sp.data, sp.parity))
-				k, ok := concrete.kern.(*gf256Kernel)
-				if !ok || k.plan == nil {
-					t.Fatalf("%dx%d runs %s, want the kernel pairs of the grid",
-						sp.data, sp.parity, concrete.KernelName())
-				}
-				if len(k.plan.parts) != sp.parts {
-					t.Fatalf("%dx%d runs %d kernel calls of the grid, want %d, which is the %d inputs and the %d outputs of the shape cut into groups of at most %d",
-						sp.data, sp.parity, len(k.plan.parts), sp.parts, sp.data, sp.parity, gf256GroupMax)
-				}
-				name := fmt.Sprintf("%dx%d groups", sp.data, sp.parity)
-				for _, clear := range []bool{true, false} {
-					gf256CheckCoding(t, name, sp.data, sp.parity, k.bytes, k.code,
-						concrete.parityCoefs, clear, rnd)
-				}
-				t.Logf("%s: %dx%d coded in both forms of the outputs by %s", tt.d.name, sp.data,
-					sp.parity, concrete.KernelName())
+			if len(k.plan.parts) != sp.parts {
+				t.Fatalf("%dx%d runs %d kernel calls of the grid, want %d, which is the %d inputs and the %d outputs of the shape cut into groups of at most %d",
+					sp.data, sp.parity, len(k.plan.parts), sp.parts, sp.data, sp.parity, gf256GroupMax)
 			}
-		})
-	}
+			name := fmt.Sprintf("%dx%d groups", sp.data, sp.parity)
+			for _, clear := range []bool{true, false} {
+				gf256CheckCoding(t, name, sp.data, sp.parity, k.plan.bytes, k.code,
+					concrete.parityCoefs, clear, rnd)
+			}
+			t.Logf("%s: %dx%d coded in both forms of the outputs by %s", tt.d.name, sp.data,
+				sp.parity, concrete.KernelName())
+		}
+	})
 }
 
 // TestGf256GroupedCodingRunsNoKernelOfZeroCoefficients plans a grouped coding of a matrix whose tail of
@@ -271,59 +297,49 @@ func TestGf256GroupedCodingServesBothFormsOfItsOutputs(t *testing.T) {
 // output are those the portable kernel of the same coefficients leaves there.
 func TestGf256GroupedCodingRunsNoKernelOfZeroCoefficients(t *testing.T) {
 	const data, parity = 16, 4
-	for _, tt := range gf256TestTables() {
-		t.Run(tt.d.name, func(t *testing.T) {
-			if !tt.d.ready() {
-				t.Skipf("the CPU has no %s, so the kernel pairs of the table cannot run here", tt.d.name)
-			}
-			if tt.d.small == nil {
-				t.Skipf("the %s target builds its kernels with an add, a mask and a masked XOR and holds no kernel of the table family, so the table has no pairs", tt.d.name)
-			}
-			rnd := &xorshift{state: 0x0DD2EA7159C1B3F7}
-			// kept is the count of inputs of every row that keep their coefficients. The coefficients of
-			// the inputs from kept on are zero for every output, which empties the tail of the groups of
-			// inputs out of the plan.
-			for _, kept := range []int{10, 0} {
-				for _, writes := range []bool{true, false} {
-					coefs := rnd.bytes(data * parity)
-					for o := 0; o < parity; o++ {
-						for j := kept; j < data; j++ {
-							coefs[o*data+j] = 0
-						}
+	forEachGf256Table(t, func(t *testing.T, tt gf256TestTable) {
+		if tt.d.small == nil {
+			t.Skipf("the %s target builds its kernels with an add, a mask and a masked XOR and holds no kernel of the table family, so the table has no pairs", tt.d.name)
+		}
+		rnd := &xorshift{state: 0x0DD2EA7159C1B3F7}
+		// kept is the count of inputs of every row that keep their coefficients. The coefficients of
+		// the inputs from kept on are zero for every output, which empties the tail of the groups of
+		// inputs out of the plan.
+		for _, kept := range []int{10, 0} {
+			for _, writes := range []bool{true, false} {
+				coefs := rnd.bytes(data * parity)
+				for o := 0; o < parity; o++ {
+					for j := kept; j < data; j++ {
+						coefs[o*data+j] = 0
 					}
-					rows := make(matrix, parity)
-					for o := range rows {
-						rows[o] = coefs[o*data : o*data+data]
-					}
-					p := gf256PlanOfGroups(tt.d, rows, data, parity, coefs, writes)
-					if p == nil {
-						t.Fatalf("%dx%d with %d coefficients of every row zero has no plan",
-							data, parity, data-kept)
-					}
-					// The group of inputs at the head of an output group runs no kernel either once
-					// every coefficient is zero. A coding that keeps what its outputs hold adds
-					// nothing to them.
-					want := 1
-					if kept == 0 && !writes {
-						want = 0
-					}
-					if len(p.parts) != want {
-						t.Fatalf("%dx%d with %d coefficients of every row zero and the outputs %s runs %d kernel calls, want %d",
-							data, parity, data-kept, formOfClear(writes), len(p.parts), want)
-					}
-					coder := func(coefs []byte, inputs, outputs [][]byte, start, stop int, clear bool) {
-						// A range below one whole iteration of the plan goes to the portable kernel, as
-						// it does in the coding call of an encoder.
-						if !p.code(inputs, outputs, start, stop) {
-							tableKernel{}.code(coefs, inputs, outputs, start, stop, clear)
-						}
-					}
-					gf256CheckCoding(t, fmt.Sprintf("%dx%d of %d inputs", data, parity, kept),
-						data, parity, p.bytes, coder, coefs, writes, rnd)
 				}
+				pairs := &gf256Dispatch{small: tt.d.small, nibble: tt.d.nibble}
+				p := gf256CallPlanOf([]*gf256Dispatch{pairs}, data, parity, coefs, writes)
+				if p == nil {
+					t.Fatalf("%dx%d with %d coefficients of every row zero has no plan",
+						data, parity, data-kept)
+				}
+				// The group of inputs at the head of an output group runs no kernel either once
+				// every coefficient is zero. A coding that keeps what its outputs hold adds
+				// nothing to them.
+				want := 1
+				if kept == 0 && !writes {
+					want = 0
+				}
+				if len(p.parts) != want {
+					t.Fatalf("%dx%d with %d coefficients of every row zero and the outputs %s runs %d kernel calls, want %d",
+						data, parity, data-kept, formOfClear(writes), len(p.parts), want)
+				}
+				coder := func(_ []byte, inputs, outputs [][]byte, start, stop int, _ bool) {
+					if !p.code(inputs, outputs, start, stop) {
+						t.Fatalf("the plan of %dx%d refuses a call of its own shape", data, parity)
+					}
+				}
+				gf256CheckCoding(t, fmt.Sprintf("%dx%d of %d inputs", data, parity, kept),
+					data, parity, p.bytes, coder, coefs, writes, rnd)
 			}
-		})
-	}
+		}
+	})
 }
 
 // formOfClear is how an output is treated by a coding call, for a failure message.
@@ -336,27 +352,79 @@ func formOfClear(clear bool) string {
 
 // gf256RowCoefs returns the coefficient rows a test codes with and the same rows flat and row-major as a
 // kernel takes them.
-func gf256RowCoefs(t *testing.T, r *gf256Row, rnd *xorshift) (rows [][]byte, coefs []byte) {
+func gf256RowCoefs(t *testing.T, r *gf256Row, rnd *xorshift) []byte {
 	t.Helper()
-	if r.cbit {
-		rows = gf256CbitTable(r.inputs, r.outputs)
-		if rows == nil {
-			t.Fatalf("%s is a coefficient-bit row of a shape the generated files hold no table for", r.name)
+	if !r.cbit {
+		return rnd.bytes(r.inputs * r.outputs)
+	}
+	coefs := slices.Concat(gf256CbitTable(r.inputs, r.outputs)...)
+	if len(coefs) != r.inputs*r.outputs {
+		t.Fatalf("%s is a coefficient-bit row, and the generated files hold %d coefficients of its shape",
+			r.name, len(coefs))
+	}
+	return coefs
+}
+
+// TestGf256ArgumentHoldsEveryCoefficient checks the coefficient argument of the kernels of every table. The
+// place of a coefficient holds what multiplies by it, in the form the table names. A word of the affine
+// transform gives the product of every byte. A nibble block gives the product of either nibble of a byte in
+// every 16 bytes of its half. The argument covers one corner of a wider matrix, as a grouped coding asks.
+func TestGf256ArgumentHoldsEveryCoefficient(t *testing.T) {
+	const stride, rows, inFrom, inputs, outFrom, outputs = 7, 5, 2, 4, 1, 3
+	coefs := make([]byte, stride*rows)
+	for first := 0; first < 256; first += len(coefs) {
+		for i := range coefs {
+			coefs[i] = byte(first + i)
 		}
-	} else {
-		rows = make([][]byte, r.outputs)
-		for i := range rows {
-			rows[i] = rnd.bytes(r.inputs)
+		for i := range gf256Dispatches {
+			d := &gf256Dispatches[i]
+			arg := gf256Argument(d, coefs, stride, inFrom, inputs, outFrom, outputs)
+			words := len(arg) / (inputs * outputs)
+			for o := range outputs {
+				for in := range inputs {
+					coef := coefs[(outFrom+o)*stride+inFrom+in]
+					place := arg[(in*outputs+o)*words:][:words]
+					for b := range 256 {
+						if got, want := gf256PlaceProduct(d, place, byte(b)), mulTable[coef][b]; got != want {
+							t.Fatalf("%s: the place of %#x multiplies %#x to %#x, want %#x", d.name, coef, b, got, want)
+						}
+					}
+				}
+			}
 		}
 	}
-	coefs = make([]byte, 0, r.inputs*r.outputs)
-	for _, row := range rows {
-		if len(row) != r.inputs {
-			t.Fatalf("a coefficient row of %s holds %d of the %d inputs of the shape", r.name, len(row), r.inputs)
-		}
-		coefs = append(coefs, row...)
+}
+
+// gf256PlaceProduct multiplies b by the coefficient whose place of the argument of a table is place. In a nibble
+// block it looks each nibble up in every copy of its table, and it answers zero where two copies differ.
+func gf256PlaceProduct(d *gf256Dispatch, place []gf256Matrix, b byte) byte {
+	if d.nibble == 0 {
+		return gf256AffineApply(place[0], b)
 	}
-	return rows, coefs
+	block := make([]byte, 0, 2*d.nibble)
+	for _, word := range place {
+		block = binary.LittleEndian.AppendUint64(block, word)
+	}
+	low, high := block[:d.nibble], block[d.nibble:]
+	for copyOf := 16; copyOf < d.nibble; copyOf += 16 {
+		if !bytes.Equal(low[:16], low[copyOf:copyOf+16]) || !bytes.Equal(high[:16], high[copyOf:copyOf+16]) {
+			return 0
+		}
+	}
+	return low[b&15] ^ high[b>>4]
+}
+
+// gf256AffineApply is the affine transform a GFNI kernel runs. Bit k of the product is the parity of
+// the input ANDed with the byte of the word that holds the input bits of output bit k. That byte sits
+// k places from the high end of the word.
+func gf256AffineApply(word gf256Matrix, b byte) byte {
+	var out byte
+	for k := range 8 {
+		if bits.OnesCount8(byte(word>>(8*(7-k)))&b)&1 != 0 {
+			out |= 1 << k
+		}
+	}
+	return out
 }
 
 // TestGf256ForcedTablesEncodeThePortableBytes builds an encoder of each table of the list on this
@@ -367,38 +435,31 @@ func gf256RowCoefs(t *testing.T, r *gf256Row, rnd *xorshift) (rows [][]byte, coe
 func TestGf256ForcedTablesEncodeThePortableBytes(t *testing.T) {
 	shapes := [][2]int{{12, 4}, {8, 4}, {4, 4}, {2, 1}, {7, 4}}
 	rnd := &xorshift{state: 0x0BADC0DE5EED1234}
-	for _, tt := range gf256TestTables() {
+	forEachGf256Table(t, func(t *testing.T, tt gf256TestTable) {
 		d := tt.d
-		t.Run(d.name, func(t *testing.T) {
-			if !d.ready() {
-				t.Skipf("the CPU has no %s, so the encoder of the table cannot run here", d.name)
-			}
-			gf256Pinned = tt.pin
-			defer func() { gf256Pinned = gf256PinAuto }()
-			for _, sp := range shapes {
-				for _, goroutines := range []int{1, 4} {
-					// A shard size that is not a whole count of iterations of any row. Every case therefore
-					// leaves bytes for the tail of the row or for the portable kernel.
-					size := 4096 + 5
-					rs := mustNew(t, sp[0], sp[1], WithMaxGoroutines(goroutines))
-					shards := block(sp[0], sp[1], size, rnd)
-					if err := rs.Encode(shards); err != nil {
-						t.Fatalf("%dx%d with %d goroutines: encode: %v", sp[0], sp[1], goroutines, err)
-					}
-					concrete := codecOf(t, rs)
-					want := portableParity(concrete, shards)
-					for o := 0; o < sp[1]; o++ {
-						if !bytes.Equal(shards[sp[0]+o], want[o]) {
-							t.Fatalf("%dx%d with %d goroutines: parity shard %d differs from the portable kernel at byte %d (kernel %s)",
-								sp[0], sp[1], goroutines, o,
-								firstDiff(shards[sp[0]+o], want[o]), concrete.KernelName())
-						}
-					}
-					t.Logf("%s: %dx%d encoded by %s with %d goroutines", d.name, sp[0], sp[1], concrete.KernelName(), goroutines)
+		for _, sp := range shapes {
+			for _, goroutines := range []int{1, 4} {
+				// A shard size that is not a whole count of iterations of any row. Every case therefore
+				// leaves bytes for the tail of the row or for the portable kernel.
+				size := 4096 + 5
+				rs := mustNew(t, sp[0], sp[1], WithMaxGoroutines(goroutines))
+				shards := block(sp[0], sp[1], size, rnd)
+				if err := rs.Encode(shards); err != nil {
+					t.Fatalf("%dx%d with %d goroutines: encode: %v", sp[0], sp[1], goroutines, err)
 				}
+				concrete := codecOf(t, rs)
+				want := portableParity(concrete, shards)
+				for o := 0; o < sp[1]; o++ {
+					if !bytes.Equal(shards[sp[0]+o], want[o]) {
+						t.Fatalf("%dx%d with %d goroutines: parity shard %d differs from the portable kernel at byte %d (kernel %s)",
+							sp[0], sp[1], goroutines, o,
+							firstDiff(shards[sp[0]+o], want[o]), concrete.KernelName())
+					}
+				}
+				t.Logf("%s: %dx%d encoded by %s with %d goroutines", d.name, sp[0], sp[1], concrete.KernelName(), goroutines)
 			}
-		})
-	}
+		}
+	})
 }
 
 // TestGf256TablesPickTheRowOfTheShape builds an encoder of every shape a table covers and checks the
@@ -412,48 +473,41 @@ func TestGf256ForcedTablesEncodeThePortableBytes(t *testing.T) {
 // cannot reach. No shape of a table falls back to the portable kernel. A table without the kernels of
 // the table family reaches those of the table behind it.
 func TestGf256TablesPickTheRowOfTheShape(t *testing.T) {
-	for _, tt := range gf256TestTables() {
+	forEachGf256Table(t, func(t *testing.T, tt gf256TestTable) {
 		d := tt.d
-		t.Run(d.name, func(t *testing.T) {
-			if !d.ready() {
-				t.Skipf("the CPU has no %s, so New cannot run the rows of the table here", d.name)
+		for _, sp := range gf256TableShapes(d) {
+			// The default matrix of the shape is the parity that a coefficient-bit row holds, so
+			// that row is the kernel of the encoder.
+			cbit := gf256RowOfShape(d, sp, true)
+			if cbit != nil {
+				concrete := codecOf(t, mustNew(t, sp[0], sp[1]))
+				if !gf256FixedParity(concrete.parityCoefs, sp[0], sp[1]) {
+					t.Fatalf("%s is a coefficient-bit row of %dx%d and the default parity of the shape is not its matrix", cbit.name, sp[0], sp[1])
+				}
+				if concrete.KernelName() != cbit.name {
+					t.Fatalf("%dx%d with the default matrix runs %s, want %s", sp[0], sp[1], concrete.KernelName(), cbit.name)
+				}
 			}
-			gf256Pinned = tt.pin
-			defer func() { gf256Pinned = gf256PinAuto }()
-			for _, sp := range gf256TableShapes(d) {
-				// The default matrix of the shape is the parity that a coefficient-bit row holds, so
-				// that row is the kernel of the encoder.
-				cbit := gf256RowOfShape(d, sp, true)
-				if cbit != nil {
-					concrete := codecOf(t, mustNew(t, sp[0], sp[1]))
-					if !gf256FixedParity(concrete.parityCoefs, sp[0], sp[1]) {
-						t.Fatalf("%s is a coefficient-bit row of %dx%d and the default parity of the shape is not its matrix", cbit.name, sp[0], sp[1])
-					}
-					if concrete.KernelName() != cbit.name {
-						t.Fatalf("%dx%d with the default matrix runs %s, want %s", sp[0], sp[1], concrete.KernelName(), cbit.name)
-					}
-				}
-				// The Cauchy matrix is no default matrix, so the coefficient-bit rows are out. The
-				// kernel of the encoder is the table row of the shape of the first table, at or
-				// behind the pinned one, that holds such a row. Where no such table holds a row,
-				// the kernel is the name of the grouped coding of the shape. That name comes from
-				// the first of those tables that holds the kernel pairs covering the shape. This
-				// walk is what gf256KernelOf makes, so a table that answers another kernel of the
-				// shape fails here.
-				want := wantKernelOfShape(gf256Tables(0), sp)
-				if want == "" {
-					t.Fatalf("%dx%d: no table at or behind %s holds a row of the shape or the kernel pairs that cover it",
-						sp[0], sp[1], d.name)
-				}
-				concrete := codecOf(t, mustNew(t, sp[0], sp[1], WithCauchyMatrix()))
-				if concrete.KernelName() != want {
-					t.Fatalf("%dx%d with the Cauchy matrix runs %s, want %s", sp[0], sp[1], concrete.KernelName(), want)
-				}
-				t.Logf("%s: %dx%d runs %s with the default matrix and %s with the Cauchy matrix",
-					d.name, sp[0], sp[1], cbitNameOf(cbit), want)
+			// The Cauchy matrix is no default matrix, so the coefficient-bit rows are out. The
+			// kernel of the encoder is the table row of the shape of the first table, at or
+			// behind the pinned one, that holds such a row. Where no such table holds a row,
+			// the kernel is the name of the grouped coding of the shape. That name comes from
+			// the first of those tables that holds the kernel pairs covering the shape. This
+			// walk is what gf256KernelOf makes, so a table that answers another kernel of the
+			// shape fails here.
+			want := wantKernelOfShape(gf256Tables(0), sp)
+			if want == "" {
+				t.Fatalf("%dx%d: no table at or behind %s holds a row of the shape or the kernel pairs that cover it",
+					sp[0], sp[1], d.name)
 			}
-		})
-	}
+			concrete := codecOf(t, mustNew(t, sp[0], sp[1], WithCauchyMatrix()))
+			if concrete.KernelName() != want {
+				t.Fatalf("%dx%d with the Cauchy matrix runs %s, want %s", sp[0], sp[1], concrete.KernelName(), want)
+			}
+			t.Logf("%s: %dx%d runs %s with the default matrix and %s with the Cauchy matrix",
+				d.name, sp[0], sp[1], cbitNameOf(cbit), want)
+		}
+	})
 }
 
 // wantKernelOfShape returns the kernel an encoder of the shape sp with the Cauchy matrix runs. The
@@ -504,15 +558,7 @@ func gf256PairsCoverShape(d *gf256Dispatch, sp [2]int) bool {
 func gf256TableShapes(d *gf256Dispatch) [][2]int {
 	var shapes [][2]int
 	for _, r := range d.rows {
-		sp := [2]int{r.inputs, r.outputs}
-		found := false
-		for _, have := range shapes {
-			if have == sp {
-				found = true
-				break
-			}
-		}
-		if !found {
+		if sp := [2]int{r.inputs, r.outputs}; !slices.Contains(shapes, sp) {
 			shapes = append(shapes, sp)
 		}
 	}
@@ -607,11 +653,8 @@ func gf256CheckKernelNibble(t *testing.T, d *gf256Dispatch, targets []gf256Nibbl
 	if kernel == nil {
 		return
 	}
-	name := gf256KernelName(kernel)
-	prefix := name
-	if i := strings.IndexByte(prefix, '_'); i >= 0 {
-		prefix = prefix[:i]
-	}
+	name := gf256KernelFuncName(kernel)
+	prefix, _, _ := strings.Cut(name, "_")
 	for _, target := range targets {
 		if target.prefix == prefix {
 			if target.width != d.nibble {
@@ -623,4 +666,13 @@ func gf256CheckKernelNibble(t *testing.T, d *gf256Dispatch, targets []gf256Nibbl
 	}
 	t.Errorf("the %s table holds the %s %s, whose target %s names no nibble width of this architecture",
 		d.name, form, name, prefix)
+}
+
+// gf256Chosen returns the dispatch table at the head of the order of preference with the instruction sets of
+// off taken away, or nil where every call runs the portable kernel.
+func gf256Chosen(off isaMask) *gf256Dispatch {
+	if tables := gf256Tables(off); len(tables) > 0 {
+		return tables[0]
+	}
+	return nil
 }

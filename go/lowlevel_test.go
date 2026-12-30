@@ -3,38 +3,25 @@ package reedsolomon
 import (
 	"bytes"
 	"crypto/sha256"
-	"encoding/binary"
 	"testing"
 )
 
 // The records of the low level calls. Upstream wrote the file with the writer that sits in
-// testdata/lowlevel beside its file.
+// testdata/lowlevel beside its file. The cases and the calls are in lowlevel_shared_test.go, which the
+// writer compiles too.
 //
 // testdata/lowlevel/records.bin holds a record for every coefficient and every input length of the
 // record set, for GalMulSlice and GalMulSliceXor. A case starts from an out that is longer than its
 // in and filled with pseudo-random bytes. The file holds Inv of every element and the message of
 // every panic that a short out raises. The bytes a call reads are not in the file. refFill builds
-// them here and in the writer the same way. A record holds only the answer: the digest of the whole
+// them. A record holds only the answer: the digest of the whole
 // out of a case, next to the first bytes of that digest.
 //
 // The file lies under testdata of this directory, so no build of the package compiles anything
 // there. A copy of the package that travels without the file skips these tests.
 
-// refFile is the record file, relative to this directory, and refMagic the bytes that start it.
-const (
-	refFile  = "testdata/lowlevel/records.bin"
-	refMagic = "RSLLEAD1"
-)
-
-// The call kinds of the file, the count of them, the fill kind of the bytes a case leaves in out,
-// and the count of bytes a per-case digest keeps.
-const (
-	refMul     = 0
-	refXor     = 1
-	refKinds   = 2
-	refPattern = 7
-	refFine    = 3
-)
+// refFile is the record file, relative to this directory.
+const refFile = "testdata/lowlevel/records.bin"
 
 // TestLowLevelRecordsMatchUpstream replays every record of the file: the same input, the
 // same out before the call, the same call, and the same digest of what the call wrote.
@@ -43,11 +30,8 @@ const (
 // hold those products for one coefficient and one input length. The bytes of out past len(in) stay
 // the bytes the caller left there.
 func TestLowLevelRecordsMatchUpstream(t *testing.T) {
-	r := &recordCursor{name: refFile, data: readRecordFile(t, refFile, true)}
+	r := openRecordFile(t, refFile, refMagic, true)
 	var fails cappedFails
-	if r.literal(refMagic); r.err != nil {
-		t.Fatal(r.err)
-	}
 	kinds := r.u32()
 	coefs := r.u32()
 	lengths := make([]int, r.u32())
@@ -62,8 +46,8 @@ func TestLowLevelRecordsMatchUpstream(t *testing.T) {
 	var l LowLevel
 	coarse := make([][]byte, kinds*coefs)
 	cases := 0
-	for kind := 0; kind < kinds; kind++ {
-		for c := 0; c < int(coefs); c++ {
+	for kind := range kinds {
+		for c := range coefs {
 			h := sha256.New()
 			for _, n := range lengths {
 				got := refCase(&l, kind, c, n, tail)
@@ -76,8 +60,8 @@ func TestLowLevelRecordsMatchUpstream(t *testing.T) {
 				cases++
 			}
 			one := h.Sum(nil)
-			coarse[kind*int(coefs)+c] = one
-			if want := r.take(sha256.Size); !bytes.Equal(want, one) {
+			coarse[kind*coefs+c] = one
+			if want := r.digest(); !bytes.Equal(want, one) {
 				fails.errorf(t, "kind %d, coefficient %d: the calls wrote %x in all, the record holds %x",
 					kind, c, one, want)
 			}
@@ -91,9 +75,9 @@ func TestLowLevelRecordsMatchUpstream(t *testing.T) {
 		optCoefs[i] = r.u32()
 	}
 	var opts LowLevel
-	opts.WithOptions(WithMaxGoroutines(3), WithCauchyMatrix(), WithAutoGoroutines(65536))
+	opts.WithOptions(refOptions()...)
 	optCases := 0
-	for kind := 0; kind < kinds; kind++ {
+	for kind := range kinds {
 		for _, c := range optCoefs {
 			h := sha256.New()
 			for _, n := range lengths {
@@ -101,11 +85,11 @@ func TestLowLevelRecordsMatchUpstream(t *testing.T) {
 				optCases++
 			}
 			one := h.Sum(nil)
-			if plain := coarse[kind*int(coefs)+c]; !bytes.Equal(plain, one) {
+			if plain := coarse[kind*coefs+c]; !bytes.Equal(plain, one) {
 				fails.errorf(t, "kind %d, coefficient %d: the options changed the bytes the calls wrote: "+
 					"%x, %x", kind, c, plain, one)
 			}
-			if want := r.take(sha256.Size); !bytes.Equal(want, one) {
+			if want := r.digest(); !bytes.Equal(want, one) {
 				fails.errorf(t, "kind %d, coefficient %d: the calls with options wrote %x, the record "+
 					"holds %x", kind, c, one, want)
 			}
@@ -147,12 +131,10 @@ func TestLowLevelRecordsMatchUpstream(t *testing.T) {
 				kind, inLen, outLen, got, want)
 		}
 	}
-	if r.err != nil {
-		t.Fatalf("the record file is shorter than its layout: %v", r.err)
-	}
+	r.finish(t)
 	t.Logf("records replayed: %d digest cases, %d cases with options, %d cases of whole bytes, "+
 		"256 inverses, %d panics", cases, optCases, corners, panics)
-	t.Logf("kernel: %s", lowLevelKernelName())
+	t.Logf("kernel: %s", LowLevel{}.KernelName())
 }
 
 // TestLowLevelTableLoopsMatchTheFieldTable checks the portable loops of lowlevel.go against the
@@ -166,7 +148,7 @@ func TestLowLevelTableLoopsMatchTheFieldTable(t *testing.T) {
 	for c := 0; c < 256; c++ {
 		for n := 0; n <= 200; n++ {
 			in := make([]byte, n)
-			refFill(in, refMul, c, n)
+			refFill(in, refKindMul, c, n)
 			want := make([]byte, n)
 			for i := range in {
 				want[i] = fieldMultiply(byte(c), in[i])
@@ -204,7 +186,7 @@ func TestLowLevelXorIntoEmptyBytesWritesThePlainProduct(t *testing.T) {
 	for c := 0; c < 256; c++ {
 		for _, n := range []int{0, 1, 7, 8, 9, 31, 32, 33, 63, 64, 65, 127, 128, 129, 130, 4096} {
 			in := make([]byte, n)
-			refFill(in, refMul, c, n)
+			refFill(in, refKindMul, c, n)
 			plain := make([]byte, n)
 			xored := make([]byte, n)
 			l.GalMulSlice(byte(c), in, plain)
@@ -246,7 +228,7 @@ func TestLowLevelWritesNoBytePastTheInput(t *testing.T) {
 		for c := 0; c < 256; c += 7 {
 			for _, tail := range []int{0, 1, 63, margin} {
 				in := make([]byte, n)
-				refFill(in, refMul, c, n)
+				refFill(in, refKindMul, c, n)
 				keep := append([]byte(nil), buf...)
 				// out is a window of buf, so that the bytes on both sides of it are checked too.
 				out := buf[margin : margin+n+tail]
@@ -307,7 +289,7 @@ func TestLowLevelEmptyInputWritesNothing(t *testing.T) {
 func TestLowLevelCallsAllocateNothing(t *testing.T) {
 	const size = 4096
 	in := make([]byte, size)
-	refFill(in, refMul, 9, size)
+	refFill(in, refKindMul, 9, size)
 	out := make([]byte, size)
 	var l LowLevel
 	l.GalMulSlice(9, in, out)
@@ -352,67 +334,15 @@ func TestLowLevelShortOutPanics(t *testing.T) {
 	buf := make([]byte, 64)
 	in := make([]byte, 40)
 	var l LowLevel
-	got := refCallPanic(&l, refMul, 3, in, buf[:30])
+	got := refCallPanic(&l, refKindMul, 3, in, buf[:30])
 	if want := "reedsolomon: GalMulSlice: len(out)=30, must be >= len(in)=40"; got != want {
 		t.Errorf("GalMulSlice reported %q, expected %q", got, want)
 	}
-	got = refCallPanic(&l, refXor, 3, in, buf[:30])
+	got = refCallPanic(&l, refKindXor, 3, in, buf[:30])
 	if want := "reedsolomon: GalMulSliceXor: len(out)=30, must be >= len(in)=40"; got != want {
 		t.Errorf("GalMulSliceXor reported %q, expected %q", got, want)
 	}
 	// The same memory with its full length has the room the calls need, and no panic follows.
 	l.GalMulSlice(3, in, buf)
 	l.GalMulSliceXor(3, in, buf)
-}
-
-// refCase returns the bytes out holds after the call of kind with coefficient c over an in of n
-// bytes. The out of the case is longer than its in by tail bytes and holds pseudo-random bytes
-// before the call.
-func refCase(l *LowLevel, kind, c, n, tail int) []byte {
-	in := make([]byte, n)
-	refFill(in, kind, c, n)
-	out := make([]byte, n+tail)
-	refFill(out, refPattern, c, n)
-	refCall(l, kind, byte(c), in, out)
-	return out
-}
-
-// refCall runs the low level call of kind.
-func refCall(l *LowLevel, kind int, c byte, in, out []byte) {
-	if kind == refMul {
-		l.GalMulSlice(c, in, out)
-		return
-	}
-	l.GalMulSliceXor(c, in, out)
-}
-
-// refCallPanic runs the low level call of kind and returns the message of the panic that it raises,
-// or an empty string where the call returned.
-func refCallPanic(l *LowLevel, kind int, c byte, in, out []byte) string {
-	return panicMessage(func() { refCall(l, kind, c, in, out) })
-}
-
-// refPanic returns the message of the panic that the call of kind raises with an in of inLen bytes
-// and an out of outLen bytes.
-func refPanic(l *LowLevel, kind, c, inLen, outLen int) string {
-	in := make([]byte, inLen)
-	refFill(in, kind, c, inLen)
-	out := make([]byte, outLen)
-	refFill(out, refPattern, c, inLen)
-	return refCallPanic(l, kind, byte(c), in, out)
-}
-
-// refFill fills dst with the pseudo-random bytes of the case named by kind, c and n, one SHA-256
-// block per 32 bytes of dst. The writer of the record file fills the same way. The file therefore
-// carries no input bytes.
-func refFill(dst []byte, kind, c, n int) {
-	var blk [20]byte
-	binary.LittleEndian.PutUint32(blk[0:], uint32(kind))
-	binary.LittleEndian.PutUint32(blk[4:], uint32(c))
-	binary.LittleEndian.PutUint32(blk[8:], uint32(n))
-	for block := 0; len(dst) > 0; block++ {
-		binary.LittleEndian.PutUint32(blk[16:], uint32(block))
-		sum := sha256.Sum256(blk[:])
-		dst = dst[copy(dst, sum[:]):]
-	}
 }

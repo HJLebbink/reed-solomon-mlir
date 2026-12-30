@@ -6,7 +6,7 @@ import "encoding/binary"
 // through.
 //
 // A codec needs the binary XOR of two buffers in three kinds of place. An update merges a difference
-// into a shard at [reedSolomon.updateRange]. A rebuild that joins two partial decodings adds one into
+// into a shard at [codingCall.run]. A rebuild that joins two partial decodings adds one into
 // the other at [reedSolomon.mergeDecoded]. The transforms of the two Leopard codecs need the XOR twice
 // over. A butterfly layer leaves the sum of a pair in one of the two buffers, and a layer writes the
 // sum of two buffers into a third one.

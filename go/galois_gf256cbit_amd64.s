@@ -4,7 +4,7 @@
 
 #include "textflag.h"
 
-// llc wrote the machine code below for the kernel mulGFNI_7x4_64_cbit_u2 of gfni512.mlir.
+// llc wrote the machine code below for the kernel mulGFNI_7x4_64_cbit_u2 of the target gfni512.
 // The machine code holds 959 bytes and the constant pool holds 9 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -371,7 +371,7 @@ TEXT ·mulGFNI_7x4_64_cbit_u2(SB), $192-88
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel mulGFNI_9x4_64_cbit_u2 of gfni512.mlir.
+// llc wrote the machine code below for the kernel mulGFNI_9x4_64_cbit_u2 of the target gfni512.
 // The machine code holds 1152 bytes and the constant pool holds 56 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -804,7 +804,7 @@ TEXT ·mulGFNI_9x4_64_cbit_u2(SB), $208-88
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel mulGFNI_10x4_64_cbit_u2 of gfni512.mlir.
+// llc wrote the machine code below for the kernel mulGFNI_10x4_64_cbit_u2 of the target gfni512.
 // The machine code holds 1278 bytes and the constant pool holds 18 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -1279,7 +1279,7 @@ TEXT ·mulGFNI_10x4_64_cbit_u2(SB), $208-88
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel mulGFNI_11x4_64_cbit_u2 of gfni512.mlir.
+// llc wrote the machine code below for the kernel mulGFNI_11x4_64_cbit_u2 of the target gfni512.
 // The machine code holds 1379 bytes and the constant pool holds 21 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -1801,7 +1801,7 @@ TEXT ·mulGFNI_11x4_64_cbit_u2(SB), $256-88
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel mulGFNI_11x4_64_cbit_tail of gfni512.mlir.
+// llc wrote the machine code below for the kernel mulGFNI_11x4_64_cbit_tail of the target gfni512.
 // The machine code holds 910 bytes and the constant pool holds 18 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -2187,7 +2187,7 @@ TEXT ·mulGFNI_11x4_64_cbit_tail(SB), $272-88
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel mulGFNI_12x4_64_cbit145_u2 of gfni512.mlir.
+// llc wrote the machine code below for the kernel mulGFNI_12x4_64_cbit145_u2 of the target gfni512.
 // The machine code holds 1485 bytes and the constant pool holds 19 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -2760,7 +2760,7 @@ TEXT ·mulGFNI_12x4_64_cbit145_u2(SB), $272-88
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel mulGFNI_12x4_64_cbit145_tail of gfni512.mlir.
+// llc wrote the machine code below for the kernel mulGFNI_12x4_64_cbit145_tail of the target gfni512.
 // The machine code holds 971 bytes and the constant pool holds 21 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -3170,7 +3170,7 @@ TEXT ·mulGFNI_12x4_64_cbit145_tail(SB), $288-88
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel mulGFNI_14x2_64_cbit_u2 of gfni512.mlir.
+// llc wrote the machine code below for the kernel mulGFNI_14x2_64_cbit_u2 of the target gfni512.
 // The machine code holds 939 bytes and the constant pool holds 13 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -3517,7 +3517,7 @@ TEXT ·mulGFNI_14x2_64_cbit_u2(SB), $288-88
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel mulGFNI256_12x4_32_cbit_u2 of gfni256.mlir.
+// llc wrote the machine code below for the kernel mulGFNI256_12x4_32_cbit_u2 of the target gfni256.
 // The machine code holds 1747 bytes and the constant pool holds 13 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -4090,7 +4090,7 @@ TEXT ·mulGFNI256_12x4_32_cbit_u2(SB), $640-88
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel mulAvx2_12x4_cbit_u4 of avx2.mlir.
+// llc wrote the machine code below for the kernel mulAvx2_12x4_cbit_u4 of the target avx2.
 // The machine code holds 4273 bytes and the constant pool holds 7 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -5352,7 +5352,7 @@ TEXT ·mulAvx2_12x4_cbit_u4(SB), $768-88
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel mulAvx2_3x3_cbit2_u4 of avx2.mlir.
+// llc wrote the machine code below for the kernel mulAvx2_3x3_cbit2_u4 of the target avx2.
 // The machine code holds 567 bytes and the constant pool holds 5 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -5546,7 +5546,7 @@ TEXT ·mulAvx2_3x3_cbit2_u4(SB), $128-88
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel mulAvx2_5x3_cbit2_u1 of avx2.mlir.
+// llc wrote the machine code below for the kernel mulAvx2_5x3_cbit2_u1 of the target avx2.
 // The machine code holds 282 bytes and the constant pool holds 6 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -5663,7 +5663,7 @@ TEXT ·mulAvx2_5x3_cbit2_u1(SB), $160-88
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel mulAvx2_6x2_cbit2_u2 of avx2.mlir.
+// llc wrote the machine code below for the kernel mulAvx2_6x2_cbit2_u2 of the target avx2.
 // The machine code holds 396 bytes and the constant pool holds 4 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -5810,7 +5810,7 @@ TEXT ·mulAvx2_6x2_cbit2_u2(SB), $160-88
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel mulAvx2_6x3_cbit2_u4 of avx2.mlir.
+// llc wrote the machine code below for the kernel mulAvx2_6x3_cbit2_u4 of the target avx2.
 // The machine code holds 1458 bytes and the constant pool holds 6 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -6337,7 +6337,7 @@ TEXT ·mulAvx2_6x3_cbit2_u4(SB), $176-88
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel mulAvx2_7x2_cbit2_u4 of avx2.mlir.
+// llc wrote the machine code below for the kernel mulAvx2_7x2_cbit2_u4 of the target avx2.
 // The machine code holds 1107 bytes and the constant pool holds 5 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -6682,7 +6682,7 @@ TEXT ·mulAvx2_7x2_cbit2_u4(SB), $176-88
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel mulAvx512BW_12x4_cbit_u2 of avx512bw.mlir.
+// llc wrote the machine code below for the kernel mulAvx512BW_12x4_cbit_u2 of the target avx512bw.
 // The machine code holds 2279 bytes and the constant pool holds 5 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -7494,7 +7494,7 @@ TEXT ·mulAvx512BW_12x4_cbit_u2(SB), $256-88
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel mulAvx512BW_12x4_cbit_tail of avx512bw.mlir.
+// llc wrote the machine code below for the kernel mulAvx512BW_12x4_cbit_tail of the target avx512bw.
 // The machine code holds 1372 bytes and the constant pool holds 4 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.

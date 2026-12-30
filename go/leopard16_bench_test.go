@@ -13,7 +13,7 @@ package reedsolomon
 // told to run. The codec is built through New, the way a caller builds it.
 
 import (
-	"strconv"
+	"fmt"
 	"testing"
 )
 
@@ -44,70 +44,52 @@ var leo16BenchWays = []struct {
 	{name: "avx2", opts: []Option{WithGFNI(false), WithAVXGFNI(false)}},
 }
 
-// BenchmarkLeopard16Encode measures the encode of a whole block.
-func BenchmarkLeopard16Encode(b *testing.B) {
+// benchmarkLeopard16 runs loop once per shape, shard size and way of multiplying, on a codec that New
+// builds under the options of the way. New is the way a caller asks for the field and for the
+// instruction sets the codec may run.
+func benchmarkLeopard16(b *testing.B, loop func(b *testing.B, enc Encoder, data, parity, size int)) {
 	for _, shape := range leo16BenchShapes {
 		for _, size := range shape.sizes {
 			for _, way := range leo16BenchWays {
-				name := leo16BenchName(shape.data, shape.parity, size) + "/" + way.name
-				b.Run(name, func(b *testing.B) {
-					enc := leo16BenchCodec(b, shape.data, shape.parity, way.opts)
-					data := leo16Data(shape.data, shape.parity, size)
-					b.ReportAllocs()
-					b.SetBytes(int64(shape.data * size))
-					b.ResetTimer()
-					for range b.N {
-						if err := enc.Encode(data); err != nil {
-							b.Fatalf("Encode: %v", err)
-						}
-					}
+				b.Run(fmt.Sprintf("%dx%d@%dB/%s", shape.data, shape.parity, size, way.name), func(b *testing.B) {
+					opts := append([]Option{WithLeopardGF16(true)}, way.opts...)
+					loop(b, mustNew(b, shape.data, shape.parity, opts...), shape.data, shape.parity, size)
 				})
 			}
 		}
 	}
+}
+
+// BenchmarkLeopard16Encode measures the encode of a whole block.
+func BenchmarkLeopard16Encode(b *testing.B) {
+	benchmarkLeopard16(b, func(b *testing.B, enc Encoder, data, parity, size int) {
+		shards := leo16Data(data, parity, size)
+		b.ReportAllocs()
+		b.SetBytes(int64(data * size))
+		b.ResetTimer()
+		for range b.N {
+			if err := enc.Encode(shards); err != nil {
+				b.Fatalf("Encode: %v", err)
+			}
+		}
+	})
 }
 
 // BenchmarkLeopard16Reconstruct measures the rebuild of the shards a block lost. The block starts
-// whole, the lost shards are dropped before every call, and the shard list is the list a caller that
-// knows which shards went missing hands over.
+// whole, and the lost shards are dropped before every call. The shards the call rebuilds are spread over
+// the block and are as many as there is parity for. That is the most a block can lose and still be
+// recoverable.
 func BenchmarkLeopard16Reconstruct(b *testing.B) {
-	for _, shape := range leo16BenchShapes {
-		for _, size := range shape.sizes {
-			for _, way := range leo16BenchWays {
-				name := leo16BenchName(shape.data, shape.parity, size) + "/" + way.name
-				b.Run(name, func(b *testing.B) {
-					enc := leo16BenchCodec(b, shape.data, shape.parity, way.opts)
-					block := leo16Data(shape.data, shape.parity, size)
-					if err := enc.Encode(block); err != nil {
-						b.Fatalf("Encode: %v", err)
-					}
-					// The shards the call rebuilds are spread over the block and are as many as there
-					// is parity for. That is the most a block can lose and still be recoverable.
-					lost := make([]int, shape.parity)
-					for i := range lost {
-						lost[i] = i * (shape.data + shape.parity) / shape.parity % (shape.data + shape.parity)
-					}
-					b.SetBytes(int64(len(lost) * size))
-					benchmarkRebuildLoop(b, enc, block, lost)
-				})
-			}
+	benchmarkLeopard16(b, func(b *testing.B, enc Encoder, data, parity, size int) {
+		block := leo16Data(data, parity, size)
+		if err := enc.Encode(block); err != nil {
+			b.Fatalf("Encode: %v", err)
 		}
-	}
-}
-
-// leo16BenchCodec answers the codec of GF(2^16) of the shape that New answers a caller under opts.
-// New is the way a caller asks for the field and for the instruction sets the codec of the caller may
-// run.
-func leo16BenchCodec(b *testing.B, data, parity int, opts []Option) Encoder {
-	b.Helper()
-	enc, err := New(data, parity, append([]Option{WithLeopardGF16(true)}, opts...)...)
-	if err != nil {
-		b.Fatalf("New(%d, %d): %v", data, parity, err)
-	}
-	return enc
-}
-
-// leo16BenchName names one case of the benchmarks: the shape and the shard size.
-func leo16BenchName(data, parity, size int) string {
-	return strconv.Itoa(data) + "x" + strconv.Itoa(parity) + "@" + strconv.Itoa(size) + "B"
+		lost := make([]int, parity)
+		for i := range lost {
+			lost[i] = i * (data + parity) / parity
+		}
+		b.SetBytes(int64(len(lost) * size))
+		benchmarkRebuildLoop(b, enc, block, lost)
+	})
 }

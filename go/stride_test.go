@@ -14,7 +14,7 @@ import (
 
 // layoutSizes are the shard sizes the allocation tests run at. The list holds sizes below the smallest
 // one that is padded apart, multiples of the page size, and sizes that 64 does not divide.
-var layoutSizes = []int{0, 1, 63, 64, 65, 4096, 8192, 16000, 16384, 16448, 65535, 65536}
+var layoutSizes = []int{0, 1, 63, 64, 65, 1000, 4096, 4160, 8192, 16000, 16384, 16448, 65535, 65536}
 
 // layoutCounts are the shard counts the allocation tests run at.
 var layoutCounts = []int{1, 2, 4, 12}
@@ -44,9 +44,11 @@ func TestAllocAlignedLaysTheShardsOfABlockApart(t *testing.T) {
 			})
 		}
 	}
+	// The method of the codec gives the layout of the package function, one shard per shard of the shape.
+	checkShardBlock(t, mustNew(t, 6, 2).(Extensions).AllocAligned(100), 8, 100, strideOfBlock(8, 100))
 }
 
-// TestAllocAlignedGapLaysTheShardsApart checks the same block at a padding the caller of allocAlignedGap
+// TestAllocAlignedGapLaysTheShardsApart checks the same block at a padding the caller of cutBlock
 // chose, including the paddings AllocAligned itself never picks. The invariant it guards is that the
 // builder lays out any padding of whole cache lines the same way the rule does. Every start is aligned
 // where the build aligns, and every capacity ends before the next shard.
@@ -55,7 +57,7 @@ func TestAllocAlignedGapLaysTheShardsApart(t *testing.T) {
 	for _, each := range []int{64, 16384, 16448, 65536} {
 		for _, gap := range []int{0, 64, 128, pageSize, shardPad} {
 			t.Run(fmt.Sprintf("%dx%d/gap%d", shards, each, gap), func(t *testing.T) {
-				checkShardBlock(t, allocAlignedGap(shards, each, gap), shards, each,
+				checkShardBlock(t, cutBlock(shards, each, alignUp(each, alignEach)+gap), shards, each,
 					(each+alignStart-1)/alignStart*alignStart+gap)
 			})
 		}

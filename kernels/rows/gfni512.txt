@@ -1,0 +1,99 @@
+# AVX-512 with GFNI. rust/xtask/src/rows.rs explains the lines.
+
+7x4 cbit_u2
+9x4 cbit_u2
+10x4 cbit_u2
+11x4 cbit_u2 tail
+12x4 cbit145_u2 tail
+14x2 cbit_u2
+# The table kernels. A shape with a coefficient-bit row has a table row too, because a rebuild brings a
+# matrix of its own.
+4x4 u1h tail
+5x4 u2l
+6x4 u2l
+7x4 u2h
+8x4 u2h
+9x4 u2h
+10x4 u2l
+11x4 u2l tail
+12x4 u2l tail
+12x1 u2h xor
+12x2 u2h xor
+12x3 u2l xor
+11x1 u2h
+11x2 u2h
+# Without this row, a rebuild of 14x2 would run two calls of the pairs, which take at most 10 inputs.
+14x2 u2h
+11x3 u2l
+13x3 u2h
+11x5 u2l_znver4
+2x2 u1h
+3x3 u1h
+4x2 u2l
+5x5 u2h
+7x3 u2l
+8x8 u2l
+9x1 u1h
+10x6 u2l
+10x10 u2l
+2x1 u2l
+3x1 u2l
+4x1 u1h
+6x1 u1h
+7x1 u1h
+8x1 u1h
+10x1 u1h
+1x2 u2l
+3x2 u2l
+5x2 u2l
+6x2 u2l
+7x2 u1h
+8x2 u1h
+9x2 u2l
+10x2 u2l
+1x3 u1h
+4x3 u2l
+6x3 u2l
+8x3 u2l
+9x3 u1h
+10x3 u2l
+1x4 u1h
+2x4 u1l
+3x4 u2l
+3x5 u1h
+4x5 u2l
+6x5 u2l
+7x5 u2l
+8x5 u2l
+9x5 u2l
+10x5 u2h
+1x9 u1h
+1x10 u1h
+2x6 u1h
+2x8 u2l
+2x9 u2l
+2x10 u1h
+3x6 u1h
+4x6 u2l
+4x7 u2l
+4x8 u2l
+5x6 u2l
+5x7 u2l
+5x8 u2l
+6x6 u2l
+6x7 u2l
+6x8 u2l
+7x6 u2l
+7x7 u2l
+8x6 u2l
+8x7 u2l
+8x9 u2l
+8x10 u2l
+9x6 u2l
+9x7 u2l_znver4
+10x7 u2l
+10x8 u2l
+10x9 u2l
+# Pairs that run another setting than the row of their shape.
+pair 10x3 u1h
+pair 10x4 u1h

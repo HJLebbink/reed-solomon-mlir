@@ -1,9 +1,11 @@
-//! A Reed-Solomon erasure codec that writes the bytes of the Go package
-//! `github.com/klauspost/reedsolomon`.
+//! Fast Reed-Solomon erasure coding, with SIMD kernels for x86-64 and arm64.
 //!
 //! A codec cuts a block into data shards and adds parity shards. Any shards of the block, as many as it has
-//! data shards, give the whole block back. A reader written in Rust can therefore decode an object that
-//! MinIO encoded with the Go package. The tests compare the crate with records that the Go package wrote.
+//! data shards, give the whole block back.
+//!
+//! The shards hold the same bytes as those of the Go package `github.com/klauspost/reedsolomon`. A reader
+//! written in Rust can therefore decode an object that MinIO encoded with that package. The tests compare the
+//! crate with records that the package wrote.
 //!
 //! - [`ReedSolomon`] codes shards in memory, and [`StreamEncoder`] codes shards behind readers and writers.
 //! - [`Options`] chooses the coding matrix, the Leopard codecs for more than 256 shards, the threads of a

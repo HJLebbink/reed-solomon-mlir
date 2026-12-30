@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"runtime"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -266,86 +267,112 @@ func benchmarkFreshWith(b *testing.B, data, parity, blockSize, shardSize int, so
 func BenchmarkParallelBlock(b *testing.B) {
 	for _, sp := range benchBlockShapes {
 		data, parity := sp[0], sp[1]
-		shardSize := benchShardSize(data)
 		b.Run(fmt.Sprintf("%dx%d_%d_auto", data, parity, benchParallelCallers), func(b *testing.B) {
-			benchmarkBlockCallers(b, data, parity, shardSize, benchParallelCallers)
+			benchmarkCallers(b, benchAutoCodec(b, data, parity), data, parity, benchParallelCallers, newEncodeCaller)
 		})
 		b.Run(fmt.Sprintf("%dx%d_procs_auto", data, parity), func(b *testing.B) {
-			benchmarkBlockShared(b, data, parity, shardSize)
+			benchmarkCallers(b, benchAutoCodec(b, data, parity), data, parity, 0, newEncodeCaller)
 		})
 	}
 }
 
-// benchmarkBlockCallers encodes one block per measurement with callers goroutines, each of them coding a
-// block of its own on the shared codec. The measurements of the row are shared out over the callers, so
-// the bytes per second that the row reports covers every caller of it.
-func benchmarkBlockCallers(b *testing.B, data, parity, shardSize, callers int) {
-	rs, err := New(data, parity, WithAutoGoroutines(shardSize))
+// benchAutoCodec builds the codec of a shape with the goroutines that [WithAutoGoroutines] gives a shard of
+// a 1 MiB block. A storage server gets that count when it hands the codec the shard size it expects.
+func benchAutoCodec(b *testing.B, data, parity int) Encoder {
+	rs, err := New(data, parity, WithAutoGoroutines(benchShardSize(data)))
 	if err != nil {
-		b.Fatalf("the shape does not build: %v", err)
+		b.Fatalf("the shape %dx%d does not build: %v", data, parity, err)
 	}
-	// Every caller has the reuse buffer of a storage server of its own, filled before the timer runs.
-	blocks := make([][]byte, callers)
-	for i := range blocks {
-		blocks[i] = filledBuffer()
+	return rs
+}
+
+// benchCaller is the call that one caller of a parallel row repeats, over a block of its own.
+type benchCaller func() error
+
+// newEncodeCaller makes the caller that codes a block: the Split and the Encode of a reuse buffer that
+// belongs to the caller alone.
+func newEncodeCaller(rs Encoder) (benchCaller, error) {
+	buf := filledBuffer()
+	return func() error {
+		shards, err := rs.Split(blockOf(buf))
+		if err != nil {
+			return err
+		}
+		return rs.Encode(shards)
+	}, nil
+}
+
+// newRebuildCaller answers the function that makes the callers of a rebuild row. Every caller rebuilds
+// the lost shards of a coded block of its own.
+func newRebuildCaller(lost []int, dataOnly bool) func(rs Encoder) (benchCaller, error) {
+	return func(rs Encoder) (benchCaller, error) {
+		blk, err := newReconstructCaller(rs)
+		if err != nil {
+			return nil, err
+		}
+		return func() error { return blk.rebuild(rs, lost, dataOnly) }, nil
 	}
-	b.SetBytes(int64(shardSize * (data + parity)))
+}
+
+// benchmarkCallers shares the b.N blocks of a row out over callers goroutines, which all code on one
+// codec. A count of 0 callers asks [testing.B.RunParallel] for one caller per logical core of the
+// program. newCaller makes the block of each caller. The bytes per second of the row covers every caller
+// of it.
+func benchmarkCallers(b *testing.B, rs Encoder, data, parity, callers int, newCaller func(rs Encoder) (benchCaller, error)) {
+	b.SetBytes(int64(benchShardSize(data) * (data + parity)))
 	b.ReportAllocs()
+	if callers == 0 {
+		b.ResetTimer()
+		b.RunParallel(func(pb *testing.PB) {
+			call, err := newCaller(rs)
+			for err == nil && pb.Next() {
+				err = call()
+			}
+			if err != nil {
+				b.Error(err)
+			}
+		})
+		return
+	}
+	calls := make([]benchCaller, callers)
+	for i := range calls {
+		calls[i] = mustCaller(b, rs, newCaller)
+	}
 	var wg sync.WaitGroup
 	var rest atomic.Int64
 	rest.Store(int64(b.N))
-	b.ResetTimer()
 	wg.Add(callers)
-	for i := range blocks {
-		buf := blocks[i]
+	b.ResetTimer()
+	for _, call := range calls {
 		go func() {
 			defer wg.Done()
-			// A caller takes one measurement off the shared count each time it starts a block, so
-			// the row codes b.N blocks in all, whichever caller coded which one of them.
-			for rest.Add(-1) >= 0 {
-				shards, err := rs.Split(blockOf(buf))
-				if err != nil {
-					b.Errorf("split: %v", err)
-					return
-				}
-				if err := rs.Encode(shards); err != nil {
-					b.Errorf("encode: %v", err)
-					return
-				}
-			}
+			benchTake(b, &rest, call)
 		}()
 	}
 	wg.Wait()
 }
 
-// benchmarkBlockShared encodes one block per measurement through b.RunParallel, which gives one caller
-// per logical core of the program and shares the measurements of the row out over those callers. Each
-// caller codes a block of its own on the shared codec, and the bytes per second that the row reports
-// covers every caller of it.
-func benchmarkBlockShared(b *testing.B, data, parity, shardSize int) {
-	rs, err := New(data, parity, WithAutoGoroutines(shardSize))
+// mustCaller makes one caller or ends the benchmark.
+func mustCaller(b *testing.B, rs Encoder, newCaller func(rs Encoder) (benchCaller, error)) benchCaller {
+	call, err := newCaller(rs)
 	if err != nil {
-		b.Fatalf("the shape does not build: %v", err)
+		b.Fatal(err)
 	}
-	b.SetBytes(int64(shardSize * (data + parity)))
-	b.ReportAllocs()
-	b.ResetTimer()
-	b.RunParallel(func(pb *testing.PB) {
-		// The reuse buffer of a caller belongs to that caller alone, which is why it is filled here
-		// and not in the row above the callers.
-		buf := filledBuffer()
-		for pb.Next() {
-			shards, err := rs.Split(blockOf(buf))
-			if err != nil {
-				b.Errorf("split: %v", err)
-				return
-			}
-			if err := rs.Encode(shards); err != nil {
-				b.Errorf("encode: %v", err)
-				return
-			}
+	return call
+}
+
+// benchTake repeats call until the shared count of blocks that rest holds is used up, whichever caller
+// coded which one of them. It answers the calls it made and the time they took together.
+func benchTake(b *testing.B, rest *atomic.Int64, call benchCaller) (calls int64, spent time.Duration) {
+	start := time.Now()
+	for rest.Add(-1) >= 0 {
+		if err := call(); err != nil {
+			b.Error(err)
+			break
 		}
-	})
+		calls++
+	}
+	return calls, time.Since(start)
 }
 
 // benchRebuildCase is one lost shard set of [BenchmarkReconstruct]: the name its rows carry, the call
@@ -417,26 +444,9 @@ func benchRebuildFits(data, parity int, lost []int, dataOnly bool) bool {
 // through the same call, as the case handed to it. cases holds the cases kept for the shape, in the order
 // of reconstructCases.
 func benchRebuildRepeat(cases []benchRebuildCase, data, parity int, lost []int, c benchRebuildCase) bool {
-	for _, kept := range cases {
-		if kept.dataOnly != c.dataOnly {
-			continue
-		}
-		other := kept.lost(data, parity)
-		if len(other) != len(lost) {
-			continue
-		}
-		same := true
-		for i, index := range lost {
-			if other[i] != index {
-				same = false
-				break
-			}
-		}
-		if same {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(cases, func(kept benchRebuildCase) bool {
+		return kept.dataOnly == c.dataOnly && slices.Equal(kept.lost(data, parity), lost)
+	})
 }
 
 // BenchmarkReconstruct times the read path of one block, the inverse of BenchmarkBlock.
@@ -515,14 +525,6 @@ func benchmarkReconstructWith(b *testing.B, data, parity, shardSize int, cases [
 	}
 }
 
-// parallelReconstructCase is true for the two cases of reconstructCases that
-// BenchmarkParallelReconstruct times: the loss of one data shard and the loss of the data shards below the
-// parity count. Those are the two a reader of a block whose drives went silent rebuilds for every block of
-// an object.
-func parallelReconstructCase(name string) bool {
-	return name == "data1" || name == "dataP"
-}
-
 // BenchmarkParallelReconstruct times the read path of BenchmarkReconstruct with several callers at once
 // on one codec, the state of a storage server that rebuilds many blocks of one object together. The
 // rows time the two data shard cases of reconstructCases, data1 and dataP, for the shapes of
@@ -534,132 +536,86 @@ func parallelReconstructCase(name string) bool {
 // each other no bytes. One row shares the goroutines of the codec between its callers. The bytes per
 // second of a row counts the bytes of every caller of the row together. The rows live under a
 // benchmark name of their own, so the filter that selects the rows of BenchmarkReconstruct does not
-// select them.
+// select them. The two cases are those a reader of a block whose drives went silent rebuilds for every
+// block of an object.
 //
 // The benchmark times one mixed row besides those rows: the 8x4 row whose rebuilder shares the machine
 // with encoders; see [benchmarkReconstructMixed].
 func BenchmarkParallelReconstruct(b *testing.B) {
+	rows := []struct {
+		name    string
+		callers int
+	}{{strconv.Itoa(benchParallelCallers), benchParallelCallers}, {"procs", 0}}
 	for _, sp := range benchShapes {
 		data, parity := sp[0], sp[1]
-		shardSize := benchShardSize(data)
-		b.Run(fmt.Sprintf("%dx%d_%d_auto", data, parity, benchParallelCallers), func(b *testing.B) {
-			for _, c := range reconstructCases {
-				if !parallelReconstructCase(c.name) {
-					continue
+		for _, row := range rows {
+			b.Run(fmt.Sprintf("%dx%d_%s_auto", data, parity, row.name), func(b *testing.B) {
+				for _, c := range reconstructCases {
+					if !c.dataOnly {
+						continue
+					}
+					b.Run(c.name, func(b *testing.B) {
+						rs, lost := benchAutoCodec(b, data, parity), c.lost(data, parity)
+						checkRebuild(b, rs, lost, c.dataOnly)
+						benchmarkCallers(b, rs, data, parity, row.callers, newRebuildCaller(lost, c.dataOnly))
+					})
 				}
-				b.Run(c.name, func(b *testing.B) {
-					benchmarkReconstructCallers(b, data, parity, shardSize, c.lost(data, parity), c.dataOnly,
-						benchParallelCallers)
-				})
-			}
-		})
-		b.Run(fmt.Sprintf("%dx%d_procs_auto", data, parity), func(b *testing.B) {
-			for _, c := range reconstructCases {
-				if !parallelReconstructCase(c.name) {
-					continue
-				}
-				b.Run(c.name, func(b *testing.B) {
-					benchmarkReconstructShared(b, data, parity, shardSize, c.lost(data, parity), c.dataOnly)
-				})
-			}
-		})
+			})
+		}
 	}
 	// The mixed row shows what the goroutine rule of a rebuild does to a rebuild that shares the
 	// machine with encodes. One goroutine of the row rebuilds 8x4 blocks while the other goroutines
-	// of the row encode 8x4 blocks of their own. The case of the rebuild is dataP, the heaviest of
-	// the two cases the rows of this benchmark time.
-	for _, c := range reconstructCases {
-		if c.name != "dataP" {
-			continue
-		}
-		const mixData, mixParity = 8, 4
-		b.Run(fmt.Sprintf("%dx%d_mixed_auto", mixData, mixParity), func(b *testing.B) {
-			benchmarkReconstructMixed(b, mixData, mixParity, benchShardSize(mixData),
-				c.lost(mixData, mixParity), c.dataOnly)
-		})
-	}
+	// of the row encode 8x4 blocks of their own. The rebuild loses the shards of the case dataP, the
+	// heaviest of the two cases the rows of this benchmark time.
+	b.Run("8x4_mixed_auto", func(b *testing.B) {
+		benchmarkReconstructMixed(b, 8, 4, []int{0, 1, 2, 3}, true)
+	})
 }
 
 // benchmarkReconstructMixed rebuilds and encodes 1 MiB blocks of one codec at the same moment. One
-// goroutine rebuilds a block of its own the way [benchmarkReconstructCallers] does. The remaining
-// goroutines of the row each encode a block of their own the way [benchmarkBlockCallers] does. The row
-// runs the rebuilder plus one encoder per remaining core of the program. The caller count of the row
-// equals that of the procs rows, with one of those callers turned into a reader that rebuilds.
-// shardSize is the bytes one shard of the block holds. lost names the shard indices the rebuilder
-// reports as unread. dataOnly names ReconstructData rather than Reconstruct. Every caller takes its
-// measurements off one shared count, so the row codes b.N blocks per caller. The bytes per second that
-// the row reports covers every caller of the row.
+// caller rebuilds a block of its own, and one caller per remaining core of the program encodes a block of
+// its own. The caller count of the row equals that of the procs rows, with one of those callers turned
+// into a reader that rebuilds. lost names the shard indices the rebuilder reports as unread. dataOnly
+// names ReconstructData rather than Reconstruct. Every caller takes its measurements off one shared
+// count, so the row codes b.N blocks per caller. The bytes per second that the row reports covers every
+// caller of the row.
 //
 // The row also reports two means in nanoseconds: rebuild-ns/call for one rebuild of the rebuilder, and
 // encode-ns/call for one encode of one encoder. A goroutine rule of the rebuild can speed one side and slow
 // the other, and the bytes per second shows only the sum. Each caller divides the span of its own loop by
 // the calls it made, so no single call is timed.
-func benchmarkReconstructMixed(b *testing.B, data, parity, shardSize int, lost []int, dataOnly bool) {
-	rs, err := New(data, parity, WithAutoGoroutines(shardSize))
-	if err != nil {
-		b.Fatalf("the shape does not build: %v", err)
-	}
+func benchmarkReconstructMixed(b *testing.B, data, parity int, lost []int, dataOnly bool) {
+	rs := benchAutoCodec(b, data, parity)
 	checkRebuild(b, rs, lost, dataOnly)
-	encoders := runtime.GOMAXPROCS(0) - 1
-	if encoders < 1 {
-		encoders = 1
+	rebuilder := mustCaller(b, rs, newRebuildCaller(lost, dataOnly))
+	encoders := make([]benchCaller, max(runtime.GOMAXPROCS(0)-1, 1))
+	for i := range encoders {
+		encoders[i] = mustCaller(b, rs, newEncodeCaller)
 	}
-	callers := encoders + 1
-	// The rebuilder has the coded block of a storage server of its own, made before the timer runs.
-	rebuilder, err := newReconstructCaller(rs)
-	if err != nil {
-		b.Fatalf("split: %v", err)
-	}
-	// Every encoder has the reuse buffer of a storage server of its own, filled before the timer runs.
-	blocks := make([][]byte, encoders)
-	for i := range blocks {
-		blocks[i] = filledBuffer()
-	}
-	b.SetBytes(int64(shardSize * (data + parity)))
+	b.SetBytes(int64(benchShardSize(data) * (data + parity)))
 	b.ReportAllocs()
 	var wg sync.WaitGroup
-	var rest atomic.Int64
-	rest.Store(int64(b.N * callers))
-	var rebuildCalls, rebuildNanos, encodeCalls, encodeNanos atomic.Int64
+	var rest, encodeCalls, encodeNanos atomic.Int64
+	var rebuildCalls int64
+	var rebuildTime time.Duration
+	rest.Store(int64(b.N * (len(encoders) + 1)))
+	wg.Add(len(encoders) + 1)
 	b.ResetTimer()
-	wg.Add(callers)
 	go func() {
 		defer wg.Done()
-		// The rebuilder takes its measurements off the same shared count as the encoders, so
-		// whichever caller finished which measurement, the row coded b.N blocks per caller.
-		start := time.Now()
-		for rest.Add(-1) >= 0 {
-			if err := rebuilder.rebuild(rs, lost, dataOnly); err != nil {
-				b.Errorf("lost %v: %v", lost, err)
-				return
-			}
-			rebuildCalls.Add(1)
-		}
-		rebuildNanos.Add(int64(time.Since(start)))
+		rebuildCalls, rebuildTime = benchTake(b, &rest, rebuilder)
 	}()
-	for i := range blocks {
-		buf := blocks[i]
+	for _, call := range encoders {
 		go func() {
 			defer wg.Done()
-			start := time.Now()
-			for rest.Add(-1) >= 0 {
-				shards, err := rs.Split(blockOf(buf))
-				if err != nil {
-					b.Errorf("split: %v", err)
-					return
-				}
-				if err := rs.Encode(shards); err != nil {
-					b.Errorf("encode: %v", err)
-					return
-				}
-				encodeCalls.Add(1)
-			}
-			encodeNanos.Add(int64(time.Since(start)))
+			calls, spent := benchTake(b, &rest, call)
+			encodeCalls.Add(calls)
+			encodeNanos.Add(int64(spent))
 		}()
 	}
 	wg.Wait()
-	if n := rebuildCalls.Load(); n > 0 {
-		b.ReportMetric(float64(rebuildNanos.Load())/float64(n), "rebuild-ns/call")
+	if rebuildCalls > 0 {
+		b.ReportMetric(float64(rebuildTime)/float64(rebuildCalls), "rebuild-ns/call")
 	}
 	if n := encodeCalls.Load(); n > 0 {
 		b.ReportMetric(float64(encodeNanos.Load())/float64(n), "encode-ns/call")
@@ -716,79 +672,6 @@ func checkRebuild(b *testing.B, rs Encoder, lost []int, dataOnly bool) {
 			b.Fatalf("lost %v: shard %d is not what the block held", lost, i)
 		}
 	}
-}
-
-// benchmarkReconstructCallers rebuilds one block per measurement through callers goroutines, each of them
-// rebuilding a block of its own on the shared codec. shardSize is the bytes one shard of the block holds,
-// lost names the shard indices a caller reports as unread, and dataOnly names ReconstructData rather than
-// Reconstruct. The measurements of the row are shared out over the callers, so the bytes per second that the
-// row reports covers every caller of it.
-func benchmarkReconstructCallers(b *testing.B, data, parity, shardSize int, lost []int, dataOnly bool,
-	callers int) {
-	rs, err := New(data, parity, WithAutoGoroutines(shardSize))
-	if err != nil {
-		b.Fatalf("the shape does not build: %v", err)
-	}
-	checkRebuild(b, rs, lost, dataOnly)
-	// Every caller has the block of a storage server of its own, coded before the timer runs.
-	blocks := make([]*reconstructCaller, callers)
-	for i := range blocks {
-		blocks[i], err = newReconstructCaller(rs)
-		if err != nil {
-			b.Fatalf("split: %v", err)
-		}
-	}
-	b.SetBytes(int64(shardSize * (data + parity)))
-	b.ReportAllocs()
-	var wg sync.WaitGroup
-	var rest atomic.Int64
-	rest.Store(int64(b.N))
-	b.ResetTimer()
-	wg.Add(callers)
-	for _, caller := range blocks {
-		go func() {
-			defer wg.Done()
-			// A caller takes one measurement off the shared count each time it starts a block, so
-			// the row rebuilds b.N blocks in all, whichever caller rebuilt which one of them.
-			for rest.Add(-1) >= 0 {
-				if err := caller.rebuild(rs, lost, dataOnly); err != nil {
-					b.Errorf("lost %v: %v", lost, err)
-					return
-				}
-			}
-		}()
-	}
-	wg.Wait()
-}
-
-// benchmarkReconstructShared rebuilds one block per measurement through b.RunParallel, which gives one caller
-// per logical core of the program and shares the measurements of the row out over those callers. Each caller
-// rebuilds a block of its own on the shared codec, and the bytes per second that the row reports covers every
-// caller of it.
-func benchmarkReconstructShared(b *testing.B, data, parity, shardSize int, lost []int, dataOnly bool) {
-	rs, err := New(data, parity, WithAutoGoroutines(shardSize))
-	if err != nil {
-		b.Fatalf("the shape does not build: %v", err)
-	}
-	checkRebuild(b, rs, lost, dataOnly)
-	b.SetBytes(int64(shardSize * (data + parity)))
-	b.ReportAllocs()
-	b.ResetTimer()
-	b.RunParallel(func(pb *testing.PB) {
-		// The block of a caller belongs to that caller alone, which is why it is coded here and not
-		// in the row above the callers.
-		caller, err := newReconstructCaller(rs)
-		if err != nil {
-			b.Errorf("split: %v", err)
-			return
-		}
-		for pb.Next() {
-			if err := caller.rebuild(rs, lost, dataOnly); err != nil {
-				b.Errorf("lost %v: %v", lost, err)
-				return
-			}
-		}
-	})
 }
 
 // benchServerShard is the bytes one shard of a block of a server of 12 data shards holds. The count is

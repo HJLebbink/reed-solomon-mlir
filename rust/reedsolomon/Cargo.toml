@@ -6,6 +6,8 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 description.workspace = true
+# Another project holds the name `reedsolomon` on crates.io.
+publish = false
 
 [lints]
 workspace = true

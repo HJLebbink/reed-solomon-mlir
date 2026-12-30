@@ -14,22 +14,22 @@ pub use crate::machine::{
     KernelFn, MachineKernel as NeonKernel, Pair, Ran, Row, SliceHeader, pairs, rows,
 };
 
-// The machine code of each generated file stands in `global_asm!`, which the `unsafe_code` lint of the crate
-// rejects, so these modules allow it.
+// The generated files hold naked functions, whose bodies are machine code. The `unsafe_code` lint of the crate
+// rejects such functions, so these modules allow it. The kernels keep the names that they have in the Go package.
 #[path = "neon_leo.rs"]
-#[allow(unsafe_code)]
+#[allow(unsafe_code, non_snake_case)]
 mod neon_leo;
 #[path = "neon_nosha3.rs"]
-#[allow(unsafe_code)]
+#[allow(unsafe_code, non_snake_case)]
 mod neon_nosha3;
 #[path = "neon_sha3.rs"]
-#[allow(unsafe_code)]
+#[allow(unsafe_code, non_snake_case)]
 mod neon_sha3;
 #[path = "neon_sve256.rs"]
-#[allow(unsafe_code)]
+#[allow(unsafe_code, non_snake_case)]
 mod neon_sve256;
 #[path = "neon_xor.rs"]
-#[allow(unsafe_code)]
+#[allow(unsafe_code, non_snake_case)]
 mod neon_xor;
 
 /// The name of the table of a CPU whose SVE registers hold 256 bits.

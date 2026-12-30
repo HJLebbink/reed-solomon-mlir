@@ -120,26 +120,14 @@ func TestLeopardCodecsTakeTheirScratchFromTheAllocatorNamedByAnOption(t *testing
 	const size = 4096
 	for _, shape := range leoProbeShapes {
 		alloc := &leoProbeAllocator{}
-		enc, err := New(shape.data, shape.parity, append(shape.opts, WithWorkAllocator(alloc))...)
-		if err != nil {
-			t.Errorf("New of %s: %v", shape.name, err)
-			continue
-		}
-		shards := leoProbeBlock(shape.data, shape.parity, size)
-		if err := enc.Encode(shards); err != nil {
-			t.Errorf("Encode of %s: %v", shape.name, err)
-			continue
-		}
+		enc := mustNew(t, shape.data, shape.parity, append(shape.opts, WithWorkAllocator(alloc))...)
+		shards := codedBlock(t, enc, shape.data, shape.parity, size, 1)
 		ok, err := enc.Verify(shards)
 		if err != nil || !ok {
 			t.Errorf("Verify of %s refused its own block (ok %t, err %v)", shape.name, ok, err)
 		}
-		for _, shard := range []int{1, shape.data, shape.data + shape.parity - 1} {
-			shards[shard] = nil
-		}
-		if err := enc.Reconstruct(shards); err != nil {
-			t.Errorf("Reconstruct of %s: %v", shape.name, err)
-			continue
+		if why := rebuildDiffers(enc, shards, 1, shape.data, shape.data+shape.parity-1); why != "" {
+			t.Errorf("%s: %s", shape.name, why)
 		}
 		if len(alloc.gets) == 0 {
 			t.Errorf("%s coded and rebuilt without asking its allocator for scratch", shape.name)
@@ -191,12 +179,9 @@ func TestLeopardCodecsReportABrokenAllocator(t *testing.T) {
 					name = "Reconstruct"
 				}
 				alloc := &leoProbeAllocator{broken: kind.broken}
-				enc, err := New(shape.data, shape.parity, append(shape.opts, WithWorkAllocator(alloc))...)
-				if err != nil {
-					t.Errorf("New of %s: %v", shape.name, err)
-					continue
-				}
-				shards := leoProbeBlock(shape.data, shape.parity, size)
+				enc := mustNew(t, shape.data, shape.parity, append(shape.opts, WithWorkAllocator(alloc))...)
+				shards := block(shape.data, shape.parity, size, &xorshift{1})
+				var err error
 				if rebuild {
 					for _, shard := range []int{1, shape.data, shape.data + shape.parity - 1} {
 						shards[shard] = nil
@@ -235,21 +220,14 @@ func TestLeopardCodecsReportABrokenAllocator(t *testing.T) {
 func TestMatrixCodecOfAWorkAllocatorIgnoresTheOption(t *testing.T) {
 	const size = 4096
 	alloc := &leoProbeAllocator{}
-	enc, err := New(12, 4, WithWorkAllocator(alloc))
-	if err != nil {
-		t.Fatal(err)
-	}
-	shards := leoProbeBlock(12, 4, size)
-	if err := enc.Encode(shards); err != nil {
-		t.Fatal(err)
-	}
+	enc := mustNew(t, 12, 4, WithWorkAllocator(alloc))
+	shards := codedBlock(t, enc, 12, 4, size, 1)
 	ok, err := enc.Verify(shards)
 	if err != nil || !ok {
 		t.Fatalf("the matrix codec refused its own block (ok %t, err %v)", ok, err)
 	}
-	shards[1], shards[12], shards[15] = nil, nil, nil
-	if err := enc.Reconstruct(shards); err != nil {
-		t.Fatal(err)
+	if why := rebuildDiffers(enc, shards, 1, 12, 15); why != "" {
+		t.Fatal(why)
 	}
 	if len(alloc.gets) != 0 || alloc.puts != 0 {
 		t.Errorf("the matrix codec asked its allocator %d times and handed back %d lists",
@@ -269,11 +247,7 @@ func TestMatrixCodecOfAWorkAllocatorIgnoresTheOption(t *testing.T) {
 // capacity of those buffers are the claims of every build.
 func TestLeopardCodecOfNoAllocatorKeepsTheDefaultOne(t *testing.T) {
 	for _, shape := range leoProbeShapes {
-		enc, err := New(shape.data, shape.parity, shape.opts...)
-		if err != nil {
-			t.Errorf("New of %s: %v", shape.name, err)
-			continue
-		}
+		enc := mustNew(t, shape.data, shape.parity, shape.opts...)
 		var alloc WorkAllocator
 		switch codec := enc.(type) {
 		case *leopardFF16:
@@ -378,19 +352,4 @@ func TestDefaultWorkAllocatorServesManyGoroutines(t *testing.T) {
 		}(i)
 	}
 	wg.Wait()
-}
-
-// leoProbeBlock is the shard list of a block: the data shards filled from a spread of bytes and the
-// parity shards empty of what a caller wrote.
-func leoProbeBlock(data, parity, size int) [][]byte {
-	shards := make([][]byte, data+parity)
-	for i := range shards {
-		shards[i] = make([]byte, size)
-	}
-	for i := 0; i < data; i++ {
-		for j := range shards[i] {
-			shards[i][j] = byte(i*131 + j*17 + 5)
-		}
-	}
-	return shards
 }

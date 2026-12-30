@@ -4,7 +4,7 @@
 
 package reedsolomon
 
-// gf256NeonRows are the rows of the dispatch table of the target neon, which the files of rows/ list.
+// gf256NeonRows are the rows of the dispatch table of the target neon, which the files of kernels/rows/ list.
 var gf256NeonRows = []gf256Row{
 	{name: "mulNeon_2x1_cbit2_u4", inputs: 2, outputs: 1, bytes: 64, cbit: true, kernel: mulNeon_2x1_cbit2_u4},
 	{name: "mulNeon_2x2_cbit2_u4", inputs: 2, outputs: 2, bytes: 64, cbit: true, kernel: mulNeon_2x2_cbit2_u4},
@@ -141,7 +141,7 @@ var gf256NeonRows = []gf256Row{
 	{name: "mulNeon_10x10_mlir_u1l", inputs: 10, outputs: 10, bytes: 16, kernel: mulNeon_10x10_mlir_u1l},
 }
 
-// gf256NeonNoSHA3Rows are the rows of the dispatch table of the target neonnosha3, which the files of rows/ list.
+// gf256NeonNoSHA3Rows are the rows of the dispatch table of the target neonnosha3, which the files of kernels/rows/ list.
 var gf256NeonNoSHA3Rows = []gf256Row{
 	{name: "mulNeonNoSHA3_2x1_cbit2_u4", inputs: 2, outputs: 1, bytes: 64, cbit: true, kernel: mulNeonNoSHA3_2x1_cbit2_u4},
 	{name: "mulNeonNoSHA3_2x2_cbit2_u4", inputs: 2, outputs: 2, bytes: 64, cbit: true, kernel: mulNeonNoSHA3_2x2_cbit2_u4},
@@ -278,7 +278,7 @@ var gf256NeonNoSHA3Rows = []gf256Row{
 	{name: "mulNeonNoSHA3_10x10_mlir_u1l", inputs: 10, outputs: 10, bytes: 16, kernel: mulNeonNoSHA3_10x10_mlir_u1l},
 }
 
-// gf256Sve256Rows are the rows of the dispatch table of the target sve256, which the files of rows/ list.
+// gf256Sve256Rows are the rows of the dispatch table of the target sve256, which the files of kernels/rows/ list.
 var gf256Sve256Rows = []gf256Row{
 	{name: "mulNeon_2x1_cbit2_u4", inputs: 2, outputs: 1, bytes: 64, cbit: true, kernel: mulNeon_2x1_cbit2_u4},
 	{name: "mulNeon_2x2_cbit2_u4", inputs: 2, outputs: 2, bytes: 64, cbit: true, kernel: mulNeon_2x2_cbit2_u4},

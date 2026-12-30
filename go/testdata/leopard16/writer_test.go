@@ -1,11 +1,10 @@
 package reedsolomon
 
 // This file is the writer of the record file of the GF(2^16) Leopard codec of the kernels
-// repository. It runs inside a copy of this package, not inside that repository: the file is
-// committed under go/testdata/leopard16/ of the kernels repository, where the go command never
-// compiles it, and the run that refreshes the record file copies it into a writable copy of this
-// package, runs the test below there, and names the file to write with
-// -args -leo16-vectors=<path>.
+// repository. It runs inside a copy of the upstream package, beside copies of
+// go/leopard16_shared_test.go and go/record_shared_test.go. It is committed under
+// go/testdata/leopard16/ of the kernels repository, where the go command never compiles it.
+// docs/testing.md gives the commands.
 //
 // The record file holds what this package computes for a table of shapes and loss patterns: the
 // parity shards of an encode, the shards a rebuild writes, the shards Split lays out, the bytes
@@ -26,13 +25,10 @@ package reedsolomon
 // produced with the lost shards taken out of it.
 
 import (
-	"crypto/sha256"
-	"encoding/binary"
+	"bytes"
 	"flag"
 	"fmt"
-	"os"
-	"path/filepath"
-	"sort"
+	"slices"
 	"testing"
 )
 
@@ -40,54 +36,8 @@ import (
 // the test, so a normal run of this package never rewrites a file.
 var leoVectorsOut = flag.String("leo16-vectors", "", "the path of the GF(2^16) Leopard record file to write")
 
-// leoVectorMagic starts the file, so that a reader can tell the file from any other file.
-const leoVectorMagic = "LEO16V01"
-
-// leoInlineLimit is the largest shard the file stores as bytes. It stores a larger shard as its
-// SHA-256 digest.
-const leoInlineLimit = 512
-
 // leoInlineLayout is the largest whole layout of Split the file stores as bytes.
 const leoInlineLayout = 512
-
-// The record tags of the file. A record starts with its tag.
-const (
-	leoRecordTable  byte = 1
-	leoRecordDigest byte = 2
-	leoRecordSample byte = 3
-	leoRecordCall   byte = 4
-)
-
-// The table kinds of a table record: the tables a codec has to share to encode the same bytes.
-const (
-	leoTableLog byte = iota
-	leoTableExp
-	leoTableSkew
-	leoTableWalsh
-	leoTableMul16
-)
-
-// The methods of a call record, which name the call the record replayed.
-const (
-	leoMethodEncode byte = iota + 1
-	leoMethodVerify
-	leoMethodReconstruct
-	leoMethodReconstructData
-	leoMethodReconstructSome
-	leoMethodSplit
-	leoMethodJoin
-	leoMethodEncodeIdx
-	leoMethodDecodeIdx
-	leoMethodUpdate
-	leoMethodShardSizeMultiple
-	leoMethodNew
-)
-
-// The required-list lengths of a ReconstructSome record.
-const (
-	leoRequiredTotal byte = iota
-	leoRequiredData
-)
 
 // leoCases names the generator that filled the input shards of a record, so that a reader fills the
 // very same bytes without being told the case number of another record.
@@ -164,12 +114,8 @@ func TestWriteLeopard16Vectors(t *testing.T) {
 	if *leoVectorsOut == "" {
 		t.Skip("pass -args -leo16-vectors=<path> to write the record file")
 	}
-	path := filepath.FromSlash(*leoVectorsOut)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
 
-	w := &leoWriter{counts: map[string]int{}}
+	w := &leoWriter{}
 	// The tables of the field are built when the first codec of the field is built, and the file
 	// holds them before any codec is built here.
 	initConstants()
@@ -183,38 +129,11 @@ func TestWriteLeopard16Vectors(t *testing.T) {
 	w.joinRecords()
 	w.callRecords()
 
-	if err := os.WriteFile(path, w.buf, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	names := make([]string, 0, len(w.counts))
-	for name := range w.counts {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	t.Logf("wrote %s: %d bytes, %d records", path, len(w.buf), w.records)
-	for _, name := range names {
-		t.Logf("records %s=%d", name, w.counts[name])
-	}
+	w.save(t, *leoVectorsOut)
 }
 
-// leoWriter builds the file in memory and counts the records it holds, per record name.
-type leoWriter struct {
-	buf     []byte
-	records int
-	counts  map[string]int
-}
-
-func (w *leoWriter) u8(v byte)      { w.buf = append(w.buf, v) }
-func (w *leoWriter) u16(v int)      { w.buf = binary.LittleEndian.AppendUint16(w.buf, uint16(v)) }
-func (w *leoWriter) u32(v int)      { w.buf = binary.LittleEndian.AppendUint32(w.buf, uint32(v)) }
-func (w *leoWriter) i32(v int)      { w.buf = binary.LittleEndian.AppendUint32(w.buf, uint32(int32(v))) }
-func (w *leoWriter) bytes(p []byte) { w.buf = append(w.buf, p...) }
-
-// count adds one record to the tally a run prints.
-func (w *leoWriter) count(name string) {
-	w.counts[name]++
-	w.records++
-}
+// leoWriter builds the file in memory.
+type leoWriter struct{ recordWriter }
 
 // header writes the fields that name a call record: the method, the shape, the shard size and the
 // case number of the call, and the generator that filled the shard list the record describes. The
@@ -223,8 +142,8 @@ func (w *leoWriter) count(name string) {
 func (w *leoWriter) header(method byte, data, parity, size, caseIdx int, fill leoCases) {
 	w.u8(leoRecordCall)
 	w.u8(method)
-	w.i32(data)
-	w.i32(parity)
+	w.u32(data)
+	w.u32(parity)
 	w.u32(size)
 	w.u32(caseIdx)
 	w.u8(fill.method)
@@ -236,43 +155,30 @@ func (w *leoWriter) header(method byte, data, parity, size, caseIdx int, fill le
 // shard the caller left out. A Split record names its buffer instead: the length first and the
 // capacity second.
 func (w *leoWriter) inputs(lengths []int) {
-	w.u16(leoRunCount(lengths))
-	for i := 0; i < len(lengths); {
-		j := i + 1
-		for j < len(lengths) && lengths[j] == lengths[i] {
-			j++
+	type run struct{ count, length int }
+	var runs []run
+	for _, length := range lengths {
+		if n := len(runs); n > 0 && runs[n-1].length == length {
+			runs[n-1].count++
+			continue
 		}
-		w.u16(j - i)
-		w.u32(lengths[i])
-		i = j
+		runs = append(runs, run{1, length})
 	}
-}
-
-func leoRunCount(lengths []int) int {
-	runs := 0
-	for i := 0; i < len(lengths); {
-		j := i + 1
-		for j < len(lengths) && lengths[j] == lengths[i] {
-			j++
-		}
-		runs++
-		i = j
+	w.u16(len(runs))
+	for _, r := range runs {
+		w.u16(r.count)
+		w.u32(r.length)
 	}
-	return runs
 }
 
 // result writes what a call returned: nothing when it returned no error, and the message of the
 // error it did return. A reader compares the message with the message of its own error, so a codec
 // that reports the right problem in the wrong words fails.
 func (w *leoWriter) result(err error) {
-	if err == nil {
-		w.u8(0)
-		return
+	w.flag(err != nil)
+	if err != nil {
+		w.text(err.Error())
 	}
-	w.u8(1)
-	msg := []byte(err.Error())
-	w.u16(len(msg))
-	w.bytes(msg)
 }
 
 // expect writes the expected value of one shard: its bytes when it is small enough, and its
@@ -280,14 +186,13 @@ func (w *leoWriter) result(err error) {
 // what a reader has to get right.
 func (w *leoWriter) expect(sh []byte) {
 	w.u32(len(sh))
-	if len(sh) <= leoInlineLimit {
-		w.u8(0)
+	if len(sh) <= recordInlineLimit {
+		w.u8(recordTagInline)
 		w.bytes(sh)
 		return
 	}
-	sum := sha256.Sum256(sh)
-	w.u8(1)
-	w.bytes(sum[:])
+	w.u8(recordTagDigest)
+	w.bytes(recordDigest(sh))
 }
 
 // tables writes the field tables of this package, so that a reader compares the tables it builds
@@ -313,35 +218,16 @@ func (w *leoWriter) tables() {
 	label := []byte("mul16LUTs")
 	w.u32(len(label))
 	w.bytes(label)
-	w.bytes(leoMulDigest())
+	w.bytes(leoMulTableDigest())
 }
 
-// leoMulDigest is the digest of the whole multiply table of the field, taken over the low row and the
-// high row of every constant in that order.
-func leoMulDigest() []byte {
-	h := sha256.New()
-	var scratch [1024]byte
-	for _, lut := range mul16LUTs[:] {
-		for i, e := range lut.Lo {
-			binary.LittleEndian.PutUint16(scratch[i*2:], uint16(e))
-		}
-		for i, e := range lut.Hi {
-			binary.LittleEndian.PutUint16(scratch[512+i*2:], uint16(e))
-		}
-		h.Write(scratch[:])
-	}
-	return h.Sum(nil)
-}
-
-// sample writes the digest of a fixed payload, so that a reader checks its own digest
-// implementation against this package's before it trusts a single digest of the file.
+// sample writes a fixed payload and its digest, which name the digest of the format.
 func (w *leoWriter) sample() {
 	payload := []byte("leopard16-vectors-digest-sample")
-	sum := sha256.Sum256(payload)
 	w.u8(leoRecordSample)
 	w.u32(len(payload))
 	w.bytes(payload)
-	w.bytes(sum[:])
+	w.bytes(recordDigest(payload))
 }
 
 // leoCodec builds the codec a record encodes with and checks that it really is the GF(2^16) Leopard
@@ -385,8 +271,7 @@ func leoFilled(cases leoCases, data, parity int, lengths []int) [][]byte {
 		if l == 0 {
 			continue
 		}
-		shards[i] = make([]byte, l)
-		(&leoRand{state: leoSeed(cases.method, data, parity, cases.size, cases.caseNo, i)}).fill(shards[i])
+		shards[i] = drawBytes(leoSeed(cases.method, data, parity, cases.size, cases.caseNo, i), l)
 	}
 	return shards
 }
@@ -404,13 +289,7 @@ func leoBlock(enc Encoder, data, parity, size int, cases leoCases) [][]byte {
 	return shards
 }
 
-func leoLengths(count, size int) []int {
-	lengths := make([]int, count)
-	for i := range lengths {
-		lengths[i] = size
-	}
-	return lengths
-}
+func leoLengths(count, size int) []int { return slices.Repeat([]int{size}, count) }
 
 // leoShardLengths is the length of every shard of a list, where a shard the caller left out has no
 // length.
@@ -467,10 +346,8 @@ func (w *leoWriter) encodeRecords() {
 		data, parity := shape[0], shape[1]
 		enc := leoCodec(data, parity)
 		sizes := leoEncodeSizes
-		for _, chunk := range leoChunkShapes {
-			if chunk == shape {
-				sizes = append(append([]int{}, leoEncodeSizes...), leoChunkSizes...)
-			}
+		if slices.Contains(leoChunkShapes, shape) {
+			sizes = slices.Concat(leoEncodeSizes, leoChunkSizes)
 		}
 		for _, size := range sizes {
 			cases := leoEncodeCase(size, 0)
@@ -537,15 +414,9 @@ func (w *leoWriter) reconstructCase(enc Encoder, data, parity, size, caseIdx int
 	switch {
 	case method == leoMethodReconstructData:
 	case requiredLen == leoRequiredData:
-		required = make([]bool, data)
-		for i := range required {
-			required[i] = true
-		}
+		required = allTrue(data)
 	default:
-		required = make([]bool, data+parity)
-		for i := range required {
-			required[i] = true
-		}
+		required = allTrue(data + parity)
 	}
 
 	var err error
@@ -564,16 +435,14 @@ func (w *leoWriter) reconstructCase(enc Encoder, data, parity, size, caseIdx int
 		// A call that only rebuilds the data shards leaves a missing parity shard as empty as the
 		// caller handed it over.
 		want := size
-		if dataOnly && i >= data && leoInSet(lost, i) {
+		if dataOnly && i >= data && slices.Contains(lost, i) {
 			want = 0
 		}
 		if len(shards[i]) != want {
 			panic(fmt.Sprintf("rebuild %dx%d size %d lost %v: shard %d has len %d, want %d", data, parity, size, lost, i, len(shards[i]), want))
 		}
-		for j := range shards[i] {
-			if shards[i][j] != block[i][j] {
-				panic(fmt.Sprintf("rebuild %dx%d size %d lost %v: shard %d byte %d differs", data, parity, size, lost, i, j))
-			}
+		if want != 0 && !bytes.Equal(shards[i], block[i]) {
+			panic(fmt.Sprintf("rebuild %dx%d size %d lost %v: shard %d differs", data, parity, size, lost, i))
 		}
 	}
 
@@ -595,19 +464,6 @@ func (w *leoWriter) reconstructCase(enc Encoder, data, parity, size, caseIdx int
 	}
 	w.bytes(leoLayoutDigest(shards))
 	w.count(name)
-}
-
-// leoLayoutDigest is the digest of a whole block, with the length of every shard in front of its
-// bytes so that two layouts of the same bytes cannot share a digest.
-func leoLayoutDigest(shards [][]byte) []byte {
-	h := sha256.New()
-	var lenBuf [4]byte
-	for _, shard := range shards {
-		binary.LittleEndian.PutUint32(lenBuf[:], uint32(len(shard)))
-		h.Write(lenBuf[:])
-		h.Write(shard)
-	}
-	return h.Sum(nil)
 }
 
 // leoLostSets returns the lost shard sets of a shape: every single shard where the shape is small
@@ -637,43 +493,15 @@ func leoLostSets(data, parity, size int) [][]int {
 			}
 		}
 	}
-	r := &leoRand{state: leoSeed(leoMethodReconstruct, data, parity, size, 0, 99)}
+	r := &splitmix{state: leoSeed(leoMethodReconstruct, data, parity, size, 0, 99)}
 	for range 3 {
-		count := 1 + int(r.next()%uint64(parity))
-		if count > total {
-			count = total
-		}
-		lost := make([]int, 0, count)
-		for len(lost) < count {
-			candidate := int(r.next() % uint64(total))
-			if !leoInSet(lost, candidate) {
-				lost = append(lost, candidate)
-			}
-		}
-		add(lost)
+		add(r.distinct(1+int(r.next()%uint64(parity)), total))
 	}
 	return sets
 }
 
 func leoSameSet(a, b []int) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for _, v := range a {
-		if !leoInSet(b, v) {
-			return false
-		}
-	}
-	return true
-}
-
-func leoInSet(set []int, v int) bool {
-	for _, e := range set {
-		if e == v {
-			return true
-		}
-	}
-	return false
+	return len(a) == len(b) && !slices.ContainsFunc(a, func(v int) bool { return !slices.Contains(b, v) })
 }
 
 // splitRecords writes the shards Split returns for a data buffer of several lengths and several
@@ -701,7 +529,7 @@ func (w *leoWriter) splitRecords() {
 			}
 			cases := leoCases{method: leoMethodSplit, size: length, caseNo: caseIdx}
 			buf := make([]byte, capacity)[:length]
-			(&leoRand{state: leoSeed(cases.method, data, parity, cases.size, cases.caseNo, 0)}).fill(buf)
+			(&splitmix{state: leoSeed(cases.method, data, parity, cases.size, cases.caseNo, 0)}).fill(buf)
 
 			shards, err := enc.Split(buf)
 			w.header(leoMethodSplit, data, parity, length, caseIdx, cases)
@@ -711,22 +539,18 @@ func (w *leoWriter) splitRecords() {
 				w.count("split-error")
 				continue
 			}
-			if len(shards) > 0 {
-				for _, shard := range shards {
-					if len(shard) != len(shards[0]) {
-						panic(fmt.Sprintf("split %dx%d length %d: shards of different length", data, parity, length))
-					}
+			for _, shard := range shards {
+				if len(shard) != len(shards[0]) {
+					panic(fmt.Sprintf("split %dx%d length %d: shards of different length", data, parity, length))
 				}
 			}
 			w.u16(len(shards))
 			w.u32(len(shards[0]))
 			if len(shards)*len(shards[0]) <= leoInlineLayout {
-				w.u8(0)
-				for _, shard := range shards {
-					w.bytes(shard)
-				}
+				w.u8(recordTagInline)
+				w.bytes(bytes.Join(shards, nil))
 			} else {
-				w.u8(1)
+				w.u8(recordTagDigest)
 				w.bytes(leoLayoutDigest(shards))
 			}
 			w.count("split")
@@ -759,8 +583,8 @@ func (w *leoWriter) joinRecords() {
 			case 5: // more to write than the block holds
 				outSize = size*data + 1
 			}
-			buf := &leoBuffer{}
-			err := enc.Join(buf, shards, outSize)
+			var buf bytes.Buffer
+			err := enc.Join(&buf, shards, outSize)
 			w.header(leoMethodJoin, data, parity, outSize, caseIdx, cases)
 			w.inputs(leoShardLengths(shards))
 			w.result(err)
@@ -768,8 +592,8 @@ func (w *leoWriter) joinRecords() {
 				w.count("join-error")
 				continue
 			}
-			w.u32(len(buf.buf))
-			w.expect(buf.buf)
+			w.u32(buf.Len())
+			w.expect(buf.Bytes())
 			w.count("join")
 		}
 	}
@@ -826,14 +650,14 @@ func (w *leoWriter) callRecords() {
 			ok, err := enc.Verify(shards)
 			w.result(err)
 			if err == nil {
-				w.u8(leoBool(ok))
+				w.flag(ok)
 			}
 			w.count("verify")
 		}
 
 		// Verify over a good block answers true, and over a block with one flipped parity byte
 		// answers false.
-		for _, flip := range []bool{false, true} {
+		for caseIdx, flip := range []bool{false, true} {
 			fill := leoEncodeCase(64, 0)
 			block := leoBlock(enc, data, parity, 64, fill)
 			if flip {
@@ -843,10 +667,10 @@ func (w *leoWriter) callRecords() {
 			if err != nil {
 				panic(fmt.Sprintf("verify %dx%d: %v", data, parity, err))
 			}
-			w.header(leoMethodVerify, data, parity, 64, 10+bool2int(flip), fill)
+			w.header(leoMethodVerify, data, parity, 64, 10+caseIdx, fill)
 			w.inputs(leoLengths(data+parity, 64))
 			w.result(nil)
-			w.u8(leoBool(ok))
+			w.flag(ok)
 			w.count("verify")
 		}
 
@@ -910,20 +734,6 @@ func (w *leoWriter) callRecords() {
 	}
 }
 
-func leoBool(v bool) byte {
-	if v {
-		return 1
-	}
-	return 0
-}
-
-func bool2int(v bool) int {
-	if v {
-		return 1
-	}
-	return 0
-}
-
 // leoCallMethod runs the call of a method that a codec of this kind does not support, so that the
 // record holds the error that method answers with.
 func leoCallMethod(enc Encoder, method byte, data, parity int, shards [][]byte) error {
@@ -936,55 +746,4 @@ func leoCallMethod(enc Encoder, method byte, data, parity int, shards [][]byte) 
 		return enc.Update(shards, shards[:data])
 	}
 	panic("unknown method")
-}
-
-// leoBuffer collects what Join writes.
-type leoBuffer struct{ buf []byte }
-
-func (b *leoBuffer) Write(p []byte) (int, error) {
-	b.buf = append(b.buf, p...)
-	return len(p), nil
-}
-
-// leoSeed folds the coordinates of one shard of one record into the seed of its generator. The codec
-// that replays the file runs the same arithmetic on the same bytes, so both fill a shard the same
-// way. The 16 label bytes hold the method, the data shard count, the parity shard count, the shard
-// size, the case number and the shard index.
-func leoSeed(method byte, data, parity, size, caseIdx, shardIdx int) uint64 {
-	var label [16]byte
-	label[0] = method
-	binary.LittleEndian.PutUint16(label[1:3], uint16(data))
-	binary.LittleEndian.PutUint16(label[3:5], uint16(parity))
-	binary.LittleEndian.PutUint32(label[5:9], uint32(size))
-	binary.LittleEndian.PutUint32(label[9:13], uint32(caseIdx))
-	binary.LittleEndian.PutUint16(label[13:15], uint16(shardIdx))
-	const offset, prime = uint64(0xcbf29ce484222325), uint64(0x100000001b3)
-	h := offset
-	for _, b := range label {
-		h ^= uint64(b)
-		h *= prime
-	}
-	return h
-}
-
-// leoRand is splitmix64, the generator that fills the input shards. It draws 64-bit words, and fill
-// takes the bytes of a word from the low byte up.
-type leoRand struct{ state uint64 }
-
-func (r *leoRand) next() uint64 {
-	r.state += 0x9E3779B97F4A7C15
-	z := r.state
-	z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9
-	z = (z ^ (z >> 27)) * 0x94D049BB133111EB
-	return z ^ (z >> 31)
-}
-
-func (r *leoRand) fill(p []byte) {
-	for i := 0; i < len(p); {
-		v := r.next()
-		for k := 0; k < 8 && i < len(p); k++ {
-			p[i] = byte(v >> (8 * k))
-			i++
-		}
-	}
 }

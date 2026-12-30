@@ -266,6 +266,14 @@ struct Plan {
     tail: Option<KernelFn>,
 }
 
+impl Plan {
+    /// The bytes of the kernel arguments, which are most of the memory of a plan.
+    fn bytes_held(&self) -> usize {
+        let of_part = |part: &Part| size_of::<Part>() + size_of_val(&part.matrix[..]);
+        self.parts.iter().map(of_part).sum()
+    }
+}
+
 /// The key of the plan cache: one coding, named by its coefficients, its shape and the form of its outputs.
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct ArgKey {
@@ -360,7 +368,8 @@ impl MachineKernel {
             clear,
             coefs: Arc::from(coefs),
         };
-        self.plans.get(key, coefs.len(), || {
+        let size = |plan: &Plan| coefs.len() + plan.bytes_held();
+        self.plans.get(key, size, || {
             plan_of(&self.sets, coefs, inputs, outputs, clear)
         })
     }
@@ -455,8 +464,9 @@ impl Kernel for MachineKernel {
 
 /// Runs the parts of a plan over one call, whose shards all hold `width` bytes. Each part runs its kernel over
 /// the bytes one pass of the widest block loop covers. A part with a wide build runs that build over the head of
-/// that range and its narrow build over the rest. What a pass leaves goes to the masked kernel of the plan, or
-/// to the portable kernel where the plan has no masked kernel. The answer says what coded the call.
+/// that range and its narrow build over the rest. What the passes leave goes to the masked kernel of the plan. Where
+/// the plan has none, a plan that writes its outputs runs one more pass over the end of the call. The portable kernel
+/// codes what is left otherwise. The answer says what coded the call.
 fn run_plan(
     plan: &Plan,
     coefs: &[u8],
@@ -502,23 +512,22 @@ fn run_plan(
             )
         }
     };
-    if whole != 0 {
-        for part in plan.parts.iter() {
-            // The wide build covers the head of the range, over the largest multiple of its pass that the
-            // range holds. The narrow build of the part covers what the wide build leaves. That remainder is
-            // a multiple of the narrow pass, because the range of a plan is a multiple of the widest narrow
-            // pass of its parts.
-            let head = part.wide.map_or(0, |(wide, bytes)| {
-                let head = whole & !(bytes - 1);
-                if head != 0 {
-                    run(part, wide, 0, head);
-                }
-                head
-            });
-            if head != whole {
-                run(part, part.kernel, head, whole - head);
+    // Runs every part over `n` bytes that start at `start`, which are whole passes of the plan. The wide build of a
+    // part covers the head of the range, over the largest multiple of its pass that the range holds. The narrow
+    // build covers what the wide build leaves, which is a multiple of the narrow pass.
+    let run_parts = |start: usize, n: usize| {
+        for part in &plan.parts {
+            let head = part.wide.map_or(0, |(_, bytes)| n & !(bytes - 1));
+            if let Some((wide, _)) = part.wide.filter(|_| head != 0) {
+                run(part, wide, start, head);
+            }
+            if head != n {
+                run(part, part.kernel, start + head, n - head);
             }
         }
+    };
+    if whole != 0 {
+        run_parts(0, whole);
     }
     match tail {
         // The masked kernel reads and writes no byte at or above `width`, which is where the count it is given
@@ -530,6 +539,11 @@ fn run_plan(
             } else {
                 Ran::KernelAndTail
             }
+        }
+        // Writing a byte twice leaves the same byte, so the last whole pass of the call covers the rest.
+        None if plan.clear && whole != 0 && whole != width => {
+            run_parts(width - plan.bytes, plan.bytes);
+            Ran::Kernel
         }
         None => run_portable(plan, coefs, inputs, outputs, whole),
     }

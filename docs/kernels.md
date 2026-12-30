@@ -28,36 +28,24 @@ has one. Otherwise the byte loop of the Go package writes those bytes.
 A table kernel reads the coefficients from an array that the caller builds. A coefficient-bit kernel
 has one matrix built into the code and reads no array.
 
-Each target writes these kernels:
+The names of the kernels of each target:
 
-| Target               | Table kernels                        | Coefficient-bit kernels              | Coefficient-bit shapes        |
-| -------------------- | ------------------------------------ | ------------------------------------ | ----------------------------- |
-| AVX-512 with GFNI    | `mulGFNI_<I>x<O>_64_mlir_u<U><P>`    | `mulGFNI_<I>x<O>_64_cbit<B>_u<U>`    | 7x4, 9x4 to 12x4 and 14x2     |
-| 256-bit GFNI         | `mulGFNI256_<I>x<O>_32_mlir_u<U><P>` | `mulGFNI256_12x4_32_cbit_u<U>`       | 12x4                          |
-| AVX-512 without GFNI | `mulAvx512BW_<I>x<O>_mlir_u<U><P>`   | `mulAvx512BW_12x4_cbit_u<U>`         | 12x4                          |
-| AVX2                 | `mulAvx2_<I>x<O>_mlir_u<U><P>`       | `mulAvx2_<I>x<O>_cbit<B>_u<U>`       | 3x3, 5x3, 6x2, 6x3, 7x2, 12x4 |
-| 256-bit SVE          | `mulSve256_<I>x<O>_mlir_u<U><P>`     | none                                 | none                          |
-| NEON with SHA3       | `mulNeon_<I>x<O>_mlir_u<U><P>`       | `mulNeon_<I>x<O>_cbit<B>_u<U>`       | 22 shapes, listed below       |
-| NEON without SHA3    | `mulNeonNoSHA3_<I>x<O>_mlir_u<U><P>` | `mulNeonNoSHA3_<I>x<O>_cbit<B>_u<U>` | 22 shapes, listed below       |
+| Target               | Table kernels                        | Coefficient-bit kernels              |
+| -------------------- | ------------------------------------ | ------------------------------------ |
+| AVX-512 with GFNI    | `mulGFNI_<I>x<O>_64_mlir_u<U><P>`    | `mulGFNI_<I>x<O>_64_cbit<B>_u<U>`    |
+| 256-bit GFNI         | `mulGFNI256_<I>x<O>_32_mlir_u<U><P>` | `mulGFNI256_<I>x<O>_32_cbit<B>_u<U>` |
+| AVX-512 without GFNI | `mulAvx512BW_<I>x<O>_mlir_u<U><P>`   | `mulAvx512BW_<I>x<O>_cbit<B>_u<U>`   |
+| AVX2                 | `mulAvx2_<I>x<O>_mlir_u<U><P>`       | `mulAvx2_<I>x<O>_cbit<B>_u<U>`       |
+| 256-bit SVE          | `mulSve256_<I>x<O>_mlir_u<U><P>`     | none                                 |
+| NEON with SHA3       | `mulNeon_<I>x<O>_mlir_u<U><P>`       | `mulNeon_<I>x<O>_cbit<B>_u<U>`       |
+| NEON without SHA3    | `mulNeonNoSHA3_<I>x<O>_mlir_u<U><P>` | `mulNeonNoSHA3_<I>x<O>_cbit<B>_u<U>` |
 
-The two NEON targets write coefficient-bit kernels of the same 22 shapes:
+The files of `kernels/rows/` list the shapes that each target has. One arm64 binary holds the kernels
+of the SVE target and of both NEON targets. The dispatch gives each core the table that it can run.
 
-- one parity shard: 2, 3, 5, 6, 7, 11, 13, 14 and 15 data shards;
-- two parity shards: 2, 3, 5, 6, 13 and 14 data shards;
-- three parity shards: 3, 5, 11, 12 and 13 data shards;
-- four parity shards: 12 data shards;
-- five parity shards: 11 data shards.
-
-One arm64 binary holds the kernels of the SVE target and of both NEON targets. The dispatch gives
-each core the table that the core can run.
-
-The two AVX-512 targets also write masked kernels. A masked kernel takes the bytes after the last
-whole loop iteration and touches no byte past the end of the range. The names are
-`mulGFNI_<I>x<O>_64_tail_<P>`, `mulGFNI_<I>x4_64_cbit<B>_tail`, `mulAvx512BW_<I>x<O>_tail_<P>_<M>`
-and `mulAvx512BW_12x4_cbit_tail`. A masked kernel has no `<U>`, because it always writes one data
-vector per pass. A masked coefficient-bit kernel also has no `<P>` and no `<M>`: it reads no
-coefficients, and LLVM orders it for the model of its target. A target writes a masked kernel only
-where a row of its dispatch table names one.
+The two AVX-512 targets also have masked kernels. A masked kernel codes the bytes after the last whole
+pass and touches no byte past the end of the range. It codes one data vector per pass, so its name
+holds `tail_<P>` in place of `mlir_u<U><P>`, or `cbit<B>_tail` in place of `cbit<B>_u<U>`.
 
 The parts of a name:
 
@@ -65,18 +53,16 @@ The parts of a name:
 - `64` and `32` in a GFNI name are the size of a vector in bytes.
 - `<U>` is the count of data vectors per input in one loop iteration: 1, 2 or 4. A vector is 64
   bytes on AVX-512, 32 bytes on 256-bit GFNI, AVX2 and 256-bit SVE, and 16 bytes on NEON.
-- `<P>` is `h` when the kernel loads the coefficients once before the loop. `<P>` is `l` when the
-  kernel loads the coefficients inside the loop. `<P>` is `p` when the kernel loads the coefficients
-  whose tables fill its vector registers before the loop and the rest inside it, right before their
-  use. A committed kernel is never a `p` kernel. The search times the `p` setting beside the two of
-  the pair. A row of a dispatch table is the place to pin a `p` kernel that measures faster.
-- `<B>` tells two kernels of one shape apart. It is empty in most names. It is `2` in the AVX2 and
-  NEON kernels that the timing of each shape added, which fold the outputs with beta 2. It is `145`
-  in the second 12x4 kernel, which folds the outputs with beta 145 instead of 2. [Beta](#beta)
+- `<P>` says where the kernel loads its coefficients:
+  - `h`: all of them once, before the loop.
+  - `l`: each of them inside the loop, right before its use.
+  - `p`: before the loop those that fit its vector registers, and the rest inside the loop.
+- `<B>` tells two kernels of one shape apart. It is the beta of every output, or empty. [Beta](#beta)
   explains the choice.
-- `<M>` is the scheduling model that LLVM ordered the instructions for, when a row pins one: `spr`
-  (Sapphire Rapids), `znver4` (Zen 4) or `a725` (Cortex-A725). It follows `<P>`, as in
-  `mulAvx512BW_8x4_mlir_u4l_spr`. A kernel without `<M>` is ordered for the model of its target.
+- `<M>` is the scheduling model that orders the instructions, when a row names one. It ends the name,
+  as in `mulAvx512BW_8x4_mlir_u4l_spr`. The models are `spr` (Sapphire Rapids) and `znver4` (Zen 4) on
+  x86, and `x925`, `a725`, `nv2` (Neoverse V2) and `n1` on arm64. A name without `<M>` belongs to a
+  kernel ordered for the model of its target.
 - A name that ends in `_xor` belongs to a kernel that XORs the result into the outputs. A name
   without `_xor` belongs to a kernel that overwrites the outputs.
 
@@ -298,51 +284,36 @@ this test.
 **Beta decides the cost of a multiply.** A CPU with GFNI multiplies by any beta with one instruction.
 A CPU without GFNI multiplies cheaply only by 2.
 
-**The generator gives each shape the betas that need the fewest operations.** `CBIT_SHAPES` in
-`rust/xtask/src/cbit.rs` lists the betas. Some shapes give
-each output a separate beta. 12x4 has two versions:
+**The betas of the committed kernels.** The tag of a row in `kernels/rows/` is the beta of its kernel. A
+row without a tag takes its betas from the table `UNTAGGED` in `rust/xtask/src/cbit.rs`. Some shapes
+give each output a beta of its own.
 
-- The generator builds the version with beta 2 for every target.
-- The generator builds the version with beta 145 for AVX-512 GFNI only. The dispatch runs this
-  version there, because this version measured fastest.
+- A target without GFNI has beta 2 for every shape.
+- A beta other than 2 is one for which the greedy builder needs the fewest operations. The test
+  `a_beta_is_a_cheapest_one` runs the builder over every beta whose eight powers are independent, with
+  the same beta for every output.
 
-The betas of a shape are constants in `CBIT_SHAPES`, not a guess. The test
-`cbit_beta_is_the_cheap_one` in `rust/xtask/src/cbit.rs` runs the greedy builder over every beta
-whose eight powers are independent. The test counts the XORs and multiplies of the whole matrix
-that each beta costs. The test checks that an entry whose targets all have GFNI carries a cheapest
-beta. The test also checks that an entry a target without GFNI runs carries beta 2. The scan hands
-one beta to every output. An entry that gives its outputs betas of their own is therefore asked not
-to cost more than the cheapest of those betas. A shape therefore needs two entries when the
-two kinds of target want different betas:
+Two targets can therefore have different versions of one shape:
 
-- 14x2 folds with beta 3 on AVX-512 GFNI: 28 XORs and 3 multiplies, where beta 2 costs 34
-  operations. 14x2 has a second entry with beta 2 for the targets without GFNI. The kernel name of
-  14x2 carries no beta suffix. A suffix such as `145` only tells two versions of one target apart.
-- 13x3 needs one entry: the greedy builder charges 47 operations for beta 2, the least charge of any
-  beta. The kernels of 13x3 run only on targets without GFNI.
+- 12x4 has beta 145 on AVX-512 GFNI, where that version measured fastest, and beta 2 on the other
+  targets.
+- 14x2 has beta 3 on AVX-512 GFNI: 28 XORs and 3 multiplies, where beta 2 costs 34 operations. The
+  other targets have beta 2.
 
-A cheapest greedy network is no proof that a beta is best. A smaller network for another beta can
-beat the listed beta.
+A cheapest greedy network is no proof that a beta is best. A smaller network for another beta can beat
+it.
 
-**The search builds the same kernel of a shape the generator does not hold.** `cargo xtask search gen`
-enumerates such a kernel. The run takes the shapes from `--shapes` and is not limited to the shapes
-of the generator. The enumeration
-covers every target of the family of an architecture and every scheduling model of that target. The
-search times the new kernel beside the kernels of the table of that shape. Such a kernel folds every
-one of its outputs with one beta. For a target whose multiply reads no operand the beta is 2.
-Elsewhere the beta is the cheapest one the scan above finds, the least of those that cost the same.
-The network of such a kernel is that greedy one, and no file of `nets/` holds it. The reason is that
-the search of `search net` improves the networks of the committed shapes alone. The name of the
-kernel carries its beta and the model it was lowered for, as `mulNeon_8x4_cbit2_u1_x925`, where the
-committed kernel of a shape carries neither.
+`cargo xtask search gen` builds such kernels for any shape and target, and folds every output with one
+beta. That is 2 without GFNI and the cheapest one with GFNI. Their network is the greedy one. Their
+names carry the beta and the model, as `mulNeon_8x4_cbit2_u1_x925`.
 
 ## The two methods compared
 
-| Kernel of 12x4            | Multiplies | XOR gates | Reads matrix | Built for                   |
-| ------------------------- | ---------- | --------- | ------------ | --------------------------- |
-| Table                     | 48         | 44        | yes          | GFNI, NEON and SVE targets  |
-| Coefficient-bit, beta 2   | 20         | 66        | no           | all targets but 256-bit SVE |
-| Coefficient-bit, beta 145 | 20         | 39        | no           | AVX-512 GFNI                |
+| Kernel of 12x4            | Multiplies | XOR gates | Reads matrix | Built for                            |
+| ------------------------- | ---------- | --------- | ------------ | ------------------------------------ |
+| Table                     | 48         | 44        | yes          | all targets but AVX2                 |
+| Coefficient-bit, beta 2   | 20         | 66        | no           | all targets but AVX-512 GFNI and SVE |
+| Coefficient-bit, beta 145 | 20         | 39        | no           | AVX-512 GFNI                         |
 
 The counts are per data vector. The table kernel and the beta-2 kernel count binary XORs. 25 of the
 39 XORs of beta 145 are ternary. The network of beta 145 comes from the search in [nets.md](nets.md).

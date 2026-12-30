@@ -9,7 +9,7 @@ package reedsolomon
 // core without that extension, so they hold plain XORs. An encoder runs the first of the three whose
 // features the CPU has, so the tables never compete.
 //
-// The generated file galois_gf256_dispatch_rows_arm64.go holds the rows, which the files of rows/ list.
+// The generated file galois_gf256_dispatch_rows_arm64.go holds the rows, which the files of kernels/rows/ list.
 // The shared rules of galois_gf256_dispatch.go decide which row of a table an encoder gets.
 //
 // Each row of the NEON tables names the setting of its shape that measured fastest on a Cortex-X925 and on
@@ -17,10 +17,6 @@ package reedsolomon
 // scheduling model of the Neoverse V1 alone: no timing on a CPU of that table stands behind them. No
 // arm64 row has a masked tail kernel. The bytes that a kernel of these tables leaves below its last whole
 // iteration go to the portable kernel.
-
-// gf256Matrix is one element of the coefficient argument that a kernel of these tables reads. It is one
-// byte of the 64-byte block of nibble tables that genNeonMatrix writes for one input and one output.
-type gf256Matrix = byte
 
 // gf256NeonVector is the vector length in bytes that the table kernels of the three tables build a nibble
 // block at. A kernel looks each nibble of a byte up in the 16 bytes at the head of one half of that block.
@@ -66,63 +62,7 @@ const gf256TableGoroutines = 16
 // table tells whether the CPU can run that table. gf256PinAuto leaves the choice to the order of
 // preference above.
 const (
-	gf256PinSve256 = iota + 1
+	gf256PinSve256 = iota + gf256PinFirst
 	gf256PinNeon
 	gf256PinNoSHA3
 )
-
-// gf256Pinned is the pinned dispatch table of this run of the package. A test writes the pin before that
-// test builds an encoder. Every New reads the pin. The pin therefore holds no state that a coding call
-// depends on.
-var gf256Pinned = gf256PinAuto
-
-// gf256PinFirst is the pin of the first table of the architecture, the one that gf256Dispatches holds
-// at index zero. A pin counts the tables from this constant, so a pin converts to an index of that
-// array by subtracting this constant.
-const gf256PinFirst = gf256PinSve256
-
-// gf256DispatchOfPin answers the dispatch table that pin names. The pins follow the order of
-// gf256Dispatches. A caller names a table by its pin and needs no index into that array.
-func gf256DispatchOfPin(pin int) *gf256Dispatch {
-	return &gf256Dispatches[pin-gf256PinFirst]
-}
-
-// gf256Argument builds the coefficient argument that the kernel of a table row reads. The argument is the
-// nibble blocks of the vector length that the table names. A coefficient-bit row holds its coefficients
-// inside itself and has no argument.
-func gf256Argument(d *gf256Dispatch, r *gf256Row, rows matrix) []gf256Matrix {
-	if r.cbit {
-		return nil
-	}
-	return genNeonMatrix(rows, r.inputs, 0, r.outputs, d.nibble,
-		make([]gf256Matrix, r.inputs*r.outputs*gf256Block))
-}
-
-// genNeonMatrix fills matrix with the coefficient argument that the table kernels of the arm64 targets
-// read. The pair of nibble tables of the coefficient of inputs[j] in outputs[i] sits in the block of 64
-// bytes that begins at byte 64*(j*outputs+i). The block is the one that gf256NibbleBlock fills.
-//
-// rows holds one coefficient row per output. add is the input where the coefficients of the call start.
-// vectorLen is the vector length of the target, which is 32 for every table of arm64. The caller gives room for inputs
-// times outputs blocks.
-func genNeonMatrix(rows [][]byte, inputs, add, outputs, vectorLen int, matrix []gf256Matrix) []gf256Matrix {
-	matrix = matrix[:inputs*outputs*gf256Block]
-	for i := 0; i < outputs; i++ {
-		row := rows[i]
-		for j := 0; j < inputs; j++ {
-			var block [gf256Block]byte
-			gf256NibbleBlock(row[j+add], vectorLen, &block)
-			copy(matrix[(j*outputs+i)*gf256Block:], block[:])
-		}
-	}
-	return matrix
-}
-
-// gf256GroupArgument builds the coefficient argument that one group of a grouped coding reads. The
-// argument holds the blocks of the coefficients of the inputs from inFrom on and of the outputs from
-// outFrom on. rows holds one coefficient row per output of the shape, as the coding matrix holds them.
-// The argument of a group of outputs therefore starts at the row of the first output of that group.
-func gf256GroupArgument(d *gf256Dispatch, rows matrix, inputs, inFrom, outputs, outFrom int) []gf256Matrix {
-	return genNeonMatrix(rows[outFrom:], inputs, inFrom, outputs, d.nibble,
-		make([]gf256Matrix, inputs*outputs*gf256Block))
-}

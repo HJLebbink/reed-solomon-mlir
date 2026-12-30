@@ -4,7 +4,7 @@
 
 #include "textflag.h"
 
-// llc wrote the machine code below for the kernel xorAvx512_to_64_u1 of avx512bw.mlir.
+// llc wrote the machine code below for the kernel xorAvx512_to_64_u1 of the target avx512bw.
 // The machine code holds 226 bytes and the constant pool holds 0 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -104,7 +104,7 @@ TEXT ·xorAvx512_to_64_u1(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel xorAvx512_into_64_u1 of avx512bw.mlir.
+// llc wrote the machine code below for the kernel xorAvx512_into_64_u1 of the target avx512bw.
 // The machine code holds 226 bytes and the constant pool holds 0 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -203,7 +203,7 @@ TEXT ·xorAvx512_into_64_u1(SB), $128-48
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel xorAvx2_to_32_u4 of avx2.mlir.
+// llc wrote the machine code below for the kernel xorAvx2_to_32_u4 of the target avx2.
 // The machine code holds 98 bytes and the constant pool holds 0 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -263,7 +263,7 @@ TEXT ·xorAvx2_to_32_u4(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel xorAvx2_into_32_u4 of avx2.mlir.
+// llc wrote the machine code below for the kernel xorAvx2_into_32_u4 of the target avx2.
 // The machine code holds 98 bytes and the constant pool holds 0 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.

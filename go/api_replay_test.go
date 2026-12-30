@@ -7,9 +7,7 @@ package reedsolomon
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"fmt"
-	"sort"
+	"cmp"
 	"testing"
 )
 
@@ -79,59 +77,35 @@ const rsAPICommittedFile = "testdata/rs_api.bin"
 // length and the capacity of each of them. It covers too whether the shard still sits in the memory
 // the caller handed, and the bytes a call wrote outside the shards it returned.
 func TestReplayAPIRecords(t *testing.T) {
-	path := *rsAPIOut
-	if path == "" {
-		path = rsAPICommittedFile
-	}
-	records, err := rsAPIParseRecords(path, readRecordFile(t, path, false))
-	if err != nil {
-		t.Fatal(err)
-	}
-
+	r := openRecordFile(t, cmp.Or(*rsAPIOut, rsAPICommittedFile), rsAPIMagic, false)
 	seen := 0
-	perMethod := make([]int, len(rsAPIMethodNames)+1)
-	perErr := make(map[int]int)
-	perErrText := make(map[string]int)
-	firstErrText := make(map[string]string)
 	rsAPISweep(func(c rsAPICase) bool {
-		if seen >= len(records) {
-			t.Fatalf("the table replayed %d cases and the file holds %d records: %s has no record for this one",
-				seen, len(records), c.name())
-			return false
+		rec := rsAPIReadRecord(r)
+		if r.err != nil {
+			t.Fatalf("record %d, %s: %v", seen, c.name(), r.err)
 		}
-		rec := records[seen]
+		if rec.c != c {
+			t.Fatalf("record %d names %+v, the table expects %s", seen, rec.c, c.name())
+		}
 		seen++
-		if rec.method != c.method || rec.data != c.data || rec.parity != c.parity ||
-			rec.matrix != c.matrix || rec.size != c.size || rec.caseIdx != c.caseIdx {
-			t.Fatalf("record %d names %d/%dx%d/%d/%d/%d, the table expects %s",
-				seen-1, rec.method, rec.data, rec.parity, rec.matrix, rec.size, rec.caseIdx, c.name())
-		}
 		res := rsAPIRun(c)
-		perMethod[c.method]++
-		perErr[rsAPIErrCode(res.err)]++
 
-		msg := rsAPIErrMessage(res.err)
-		if got := rsAPIErrCode(res.err); got != rec.errCode {
+		msg := errMessage(res.err)
+		if got := recordErrCode(recordErrs, res.err); got != rec.errCode {
 			t.Errorf("%s: the call answered %q, the record holds error code %d", c.name(), msg, rec.errCode)
-		} else if !rec.errBlob.matches(msg) {
-			t.Errorf("%s: the call answered %q, the record holds %q", c.name(), msg, rec.errText)
-		} else if len(msg) > 0 {
-			perErrText[string(msg)]++
-			if _, held := firstErrText[string(msg)]; !held {
-				firstErrText[string(msg)] = c.name()
-			}
+		} else if !rec.message.matches([]byte(msg)) {
+			t.Errorf("%s: the call answered %q, the record holds %q", c.name(), msg, rec.message.bytes)
 		}
 		if res.answer != rec.answer {
 			t.Errorf("%s: the call answered %d bytes written, the record holds %d", c.name(), res.answer, rec.answer)
 		}
-		if len(res.shards) != rec.listLen {
-			t.Errorf("%s: the call left a list of %d shards, the record holds %d", c.name(), len(res.shards), rec.listLen)
+		if len(res.shards) != len(rec.shards) {
+			t.Errorf("%s: the call left a list of %d shards, the record holds %d", c.name(), len(res.shards), len(rec.shards))
 		} else {
 			for i, shard := range res.shards {
-				if !rec.shards[i].matches(shard, res.inPlace(i)) {
-					t.Errorf("%s: shard %d is %d bytes in %d of the caller's memory, the record holds %d bytes in %d (%s)",
-						c.name(), i, len(shard), cap(shard),
-						rec.shards[i].length, rec.shards[i].capa, rsAPIShardKind(rec.shards[i]))
+				if want := rec.shards[i]; !want.matches(shard, res.inPlace(i)) {
+					t.Errorf("%s: shard %d is %d bytes in %d of the caller's memory (nil %t), the record holds %d bytes in %d (nil %t)",
+						c.name(), i, len(shard), cap(shard), shard == nil, want.length, want.capa, want.isNil)
 				}
 			}
 		}
@@ -156,161 +130,62 @@ func TestReplayAPIRecords(t *testing.T) {
 		}
 		return !t.Failed()
 	})
-	if seen != len(records) {
-		t.Fatalf("the file holds %d records, the table replayed %d", len(records), seen)
-	}
-	for _, method := range append(rsAPIMethods, rsAPIErrCase) {
-		t.Logf("%-16s %5d records", rsAPIMethodNames[method-1], perMethod[method])
-	}
-	for _, code := range rsAPIErrCodes(perErr) {
-		name := "no error"
-		if code < len(rsAPIErrs) && rsAPIErrs[code] != nil {
-			name = rsAPIErrs[code].Error()
-		}
-		if code == rsAPIErrOther {
-			name = "another error"
-		}
-		t.Logf("error %-3d %-60s %5d records", code, name, perErr[code])
-	}
-	texts := make([]string, 0, len(perErrText))
-	for text := range perErrText {
-		texts = append(texts, text)
-	}
-	sort.Strings(texts)
-	for _, text := range texts {
-		t.Logf("text %4d %-52s %q", perErrText[text], firstErrText[text], text)
-	}
+	r.finish(t)
+	t.Logf("%d records replayed", seen)
 }
 
-// rsAPIShardKind names the value a record carries for a shard.
-func rsAPIShardKind(v rsAPIShardValue) string {
-	switch {
-	case v.isNil:
-		return "nil"
-	case v.digest:
-		return "digest"
-	default:
-		return "bytes"
-	}
-}
-
-// rsAPIBlob is a run of bytes a record carries, either whole or as its digest. A record that carries
-// no run matches only an empty run.
-type rsAPIBlob struct {
-	present bool
-	recordBytes
-}
-
-// matches says whether a run of bytes is the one the record carries.
-func (b rsAPIBlob) matches(p []byte) bool {
-	if !b.present {
-		return len(p) == 0
-	}
-	if b.digest && len(p) == 0 {
-		return false
-	}
-	return b.recordBytes.matches(p)
-}
-
-// rsAPIRecord is one record of the file.
+// rsAPIRecord is one record of the file. A message, a buffer or a run of kept bytes that the call did
+// not bring about matches only an empty run.
 type rsAPIRecord struct {
-	method  byte
-	data    int
-	parity  int
-	matrix  byte
-	size    int
-	caseIdx int
+	c       rsAPICase
 	errCode int
-	errBlob rsAPIBlob
-	errText []byte
+	message recordBytes
 	answer  int
-	listLen int
 	shards  []rsAPIShardValue
-	buf     rsAPIBlob
-	kept    rsAPIBlob
-}
-
-// rsAPIParseRecords reads the records of the file at path.
-func rsAPIParseRecords(path string, data []byte) ([]rsAPIRecord, error) {
-	c := &recordCursor{name: path, data: data}
-	c.literal(rsAPIMagic)
-	var records []rsAPIRecord
-	for !c.done() {
-		rec := rsAPIReadRecord(c)
-		if c.err != nil {
-			return nil, fmt.Errorf("record %d: %w", len(records), c.err)
-		}
-		records = append(records, rec)
-	}
-	return records, c.err
-}
-
-// rsAPIReadBlob reads a run of bytes that the file stores whole or as its digest.
-func rsAPIReadBlob(c *recordCursor) rsAPIBlob {
-	switch tag := c.u8(); tag {
-	case rsAPITagInline:
-		return rsAPIBlob{present: true, recordBytes: recordBytes{bytes: c.take(c.u32())}}
-	case rsAPITagDigest:
-		return rsAPIBlob{present: true, recordBytes: recordBytes{digest: true, bytes: c.take(sha256.Size)}}
-	default:
-		c.failf("blob tag %d", tag)
-		return rsAPIBlob{}
-	}
-}
-
-// rsAPIReadOptionalBlob reads a blob that the writer may have left out.
-func rsAPIReadOptionalBlob(c *recordCursor) rsAPIBlob {
-	if c.u8() == 0 {
-		return rsAPIBlob{}
-	}
-	return rsAPIReadBlob(c)
-}
-
-// rsAPIReadShard reads the value of one shard of a record.
-func rsAPIReadShard(c *recordCursor) rsAPIShardValue {
-	tag := c.u8()
-	if tag == rsAPITagNil {
-		return rsAPIShardValue{isNil: true}
-	}
-	if tag != rsAPITagShard {
-		c.failf("shard tag %d", tag)
-		return rsAPIShardValue{}
-	}
-	flags := c.u8()
-	v := rsAPIShardValue{inPlace: flags&rsAPIFlagInPlace != 0, length: c.u32(), capa: c.u32()}
-	v.digest = flags&rsAPIFlagDigest != 0
-	if v.digest {
-		v.bytes = c.take(sha256.Size)
-	} else {
-		v.bytes = c.take(v.length)
-	}
-	return v
+	buf     recordBytes
+	kept    recordBytes
 }
 
 // rsAPIReadRecord reads one record of the file.
-func rsAPIReadRecord(c *recordCursor) rsAPIRecord {
+func rsAPIReadRecord(r *recordCursor) rsAPIRecord {
 	rec := rsAPIRecord{
-		method:  c.u8(),
-		data:    c.u16(),
-		parity:  c.u16(),
-		matrix:  c.u8(),
-		size:    c.u32(),
-		caseIdx: c.u16(),
-		errCode: int(c.u8()),
-		answer:  c.u32(),
+		c: rsAPICase{
+			method: r.u8(), data: r.u16(), parity: r.u16(), matrix: r.u8(), size: r.u32(), caseIdx: r.u16(),
+		},
+		errCode: int(r.u8()),
+		answer:  r.u32(),
 	}
 	if rec.errCode != 0 {
-		rec.errBlob = rsAPIReadBlob(c)
-		if !rec.errBlob.digest {
-			rec.errText = rec.errBlob.bytes
+		rec.message = r.blob()
+	}
+	rec.shards = make([]rsAPIShardValue, r.u16())
+	for i := range rec.shards {
+		rec.shards[i] = rsAPIReadShard(r)
+	}
+	for _, run := range []*recordBytes{&rec.buf, &rec.kept} {
+		if r.u8() != 0 {
+			*run = r.blob()
 		}
 	}
-	rec.listLen = c.u16()
-	rec.shards = make([]rsAPIShardValue, rec.listLen)
-	for i := range rec.shards {
-		rec.shards[i] = rsAPIReadShard(c)
-	}
-	rec.buf = rsAPIReadOptionalBlob(c)
-	rec.kept = rsAPIReadOptionalBlob(c)
 	return rec
+}
+
+// rsAPIReadShard reads the value of one shard of a record.
+func rsAPIReadShard(r *recordCursor) rsAPIShardValue {
+	switch tag := r.u8(); tag {
+	case rsAPITagNil:
+		return rsAPIShardValue{isNil: true}
+	case rsAPITagShard:
+	default:
+		r.failf("shard tag %d", tag)
+		return rsAPIShardValue{}
+	}
+	flags := r.u8()
+	v := rsAPIShardValue{inPlace: flags&rsAPIFlagInPlace != 0, length: r.u32(), capa: r.u32()}
+	if v.digest = flags&rsAPIFlagDigest != 0; v.digest {
+		v.bytes = r.digest()
+	} else {
+		v.bytes = r.take(v.length)
+	}
+	return v
 }

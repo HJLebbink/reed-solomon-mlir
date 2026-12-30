@@ -4,7 +4,7 @@
 
 #include "textflag.h"
 
-// llc wrote the machine code below for the kernel leoGFNI256_fftDIT2_32_u1 of gfni256.mlir.
+// llc wrote the machine code below for the kernel leoGFNI256_fftDIT2_32_u1 of the target gfni256.
 // The machine code holds 350 bytes and the constant pool holds 0 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -147,7 +147,7 @@ TEXT ·leoGFNI256_fftDIT2_32_u1(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI256_ifftDIT2_32_u1 of gfni256.mlir.
+// llc wrote the machine code below for the kernel leoGFNI256_ifftDIT2_32_u1 of the target gfni256.
 // The machine code holds 354 bytes and the constant pool holds 0 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -294,7 +294,7 @@ TEXT ·leoGFNI256_ifftDIT2_32_u1(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI256_mulgf16Xor_32_u1 of gfni256.mlir.
+// llc wrote the machine code below for the kernel leoGFNI256_mulgf16Xor_32_u1 of the target gfni256.
 // The machine code holds 510 bytes and the constant pool holds 0 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -488,7 +488,7 @@ TEXT ·leoGFNI256_mulgf16Xor_32_u1(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI256_mulgf16_32_u1 of gfni256.mlir.
+// llc wrote the machine code below for the kernel leoGFNI256_mulgf16_32_u1 of the target gfni256.
 // The machine code holds 451 bytes and the constant pool holds 0 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -663,7 +663,7 @@ TEXT ·leoGFNI256_mulgf16_32_u1(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI_fftDIT2_64_u1 of gfni512.mlir.
+// llc wrote the machine code below for the kernel leoGFNI_fftDIT2_64_u1 of the target gfni512.
 // The machine code holds 255 bytes and the constant pool holds 0 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -776,7 +776,7 @@ TEXT ·leoGFNI_fftDIT2_64_u1(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI_ifftDIT2_64_u1 of gfni512.mlir.
+// llc wrote the machine code below for the kernel leoGFNI_ifftDIT2_64_u1 of the target gfni512.
 // The machine code holds 283 bytes and the constant pool holds 0 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -903,7 +903,7 @@ TEXT ·leoGFNI_ifftDIT2_64_u1(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI_mulgf16Xor_64_u1 of gfni512.mlir.
+// llc wrote the machine code below for the kernel leoGFNI_mulgf16Xor_64_u1 of the target gfni512.
 // The machine code holds 508 bytes and the constant pool holds 0 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -1089,7 +1089,7 @@ TEXT ·leoGFNI_mulgf16Xor_64_u1(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI_mulgf16_64_u1 of gfni512.mlir.
+// llc wrote the machine code below for the kernel leoGFNI_mulgf16_64_u1 of the target gfni512.
 // The machine code holds 404 bytes and the constant pool holds 0 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -1245,7 +1245,7 @@ TEXT ·leoGFNI_mulgf16_64_u1(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI_ifftDIT4_64_u1 of gfni512.mlir.
+// llc wrote the machine code below for the kernel leoGFNI_ifftDIT4_64_u1 of the target gfni512.
 // The machine code holds 619 bytes and the constant pool holds 0 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -1463,7 +1463,7 @@ TEXT ·leoGFNI_ifftDIT4_64_u1(SB), $128-40
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI_ifftDIT4No12_64_u1 of gfni512.mlir.
+// llc wrote the machine code below for the kernel leoGFNI_ifftDIT4No12_64_u1 of the target gfni512.
 // The machine code holds 450 bytes and the constant pool holds 0 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -1647,7 +1647,7 @@ TEXT ·leoGFNI_ifftDIT4No12_64_u1(SB), $128-40
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI_fftDIT4_64_u1 of gfni512.mlir.
+// llc wrote the machine code below for the kernel leoGFNI_fftDIT4_64_u1 of the target gfni512.
 // The machine code holds 617 bytes and the constant pool holds 0 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -1869,7 +1869,7 @@ TEXT ·leoGFNI_fftDIT4_64_u1(SB), $128-40
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI_fftDIT4No12_64_u1 of gfni512.mlir.
+// llc wrote the machine code below for the kernel leoGFNI_fftDIT4No12_64_u1 of the target gfni512.
 // The machine code holds 432 bytes and the constant pool holds 0 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -2042,7 +2042,7 @@ TEXT ·leoGFNI_fftDIT4No12_64_u1(SB), $128-40
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoAvx2_fftDIT2_32_u1 of avx2.mlir.
+// llc wrote the machine code below for the kernel leoAvx2_fftDIT2_32_u1 of the target avx2.
 // The machine code holds 259 bytes and the constant pool holds 5 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -2165,7 +2165,7 @@ TEXT ·leoAvx2_fftDIT2_32_u1(SB), $192-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoAvx2_ifftDIT2_32_u1 of avx2.mlir.
+// llc wrote the machine code below for the kernel leoAvx2_ifftDIT2_32_u1 of the target avx2.
 // The machine code holds 282 bytes and the constant pool holds 6 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -2292,7 +2292,7 @@ TEXT ·leoAvx2_ifftDIT2_32_u1(SB), $256-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoAvx2_mulgf16Xor_32_u1 of avx2.mlir.
+// llc wrote the machine code below for the kernel leoAvx2_mulgf16Xor_32_u1 of the target avx2.
 // The machine code holds 232 bytes and the constant pool holds 4 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -2403,7 +2403,7 @@ TEXT ·leoAvx2_mulgf16Xor_32_u1(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoAvx2_mulgf16_32_u1 of avx2.mlir.
+// llc wrote the machine code below for the kernel leoAvx2_mulgf16_32_u1 of the target avx2.
 // The machine code holds 221 bytes and the constant pool holds 7 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -2512,7 +2512,7 @@ TEXT ·leoAvx2_mulgf16_32_u1(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI256_fftDIT28_32_u1 of gfni256.mlir.
+// llc wrote the machine code below for the kernel leoGFNI256_fftDIT28_32_u1 of the target gfni256.
 // The machine code holds 274 bytes and the constant pool holds 0 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -2632,7 +2632,7 @@ TEXT ·leoGFNI256_fftDIT28_32_u1(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI256_ifftDIT28_32_u1 of gfni256.mlir.
+// llc wrote the machine code below for the kernel leoGFNI256_ifftDIT28_32_u1 of the target gfni256.
 // The machine code holds 274 bytes and the constant pool holds 0 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -2752,7 +2752,7 @@ TEXT ·leoGFNI256_ifftDIT28_32_u1(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI256_ifftDIT48_32_u1 of gfni256.mlir.
+// llc wrote the machine code below for the kernel leoGFNI256_ifftDIT48_32_u1 of the target gfni256.
 // The machine code holds 267 bytes and the constant pool holds 0 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -2868,7 +2868,7 @@ TEXT ·leoGFNI256_ifftDIT48_32_u1(SB), $128-40
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI256_ifftDIT48No12_32_u1 of gfni256.mlir.
+// llc wrote the machine code below for the kernel leoGFNI256_ifftDIT48No12_32_u1 of the target gfni256.
 // The machine code holds 470 bytes and the constant pool holds 0 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -3062,7 +3062,7 @@ TEXT ·leoGFNI256_ifftDIT48No12_32_u1(SB), $128-40
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI256_fftDIT48_32_u1 of gfni256.mlir.
+// llc wrote the machine code below for the kernel leoGFNI256_fftDIT48_32_u1 of the target gfni256.
 // The machine code holds 268 bytes and the constant pool holds 0 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -3179,7 +3179,7 @@ TEXT ·leoGFNI256_fftDIT48_32_u1(SB), $128-40
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI256_fftDIT48No12_32_u1 of gfni256.mlir.
+// llc wrote the machine code below for the kernel leoGFNI256_fftDIT48No12_32_u1 of the target gfni256.
 // The machine code holds 470 bytes and the constant pool holds 0 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -3373,7 +3373,7 @@ TEXT ·leoGFNI256_fftDIT48No12_32_u1(SB), $128-40
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI_fftDIT28_64_u1 of gfni512.mlir.
+// llc wrote the machine code below for the kernel leoGFNI_fftDIT28_64_u1 of the target gfni512.
 // The machine code holds 342 bytes and the constant pool holds 0 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -3498,7 +3498,7 @@ TEXT ·leoGFNI_fftDIT28_64_u1(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI_ifftDIT28_64_u1 of gfni512.mlir.
+// llc wrote the machine code below for the kernel leoGFNI_ifftDIT28_64_u1 of the target gfni512.
 // The machine code holds 342 bytes and the constant pool holds 0 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -3623,7 +3623,7 @@ TEXT ·leoGFNI_ifftDIT28_64_u1(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI_ifftDIT48_64_u1 of gfni512.mlir.
+// llc wrote the machine code below for the kernel leoGFNI_ifftDIT48_64_u1 of the target gfni512.
 // The machine code holds 319 bytes and the constant pool holds 0 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -3752,7 +3752,7 @@ TEXT ·leoGFNI_ifftDIT48_64_u1(SB), $128-40
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI_ifftDIT48No12_64_u1 of gfni512.mlir.
+// llc wrote the machine code below for the kernel leoGFNI_ifftDIT48No12_64_u1 of the target gfni512.
 // The machine code holds 542 bytes and the constant pool holds 0 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -3930,7 +3930,7 @@ TEXT ·leoGFNI_ifftDIT48No12_64_u1(SB), $128-40
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI_fftDIT48_64_u1 of gfni512.mlir.
+// llc wrote the machine code below for the kernel leoGFNI_fftDIT48_64_u1 of the target gfni512.
 // The machine code holds 319 bytes and the constant pool holds 0 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -4059,7 +4059,7 @@ TEXT ·leoGFNI_fftDIT48_64_u1(SB), $128-40
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI_fftDIT48No12_64_u1 of gfni512.mlir.
+// llc wrote the machine code below for the kernel leoGFNI_fftDIT48No12_64_u1 of the target gfni512.
 // The machine code holds 542 bytes and the constant pool holds 0 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -4231,7 +4231,7 @@ TEXT ·leoGFNI_fftDIT48No12_64_u1(SB), $128-40
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoAvx2_fftDIT28_32_u1 of avx2.mlir.
+// llc wrote the machine code below for the kernel leoAvx2_fftDIT28_32_u1 of the target avx2.
 // The machine code holds 167 bytes and the constant pool holds 5 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -4315,7 +4315,7 @@ TEXT ·leoAvx2_fftDIT28_32_u1(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoAvx2_ifftDIT28_32_u1 of avx2.mlir.
+// llc wrote the machine code below for the kernel leoAvx2_ifftDIT28_32_u1 of the target avx2.
 // The machine code holds 168 bytes and the constant pool holds 4 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -4399,7 +4399,7 @@ TEXT ·leoAvx2_ifftDIT28_32_u1(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoAvx2_ifftDIT48_32_u1 of avx2.mlir.
+// llc wrote the machine code below for the kernel leoAvx2_ifftDIT48_32_u1 of the target avx2.
 // The machine code holds 535 bytes and the constant pool holds 5 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -4609,7 +4609,7 @@ TEXT ·leoAvx2_ifftDIT48_32_u1(SB), $288-40
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoAvx2_ifftDIT48No12_32_u1 of avx2.mlir.
+// llc wrote the machine code below for the kernel leoAvx2_ifftDIT48No12_32_u1 of the target avx2.
 // The machine code holds 255 bytes and the constant pool holds 5 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -4723,7 +4723,7 @@ TEXT ·leoAvx2_ifftDIT48No12_32_u1(SB), $128-40
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoAvx2_fftDIT48_32_u1 of avx2.mlir.
+// llc wrote the machine code below for the kernel leoAvx2_fftDIT48_32_u1 of the target avx2.
 // The machine code holds 583 bytes and the constant pool holds 5 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.
@@ -4946,7 +4946,7 @@ TEXT ·leoAvx2_fftDIT48_32_u1(SB), $352-40
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoAvx2_fftDIT48No12_32_u1 of avx2.mlir.
+// llc wrote the machine code below for the kernel leoAvx2_fftDIT48No12_32_u1 of the target avx2.
 // The machine code holds 252 bytes and the constant pool holds 4 bytes.
 // The glue hands the arguments to the kernel in the registers of the System V
 // calling convention.

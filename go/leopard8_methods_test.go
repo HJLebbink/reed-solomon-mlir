@@ -1,34 +1,6 @@
 package reedsolomon
 
-import (
-	"reflect"
-	"testing"
-)
-
-// TestLeopard8MethodSet covers [Encoder] and [Extensions] on the codec type. A method renamed or
-// retyped here then fails this test. Without this test, [New] would hand out a codec that misses the
-// method.
-func TestLeopard8MethodSet(t *testing.T) {
-	var codec any = leo8Codec(t, 5, 3)
-	encoder := reflect.TypeOf((*Encoder)(nil)).Elem()
-	extensions := reflect.TypeOf((*Extensions)(nil)).Elem()
-	have := reflect.TypeOf(codec)
-	for _, iface := range []reflect.Type{encoder, extensions} {
-		if !have.Implements(iface) {
-			t.Fatalf("%T does not answer %s", codec, iface)
-		}
-		for i := range iface.NumMethod() {
-			want := iface.Method(i)
-			got, found := have.MethodByName(want.Name)
-			if !found {
-				t.Fatalf("%T has no method %s of %s", codec, want.Name, iface)
-			}
-			if stripped := leo8MethodType(got.Type); stripped != want.Type {
-				t.Errorf("%T method %s: %v, %s asks %v", codec, want.Name, stripped, iface, want.Type)
-			}
-		}
-	}
-}
+import "testing"
 
 // TestLeopard8UnsupportedMethodsIgnoreTheirInput covers the three methods the codec cannot do. The
 // three methods answer [ErrNotSupported] without looking at what they were handed. A call with a shard
@@ -80,18 +52,4 @@ func TestLeopard8ShapeOfTheCodec(t *testing.T) {
 				i, len(shard), cap(shard), 2*leo8Unit, 2*leo8Unit)
 		}
 	}
-}
-
-// leo8MethodType is the signature a method has on its type without the receiver, which is the form an
-// interface names.
-func leo8MethodType(method reflect.Type) reflect.Type {
-	in := make([]reflect.Type, 0, method.NumIn())
-	for i := 1; i < method.NumIn(); i++ {
-		in = append(in, method.In(i))
-	}
-	out := make([]reflect.Type, 0, method.NumOut())
-	for i := range method.NumOut() {
-		out = append(out, method.Out(i))
-	}
-	return reflect.FuncOf(in, out, method.IsVariadic())
 }

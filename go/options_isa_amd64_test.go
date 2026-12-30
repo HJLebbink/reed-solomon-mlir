@@ -77,8 +77,8 @@ func TestGf256Amd64OptionsWalkTheLadder(t *testing.T) {
 	for _, sp := range [][2]int{{8, 4}, {12, 4}} {
 		t.Logf("shape %dx%d:", sp[0], sp[1])
 		for _, step := range steps {
-			concrete := codecOf(t, mustNew(t, sp[0], sp[1], WithMaxGoroutines(1),
-				isaOffOption(step.off)))
+			opts := append(isaOffOptions(step.off), WithMaxGoroutines(1))
+			concrete := codecOf(t, mustNew(t, sp[0], sp[1], opts...))
 			d := gf256Chosen(step.off)
 			table := "none"
 			if d != nil {
@@ -93,13 +93,5 @@ func TestGf256Amd64OptionsWalkTheLadder(t *testing.T) {
 					concrete.KernelName())
 			}
 		}
-	}
-}
-
-// isaOffOption hands an option that takes the instruction sets of the mask away from a codec. A
-// test can name a combination of them with this option, without spelling out every option.
-func isaOffOption(off isaMask) Option {
-	return func(c *config) {
-		c.isaOff |= off
 	}
 }

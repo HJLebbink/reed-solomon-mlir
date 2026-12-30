@@ -2,8 +2,7 @@ package reedsolomon
 
 // The helpers that every replay of a record file shares. recordCursor reads the fields of a file
 // one at a time. recordBytes holds the value of a run of bytes that a record stores whole or as a
-// digest. cappedFails reports the first failures of a replay, and panicMessage answers the message
-// of a call that panics.
+// digest. cappedFails reports the first failures of a replay.
 
 import (
 	"bytes"
@@ -30,6 +29,20 @@ func readRecordFile(t *testing.T, path string, skipMissing bool) []byte {
 	return data
 }
 
+// openRecordFile answers a cursor behind the header of the record file at path. The file has to start
+// with header, which is the magic of the format and, for one format, the tables behind it.
+func openRecordFile(t *testing.T, path, header string, skipMissing bool) *recordCursor {
+	t.Helper()
+	c := &recordCursor{name: path, data: readRecordFile(t, path, skipMissing)}
+	if got := string(c.take(len(header))); c.err == nil && got != header {
+		c.failf("the file starts %.16q and does not hold the header of %.16q", got, header)
+	}
+	if c.err != nil {
+		t.Fatal(c.err)
+	}
+	return c
+}
+
 // recordCursor reads the fields of a record file one at a time, every integer low byte first. The
 // first read past the end of the file, and the first call of failf, keep their error in err. Every
 // later read answers a zero value and moves nothing, so a parser reads a whole record and checks err
@@ -44,6 +57,17 @@ type recordCursor struct {
 
 // done reports whether the cursor has read the whole file or holds an error.
 func (c *recordCursor) done() bool { return c.err != nil || c.pos >= len(c.data) }
+
+// finish fails the test where the file is shorter than the records that the test read, or longer.
+func (c *recordCursor) finish(t *testing.T) {
+	t.Helper()
+	if c.err != nil {
+		t.Fatal(c.err)
+	}
+	if c.pos != len(c.data) {
+		t.Errorf("%s: %d bytes of records were never replayed", c.name, len(c.data)-c.pos)
+	}
+}
 
 // failf keeps the error that format describes, unless the cursor already holds one.
 func (c *recordCursor) failf(format string, args ...any) {
@@ -103,10 +127,27 @@ func (c *recordCursor) u64() uint64 {
 	return 0
 }
 
-// literal reads the next len(want) bytes and fails the cursor unless they are want.
-func (c *recordCursor) literal(want string) {
-	if got := c.take(len(want)); got != nil && string(got) != want {
-		c.failf("the file starts %q, want %q", got, want)
+// text reads a message that the file stores behind its 16-bit length.
+func (c *recordCursor) text() string { return string(c.take(c.u16())) }
+
+// digest reads a SHA-256 digest.
+func (c *recordCursor) digest() []byte { return c.take(sha256.Size) }
+
+// blob reads a tagged run of bytes, as recordWriter.blob writes it.
+func (c *recordCursor) blob() recordBytes {
+	switch tag := c.u8(); tag {
+	case recordTagInline:
+		n := c.u32()
+		if n > recordInlineLimit {
+			c.failf("offset %d: a run of %d bytes is stored as bytes, above the limit of %d",
+				c.pos, n, recordInlineLimit)
+		}
+		return recordBytes{bytes: c.take(n)}
+	case recordTagDigest:
+		return recordBytes{digest: true, bytes: c.digest()}
+	default:
+		c.failf("offset %d: unknown blob tag %d", c.pos-1, tag)
+		return recordBytes{}
 	}
 }
 
@@ -120,8 +161,7 @@ type recordBytes struct {
 // matches reports whether got is the run of bytes that the record stores.
 func (b recordBytes) matches(got []byte) bool {
 	if b.digest {
-		sum := sha256.Sum256(got)
-		return bytes.Equal(sum[:], b.bytes)
+		return bytes.Equal(recordDigest(got), b.bytes)
 	}
 	return bytes.Equal(got, b.bytes)
 }
@@ -157,16 +197,4 @@ func (f *cappedFails) errorf(t *testing.T, format string, args ...any) {
 		t.Errorf(format, args...)
 	}
 	f.reported++
-}
-
-// panicMessage runs f and answers the message of the panic that f raises, or the empty string where f
-// returns.
-func panicMessage(f func()) (msg string) {
-	defer func() {
-		if r := recover(); r != nil {
-			msg = fmt.Sprint(r)
-		}
-	}()
-	f()
-	return ""
 }

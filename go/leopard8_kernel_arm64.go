@@ -20,40 +20,38 @@ package reedsolomon
 // needs no conversion to be named here.
 type leoTab8 = *[2 * 16]byte
 
-// leo8MulArg is the coefficient argument one multiply kernel of this build reads. The argument is the
-// bytes of the multiplier block of one constant. That is what the dispatch tables of this architecture
-// hand the kernels of their table family.
+// leo8MulArg is the coefficient argument one multiply kernel of this build reads: the words of the nibble
+// block of one constant, as the dispatch tables of this architecture hand them to their table kernels.
 type leo8MulArg = []gf256Matrix
 
 var (
 	// leoNibbleTabs8 holds the pair of nibble tables of every exponent, for the two butterflies.
-	leoNibbleTabs8 *[leo8Elements][2 * 16]byte
+	leoNibbleTabs8 [leo8Elements][2 * 16]byte
 
-	// leoMulBlocks8 holds the multiplier block of every exponent, for the multiply kernel.
-	leoMulBlocks8 *[leo8Elements][leo8MulBlock]byte
+	// leoMulBlocks8 holds the nibble block of every exponent, for the multiply kernel.
+	leoMulBlocks8 [leo8Elements][2 * gf256NeonVector / 8]uint64
 )
 
-// buildLeo8Tabs fills the tables of the shapes the kinds name, each of them from the multiply row of
-// the same constant. A butterfly reads the two nibble tables as a pair of two vectors of 16 bytes. The
-// block of the table kernel is the pair spread over the two operands of a shuffle. The table of the
-// low nibble stands in both halves of the first 32 bytes, and that of the high nibble in both halves
-// of the second 32. That is how gf256NibbleBlock of the dispatch file fills the coefficient argument
-// of the target.
-func buildLeo8Tabs(kinds leo8Tabs) {
-	if kinds&leo8TabsNibble != 0 {
-		pairs := new([leo8Elements][2 * 16]byte)
-		for exponent := range pairs {
-			pairs[exponent] = leo8NibblePair(byte(exponent))
-		}
-		leoNibbleTabs8 = pairs
+// buildLeo8Tabs fills the tables above, each of them from the multiply row of the same constant.
+func buildLeo8Tabs() {
+	for exponent := range leopard8Products {
+		leoNibbleTabs8[exponent] = leo8NibblePair(byte(exponent))
+		gf256NibbleBlock(&leopard8Products[exponent], leoMulBlocks8[exponent][:])
 	}
-	if kinds&leo8TabsBlock != 0 {
-		blocks := new([leo8Elements][leo8MulBlock]byte)
-		for exponent := range blocks {
-			gf256NibbleBlockOfRow(&leopard8Products[exponent], gf256NeonVector, &blocks[exponent])
-		}
-		leoMulBlocks8 = blocks
+}
+
+// leo8NibblePair answers the two nibble tables of the constant of one exponent as one pair. The
+// table of the low nibble stands at the head. The table of the high nibble starts 16 bytes into the
+// pair. Both come out of the multiply row of the constant. The entry of a nibble is the product of
+// the element that holds only that nibble. This works because a multiply by one constant splits over
+// the two nibbles of an element.
+func leo8NibblePair(exponent byte) (pair [2 * 16]byte) {
+	row := &leopard8Products[exponent]
+	for nibble := 0; nibble < 16; nibble++ {
+		pair[nibble] = row[nibble]
+		pair[16+nibble] = row[nibble<<4]
 	}
+	return pair
 }
 
 // leo8NibbleTab is the constant of one exponent for the two butterflies of a set that shuffles bytes:
@@ -90,7 +88,6 @@ var leoKernelSets8 = [2]leoKernelSet8{
 	{
 		name:  "leoNeonNoSHA3",
 		block: leo8Unit,
-		tabs:  leo8TabsNibble | leo8TabsBlock,
 		ifft:  leoNeonNoSHA3_ifftDIT28_16_u2,
 		fft:   leoNeonNoSHA3_fftDIT28_16_u2,
 		leoGroup4: leoGroup4[leoTab48]{
@@ -106,7 +103,6 @@ var leoKernelSets8 = [2]leoKernelSet8{
 	{
 		name:  "leoNeon",
 		block: leo8Unit,
-		tabs:  leo8TabsNibble | leo8TabsBlock,
 		ifft:  leoNeon_ifftDIT28_16_u2,
 		fft:   leoNeon_fftDIT28_16_u2,
 		leoGroup4: leoGroup4[leoTab48]{

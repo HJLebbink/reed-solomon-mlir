@@ -25,4 +25,4 @@ type leo8MulArg = struct{}
 type leoTab48 = [0]byte
 
 // buildLeo8Tabs builds no multiplier table, because this build installs no kernel that reads one.
-func buildLeo8Tabs(leo8Tabs) {}
+func buildLeo8Tabs() {}

@@ -108,28 +108,3 @@ func TestVerifyOfAPooledBufferChecksEveryByte(t *testing.T) {
 		t.Fatalf("the block stopped verifying (ok %v, err %v)", ok, err)
 	}
 }
-
-// BenchmarkVerifyReusedBlock times the parity check of a codec over one block that stays put, which is
-// the call a reader makes for every block of an object it reads back. The check takes its output
-// shards from the pool of the codec. The memory of the parity is therefore allocated once, and the
-// run reports the allocations of the calls that follow the first.
-func BenchmarkVerifyReusedBlock(b *testing.B) {
-	const data, parity = 8, 4
-	shardSize := benchShardSize(data)
-	rs, err := New(data, parity, WithMaxGoroutines(1))
-	if err != nil {
-		b.Fatalf("the shape does not build: %v", err)
-	}
-	shards := block(data, parity, shardSize, &xorshift{state: 0x9E3779B97F4A7C15})
-	if err := rs.Encode(shards); err != nil {
-		b.Fatalf("the block does not encode: %v", err)
-	}
-	b.SetBytes(int64(shardSize * (data + parity)))
-	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		if ok, err := rs.Verify(shards); !ok || err != nil {
-			b.Fatalf("the parity of the block does not verify (ok %v, err %v)", ok, err)
-		}
-	}
-}

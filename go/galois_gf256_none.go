@@ -10,6 +10,6 @@ package reedsolomon
 // gf256KernelOf returns the kernel that codes the blocks of an encoder, which is the portable kernel
 // where the generated kernels are not built. The arguments are what the generated dispatch reads to
 // pick a kernel of the shape, and stand unused here.
-func gf256KernelOf(rows matrix, coefs []byte, inputs, outputs int, off isaMask) kernel {
+func gf256KernelOf(coefs []byte, inputs, outputs int, off isaMask) kernel {
 	return tableKernel{}
 }

@@ -92,10 +92,7 @@ func onesCheckNoKernel(t *testing.T, sh onesShape, size int) {
 	added := &countingKernel{spreadOf: coded.spreadOf}
 	rs.kern = added
 
-	indexed := make([][]byte, sh.parity)
-	for i := range indexed {
-		indexed[i] = make([]byte, size)
-	}
+	indexed := AllocAligned(sh.parity, size)
 	for i := range sh.data {
 		if err := rs.EncodeIdx(shards[i], i, indexed); err != nil {
 			t.Fatalf("encodeidx of data shard %d: %v", i, err)

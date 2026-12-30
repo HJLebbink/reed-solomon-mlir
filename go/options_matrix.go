@@ -82,9 +82,10 @@ func codingMatrix(cfg *config, dataShards, totalShards int) (matrix, error) {
 	case cfg.custom != nil:
 		return buildMatrixCustom(cfg.custom, dataShards, totalShards)
 	case cfg.fastOneParity && totalShards == dataShards+1:
-		return buildMatrixXor(dataShards), nil
+		// The first parity row of the PAR1 format is all ones, which codes the binary exclusive-or.
+		return buildMatrixPar1(dataShards, totalShards), nil
 	case cfg.matrix == matrixKindCauchy:
-		return buildMatrixCauchy(dataShards, totalShards)
+		return buildMatrixCauchy(dataShards, totalShards), nil
 	case cfg.matrix == matrixKindPAR1:
 		return buildMatrixPar1(dataShards, totalShards), nil
 	case cfg.matrix == matrixKindJerasure:

@@ -19,9 +19,6 @@ import "sync"
 // key of the data losses alone would join those two calls on one entry and hand the second the factors
 // of the first. The bytes such a call writes would then be those of a block that lost other shards.
 
-// leo8Words is the count of words the loss pattern of one shape fits in.
-const leo8Words = leo8Elements / 64
-
 // leo8Locator is the error locator of one loss pattern: the multiply row index of every position of the
 // rebuild transform.
 type leo8Locator [leo8Elements]byte
@@ -30,7 +27,7 @@ type leo8Locator [leo8Elements]byte
 // rebuilt parity shards. Both halves of the pattern belong in the key, because the factors of the data
 // positions depend on the lost parity shards too.
 type leo8LossKey struct {
-	lost      [leo8Words]uint64
+	lost      shardPattern
 	parityToo bool
 }
 
@@ -108,31 +105,6 @@ func leo8LossPattern(lost []bool, parityToo bool) leo8LossKey {
 	return key
 }
 
-// Reconstruct rebuilds every shard of shards that is missing, data shards and parity shards both. A
-// shard is missing where it holds no byte. A shard the call rebuilds keeps the memory it already has
-// when that reaches a whole shard, and takes new memory otherwise. The shards that are present do not
-// change, and their bytes are not checked.
-func (enc *leopardFF8) Reconstruct(shards [][]byte) error {
-	return enc.reconstruct(shards, enc.totalShards)
-}
-
-// ReconstructData rebuilds the missing data shards of shards and leaves a missing parity shard empty,
-// which is what a reader that only wants the object needs. The rules for the memory of a rebuilt shard
-// are those of [leopardFF8.Reconstruct].
-func (enc *leopardFF8) ReconstructData(shards [][]byte) error {
-	return enc.reconstruct(shards, enc.dataShards)
-}
-
-// ReconstructSome rebuilds the missing shards of shards that required names, and leaves every other
-// missing shard empty. A required list as long as the shape behaves as [leopardFF8.Reconstruct] and one
-// of any other length as [leopardFF8.ReconstructData]; the values inside it are never read.
-func (enc *leopardFF8) ReconstructSome(shards [][]byte, required []bool) error {
-	if len(required) == enc.totalShards {
-		return enc.reconstruct(shards, enc.totalShards)
-	}
-	return enc.reconstruct(shards, enc.dataShards)
-}
-
 // reconstruct rebuilds the missing shards of shards below last. last is the total shard count for a call
 // that rebuilds parity too, and the data shard count for one that leaves a missing parity shard empty.
 //
@@ -141,10 +113,13 @@ func (enc *leopardFF8) ReconstructSome(shards [][]byte, required []bool) error {
 // comes next, and the shard size last. Whether a shard is missing is decided from the list as the call
 // found it, so a shard the call allocates is never taken for one a reader handed over.
 func (enc *leopardFF8) reconstruct(shards [][]byte, last int) error {
-	size, err := enc.blockSize(shards, true)
-	if err != nil {
+	if len(shards) != enc.totalShards {
+		return ErrTooFewShards
+	}
+	if err := checkShards(shards, true); err != nil {
 		return err
 	}
+	size := shardSize(shards)
 	lost := make([]bool, enc.totalShards)
 	present := 0
 	dataLost := false
@@ -165,10 +140,9 @@ func (enc *leopardFF8) reconstruct(shards [][]byte, last int) error {
 	if present < enc.dataShards {
 		return ErrTooFewShards
 	}
-	if !leo8WholeUnit(size) {
+	if size%leoUnit != 0 {
 		return ErrInvalidShardSize
 	}
-	leopard8InitConstants()
 	var locator leo8Locator
 	if enc.locators != nil {
 		locator = enc.locators.locator(enc, leo8LossPattern(lost, last == enc.totalShards), lost)

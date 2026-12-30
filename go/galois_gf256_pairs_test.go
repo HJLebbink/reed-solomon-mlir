@@ -4,7 +4,6 @@ package reedsolomon
 
 import (
 	"fmt"
-	"reflect"
 	"strings"
 	"testing"
 )
@@ -22,6 +21,10 @@ import (
 // own passes within that piece. In a table that keeps wide builds, the pair names the kernel of the row
 // as its wide build. A pair that runs another setting still computes correct bytes, so only this test
 // notices the difference.
+
+// gf256PairBlock is the bytes one piece of the work of upstream holds. A wide kernel of a pair of the
+// grid codes the head of a count, and the narrow kernel codes the rest, which is 0 or this many bytes.
+const gf256PairBlock = 64
 
 // TestGf256SmallPairsFollowTheRowsOfTheirShape checks, for every table with kernel pairs, that the pair of
 // each shape of the grid runs the kernel of the row of that shape. It skips three kinds of row:
@@ -89,18 +92,18 @@ func gf256CheckPairFollowsRow(t *testing.T, d *gf256Dispatch, r *gf256Row, s *gf
 	if r.bytes > gf256PairBlock {
 		over, add, block = s.wideKernel, s.wideAddKernel, s.wideBytes
 	}
-	kernel := gf256KernelName(over)
-	if gf256KernelCode(r.kernel) != gf256KernelCode(over) {
+	kernel := gf256KernelFuncName(over)
+	if gf256FuncEntry(r.kernel) != gf256FuncEntry(over) {
 		t.Errorf("%s: the row of %dx%d runs %s, but its pair runs %s of its %d-byte build; pin the setting of the row in small_knobs of kernels.rs",
-			d.name, r.inputs, r.outputs, gf256KernelName(r.kernel), kernel, block)
+			d.name, r.inputs, r.outputs, gf256KernelFuncName(r.kernel), kernel, block)
 	}
-	if want := kernel + "_xor"; gf256KernelName(add) != want {
+	if want := kernel + "_xor"; gf256KernelFuncName(add) != want {
 		t.Errorf("%s: the %d-byte build of the pair of %dx%d adds with %s, want %s", d.name, block,
-			s.inputs, s.outputs, gf256KernelName(add), want)
+			s.inputs, s.outputs, gf256KernelFuncName(add), want)
 	}
-	if r.addKernel != nil && gf256KernelCode(r.addKernel) != gf256KernelCode(add) {
+	if r.addKernel != nil && gf256FuncEntry(r.addKernel) != gf256FuncEntry(add) {
 		t.Errorf("%s: the row of %dx%d adds with %s, but the %d-byte build of its pair adds with %s", d.name,
-			r.inputs, r.outputs, gf256KernelName(r.addKernel), block, gf256KernelName(add))
+			r.inputs, r.outputs, gf256KernelFuncName(r.addKernel), block, gf256KernelFuncName(add))
 	}
 	if r.bytes != block {
 		t.Errorf("%s: the row of %dx%d covers %d bytes per loop iteration, but the build of its pair that runs %s covers %d",
@@ -132,7 +135,7 @@ func TestGf256SmallPairsKeepEveryPassWithinUpstreamsPiece(t *testing.T) {
 				if s.wideBytes == 0 {
 					if s.wideKernel != nil || s.wideAddKernel != nil {
 						t.Errorf("%s: the pair of %dx%d names the wide kernels %s and %s of no pass",
-							d.name, s.inputs, s.outputs, gf256KernelName(s.wideKernel), gf256KernelName(s.wideAddKernel))
+							d.name, s.inputs, s.outputs, gf256KernelFuncName(s.wideKernel), gf256KernelFuncName(s.wideAddKernel))
 					}
 					continue
 				}
@@ -143,12 +146,12 @@ func TestGf256SmallPairsKeepEveryPassWithinUpstreamsPiece(t *testing.T) {
 				}
 				if s.wideKernel == nil || s.wideAddKernel == nil {
 					t.Errorf("%s: the pair of %dx%d of %d bytes per wide pass names %s and %s",
-						d.name, s.inputs, s.outputs, s.wideBytes, gf256KernelName(s.wideKernel), gf256KernelName(s.wideAddKernel))
+						d.name, s.inputs, s.outputs, s.wideBytes, gf256KernelFuncName(s.wideKernel), gf256KernelFuncName(s.wideAddKernel))
 					continue
 				}
-				if want := gf256KernelName(s.wideKernel) + "_xor"; gf256KernelName(s.wideAddKernel) != want {
+				if want := gf256KernelFuncName(s.wideKernel) + "_xor"; gf256KernelFuncName(s.wideAddKernel) != want {
 					t.Errorf("%s: the wide build of the pair of %dx%d adds with %s, want %s", d.name,
-						s.inputs, s.outputs, gf256KernelName(s.wideAddKernel), want)
+						s.inputs, s.outputs, gf256KernelFuncName(s.wideAddKernel), want)
 				}
 				wide = append(wide, fmt.Sprintf("%dx%d at %d bytes", s.inputs, s.outputs, s.wideBytes))
 			}
@@ -156,10 +159,4 @@ func TestGf256SmallPairsKeepEveryPassWithinUpstreamsPiece(t *testing.T) {
 				d.name, len(d.small), len(wide), strings.Join(wide, ", "))
 		})
 	}
-}
-
-// gf256KernelCode returns the address of the machine code of a kernel. The test compares kernels by
-// address, because the address is what a call runs, while a name is only text.
-func gf256KernelCode(kernel func(matrix []gf256Matrix, in, out [][]byte, start, n int)) uintptr {
-	return reflect.ValueOf(kernel).Pointer()
 }

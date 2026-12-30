@@ -13,8 +13,8 @@
 // The file pins down which error and which shard index each of those answers with. It also pins down the
 // number of bytes a round reads in and the bytes every writer was handed.
 //
-// The writer copies this file into the upstream package, so the file uses only the exported API and
-// names that upstream does not use.
+// The writer copies this file and record_shared_test.go into the upstream package, so the file uses
+// only names that both packages define and names that upstream does not use.
 
 package reedsolomon
 
@@ -27,8 +27,9 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"math"
 	"runtime/debug"
-	"sort"
+	"slices"
 )
 
 // stxMagic starts the record file, so that a reader tells it apart from any other file.
@@ -220,10 +221,6 @@ const (
 	stxFaultWrite
 )
 
-// stxErrOther is the code of an error that the table above does not name, whose message the record
-// then carries.
-const stxErrOther = 255
-
 // stxFault is what a call answered. The fault holds the kind of error, the error of the table that the
 // fault carries, and the shard of the call that the fault names. The fault also holds the message of an
 // error that the table does not name.
@@ -241,49 +238,11 @@ func stxFaultOf(err error) stxFault {
 	case nil:
 		return stxFault{kind: stxFaultNone, stream: -1}
 	case StreamReadError:
-		return stxFault{kind: stxFaultRead, code: stxErrCode(e.Err), stream: e.Stream, text: stxFaultText(e.Err)}
+		return stxFault{kind: stxFaultRead, code: recordErrCode(stxErrs, e.Err), stream: e.Stream, text: errMessage(e.Err)}
 	case StreamWriteError:
-		return stxFault{kind: stxFaultWrite, code: stxErrCode(e.Err), stream: e.Stream, text: stxFaultText(e.Err)}
+		return stxFault{kind: stxFaultWrite, code: recordErrCode(stxErrs, e.Err), stream: e.Stream, text: errMessage(e.Err)}
 	}
-	return stxFault{kind: stxFaultPlain, code: stxErrCode(err), stream: -1, text: stxFaultText(err)}
-}
-
-// stxErrCode is the code of an error: its index in the table above, or stxErrOther where that table
-// holds no entry for it.
-func stxErrCode(err error) int {
-	if err == nil {
-		return 0
-	}
-	for i, sentinel := range stxErrs {
-		if sentinel != nil && errors.Is(err, sentinel) {
-			return i
-		}
-	}
-	return stxErrOther
-}
-
-// stxFaultText is the message of an error, or the empty string where there is no error.
-func stxFaultText(err error) string {
-	if err == nil {
-		return ""
-	}
-	return err.Error()
-}
-
-// stxFaultKey is the key that the fault counts of a run are kept under: the kind of a fault above the
-// code of the error it carries.
-func stxFaultKey(f stxFault) uint64 {
-	return uint64(f.kind)<<32 | uint64(f.code)
-}
-
-// stxFaultKeys are the keys of a fault count map, in the order of the keys.
-func stxFaultKeys(perFault map[uint64]int) []uint64 {
-	keys := make([]uint64, 0, len(perFault))
-	for key := range perFault {
-		keys = append(keys, key)
-	}
-	sort.Slice(keys, func(i, j int) bool { return keys[i] < keys[j] })
-	return keys
+	return stxFault{kind: stxFaultPlain, code: recordErrCode(stxErrs, err), stream: -1, text: errMessage(err)}
 }
 
 // stxFaultKindName names the kind of a fault for a report.
@@ -299,21 +258,6 @@ func stxFaultKindName(kind byte) string {
 		return "write error"
 	}
 	return "an unknown kind"
-}
-
-// stxFaultName names the error a fault carries for a report: the message of the error of the table, or
-// a note for an error the table does not name.
-func stxFaultName(kind byte, code int) string {
-	if kind == stxFaultNone || code == 0 {
-		return ""
-	}
-	if code == stxErrOther {
-		return "an error the table does not name"
-	}
-	if code < len(stxErrs) {
-		return stxErrs[code].Error()
-	}
-	return "an unknown code"
 }
 
 // stxReader is the reader of one shard of a case. stxReader hands out the bytes it was given, as many as
@@ -364,7 +308,7 @@ type stxWriter struct {
 // stxSink is the writer of a shard that takes every byte, which is what a case that tests no failure
 // hands its outputs.
 func stxSink() *stxWriter {
-	return &stxWriter{limit: int(^uint(0) >> 1), digest: sha256.New()}
+	return &stxWriter{limit: math.MaxInt, digest: sha256.New()}
 }
 
 // stxFailingSink is the writer of a shard that takes limit bytes in all, quietly where quiet is set.
@@ -410,9 +354,8 @@ const (
 	stxRoleLost                   // the draw of the shards a Reconstruct case lost
 )
 
-// stxSeed folds the coordinates of a case and one run of bytes of it into the seed of the generator.
-// Both halves of the comparison run it the same way, from the case alone. The label holds the method,
-// the shape, the option set, the block size, the byte count, the case, the role and the index.
+// stxSeed is the seed of one run of bytes of a case. The label holds the method, the shape, the option
+// set, the block size, the byte count, the case, the role and the index.
 func stxSeed(c stxCase, role byte, index int) uint64 {
 	var label [18]byte
 	label[0] = c.method
@@ -424,62 +367,19 @@ func stxSeed(c stxCase, role byte, index int) uint64 {
 	binary.LittleEndian.PutUint16(label[14:16], uint16(c.caseIdx))
 	label[16] = role
 	label[17] = byte(index)
-	const offset, prime = uint64(0xcbf29ce484222325), uint64(0x100000001b3)
-	h := offset
-	for _, b := range label {
-		h ^= uint64(b)
-		h *= prime
-	}
-	return h
-}
-
-// stxRand is splitmix64, the generator that fills the streams of a case. It draws 64-bit words, and
-// fill takes the bytes of a word from the low byte up.
-type stxRand struct{ state uint64 }
-
-func (r *stxRand) next() uint64 {
-	r.state += 0x9E3779B97F4A7C15
-	z := r.state
-	z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9
-	z = (z ^ (z >> 27)) * 0x94D049BB133111EB
-	return z ^ (z >> 31)
-}
-
-func (r *stxRand) fill(p []byte) {
-	for i := 0; i < len(p); {
-		v := r.next()
-		for k := 0; k < 8 && i < len(p); k++ {
-			p[i] = byte(v >> (8 * k))
-			i++
-		}
-	}
+	return recordSeed(label[:])
 }
 
 // stxBytes draws the bytes of one run of a case: one data shard of a block, or the object of a Split
 // or a Join case.
 func stxBytes(c stxCase, role byte, index, n int) []byte {
-	out := make([]byte, n)
-	(&stxRand{state: stxSeed(c, role, index)}).fill(out)
-	return out
+	return drawBytes(stxSeed(c, role, index), n)
 }
 
 // stxLost is a set of count distinct shard indices of a case, drawn from the case alone, which the
 // cases of [StreamEncoder.Reconstruct] lose.
 func stxLost(c stxCase, count int) []int {
-	total := c.data + c.parity
-	r := &stxRand{state: stxSeed(c, stxRoleLost, 0)}
-	lost := make([]int, 0, count)
-	for len(lost) < count {
-		candidate := int(r.next() % uint64(total))
-		seen := false
-		for _, index := range lost {
-			seen = seen || index == candidate
-		}
-		if !seen {
-			lost = append(lost, candidate)
-		}
-	}
-	return lost
+	return (&splitmix{state: stxSeed(c, stxRoleLost, 0)}).distinct(count, c.data+c.parity)
 }
 
 // stxStream builds the encoder of a case, with the block size of its round and the option set it
@@ -582,16 +482,6 @@ func stxHalf(size int) int {
 		return 1
 	}
 	return size / 2
-}
-
-// stxHas says whether the set of lost shards names index.
-func stxHas(lost []int, index int) bool {
-	for _, e := range lost {
-		if e == index {
-			return true
-		}
-	}
-	return false
 }
 
 // stxRun makes the call of a case and returns what it left behind. Both halves of the comparison call
@@ -734,7 +624,7 @@ func stxRunReconstruct(c stxCase) stxResult {
 	valid := make([]*stxReader, total)
 	fill := make([]*stxWriter, total)
 	for i := range valid {
-		if !stxHas(lost, i) {
+		if !slices.Contains(lost, i) {
 			valid[i] = &stxReader{data: block[i], failsAt: -1}
 		}
 	}

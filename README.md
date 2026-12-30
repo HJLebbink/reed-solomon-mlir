@@ -8,7 +8,8 @@ machine code for x86-64 and arm64.
   below. A program switches to it with one line in its `go.mod`.
 - `rust/reedsolomon/` is a Rust crate with the same functions. It writes the same bytes as the Go
   package.
-- `mlir/` holds the loops. The tool in `rust/xtask/` turns them into the Go assembly files of `go/`.
+- `kernels/` holds what the kernels are made of. The tool in `rust/xtask/` turns that into the machine code of
+  both libraries.
 
 ## Speed
 
@@ -84,7 +85,7 @@ The crate needs Rust 1.100 or later and no other crate. Run its tests with `carg
 
 A call codes fastest where every shard starts on a cache line, which a `Vec<u8>` cannot promise.
 `ReedSolomon::alloc_aligned` hands out such shards, and `ReedSolomon::rebuild` rebuilds them in place.
-`ReedSolomon::split` starts the parity shards on a cache line where the buffer has the room.
+`ReedSolomon::split` starts parity shards of 16 KiB or more on a cache line where the buffer has the room.
 
 The crate runs the generated kernels of the Go package on two platforms, those of the Leopard codecs
 included. On every other target it computes in plain Rust.
@@ -107,8 +108,8 @@ release.
 Encoding and rebuilding both come down to one operation: a small matrix times the shards, byte by
 byte, in GF(2^8). [docs/kernels.md](docs/kernels.md) explains that multiply.
 
-1. **MLIR source.** `mlir/body.mlir` holds the loop that every kernel shares. A target file, such as
-   `mlir/gfni512.mlir`, holds the loads, stores and multiplies of one instruction set.
+1. **MLIR source.** `kernels/mlir/body.mlir` holds the loop that every kernel shares. Small files
+   beside it hold the loads, the stores and the two ways to multiply: `gfni.mlir` and `nibble.mlir`.
 2. **Lowering.** `cargo xtask lower` fills in the shape and the target. LLVM compiles the result to
    machine code.
 3. **Go assembly.** The Go assembler cannot read LLVM output. The tool therefore writes the machine
@@ -122,7 +123,7 @@ byte, in GF(2^8). [docs/kernels.md](docs/kernels.md) explains that multiply.
    that upstream recorded. [docs/testing.md](docs/testing.md) describes the tests.
 
 ```
-mlir/*.mlir  ->  cargo xtask lower  ->  MLIR and LLVM tools  ->  machine code
+kernels/mlir/*.mlir  ->  cargo xtask lower  ->  MLIR and LLVM tools  ->  machine code
                                                                      |
 go/galois_gf256_*.s  <-  machine code as bytes, plus glue  <---------+
         |
@@ -136,9 +137,9 @@ New  ->  dispatch table (CPU features, shape)  ->  kernel
 | `go/`               | the Go package: the upstream API, the generated kernels, dispatch |
 | `rust/reedsolomon/` | the Rust codec                                                    |
 | `rust/xtask/`       | the developer tool, run as `cargo xtask`                          |
-| `mlir/`             | the kernel sources                                                |
-| `rows/`             | the dispatch tables: which kernel codes which shape               |
-| `nets/`             | XOR networks that a search found                                  |
+| `kernels/mlir/`     | the kernel sources                                                |
+| `kernels/rows/`     | the dispatch tables: which kernel codes which shape               |
+| `kernels/nets/`     | XOR networks that a search found                                  |
 | `docs/`             | the reference documents listed below                              |
 | `COMPARISON.md`     | the kernels and the speed of `go/` against upstream               |
 
@@ -162,19 +163,19 @@ or an argument carries every setting. [docs/xtask.md](docs/xtask.md) lists the e
 
 ## Documents
 
-| Document                                 | Explains                                                        |
-| ---------------------------------------- | --------------------------------------------------------------- |
-| [docs/terms.md](docs/terms.md)           | the terms that the documents use                                |
-| [docs/workload.md](docs/workload.md)     | the MinIO block path that the kernels are tuned for             |
-| [docs/kernels.md](docs/kernels.md)       | what a kernel computes, the two GF(2^8) families, kernel names  |
-| [docs/lowering.md](docs/lowering.md)     | the MLIR sources, and how `lower` turns them into Go assembly   |
-| [docs/dispatch.md](docs/dispatch.md)     | which kernel a call runs, and what still runs the portable code |
-| [docs/nets.md](docs/nets.md)             | the XOR networks in `nets/` and the search that finds them      |
-| [docs/leopard.md](docs/leopard.md)       | the Leopard codecs and their kernels                            |
-| [docs/testing.md](docs/testing.md)       | the checks, and the record files that the tests replay          |
-| [docs/xtask.md](docs/xtask.md)           | the commands of the tool, and how to change a kernel            |
-| [docs/code-style.md](docs/code-style.md) | the rules for the code, and the checks that hold them           |
-| [COMPARISON.md](COMPARISON.md)           | the kernels of `go/` against those of upstream, with speed      |
+| Document                                 | Explains                                                           |
+| ---------------------------------------- | ------------------------------------------------------------------ |
+| [docs/terms.md](docs/terms.md)           | the terms that the documents use                                   |
+| [docs/workload.md](docs/workload.md)     | the MinIO block path that the kernels are tuned for                |
+| [docs/kernels.md](docs/kernels.md)       | what a kernel computes, the two GF(2^8) families, kernel names     |
+| [docs/lowering.md](docs/lowering.md)     | the MLIR sources, and how `lower` turns them into Go assembly      |
+| [docs/dispatch.md](docs/dispatch.md)     | which kernel a call runs, and what still runs the portable code    |
+| [docs/nets.md](docs/nets.md)             | the XOR networks in `kernels/nets/` and the search that finds them |
+| [docs/leopard.md](docs/leopard.md)       | the Leopard codecs and their kernels                               |
+| [docs/testing.md](docs/testing.md)       | the checks, and the record files that the tests replay             |
+| [docs/xtask.md](docs/xtask.md)           | the commands of the tool, and how to change a kernel               |
+| [docs/code-style.md](docs/code-style.md) | the rules for the code, and the checks that hold them              |
+| [COMPARISON.md](COMPARISON.md)           | the kernels of `go/` against those of upstream, with speed         |
 
 ## License
 

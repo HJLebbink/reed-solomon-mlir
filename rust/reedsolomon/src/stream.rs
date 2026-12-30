@@ -6,6 +6,7 @@
 use crate::pool::Pool;
 use crate::{Error, MAX_SHARDS, Options, ReedSolomon, Shard};
 use std::io::{self, Read, Write};
+use std::thread::Builder;
 
 /// The bytes of every shard in one round where the options name no other count.
 const DEFAULT_BLOCK_SIZE: usize = 4 << 20;
@@ -22,10 +23,20 @@ type Sink<'a> = Option<&'a mut (dyn Write + Send)>;
 pub enum StreamError {
     /// The codec refused the call.
     Codec(Error),
-    /// The reader of a shard failed. `shard` is its place in the list of readers.
-    Read { shard: usize, source: io::Error },
-    /// The writer of a shard failed. `shard` is its place in the list of writers.
-    Write { shard: usize, source: io::Error },
+    /// The reader of a shard failed.
+    Read {
+        /// The place of the shard in the list of readers.
+        shard: usize,
+        /// The error of the reader.
+        source: io::Error,
+    },
+    /// The writer of a shard failed.
+    Write {
+        /// The place of the shard in the list of writers.
+        shard: usize,
+        /// The error of the writer.
+        source: io::Error,
+    },
     /// The reader or the writer of the whole object failed.
     Object(io::Error),
 }
@@ -130,7 +141,9 @@ impl StreamEncoder {
     /// - [`Error::NoShardData`] when no reader holds a byte.
     /// - [`Error::ShardSizeMismatch`] when the readers hold different counts. The writers may have taken
     ///   the rounds before that.
-    /// - [`StreamError::Read`] and [`StreamError::Write`] when a reader or a writer fails.
+    /// - [`StreamError::Read`] and [`StreamError::Write`] when a reader or a writer fails, or when the system
+    ///   refuses the thread that [`Options::concurrent_stream_reads`] or
+    ///   [`Options::concurrent_stream_writes`] gives it.
     pub fn encode<R: Read + Send, W: Write + Send>(
         &self,
         data: &mut [R],
@@ -194,6 +207,9 @@ impl StreamEncoder {
         }
         let is_wanted: Vec<bool> = fill.iter().map(Option::is_some).collect();
         let is_present: Vec<bool> = valid.iter().map(Option::is_some).collect();
+        if is_present.iter().filter(|&&present| present).count() < self.codec.data_shards() {
+            return Err(Error::TooFewShards.into());
+        }
         let mut sources: Vec<Source> = Vec::with_capacity(total);
         for reader in valid.iter_mut() {
             sources.push(reader.as_mut().map(|reader| reader as _));
@@ -344,12 +360,13 @@ impl StreamEncoder {
             let answers: Vec<(usize, io::Result<usize>)> = std::thread::scope(|scope| {
                 let threads: Vec<_> = pairs
                     .map(|(shard, source, buf)| {
-                        (shard, scope.spawn(move || read_full(source, buf)))
+                        let read = move || read_full(source, buf);
+                        (shard, Builder::new().spawn_scoped(scope, read))
                     })
                     .collect();
                 threads
                     .into_iter()
-                    .map(|(shard, thread)| (shard, joined(thread)))
+                    .map(|(shard, thread)| (shard, thread.and_then(joined)))
                     .collect()
             });
             // A reader that failed is the answer of the round, before a count that does not match.
@@ -380,11 +397,14 @@ impl StreamEncoder {
         }
         std::thread::scope(|scope| {
             let threads: Vec<_> = pairs
-                .map(|(shard, sink, buf)| (shard, scope.spawn(move || sink.write_all(buf))))
+                .map(|(shard, sink, buf)| {
+                    let write = move || sink.write_all(buf);
+                    (shard, Builder::new().spawn_scoped(scope, write))
+                })
                 .collect();
             let mut answer = Ok(());
             for (shard, thread) in threads {
-                let written = joined(thread);
+                let written = thread.and_then(joined);
                 answer = answer.and(written.map_err(|source| StreamError::Write { shard, source }));
             }
             answer

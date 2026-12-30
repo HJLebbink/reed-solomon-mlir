@@ -1,7 +1,6 @@
 //! The replay of the records of the Go codec of GF(2^8).
 
 use super::common::fnv1a;
-use super::common::records::Sample;
 use super::*;
 use crate::leopard::gf8;
 use std::collections::HashMap;
@@ -99,7 +98,6 @@ fn records_match() {
     let mut cursor = Cursor(&file);
     assert_eq!(cursor.take(9), b"LEO8VEC01");
     let mut replay = Replay::default();
-    let mut sample = Sample::default();
     let mut replayed = [0; 10];
     while !cursor.is_done() {
         let tag = cursor.u8();
@@ -131,14 +129,10 @@ fn records_match() {
             _ => {}
         }
         let coordinates = (cursor.u16(), cursor.u16(), cursor.u32(), cursor.u32());
-        let (data, parity, size, _) = coordinates;
-        let is_sampled = sample.picks((data + parity) * size);
+        let (data, parity, _, _) = coordinates;
         match tag {
             TAG_ENCODE => {
                 let want = read_shards(&mut cursor);
-                if !is_sampled {
-                    continue;
-                }
                 let (_, block) = replay.at(coordinates);
                 assert_eq!(want.len(), parity);
                 for (want, got) in want.iter().zip(&block[data..]) {
@@ -152,9 +146,6 @@ fn records_match() {
                 let lost: Vec<usize> = (0..cursor.u16()).map(|_| cursor.u16()).collect();
                 let want = read_shards(&mut cursor);
                 cursor.take(32); // The digest of the shards that the call keeps.
-                if !is_sampled {
-                    continue;
-                }
                 let (codec, block) = replay.at(coordinates);
                 let rebuilt = restore(codec, block, &lost, data_only).unwrap();
                 for (want, &shard) in want.iter().zip(&lost) {
@@ -202,8 +193,5 @@ fn records_match() {
         }
         replayed[usize::from(tag)] += 1;
     }
-    println!("records replayed per tag: {replayed:?}");
-    if Sample::IS_WHOLE {
-        assert_eq!(replayed, [0, 5, 1, 188, 2432, 10, 0, 0, 12, 0]);
-    }
+    assert_eq!(replayed, [0, 5, 1, 188, 2432, 10, 0, 0, 12, 0]);
 }

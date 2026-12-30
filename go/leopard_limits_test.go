@@ -27,27 +27,11 @@ func TestLeoChunkIsAWholeCountOfUnits(t *testing.T) {
 func TestLeopard16CodesAPrefixOfAShard(t *testing.T) {
 	const data, parity, long = 520, 260, 1 << 16
 	const short = long - shardUnit16
-	enc, err := New(data, parity)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rnd := &xorshift{state: 0x9E3779B97F4A7C15}
-	shards := make([][]byte, data+parity)
-	for i := range shards {
-		shards[i] = make([]byte, long)
-		if i < data {
-			copy(shards[i], rnd.bytes(long))
-		}
-	}
-	if err := enc.Encode(shards); err != nil {
-		t.Fatal(err)
-	}
-	cut := make([][]byte, len(shards))
-	for i := range cut {
-		cut[i] = make([]byte, short)
-		if i < data {
-			copy(cut[i], shards[i])
-		}
+	enc := mustNew(t, data, parity)
+	shards := codedBlock(t, enc, data, parity, long, 0x9E3779B97F4A7C15)
+	cut := AllocAligned(data+parity, short)
+	for i := range data {
+		copy(cut[i], shards[i])
 	}
 	if err := enc.Encode(cut); err != nil {
 		t.Fatal(err)
@@ -57,16 +41,12 @@ func TestLeopard16CodesAPrefixOfAShard(t *testing.T) {
 			t.Fatalf("shard %d of %d bytes is not the start of the shard of %d bytes", i, short, long)
 		}
 	}
-	for i := 0; i < parity; i++ {
-		cut[3*i] = nil
+	lost := make([]int, parity)
+	for i := range lost {
+		lost[i] = 3 * i
 	}
-	if err := enc.Reconstruct(cut); err != nil {
-		t.Fatal(err)
-	}
-	for i := range cut {
-		if !bytes.Equal(cut[i], shards[i][:short]) {
-			t.Fatalf("shard %d came back wrong", i)
-		}
+	if why := rebuildDiffers(enc, cut, lost...); why != "" {
+		t.Fatal(why)
 	}
 }
 
@@ -88,17 +68,8 @@ func (a *failingAllocator) Get(n, size int) [][]byte {
 func TestLeopardFailedRebuildLeavesTheListAlone(t *testing.T) {
 	for name, opt := range map[string]Option{"leopard 8": WithLeopardGF(true), "leopard 16": WithLeopardGF16(true)} {
 		alloc := &failingAllocator{}
-		enc, err := New(4, 2, opt, WithWorkAllocator(alloc))
-		if err != nil {
-			t.Fatal(err)
-		}
-		shards := make([][]byte, 6)
-		for i := range shards {
-			shards[i] = bytes.Repeat([]byte{byte(i + 1)}, 128)
-		}
-		if err := enc.Encode(shards); err != nil {
-			t.Fatal(err)
-		}
+		enc := mustNew(t, 4, 2, opt, WithWorkAllocator(alloc))
+		shards := codedBlock(t, enc, 4, 2, 128, 1)
 		want := shards[0]
 		shards[0] = nil
 		alloc.fail = true
@@ -117,10 +88,7 @@ func TestLeopardFailedRebuildLeavesTheListAlone(t *testing.T) {
 func TestLeopard8LocatorCacheIsBounded(t *testing.T) {
 	const data, parity = 12, 8
 	for _, on := range []bool{true, false} {
-		enc, err := New(data, parity, WithLeopardGF(true), WithInversionCache(on))
-		if err != nil {
-			t.Fatal(err)
-		}
+		enc := mustNew(t, data, parity, WithLeopardGF(true), WithInversionCache(on))
 		codec := enc.(*leopardFF8)
 		if !on {
 			if codec.locators != nil {
@@ -128,32 +96,19 @@ func TestLeopard8LocatorCacheIsBounded(t *testing.T) {
 			}
 			continue
 		}
-		block := make([][]byte, data+parity)
-		for i := range block {
-			block[i] = bytes.Repeat([]byte{byte(7*i + 1)}, 64)
-		}
-		if err := enc.Encode(block); err != nil {
-			t.Fatal(err)
-		}
+		coded := codedBlock(t, enc, data, parity, 64, 1)
 		for pattern := 1; pattern < 1<<data; pattern++ {
-			shards := append([][]byte(nil), block...)
-			lost := 0
+			var lost []int
 			for i := range data {
 				if pattern>>i&1 == 1 {
-					shards[i] = nil
-					lost++
+					lost = append(lost, i)
 				}
 			}
-			if lost > parity {
+			if len(lost) > parity {
 				continue
 			}
-			if err := enc.Reconstruct(shards); err != nil {
-				t.Fatal(err)
-			}
-			for i := range shards {
-				if !bytes.Equal(shards[i], block[i]) {
-					t.Fatalf("pattern %#x: shard %d came back wrong", pattern, i)
-				}
+			if why := rebuildDiffers(enc, coded, lost...); why != "" {
+				t.Fatal(why)
 			}
 			if held := len(codec.locators.byPattern); held > maxCachePatterns {
 				t.Fatalf("the cache holds %d patterns, and its bound is %d", held, maxCachePatterns)

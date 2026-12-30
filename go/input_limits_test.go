@@ -14,23 +14,10 @@ import (
 // where parity outnumbers data by far, because the coefficients of the spare shards need no room.
 func TestDecodeIdxTakesMoreShardsThanItNeeds(t *testing.T) {
 	const size = 1000
-	rnd := &xorshift{state: 0x5DEECE66D}
 	for _, shape := range [][2]int{{1, 1}, {1, 15}, {2, 10}, {2, 14}, {3, 13}, {4, 4}, {5, 20}, {12, 4}} {
 		data, parity := shape[0], shape[1]
-		enc, err := New(data, parity)
-		if err != nil {
-			t.Fatal(err)
-		}
-		block := make([][]byte, data+parity)
-		for i := range block {
-			block[i] = make([]byte, size)
-			if i < data {
-				block[i] = rnd.bytes(size)
-			}
-		}
-		if err := enc.Encode(block); err != nil {
-			t.Fatal(err)
-		}
+		enc := mustNew(t, data, parity)
+		block := codedBlock(t, enc, data, parity, size, 0x5DEECE66D)
 		for lost := 1; lost <= parity; lost++ {
 			for _, first := range []int{0, data + parity - lost} {
 				expect := make([]bool, data+parity)
@@ -77,10 +64,7 @@ func TestNegativeSizesAreRefused(t *testing.T) {
 		"leopard 8":  {WithLeopardGF(true)},
 		"leopard 16": {WithLeopardGF16(true)},
 	} {
-		enc, err := New(2, 2, opts...)
-		if err != nil {
-			t.Fatal(err)
-		}
+		enc := mustNew(t, 2, 2, opts...)
 		var out bytes.Buffer
 		if err := enc.Join(&out, shards, -1); !errors.Is(err, ErrInvalidInput) || out.Len() != 0 {
 			t.Errorf("%s: Join of -1 bytes answers %v and wrote %d bytes", name, err, out.Len())
@@ -107,10 +91,7 @@ func TestNegativeSizesAreRefused(t *testing.T) {
 // byte. The parity shards are what Split lays apart, so such a shape has nothing to lay apart.
 func TestSplitWithoutParity(t *testing.T) {
 	for _, data := range []int{1, 2, 4, 16} {
-		enc, err := New(data, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
+		enc := mustNew(t, data, 0)
 		for _, per := range []int{1, 4096, 16384, 16385, 65536, 65537} {
 			for _, short := range []int{0, data - 1} {
 				block := bytes.Repeat([]byte{7}, data*per-short)
@@ -125,10 +106,7 @@ func TestSplitWithoutParity(t *testing.T) {
 
 // TestCallsOfAShapeWithoutParity asks the calls that work on a matrix of a codec that has none.
 func TestCallsOfAShapeWithoutParity(t *testing.T) {
-	enc, err := New(3, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
+	enc := mustNew(t, 3, 0)
 	shards := [][]byte{{1}, {2}, {3}}
 	if err := enc.(Extensions).DecodeIdx(make([][]byte, 3), []bool{true, true, true}, shards); err != nil {
 		t.Errorf("DecodeIdx: %v", err)
@@ -148,15 +126,7 @@ func TestCallsOfAShapeWithoutParity(t *testing.T) {
 // round. A call that went on would code bytes no caller handed over.
 func TestStreamShardsOfUnequalLength(t *testing.T) {
 	const block, size = 1024, 3 * 1024
-	rnd := &xorshift{state: 0x1234567}
-	shards := [][]byte{rnd.bytes(size), rnd.bytes(size), make([]byte, size)}
-	enc, err := New(2, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := enc.Encode(shards); err != nil {
-		t.Fatal(err)
-	}
+	shards := codedBlock(t, mustNew(t, 2, 1), 2, 1, size, 0x1234567)
 	for _, together := range []bool{false, true} {
 		stream, err := NewStream(2, 1, WithStreamBlockSize(block), WithConcurrentStreams(together))
 		if err != nil {
@@ -187,31 +157,18 @@ func TestStreamShardsOfUnequalLength(t *testing.T) {
 // TestEncodeIdxWithAHugeSplitSize asks for a byte minimum that no block reaches. The rounding of such a
 // minimum must not leave the range of an int.
 func TestEncodeIdxWithAHugeSplitSize(t *testing.T) {
-	enc, err := New(8, 4, WithMinSplitSize(math.MaxInt))
-	if err != nil {
-		t.Fatal(err)
-	}
+	enc := mustNew(t, 8, 4, WithMinSplitSize(math.MaxInt))
 	const size = 1 << 20
-	block := AllocAligned(12, size)
-	rnd := &xorshift{state: 99}
-	want := make([][]byte, 12)
-	for i := range want {
-		want[i] = make([]byte, size)
-		if i < 8 {
-			copy(want[i], rnd.bytes(size))
-		}
-	}
-	if err := enc.Encode(want); err != nil {
-		t.Fatal(err)
-	}
-	for i := 0; i < 8; i++ {
-		if err := enc.EncodeIdx(want[i], i, block[8:]); err != nil {
+	want := codedBlock(t, enc, 8, 4, size, 99)
+	parity := AllocAligned(4, size)
+	for i := range 8 {
+		if err := enc.EncodeIdx(want[i], i, parity); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for i := 8; i < 12; i++ {
-		if !bytes.Equal(block[i], want[i]) {
-			t.Fatalf("parity shard %d differs", i-8)
+	for i := range parity {
+		if !bytes.Equal(parity[i], want[8+i]) {
+			t.Fatalf("parity shard %d differs", i)
 		}
 	}
 }
@@ -219,10 +176,7 @@ func TestEncodeIdxWithAHugeSplitSize(t *testing.T) {
 // TestJoinRefusesAnEmptyShard joins a block whose second data shard is lost. An empty shard is a missing
 // shard for every call, so Join must not step over it.
 func TestJoinRefusesAnEmptyShard(t *testing.T) {
-	enc, err := New(4, 2)
-	if err != nil {
-		t.Fatal(err)
-	}
+	enc := mustNew(t, 4, 2)
 	shards, err := enc.Split([]byte("abcdefghijkl"))
 	if err != nil {
 		t.Fatal(err)

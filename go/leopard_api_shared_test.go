@@ -5,14 +5,12 @@
 // replay rebuilds the same calls in this package and compares the answers. Every case names its
 // inputs by the tables and the generator below, so the record file holds only the answers.
 //
-// The writer copies this file into the upstream package, so the file uses only the exported API and
-// names that upstream does not use.
+// The writer copies this file and record_shared_test.go into the upstream package, so the file uses
+// only the exported API and names that upstream does not use.
 
 package reedsolomon
 
 import (
-	"crypto/sha256"
-	"errors"
 	"flag"
 	"fmt"
 )
@@ -25,10 +23,6 @@ var leoAPIOut = flag.String("leopard-api", "",
 
 // leoAPIMagic starts the record file, so that a reader can tell it from any other file.
 const leoAPIMagic = "LEOAPI01"
-
-// leoAPIInlineLimit is the largest run of bytes the file stores whole. It stores a longer run as its
-// SHA-256 digest, which keeps the committed file small next to the bytes of whole blocks.
-const leoAPIInlineLimit = 512
 
 // The kinds of record the file holds, in the order the sweep below walks them.
 const (
@@ -72,53 +66,11 @@ func leoAPINum(v int) leoAPIField { return leoAPIField{num: uint64(v)} }
 // limit goes into the file as its digest, under the tag of one.
 func leoAPIBytes(p []byte) leoAPIField { return leoAPIField{bytes: p, isBytes: true} }
 
-// leoAPIErrs is the error table of the records: index 0 is no error, and every other entry is an error
-// variable of the package that a call may answer with. A record stores the index, and the replay
-// compares with errors.Is, so a joined error is found by its sentinel. An error that the table does not
-// name is stored as its message, under leoAPIErrOther.
-var leoAPIErrs = []error{
-	nil,
-	ErrTooFewShards,
-	ErrShardNoData,
-	ErrShardSize,
-	ErrInvalidShardSize,
-	ErrInvShardNum,
-	ErrMaxShardNum,
-	ErrNotSupported,
-	ErrInvalidInput,
-	ErrShortData,
-	ErrReconstructRequired,
-	ErrReconstructMismatch,
-	ErrInvShardCombo,
-}
-
-// leoAPIErrOther is the code of an error that is none of the errors above, whose message the record
-// then carries.
-const leoAPIErrOther = 255
-
-// leoAPIErrCode is the code of an error: its index in the error table, or leoAPIErrOther for an error
-// the table does not name.
-func leoAPIErrCode(err error) int {
-	if err == nil {
-		return 0
-	}
-	for i, want := range leoAPIErrs {
-		if want != nil && errors.Is(err, want) {
-			return i
-		}
-	}
-	return leoAPIErrOther
-}
-
-// leoAPIErrText is the message of an error. The message pins a call that joins its own words to a
-// sentinel of the package. No single code of the table says which contract a [WorkAllocator] broke,
-// nor which matrix of a shape that cannot be inverted the call gave up on. A record carries the
-// message of every error, and an empty run where the call answered none.
-func leoAPIErrText(err error) []byte {
-	if err == nil {
-		return nil
-	}
-	return []byte(err.Error())
+// leoAPIErr is the two fields of an error: its code in the shared table, and its message. The message
+// pins a call that joins its own words to a sentinel of the package. No single code says which contract
+// a [WorkAllocator] broke, nor which matrix of a shape that cannot be inverted the call gave up on.
+func leoAPIErr(err error) []leoAPIField {
+	return []leoAPIField{leoAPINum(recordErrCode(recordErrs, err)), leoAPIBytes([]byte(errMessage(err)))}
 }
 
 // The option scripts of the records: one op per call that a case hands New.
@@ -230,7 +182,7 @@ var leoAPIWorkCases = []leoAPIWorkCase{
 var leoAPIGF16Pairs = func() [][2]uint16 {
 	pairs := [][2]uint16{{0, 0}, {0, 1}, {1, 1}, {1, 0xacef}, {0xffff, 0xffff}, {0x2d, 0x2d},
 		{0x8000, 0x8000}, {0x0001, 0xffff}, {0xacef, 0x1234}, {0xdead, 0xbeef}, {0x2d, 0x8000}}
-	r := leoAPIRand{state: 0x5eed}
+	r := splitmix{state: 0x5eed}
 	for len(pairs) < 96 {
 		pairs = append(pairs, [2]uint16{uint16(r.next()), uint16(r.next())})
 	}
@@ -264,7 +216,7 @@ var leoAPISliceCases = func() []leoAPISliceCase {
 		{scalar: 3, size: 64, outLen: 128},
 		{scalar: 0, size: 63},
 	}
-	r := leoAPIRand{state: 0x16c0fe}
+	r := splitmix{state: 0x16c0fe}
 	for len(cases) < 24 {
 		size := leoAPIBlockSizes[len(cases)%len(leoAPIBlockSizes)]
 		cases = append(cases, leoAPISliceCase{scalar: uint16(r.next()), size: size})
@@ -286,7 +238,7 @@ type leoAPISlice8Case struct {
 // and one case hands an input that is no whole count of units.
 var leoAPISlice8Cases = func() []leoAPISlice8Case {
 	var cases []leoAPISlice8Case
-	r := leoAPIRand{state: 0x8ea7}
+	r := splitmix{state: 0x8ea7}
 	for i := range 6 {
 		c := leoAPISlice8Case{size: leoAPIBlockSizes[i%len(leoAPIBlockSizes)], badOut: -1}
 		for k := range c.scalars {
@@ -438,7 +390,7 @@ type leoAPIShaper interface {
 func leoAPIRunRoute(c leoAPICase) ([]leoAPIField, error) {
 	shape := leoAPIRouteShapes[c.i]
 	enc, err := New(shape[0], shape[1], leoAPIOpts(leoAPIScripts[c.j], nil)...)
-	fields := []leoAPIField{leoAPINum(leoAPIErrCode(err)), leoAPIBytes(leoAPIErrText(err))}
+	fields := leoAPIErr(err)
 	if err != nil || enc == nil {
 		return append(fields, leoAPINum(0), leoAPINum(0), leoAPINum(0), leoAPINum(0)), err
 	}
@@ -514,7 +466,7 @@ func leoAPIRunWork(i int) ([]leoAPIField, error) {
 // neither has bytes that mean anything.
 func leoAPIRunBlockCase(b leoAPIBlockCase, rebuild bool, alloc WorkAllocator, keepBytes bool) ([]leoAPIField, error) {
 	enc, err := New(b.data, b.parity, leoAPIOpts(b.script, alloc)...)
-	fields := []leoAPIField{leoAPINum(leoAPIErrCode(err)), leoAPIBytes(leoAPIErrText(err))}
+	fields := leoAPIErr(err)
 	if err != nil {
 		return append(fields, leoAPINum(0), leoAPIBytes(nil), leoAPINum(0)), err
 	}
@@ -527,7 +479,7 @@ func leoAPIRunBlockCase(b leoAPIBlockCase, rebuild bool, alloc WorkAllocator, ke
 	} else {
 		err = enc.Encode(shards)
 	}
-	fields = append(fields, leoAPINum(leoAPIErrCode(err)), leoAPIBytes(leoAPIErrText(err)))
+	fields = append(fields, leoAPIErr(err)...)
 	if err != nil || !keepBytes {
 		return append(fields, leoAPINum(0)), err
 	}
@@ -561,7 +513,7 @@ func leoAPIRunSlice(i int) []leoAPIField {
 	out := make([]byte, outLen)
 	leoAPIFill(uint64(k.size)*17+13, out)
 	fields := []leoAPIField{leoAPINum(int(k.scalar)), leoAPINum(k.size), leoAPINum(k.outLen)}
-	if msg := leoAPICall(func() { l.GF16MulSliceXor(k.scalar, in, out) }); msg != "" {
+	if msg := panicMessage(func() { l.GF16MulSliceXor(k.scalar, in, out) }); msg != "" {
 		return append(fields, leoAPIBytes([]byte(msg)), leoAPIBytes(nil))
 	}
 	return append(fields, leoAPIBytes(nil), leoAPIBytes(out))
@@ -587,7 +539,7 @@ func leoAPIRunSlice8(i int) []leoAPIField {
 		fields = append(fields, leoAPINum(int(scalar)))
 	}
 	fields = append(fields, leoAPINum(k.size), leoAPINum(k.badOut))
-	if msg := leoAPICall(func() { l.GF16MulSliceXor8(&k.scalars, in, &outs) }); msg != "" {
+	if msg := panicMessage(func() { l.GF16MulSliceXor8(&k.scalars, in, &outs) }); msg != "" {
 		fields = append(fields, leoAPIBytes([]byte(msg)))
 		for range outs {
 			fields = append(fields, leoAPIBytes(nil))
@@ -599,18 +551,6 @@ func leoAPIRunSlice8(i int) []leoAPIField {
 		fields = append(fields, leoAPIBytes(out))
 	}
 	return fields
-}
-
-// leoAPICall runs one low level call and returns the message of the panic that it raises, or the empty
-// string where the call returns.
-func leoAPICall(f func()) (msg string) {
-	defer func() {
-		if r := recover(); r != nil {
-			msg = fmt.Sprint(r)
-		}
-	}()
-	f()
-	return ""
 }
 
 // leoAPIAllocator is the WorkAllocator of the work records. It hands out buffers of the width a call
@@ -656,56 +596,11 @@ func (a *leoAPIAllocator) Put(work [][]byte) {
 	}
 }
 
-// leoAPIRand is splitmix64, the generator that draws the bytes and the elements of the records.
-type leoAPIRand struct{ state uint64 }
-
-func (r *leoAPIRand) next() uint64 {
-	r.state += 0x9e3779b97f4a7c15
-	z := r.state
-	z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9
-	z = (z ^ (z >> 27)) * 0x94d049bb133111eb
-	return z ^ (z >> 31)
-}
-
-// leoAPIFill draws the bytes of one input, from a seed that every call of one case repeats.
+// leoAPIFill draws the bytes of one input, one byte per drawn word, from a seed that every call of one
+// case repeats.
 func leoAPIFill(seed uint64, p []byte) {
-	r := leoAPIRand{state: seed}
+	r := splitmix{state: seed}
 	for i := range p {
 		p[i] = byte(r.next() >> 24)
 	}
-}
-
-// leoAPIErrName names an error code of a record for a report.
-func leoAPIErrName(code int) string {
-	if code == 0 {
-		return "no error"
-	}
-	if code == leoAPIErrOther {
-		return "an error the table does not name"
-	}
-	if code < len(leoAPIErrs) && leoAPIErrs[code] != nil {
-		return leoAPIErrs[code].Error()
-	}
-	return "an unknown code"
-}
-
-// leoAPIErrCodes is the error codes of a count map, sorted.
-func leoAPIErrCodes(perErr map[int]int) []int {
-	codes := make([]int, 0, len(perErr))
-	for code := range perErr {
-		codes = append(codes, code)
-	}
-	for i := 1; i < len(codes); i++ {
-		for j := i; j > 0 && codes[j] < codes[j-1]; j-- {
-			codes[j], codes[j-1] = codes[j-1], codes[j]
-		}
-	}
-	return codes
-}
-
-// leoAPIDigest is the SHA-256 digest of a run of bytes, which is how the file stores anything too big
-// to keep whole.
-func leoAPIDigest(p []byte) []byte {
-	sum := sha256.Sum256(p)
-	return sum[:]
 }

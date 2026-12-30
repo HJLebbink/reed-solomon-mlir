@@ -41,25 +41,29 @@ func buildMatrix(dataShards, totalShards int) (matrix, error) {
 	return multiplyMatrices(vm, topInv), nil
 }
 
+// systematic returns the coding matrix that has the identity above the parity rows, so that the data
+// shards pass the encoder unchanged.
+func systematic(dataShards int, parity matrix) matrix {
+	m := make(matrix, dataShards, dataShards+len(parity))
+	for r := range m {
+		m[r] = make([]byte, dataShards)
+		m[r][r] = 1
+	}
+	return append(m, parity...)
+}
+
 // buildMatrixCauchy returns the coding matrix of the Cauchy variant: the identity on top of a Cauchy
 // matrix. The entry of that matrix at r and c is 1 over the exclusive-or of r and c. Every square part
 // of that matrix can be inverted, so the shape it codes can lose any of its shards.
-func buildMatrixCauchy(dataShards, totalShards int) (matrix, error) {
-	m := make(matrix, totalShards)
-	for r := 0; r < totalShards; r++ {
-		if r < dataShards {
-			row := make([]byte, dataShards)
-			row[r] = 1
-			m[r] = row
-			continue
+func buildMatrixCauchy(dataShards, totalShards int) matrix {
+	parity := make(matrix, totalShards-dataShards)
+	for p := range parity {
+		parity[p] = make([]byte, dataShards)
+		for c := range parity[p] {
+			parity[p][c] = fieldInv(byte(dataShards+p) ^ byte(c))
 		}
-		row := make([]byte, dataShards)
-		for c := 0; c < dataShards; c++ {
-			row[c] = fieldInv(byte(r) ^ byte(c))
-		}
-		m[r] = row
 	}
-	return m, nil
+	return systematic(dataShards, parity)
 }
 
 // multiplyMatrices is the product of two matrices over the field, where adding is the binary

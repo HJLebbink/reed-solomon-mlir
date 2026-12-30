@@ -13,25 +13,25 @@ pub use crate::machine::{
     KernelFn, MachineKernel as X86Kernel, Pair, Ran, Row, SliceHeader, pairs, rows,
 };
 
-// The machine code of each generated file stands in `global_asm!`, which the `unsafe_code` lint of the crate
-// rejects, so these modules allow it.
+// The generated files hold naked functions, whose bodies are machine code. The `unsafe_code` lint of the crate
+// rejects such functions, so these modules allow it. The kernels keep the names that they have in the Go package.
 #[path = "x86_avx2.rs"]
-#[allow(unsafe_code)]
+#[allow(unsafe_code, non_snake_case)]
 mod avx2;
 #[path = "x86_avx512bw.rs"]
-#[allow(unsafe_code)]
+#[allow(unsafe_code, non_snake_case)]
 mod avx512bw;
 #[path = "x86_gfni256.rs"]
-#[allow(unsafe_code)]
+#[allow(unsafe_code, non_snake_case)]
 mod gfni256;
 #[path = "x86_gfni512.rs"]
-#[allow(unsafe_code)]
+#[allow(unsafe_code, non_snake_case)]
 mod gfni512;
 #[path = "x86_leo.rs"]
-#[allow(unsafe_code)]
+#[allow(unsafe_code, non_snake_case)]
 mod leo;
 #[path = "x86_xor.rs"]
-#[allow(unsafe_code)]
+#[allow(unsafe_code, non_snake_case)]
 mod xor;
 
 /// The name of the GFNI table on 512-bit vectors.

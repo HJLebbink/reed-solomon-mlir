@@ -18,22 +18,16 @@
 //! The greedy is run many times over with the random source of the seed. A run takes the gate of the
 //! tier below the best once in a while, so that the runs differ. The best network of a round is
 //! destroyed and rebuilt a number of times to look for a cheaper one. The seed decides every choice, so
-//! the same seed writes the same network on every machine. [`GoRand`] is the random source of the Go
-//! tool, which is what makes one seed write one file in both tools.
+//! the same seed writes the same network on every machine.
 
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
+use std::path::PathBuf;
 
-use crate::cbit::{
-    CBIT_SHAPES, CbitGroup, CbitNet, CbitShape, CbitXor, ZERO_SIGNAL, build_cbit_net,
-};
+use crate::cbit::{CbitNet, CbitShape, CbitStep, XorKind, ZERO, cbit_shapes, greedy_net};
 use crate::cli::Out;
-use crate::gf::cbit_coords;
-use crate::lower::Paths;
-use crate::netfile::{
-    cbit_net_file_name, cbit_net_of_text, cbit_net_path, cbit_net_text, check_cbit_net,
-    parse_shape_name,
-};
+use crate::gf::{cbit_coords, gf_encode_matrix};
+use crate::kernels::Shape;
+use crate::netfile::{net_path, net_text, nets_dir, parse_net, read_net};
 
 /// `CBIT_SRC_LIM` is the greatest count of values of one sum the search takes as operands of a gate.
 /// `CBIT_RUIN_ROUNDS` and `CBIT_RUIN_MAX` are the settings of the destruction. That destruction looks
@@ -42,24 +36,18 @@ const CBIT_SRC_LIM: usize = 10;
 const CBIT_RUIN_ROUNDS: usize = 24;
 const CBIT_RUIN_MAX: usize = 4;
 
-/// The count of starts of the greedy that a run of the search takes per shape.
-pub(crate) const DEFAULT_ROUNDS: i64 = 200;
-
 /// The seed a run of the search takes when the command line names none.
-pub(crate) const DEFAULT_SEED: i64 = 20261129;
+const DEFAULT_SEED: u64 = 20261129;
 
-/// The random source of the search: the 128-bit permuted congruential generator that the Go tool uses,
-/// seeded the same way. A seed fixes every choice the search makes, so one seed writes one network on
-/// every machine and in both tools.
-pub(crate) struct GoRand {
+/// The random source of the search: the generator PCG-DXSM of the Go package math/rand/v2. A seed must keep writing
+/// the network that a committed file holds, so the generator and its draws never change.
+struct GoRand {
     hi: u64,
     lo: u64,
 }
 
 impl GoRand {
-    /// The source of a search run. The two mixtures of the seed are the ones the Go tool seeds the
-    /// generator with.
-    pub(crate) fn new(seed: u64) -> Self {
+    fn new(seed: u64) -> Self {
         Self {
             hi: seed ^ 0x9e37_79b9_7f4a_7c15,
             lo: seed.wrapping_mul(0xff51_afd7_ed55_8ccd),
@@ -92,9 +80,8 @@ impl GoRand {
         x.wrapping_mul(lo | 1)
     }
 
-    /// A value in the half-open interval `[0, n)`, taken the way the Go tool takes one. The tool takes a
-    /// wide multiply of a draw by `n` and draws again a value of the low half that would bias the result.
-    /// A power of two is a mask, which is one draw too.
+    /// A value in the half-open interval `[0, n)`: the high half of a draw times `n`. A low half that would
+    /// bias the result is drawn again. For a power of two, the value is the low bits of one draw.
     fn intn(&mut self, n: usize) -> usize {
         let n = n as u64;
         assert!(n > 0, "intn takes a count above zero");
@@ -115,8 +102,7 @@ impl GoRand {
         hi as usize
     }
 
-    /// A value in the half-open interval `[0, 1)`. The Go tool takes one by shifting a draw left and
-    /// back, which keeps its 53 least significant bits. The tool divides those bits by 2^53.
+    /// A value in the half-open interval `[0, 1)`: the low 53 bits of a draw over 2^53.
     fn float64(&mut self) -> f64 {
         let x = self.uint64() << 11 >> 11;
         x as f64 / (1u64 << 53) as f64
@@ -131,12 +117,9 @@ pub(crate) struct CbitJob {
     coef: Vec<Vec<u8>>,
     beta: Vec<u8>,
 
-    /// `mask[i][k]` is the set of atoms the Horner value of output i and level k is the XOR of.
-    /// `live[i][k]` says whether that value is worth a multiply at all. `rep[i][k]` numbers the multiply
-    /// that two slots ask for as one atom. `owner[r]` is the first slot of atom r.
+    /// `mask[i][k]` is the set of atoms the Horner value of output i and level k is the XOR of. A value
+    /// with an empty set is zero and needs no multiply. `owner[r]` is the first slot of atom r.
     mask: Vec<[u64; 8]>,
-    live: Vec<[bool; 8]>,
-    rep: Vec<[i32; 8]>,
     owner: Vec<i32>,
 
     /// `cid[i*8+k]` is the atom the multiply of the value of output i and level k is in, or -1 for a
@@ -199,8 +182,6 @@ impl CbitJob {
             coef,
             beta: betas,
             mask: vec![[0; 8]; outputs],
-            live: vec![[false; 8]; outputs],
-            rep: vec![[-1; 8]; outputs],
             owner: Vec::new(),
             cid: Vec::new(),
             targets: Vec::new(),
@@ -278,14 +259,6 @@ impl CbitJob {
             c as usize
         });
         let n_owner = owner.len();
-        for i in 0..outputs {
-            for k in 0..8 {
-                j.live[i][k] = j.mask[i][k] != 0;
-                if j.live[i][k] {
-                    j.rep[i][k] = j.cid[i * 8 + k];
-                }
-            }
-        }
         j.owner = owner;
 
         let mut seen: HashSet<u64> = HashSet::new();
@@ -367,7 +340,7 @@ impl CbitJob {
     fn rebuild(
         &self,
         gates: &[CbitGate],
-        kind: CbitXor,
+        kind: XorKind,
         src_lim: usize,
         mix: f64,
     ) -> CbitGreedy<'_> {
@@ -402,51 +375,25 @@ impl CbitJob {
     /// The network of the job with a searched list of gates, in the shape the generator of a kernel
     /// reads. The network holds the operations of the gates and of the multiplies, the Horner step of
     /// every level, and the output of the shape.
-    fn net(&self, gates: &[CbitGate]) -> Result<CbitNet, String> {
+    fn net(&self, s: &CbitShape, gates: &[CbitGate]) -> Result<CbitNet, String> {
+        let mut gate_of = HashMap::new();
+        for (at, gate) in gates.iter().enumerate() {
+            gate_of.entry(gate.out).or_insert(at);
+        }
         let mut b = NetBuilder {
             j: self,
-            n: CbitNet::new(self.coef.clone(), self.beta.clone()),
             sig: HashMap::new(),
             muls: HashMap::new(),
-            gate_of: HashMap::new(),
+            gate_of,
             gates,
         };
-        for (gi, gt) in gates.iter().enumerate() {
-            b.gate_of.entry(gt.out).or_insert(gi);
-        }
-        b.n.cbit_rows()?;
-
-        // The Horner steps, from the top down. Two outputs take the same step of a level when the
-        // value of that level and the multiply that feeds it are both the same signal.
-        for k in (0..8).rev() {
-            let mut here: HashMap<(i32, i32), usize> = HashMap::new();
-            for i in 0..self.outputs {
-                let h = b.mask_sig(self.mask[i][k])?;
-                let mut dbl = ZERO_SIGNAL;
-                if k < 7 && self.mask[i][k + 1] != 0 {
-                    dbl = b.mul_of(i, k + 1)?;
-                }
-                let idx = match here.get(&(h, dbl)) {
-                    Some(&g) => g,
-                    None => {
-                        b.n.groups[k].push(Rc::new(CbitGroup { dbl, h }));
-                        let g = b.n.groups[k].len() - 1;
-                        here.insert((h, dbl), g);
-                        g
-                    }
-                };
-                let g = b.n.groups[k][idx].clone();
-                b.n.group[i][k] = g;
-                if k == 0 {
-                    b.n.out[i] = h;
-                }
-            }
-        }
-        b.n.count_live();
-        b.n.xors = b.n.xor2 + b.n.xor3;
-        b.n.horners = 0;
-        b.n.muls = b.n.mul_live;
-        Ok(b.n)
+        let mut n = CbitNet::new(s)?;
+        n.fold(|n, i, k| {
+            let value = b.mask_sig(n, self.mask[i][k])?;
+            let mul = if k < 7 { b.mul_of(n, i, k + 1)? } else { ZERO };
+            Ok(CbitStep { mul, value })
+        })?;
+        Ok(n)
     }
 }
 
@@ -457,7 +404,6 @@ impl CbitJob {
 /// gates that read the atom.
 struct NetBuilder<'a> {
     j: &'a CbitJob,
-    n: CbitNet,
     /// The signal of a set of atoms.
     sig: HashMap<u64, i32>,
     /// The signal of the multiply of a class of the job, keyed by the atom of the class. Two classes can
@@ -470,7 +416,7 @@ struct NetBuilder<'a> {
 impl NetBuilder<'_> {
     /// The signal of an atom: an input register by its number, or the multiply of the Horner value that
     /// the atom stands for.
-    fn atom_sig(&mut self, m: u64) -> Result<i32, String> {
+    fn atom_sig(&mut self, n: &mut CbitNet, m: u64) -> Result<i32, String> {
         let b = m.trailing_zeros() as usize;
         if b < self.j.inputs {
             return Ok(b as i32);
@@ -479,20 +425,20 @@ impl NetBuilder<'_> {
             .j
             .mul_slot(b)
             .ok_or_else(|| format!("the atom {} of the pool multiplies nothing", b))?;
-        self.mul_of(i, k)
+        self.mul_of(n, i, k)
     }
 
     /// The signal of a set of atoms: one atom, or the gate that XORs its operands into it. The operands
     /// of a gate hold fewer atoms than the gate, so they were found before it and the recursion ends.
-    fn mask_sig(&mut self, m: u64) -> Result<i32, String> {
+    fn mask_sig(&mut self, n: &mut CbitNet, m: u64) -> Result<i32, String> {
         if m == 0 {
-            return Ok(ZERO_SIGNAL);
+            return Ok(ZERO);
         }
         if let Some(&s) = self.sig.get(&m) {
             return Ok(s);
         }
         if m.count_ones() == 1 {
-            return self.atom_sig(m);
+            return self.atom_sig(n, m);
         }
         let &gi = self
             .gate_of
@@ -501,25 +447,25 @@ impl NetBuilder<'_> {
         let mut ops: Vec<i32> = Vec::with_capacity(self.gates[gi].ops.len());
         for i in 0..self.gates[gi].ops.len() {
             let om = self.gates[gi].ops[i];
-            ops.push(self.mask_sig(om)?);
+            ops.push(self.mask_sig(n, om)?);
         }
-        let s = self.n.xor_of_signals(&ops);
+        let s = n.xor(&ops);
         self.sig.insert(m, s);
         Ok(s)
     }
 
     /// The signal of the Horner value of output i and level k multiplied by the beta of output i.
-    fn mul_of(&mut self, i: usize, k: usize) -> Result<i32, String> {
+    fn mul_of(&mut self, n: &mut CbitNet, i: usize, k: usize) -> Result<i32, String> {
         let m = self.j.mask[i][k];
         if m == 0 {
-            return Ok(ZERO_SIGNAL);
+            return Ok(ZERO);
         }
         let key = 1u64 << (self.j.inputs + self.j.cid[i * 8 + k] as usize);
         if let Some(&s) = self.muls.get(&key) {
             return Ok(s);
         }
-        let h = self.mask_sig(m)?;
-        let s = self.n.mul_of(h, self.j.beta[i]);
+        let h = self.mask_sig(n, m)?;
+        let s = n.mul(h, self.j.beta[i]);
         self.muls.insert(key, s);
         Ok(s)
     }
@@ -558,7 +504,7 @@ struct CbitGreedy<'a> {
     pick: Vec<HashMap<u64, (isize, usize, u64)>>,
 
     /// The kind of XOR the run may add: binary XORs only, or ternary XORs as well.
-    kind: CbitXor,
+    kind: XorKind,
 }
 
 /// One gate under consideration.
@@ -571,7 +517,7 @@ struct CbitCand {
 
 impl<'a> CbitGreedy<'a> {
     /// The search of a job at its start, where every target is a sum of atoms.
-    fn new(j: &'a CbitJob, kind: CbitXor, src_lim: usize, mix: f64) -> Self {
+    fn new(j: &'a CbitJob, kind: XorKind, src_lim: usize, mix: f64) -> Self {
         let vals = j.vals.clone();
         let mut val_idx: HashMap<u64, usize> = HashMap::with_capacity(vals.len() + 64);
         for (v, &m) in vals.iter().enumerate() {
@@ -767,7 +713,7 @@ impl<'a> CbitGreedy<'a> {
                     push_cand(&mut seen, &mut out, &self.vals, &[src[a], src[b]]);
                 }
             }
-            if self.kind != CbitXor::Ternary {
+            if self.kind != XorKind::Ternary {
                 continue;
             }
             for a in 0..n {
@@ -950,16 +896,15 @@ fn cbit_drop(gates: &[CbitGate], drop: usize, rnd: &mut GoRand) -> (Vec<CbitGate
 /// search makes, so the same seed gives the same network everywhere. The function returns the network it
 /// found beside the network of the greedy pass of the generator. A kernel of the shape is built from
 /// that greedy network when the search found nothing cheaper.
-pub(crate) fn search_cbit_net(
+fn search_net(
     s: &CbitShape,
-    kind: CbitXor,
+    kind: XorKind,
     rounds: usize,
     seed: u64,
 ) -> Result<(CbitNet, CbitNet), String> {
-    let coef = s.coef()?;
-    let betas = s.beta_vec();
-    let greedy = build_cbit_net(coef.clone(), betas.clone())?;
-    let j = CbitJob::new(coef, betas);
+    let greedy = greedy_net(s)?;
+    let coef = gf_encode_matrix(s.shape.inputs, s.shape.outputs)?;
+    let j = CbitJob::new(coef, s.betas.clone());
     let mut rnd = GoRand::new(seed);
     let mut best: Option<Vec<CbitGate>> = None;
     let mut best_count: i64 = -1;
@@ -993,226 +938,113 @@ pub(crate) fn search_cbit_net(
             best = Some(cur.clone());
         }
     }
-    let gates = best.ok_or_else(|| {
-        format!(
-            "the search built no network of {}x{}, want one",
-            s.inputs, s.outputs
-        )
-    })?;
-    let n = j.net(&gates)?;
-    check_cbit_net(&n).map_err(|err| format!("the searched network writes no matrix: {err}"))?;
+    let gates =
+        best.ok_or_else(|| format!("the search built no network of {}, want one", s.shape))?;
+    let n = j.net(s, &gates)?;
+    n.check()?;
     Ok((n, greedy))
 }
 
-/// What a network costs per data vector: one instruction for every XOR gate and for every multiply.
-pub(crate) fn cbit_net_cost(n: &CbitNet) -> usize {
-    n.xor2 + n.xor3 + n.mul_live
-}
-
-/// The count of instructions of the network the file `path` holds, and nothing when the directory
-/// holds no file of the shape and kind. The checks of [`cbit_net_of_text`] run on the file, so a file
-/// the lowering would refuse is reported instead of being written over.
-fn held_net_cost(path: &str, s: &CbitShape, kind: CbitXor) -> Result<Option<usize>, String> {
-    if path.is_empty() {
-        return Ok(None);
+/// The shapes that the names ask for, and all of them without a name. A name such as `14x2/2` holds the counts and,
+/// behind the slash, the beta that tells two shapes of the same counts apart.
+fn shapes_named(names: &[String]) -> Result<Vec<(CbitShape, XorKind)>, String> {
+    let all = cbit_shapes();
+    if names.is_empty() {
+        return Ok(all);
     }
-    let text = match std::fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(format!("{path}: {e}")),
-    };
-    let held = cbit_net_of_text(path, s, kind, &s.coef()?, &text)?;
-    Ok(Some(cbit_net_cost(&held)))
-}
-
-/// The kind of XOR a flag names, and nothing else.
-pub(crate) fn parse_cbit_xor(s: &str) -> Option<CbitXor> {
-    match s {
-        "binary" => Some(CbitXor::Binary),
-        "ternary" => Some(CbitXor::Ternary),
-        _ => None,
-    }
-}
-
-/// The shapes of the family that a list of names asks for, which is every shape of the family when the
-/// list is empty. A name is the count of inputs and outputs, with the beta of the outputs behind a
-/// slash to tell two shapes of the same counts apart.
-pub(crate) fn cbit_shapes_named<S: AsRef<str>>(
-    list: &[S],
-) -> Result<Vec<&'static CbitShape>, String> {
-    if list.is_empty() {
-        return Ok(CBIT_SHAPES.iter().collect());
-    }
-    let mut out: Vec<&'static CbitShape> = Vec::new();
-    for w in list {
-        let w = w.as_ref();
-        let (name, beta) = match w.split_once('/') {
-            Some((a, b)) => (a, Some(b)),
-            None => (w, None),
+    let mut out = Vec::new();
+    for name in names {
+        let (counts, beta) = match name.split_once('/') {
+            Some((counts, beta)) => (counts, Some(beta)),
+            None => (name.as_str(), None),
         };
-        let (in_c, out_c) =
-            parse_shape_name(name).ok_or_else(|| format!("{w:?} is no shape of the form 12x4"))?;
-        let mut want_beta = None;
-        if let Some(beta) = beta {
-            let v: i32 = beta
-                .parse()
-                .map_err(|_| format!("beta {beta} of {w} is no number of a byte"))?;
-            if !(1..=255).contains(&v) {
-                return Err(format!("beta {beta} of {w} is no number of a byte"));
-            }
-            want_beta = Some(v);
+        let shape =
+            Shape::parse(counts).ok_or_else(|| format!("{name:?} is no shape such as 12x4"))?;
+        let mut hits = all.clone();
+        hits.retain(|(s, _)| s.shape == shape && beta.is_none_or(|b| s.beta_text(".") == b));
+        let first = hits
+            .first()
+            .ok_or_else(|| format!("no kernel has the shape {name}"))?;
+        if hits.iter().any(|(s, _)| s.betas != first.0.betas) {
+            let beta = first.0.beta_text(".");
+            return Err(format!(
+                "{name} is several shapes: name the beta, as {counts}/{beta}"
+            ));
         }
-        let hit: Vec<&'static CbitShape> = CBIT_SHAPES
-            .iter()
-            .filter(|s| {
-                if s.inputs != in_c || s.outputs != out_c {
-                    return false;
-                }
-                match (want_beta, s.single_beta()) {
-                    (Some(b), Some(shared)) => i32::from(shared) == b,
-                    (Some(_), None) => false,
-                    (None, _) => true,
-                }
-            })
-            .collect();
-        match hit.len() {
-            0 => {
-                return Err(format!(
-                    "no shape {w} of the coefficient-bit family is generated"
-                ));
-            }
-            1 => out.push(hit[0]),
-            n => {
-                return Err(format!(
-                    "{w} is {n} shapes of the family, name their beta as {w}/{}",
-                    hit[0].betas[0]
-                ));
-            }
-        }
+        out.extend(hits);
     }
     Ok(out)
 }
 
-/// The net part of the search command: it looks for the network of a shape and writes the file of the
-/// nets directory that holds it.
+/// The search for the network of a shape.
+#[derive(clap::Args)]
 pub(crate) struct SearchNetCmd {
-    pub paths: Paths,
-    pub shapes: Vec<String>,
-    pub xor: String,
-    pub rounds: i64,
-    pub seed: i64,
+    /// The shapes, such as 12x4/145 with the beta behind the slash [default: every shape]
+    #[arg(long, value_name = "LIST", value_delimiter = ',')]
+    pub shape: Vec<String>,
+    /// The kind of network, also one that no target of the shape has [default: those that a target has]
+    #[arg(long)]
+    pub xor: Option<XorKind>,
+    /// The starts of the greedy search per shape
+    #[arg(long, default_value_t = 200, value_parser = clap::value_parser!(u32).range(1..))]
+    pub rounds: u32,
+    /// The seed that fixes every choice
+    #[arg(long, default_value_t = DEFAULT_SEED)]
+    pub seed: u64,
+    /// Write the file even when its network is no cheaper
+    #[arg(long)]
     pub force: bool,
+    /// The directory of the files. A test names its own.
+    #[arg(skip = nets_dir())]
+    pub nets: PathBuf,
 }
 
 impl SearchNetCmd {
-    /// The line the help of the search command lists beside the name of the part.
-    pub(crate) fn summary() -> &'static str {
-        "search for the XOR network of a shape and write the file of the nets directory"
-    }
-
-    /// The detail of the help of the net part, beside its summary.
-    pub(crate) fn detail() -> &'static str {
-        "The search cuts the Horner values of a shape into XOR gates of the atoms its outputs\n\
-         share, and keeps the network with the fewest gates. A binary network holds binary XORs\n\
-         only, for the targets without a ternary XOR. A ternary network also holds ternary XORs,\n\
-         for the targets that do one in one instruction. The seed decides every choice, so the\n\
-         same seed writes the same file on every machine. A shape whose file would hold no cheaper\n\
-         network than the greedy pass of the generator is left without a file. An existing file is\n\
-         written over only when the network the search found costs fewer instructions than the\n\
-         network the file holds, so a run with fewer rounds or another seed cannot lose a\n\
-         committed network. --force writes in every case. Run xtask lower after a run of this\n\
-         command."
-    }
-
-    /// Runs the part over the shapes and the kinds of XOR that the flags name.
-    pub(crate) fn run(&mut self, x: &Out) -> Result<(), String> {
-        self.paths.resolve()?;
-        let shapes = cbit_shapes_named(&self.shapes)?;
-        let only = parse_cbit_xor(&self.xor);
-        std::fs::create_dir_all(&self.paths.nets)
-            .map_err(|e| format!("{}: {e}", self.paths.nets))?;
-        let mut wrote = 0;
-        for s in &shapes {
-            let kinds = match only {
-                Some(k) => vec![k],
-                None => s.xor_kinds(),
-            };
-            for kind in kinds {
-                if self.search_one(x, s, kind)? {
-                    wrote += 1;
-                }
+    pub(crate) fn run(&self, x: &Out) -> Result<(), String> {
+        let mut jobs = Vec::new();
+        for (s, kind) in shapes_named(&self.shape)? {
+            let job = (s, self.xor.unwrap_or(kind));
+            if !jobs.contains(&job) {
+                jobs.push(job);
             }
         }
-        if wrote == 0 && !self.force {
-            x.plain(&format!(
-                "no shape of the family needed a file of {}",
-                self.paths.nets
-            ));
-        }
-        Ok(())
+        jobs.iter()
+            .try_for_each(|(s, kind)| self.search_one(x, s, *kind))
     }
 
-    /// Searches the network of one shape and kind of XOR. The run reports what it cost against the
-    /// network the file of the shape holds, and writes that file when the network of the search is the
-    /// cheaper one. A file that is there is replaced only when the new network costs fewer instructions,
-    /// which keeps a committed network through a run with fewer rounds or another seed. It returns
-    /// whether the run wrote the file. A count is instructions on the targets of the kind, where a
-    /// ternary XOR is one instruction.
-    fn search_one(&self, x: &Out, s: &CbitShape, kind: CbitXor) -> Result<bool, String> {
-        let name = cbit_net_file_name(s, kind);
-        let path = cbit_net_path(&self.paths.nets, s, kind);
-        let (mut n, base) = search_cbit_net(s, kind, self.rounds as usize, self.seed as u64)?;
-        let now = cbit_net_cost(&n);
-        let was = cbit_net_cost(&base);
-        x.plain(&format!(
-            "{name}: greedy {was} instructions ({} XOR, {} multiply), search {now} ({} XOR, {} \
-             multiply)",
-            base.xor2 + base.xor3,
-            base.mul_live,
-            n.xor2 + n.xor3,
-            n.mul_live
-        ));
-        // The network the file already holds is the bound a write has to beat. The greedy pass is the
-        // bound only where no file of the shape is there yet. With --force the run writes whatever the
-        // search found, so an unreadable file costs the run only the line that names it.
-        let held = match held_net_cost(&path, s, kind) {
-            Ok(held) => held,
-            Err(err) if self.force => {
-                x.plain(&format!("{err}, --force writes over the file"));
+    /// Searches one shape and writes its file when the network costs fewer instructions than the one it replaces.
+    /// That is the network of the file, or the greedy network where the shape has no file. A run with fewer rounds
+    /// or another seed therefore never loses a committed network.
+    fn search_one(&self, x: &Out, s: &CbitShape, kind: XorKind) -> Result<(), String> {
+        let path = net_path(&self.nets, s, kind);
+        let (net, greedy) = search_net(s, kind, self.rounds as usize, self.seed)?;
+        let held = match read_net(&path, s, kind) {
+            Err(e) if self.force => {
+                x.plain(&e);
                 None
             }
-            Err(err) => return Err(err),
+            held => held?,
         };
-        let (bound, bound_from) = match held {
-            Some(cost) => (cost, "of the network the file held"),
-            None => (was, "of the greedy pass"),
+        let (bound, from) = match &held {
+            Some(held) => (held.cost(), "the file"),
+            None => (greedy.cost(), "the greedy builder"),
         };
-        if now >= bound && !self.force {
-            match held {
-                Some(cost) => x.plain(&format!(
-                    "{name} keeps the file of {}: the file holds {cost} instructions against the \
-                     {now} of the network the search found",
-                    self.paths.nets
-                )),
-                None => x.plain(&format!(
-                    "{name} keeps the greedy pass: the search found {now} instructions against its \
-                     {was}"
-                )),
-            }
-            return Ok(false);
+        let counts = format!(
+            "{}: {} XORs and {} multiplies, against {bound} operations of {from}",
+            path.display(),
+            net.xors(),
+            net.muls
+        );
+        if net.cost() >= bound && !self.force {
+            x.plain(&format!("kept   {counts}"));
+            return Ok(());
         }
-        // The checks run before the write, so a run never leaves a file of the nets directory that the
-        // lowering would refuse.
-        let text = cbit_net_text(s, kind, &mut n);
-        let back = cbit_net_of_text(&path, s, kind, &s.coef()?, &text)?;
-        std::fs::write(&path, text.as_bytes()).map_err(|e| format!("{path}: {e}"))?;
-        x.step(&format!(
-            "wrote {path}: {} XOR gates and {} multiplies per data vector, against {bound} \
-             {bound_from}",
-            back.xor2 + back.xor3,
-            back.mul_live
-        ));
-        Ok(true)
+        // The lowering reads the text back, so the run reads it back before it writes the file.
+        let text = net_text(s, kind, &net);
+        parse_net(&text, s, kind)?;
+        std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+        x.step(&format!("wrote {counts}"));
+        Ok(())
     }
 }
 
@@ -1220,275 +1052,104 @@ impl SearchNetCmd {
 mod tests {
     use super::*;
 
-    use crate::cli::Color;
-    use crate::netfile::{cbit_net_from_file, parse_cbit_net_text};
-    use crate::work::WorkDir;
-
-    /// The networks of this repository, beside the crate of the tool that writes them.
-    const NETS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../nets");
-
-    /// The draws of the seed 0 of the Go tool, printed by a program that reads the source of
-    /// `newCbitRand`. The table is the check that the Rust source is the same generator.
-    const SEED0_UINT64: [u64; 8] = [
-        0x8a75_eb94_72b3_0058,
-        0xd619_b1b2_1e82_8105,
-        0xbdc0_d36d_147e_a528,
-        0x7649_39ca_2947_2d83,
-        0x12c0_f17f_b691_1ec2,
-        0x4774_6e04_b843_3af0,
-        0xf198_3148_a2f1_c330,
-        0x7a0b_0b8a_2c28_59ed,
-    ];
-
-    /// The draws of the seed the search command takes when the line names none.
-    const DEFAULT_SEED_UINT64: [u64; 8] = [
-        0x86b7_535b_08d8_1184,
-        0xd5c8_8ac0_d229_e36a,
-        0xe4ad_709e_3405_c5e3,
-        0x4982_f1d1_4b31_7f40,
-        0x4a1d_c0da_c731_bb67,
-        0x5bd7_786b_e729_4f17,
-        0x9372_1c67_47ff_ef76,
-        0x8cd4_d909_bbf6_d666,
-    ];
-
-    /// The random source of the search is the source of the Go tool. One seed gives the same draws in
-    /// both programs, which is what makes one seed write one network file.
+    /// The first draws of the default seed in Go. Another draw would make a seed write another network.
     #[test]
-    fn go_rand_draws_the_same_values_as_the_go_tool() {
-        let mut r = GoRand::new(0);
-        for (i, &w) in SEED0_UINT64.iter().enumerate() {
-            assert_eq!(
-                r.uint64(),
-                w,
-                "draw {i} of the seed 0 differs from the Go tool"
-            );
-        }
-        let mut r = GoRand::new(DEFAULT_SEED as u64);
-        for (i, &w) in DEFAULT_SEED_UINT64.iter().enumerate() {
-            assert_eq!(
-                r.uint64(),
-                w,
-                "draw {i} of the default seed differs from the Go tool"
-            );
-        }
-    }
-
-    /// A seed is mixed into both words of the state, so that two seeds give unrelated streams.
-    #[test]
-    fn go_rand_spreads_a_seed_over_its_state() {
-        let mut first = GoRand::new(1);
-        let one: Vec<u64> = (0..8).map(|_| first.uint64()).collect();
-        let mut second = GoRand::new(2);
-        let two: Vec<u64> = (0..8).map(|_| second.uint64()).collect();
-        assert_ne!(one, two, "two seeds gave the same stream");
-    }
-
-    /// The bounded draws of the Go tool, for a bound that is a power of two and for one that is not. The
-    /// second needs the rejection of the values that would bias the result.
-    #[test]
-    fn go_rand_intn_matches_the_go_tool() {
-        let want4 = [0, 2, 3, 0, 3, 3, 2, 2, 1, 0, 3, 2];
-        let want7 = [3, 5, 6, 2, 2, 2, 4, 3, 0, 1, 4, 1];
-        let mut r = GoRand::new(DEFAULT_SEED as u64);
-        for (i, &w) in want4.iter().enumerate() {
-            assert_eq!(r.intn(4), w, "intn(4) number {i} of the default seed");
-        }
-        let mut r = GoRand::new(DEFAULT_SEED as u64);
-        for (i, &w) in want7.iter().enumerate() {
-            assert_eq!(r.intn(7), w, "intn(7) number {i} of the default seed");
-        }
-        let want7_seed0 = [3, 5, 5, 3, 0, 1, 6, 3, 0, 6, 0, 2];
-        let mut r = GoRand::new(0);
-        for (i, &w) in want7_seed0.iter().enumerate() {
-            assert_eq!(r.intn(7), w, "intn(7) number {i} of the seed 0");
-        }
-    }
-
-    /// The unit doubles of the Go tool for the default seed and for the seed 0, copied from the draws
-    /// the scratch program randdump printed. The comparison is exact. A draw of the source decides one
-    /// of the 2 to the 53 doubles of the interval. It is the 53 low bits of a draw that decide it. A
-    /// shift that keeps the wrong half of a draw shows up here and nowhere else.
-    #[test]
-    fn go_rand_float64_matches_the_go_tool() {
-        let want = [
-            "0.72892524459216235",
-            "0.2669376473196341",
-            "0.41999731217054792",
-            "0.092018744337089231",
+    fn the_random_source_draws_what_go_draws() {
+        let rand = || GoRand::new(DEFAULT_SEED);
+        let mut r = rand();
+        let draws = [
+            0x86b7_535b_08d8_1184,
+            0xd5c8_8ac0_d229_e36a,
+            0xe4ad_709e_3405_c5e3,
         ];
-        let mut r = GoRand::new(DEFAULT_SEED as u64);
-        for (i, &w) in want.iter().enumerate() {
-            let got = r.float64();
-            assert_eq!(
-                got,
-                w.parse::<f64>().unwrap(),
-                "float64 {i} of the default seed"
-            );
-            assert!((0.0..1.0).contains(&got));
-        }
-        let want_seed0 = [
-            "0.68500730898086726",
-            "0.80294137915555608",
-            "0.025808849362111808",
-            "0.28830440580479466",
-        ];
-        let mut r = GoRand::new(0);
-        for (i, &w) in want_seed0.iter().enumerate() {
-            assert_eq!(
-                r.float64(),
-                w.parse::<f64>().unwrap(),
-                "float64 {i} of the seed 0"
-            );
-        }
+        assert_eq!([(); 3].map(|()| r.uint64()), draws);
+        let mut r = rand();
+        assert_eq!(
+            [(); 12].map(|()| r.intn(4)),
+            [0, 2, 3, 0, 3, 3, 2, 2, 1, 0, 3, 2]
+        );
+        let mut r = rand();
+        assert_eq!(
+            [(); 12].map(|()| r.intn(7)),
+            [3, 5, 6, 2, 2, 2, 4, 3, 0, 1, 4, 1]
+        );
+        let mut r = rand();
+        assert_eq!(
+            [(); 2].map(|()| r.float64()),
+            [0.7289252445921623, 0.2669376473196341]
+        );
     }
 
-    /// The shapes that a list of names asks for, including the beta that tells two shapes of one count
-    /// of inputs and outputs apart.
-    #[test]
-    fn shapes_named_pick_the_shapes_of_the_family() {
-        let all = cbit_shapes_named::<&str>(&[]).unwrap();
-        assert!(!all.is_empty());
-        let one = cbit_shapes_named(&["14x2/2"]).unwrap();
-        assert_eq!(one.len(), 1);
-        assert_eq!((one[0].inputs, one[0].outputs), (14, 2));
-        let two = cbit_shapes_named(&["14x2/2", "10x4/130"]).unwrap();
-        assert_eq!(two.len(), 2);
-        assert!(cbit_shapes_named(&["99x99"]).is_err());
-        assert!(cbit_shapes_named(&["14x2/0"]).is_err());
-        assert!(cbit_shapes_named(&["14x2/300"]).is_err());
-        assert!(cbit_shapes_named(&["14x2/x"]).is_err());
+    fn named(name: &str, kind: XorKind) -> CbitShape {
+        let shapes = shapes_named(&[name.to_string()]).unwrap();
+        let mut hits = shapes.into_iter().filter(|(_, k)| *k == kind);
+        hits.next().expect("a shape with this kind of network").0
     }
 
-    /// The kinds of XOR a flag names.
     #[test]
-    fn the_xor_kind_parses_the_two_words() {
-        assert_eq!(parse_cbit_xor("binary"), Some(CbitXor::Binary));
-        assert_eq!(parse_cbit_xor("ternary"), Some(CbitXor::Ternary));
-        assert_eq!(parse_cbit_xor("both"), None);
-    }
-
-    /// The search beats the greedy builder on the shapes that have a committed file, which is the claim
-    /// those files make.
-    #[test]
-    fn the_search_is_cheaper_than_the_greedy_pass() {
-        let cases = [
-            ("14x2/2", CbitXor::Ternary, 15),
-            ("14x2/2", CbitXor::Binary, 27),
-            ("10x4/130", CbitXor::Binary, 52),
-            ("12x4/145", CbitXor::Ternary, 39),
-        ];
-        for (shape, kind, want_xor) in cases {
-            let s = &cbit_shapes_named(&[shape]).unwrap()[0];
-            let (n, base) = search_cbit_net(s, kind, 200, DEFAULT_SEED as u64).unwrap();
-            assert!(
-                cbit_net_cost(&n) < cbit_net_cost(&base),
-                "{shape} {} of the search is no cheaper than the greedy pass",
-                kind.as_str()
-            );
-            assert_eq!(
-                n.xor2 + n.xor3,
-                want_xor,
-                "{shape} {} wrote {} XOR gates, want {want_xor}",
-                kind.as_str(),
-                n.xor2 + n.xor3
-            );
+    fn a_name_picks_one_shape_with_all_of_its_kinds() {
+        assert_eq!(shapes_named(&[]).unwrap().len(), cbit_shapes().len());
+        let kinds: Vec<XorKind> = shapes_named(&["14x2/2".into()])
+            .unwrap()
+            .into_iter()
+            .map(|(_, kind)| kind)
+            .collect();
+        assert_eq!(kinds, [XorKind::Ternary, XorKind::Binary]);
+        for name in ["99x99", "14x2", "14x2/0", "14x2/x", "14"] {
+            assert!(shapes_named(&[name.into()]).is_err(), "{name}");
         }
     }
 
-    /// Two runs of one seed write the same network, which is what makes the seed the whole input of a
-    /// file of the nets directory.
+    /// The committed files hold these networks.
+    #[test]
+    fn the_search_finds_the_committed_networks() {
+        for (name, kind, xors) in [
+            ("14x2/2", XorKind::Ternary, 15),
+            ("14x2/2", XorKind::Binary, 27),
+            ("12x4/145", XorKind::Ternary, 39),
+        ] {
+            let s = named(name, kind);
+            let (n, greedy) = search_net(&s, kind, 200, DEFAULT_SEED).unwrap();
+            assert!(n.cost() < greedy.cost(), "{name}");
+            assert_eq!(n.xors(), xors, "{name}");
+            let file = read_net(&net_path(&nets_dir(), &s, kind), &s, kind);
+            assert_eq!(n.cost(), file.unwrap().unwrap().cost(), "{name}");
+        }
+    }
+
     #[test]
     fn one_seed_writes_the_same_network_twice() {
-        let s = &cbit_shapes_named(&["14x2/2"]).unwrap()[0];
-        let (mut a, _) = search_cbit_net(s, CbitXor::Ternary, 20, DEFAULT_SEED as u64).unwrap();
-        let (mut b, _) = search_cbit_net(s, CbitXor::Ternary, 20, DEFAULT_SEED as u64).unwrap();
-        assert_eq!(
-            cbit_net_text(s, CbitXor::Ternary, &mut a),
-            cbit_net_text(s, CbitXor::Ternary, &mut b),
-            "the same seed wrote two different networks"
-        );
+        let s = named("14x2/2", XorKind::Ternary);
+        let text = || {
+            let (n, _) = search_net(&s, XorKind::Ternary, 20, DEFAULT_SEED).unwrap();
+            net_text(&s, XorKind::Ternary, &n)
+        };
+        assert_eq!(text(), text());
     }
 
-    /// A network the search wrote is a network the reader of a file accepts, and reading it back keeps
-    /// the counts. That is the check the command runs before it writes a file.
+    /// A search of one round finds a network that beats the greedy one and not the committed one.
     #[test]
-    fn a_searched_network_reads_back_from_its_text() {
-        let s = &cbit_shapes_named(&["10x4/130"]).unwrap()[0];
-        let (mut n, _) = search_cbit_net(s, CbitXor::Binary, 3, DEFAULT_SEED as u64).unwrap();
-        let text = cbit_net_text(s, CbitXor::Binary, &mut n);
-        let nf = parse_cbit_net_text("10x4-130-binary.txt", &text).unwrap();
-        let back = cbit_net_from_file(&nf, &s.coef().unwrap(), &s.beta_vec()).unwrap();
-        check_cbit_net(&back).expect("the network read back writes no matrix");
-        assert_eq!(cbit_net_cost(&back), cbit_net_cost(&n));
-    }
-
-    /// A file of the nets directory is written over only by a cheaper network. The committed network of
-    /// the shape is the cheaper one here. The dearer network of the one start still beats the greedy
-    /// pass, which is the case that would lose a committed network. The run keeps the file and says so.
-    /// `--force` writes the dearer network anyway.
-    #[test]
-    fn a_file_of_the_nets_directory_is_kept_against_a_dearer_network() {
-        let s = &cbit_shapes_named(&["12x4/145"]).unwrap()[0];
-        let kind = CbitXor::Ternary;
-        let name = cbit_net_file_name(s, kind);
-        let committed = std::fs::read_to_string(format!("{}/{}", NETS_DIR, name))
-            .unwrap_or_else(|e| panic!("{NETS_DIR}/{name}: {e}"));
-        let held = cbit_net_of_text(&name, s, kind, &s.coef().unwrap(), &committed)
-            .expect("the committed network");
-        let held_cost = cbit_net_cost(&held);
-
-        // A run of one start is what a smaller --rounds leaves the search with. Its network is dearer
-        // than the committed one and still cheaper than the greedy pass, so the greedy pass alone would
-        // not have stopped the run.
-        let (found, base) = search_cbit_net(s, kind, 1, DEFAULT_SEED as u64).unwrap();
-        let found_cost = cbit_net_cost(&found);
-        let greedy_cost = cbit_net_cost(&base);
-        assert!(
-            found_cost > held_cost,
-            "the run of one start found {found_cost} instructions, which is no dearer than the \
-             {held_cost} of the committed network of {name}"
-        );
-        assert!(
-            found_cost < greedy_cost,
-            "the run of one start found {found_cost} instructions, which is no cheaper than the \
-             {greedy_cost} of the greedy pass"
-        );
-
-        let work = WorkDir::of_test();
-        let dir = work.dir("search-net");
-        let nets = dir.to_string_lossy().into_owned();
-        let path = cbit_net_path(&nets, s, kind);
-        std::fs::write(&path, committed.as_bytes()).expect("the copy of the committed network");
+    fn a_file_is_kept_against_a_dearer_network() {
+        let kind = XorKind::Ternary;
+        let s = named("12x4/145", kind);
+        let dir = crate::work::RunDir::of_test("search-net");
+        let path = net_path(&dir, &s, kind);
+        std::fs::copy(net_path(&nets_dir(), &s, kind), &path).unwrap();
+        let committed = std::fs::read_to_string(&path).unwrap();
         let mut cmd = SearchNetCmd {
-            paths: Paths {
-                nets: nets.clone(),
-                ..Default::default()
-            },
-            shapes: vec!["12x4/145".to_string()],
-            xor: "ternary".to_string(),
+            shape: vec!["12x4/145".into()],
+            xor: Some(kind),
             rounds: 1,
             seed: DEFAULT_SEED,
             force: false,
+            nets: dir.to_path_buf(),
         };
-        let x = Out::new(Color::Never);
-        cmd.run(&x).expect("the run of the search over one shape");
-        assert_eq!(
-            std::fs::read_to_string(&path).expect("the file of the shape after the run"),
-            committed,
-            "the run wrote a network of {found_cost} instructions over the file of {held_cost}"
-        );
-
+        let x = Out::new(clap::ColorChoice::Never);
+        cmd.run(&x).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), committed);
         cmd.force = true;
-        cmd.run(&x).expect("the run of --force");
-        let wrote = std::fs::read_to_string(&path).expect("the file of the shape after --force");
-        assert_ne!(wrote, committed, "--force left the file of {name} alone");
-        let back = cbit_net_of_text(&path, s, kind, &s.coef().unwrap(), &wrote)
-            .expect("the network --force wrote");
-        assert_eq!(
-            cbit_net_cost(&back),
-            found_cost,
-            "--force wrote another network than the search found"
-        );
+        cmd.run(&x).unwrap();
+        assert_ne!(std::fs::read_to_string(&path).unwrap(), committed);
+        assert!(read_net(&path, &s, kind).unwrap().is_some());
     }
 }

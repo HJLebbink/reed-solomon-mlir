@@ -4,28 +4,8 @@
 
 package reedsolomon
 
-// These are the kernel pairs of the grid that a grouped coding runs on the NEON tables. One pair stands
-// per shape of 1 to gf256GroupMax inputs and 1 to gf256GroupMax outputs, for each of the two NEON
-// targets. The rows of those shapes stand in galois_gf256_dispatch_arm64.go and are tried first. Each
-// row holds the setting of its shape that measured fastest over the whole shape. A pair here covers two
-// cases: a shape with no row of the table, and the corner of a matrix that no row of a wider shape
-// covers.
-//
-// A pair names two kernels that code at most 64 bytes in one pass. A pair also names two wide kernels
-// where the setting of its shape codes more than that. A NEON pass holds four data vectors at most,
-// which is 64 bytes. No pair of these tables names a wide kernel. The overwrite kernel of a pair is the
-// kernel that the row of its shape names. The add kernel is the build of that same kernel that binary
-// XORs into its outputs. Where the table has no row of the shape, the pair names the setting that the
-// search of the lowering ranks best for it.
-//
-// The pairs of the two tables have the same shape, bytes and knobs row by row, as the rows of the two
-// tables do. The pairs of the second table are the pairs of the first table built for a core that has
-// no ternary XOR of SHA3.
-
-// gf256NeonSmall are the kernel pairs of the grid of the table of a CPU with SHA3. The rows stand in
-// the order of the count of outputs and then of the count of inputs.
+// gf256NeonSmall are the kernel pairs of the grid of the target neon. docs/dispatch.md says how a call runs them.
 var gf256NeonSmall = []gf256Small{
-	// The shapes of 1 outputs.
 	{1, 1, 32, mulNeon_1x1_mlir_u2h, mulNeon_1x1_mlir_u2h_xor, 0, nil, nil},
 	{2, 1, 32, mulNeon_2x1_mlir_u2l, mulNeon_2x1_mlir_u2l_xor, 0, nil, nil},
 	{3, 1, 32, mulNeon_3x1_mlir_u2l, mulNeon_3x1_mlir_u2l_xor, 0, nil, nil},
@@ -36,7 +16,6 @@ var gf256NeonSmall = []gf256Small{
 	{8, 1, 16, mulNeon_8x1_mlir_u1h, mulNeon_8x1_mlir_u1h_xor, 0, nil, nil},
 	{9, 1, 32, mulNeon_9x1_mlir_u2h, mulNeon_9x1_mlir_u2h_xor, 0, nil, nil},
 	{10, 1, 32, mulNeon_10x1_mlir_u2h, mulNeon_10x1_mlir_u2h_xor, 0, nil, nil},
-	// The shapes of 2 outputs.
 	{1, 2, 32, mulNeon_1x2_mlir_u2l, mulNeon_1x2_mlir_u2l_xor, 0, nil, nil},
 	{2, 2, 32, mulNeon_2x2_mlir_u2l, mulNeon_2x2_mlir_u2l_xor, 0, nil, nil},
 	{3, 2, 32, mulNeon_3x2_mlir_u2l, mulNeon_3x2_mlir_u2l_xor, 0, nil, nil},
@@ -47,7 +26,6 @@ var gf256NeonSmall = []gf256Small{
 	{8, 2, 16, mulNeon_8x2_mlir_u1h_a725, mulNeon_8x2_mlir_u1h_a725_xor, 0, nil, nil},
 	{9, 2, 32, mulNeon_9x2_mlir_u2h, mulNeon_9x2_mlir_u2h_xor, 0, nil, nil},
 	{10, 2, 32, mulNeon_10x2_mlir_u2h, mulNeon_10x2_mlir_u2h_xor, 0, nil, nil},
-	// The shapes of 3 outputs.
 	{1, 3, 32, mulNeon_1x3_mlir_u2l, mulNeon_1x3_mlir_u2l_xor, 0, nil, nil},
 	{2, 3, 16, mulNeon_2x3_mlir_u1h, mulNeon_2x3_mlir_u1h_xor, 0, nil, nil},
 	{3, 3, 16, mulNeon_3x3_mlir_u1h, mulNeon_3x3_mlir_u1h_xor, 0, nil, nil},
@@ -58,7 +36,6 @@ var gf256NeonSmall = []gf256Small{
 	{8, 3, 16, mulNeon_8x3_mlir_u1h, mulNeon_8x3_mlir_u1h_xor, 0, nil, nil},
 	{9, 3, 16, mulNeon_9x3_mlir_u1h, mulNeon_9x3_mlir_u1h_xor, 0, nil, nil},
 	{10, 3, 16, mulNeon_10x3_mlir_u1h, mulNeon_10x3_mlir_u1h_xor, 0, nil, nil},
-	// The shapes of 4 outputs.
 	{1, 4, 32, mulNeon_1x4_mlir_u2h, mulNeon_1x4_mlir_u2h_xor, 0, nil, nil},
 	{2, 4, 32, mulNeon_2x4_mlir_u2l, mulNeon_2x4_mlir_u2l_xor, 0, nil, nil},
 	{3, 4, 32, mulNeon_3x4_mlir_u2l, mulNeon_3x4_mlir_u2l_xor, 0, nil, nil},
@@ -69,7 +46,6 @@ var gf256NeonSmall = []gf256Small{
 	{8, 4, 16, mulNeon_8x4_mlir_u1h, mulNeon_8x4_mlir_u1h_xor, 0, nil, nil},
 	{9, 4, 16, mulNeon_9x4_mlir_u1l, mulNeon_9x4_mlir_u1l_xor, 0, nil, nil},
 	{10, 4, 16, mulNeon_10x4_mlir_u1l, mulNeon_10x4_mlir_u1l_xor, 0, nil, nil},
-	// The shapes of 5 outputs.
 	{1, 5, 32, mulNeon_1x5_mlir_u2h, mulNeon_1x5_mlir_u2h_xor, 0, nil, nil},
 	{2, 5, 32, mulNeon_2x5_mlir_u2l, mulNeon_2x5_mlir_u2l_xor, 0, nil, nil},
 	{3, 5, 32, mulNeon_3x5_mlir_u2l, mulNeon_3x5_mlir_u2l_xor, 0, nil, nil},
@@ -80,7 +56,6 @@ var gf256NeonSmall = []gf256Small{
 	{8, 5, 16, mulNeon_8x5_mlir_u1l, mulNeon_8x5_mlir_u1l_xor, 0, nil, nil},
 	{9, 5, 16, mulNeon_9x5_mlir_u1l, mulNeon_9x5_mlir_u1l_xor, 0, nil, nil},
 	{10, 5, 16, mulNeon_10x5_mlir_u1l, mulNeon_10x5_mlir_u1l_xor, 0, nil, nil},
-	// The shapes of 6 outputs.
 	{1, 6, 32, mulNeon_1x6_mlir_u2h, mulNeon_1x6_mlir_u2h_xor, 0, nil, nil},
 	{2, 6, 32, mulNeon_2x6_mlir_u2h, mulNeon_2x6_mlir_u2h_xor, 0, nil, nil},
 	{3, 6, 32, mulNeon_3x6_mlir_u2l, mulNeon_3x6_mlir_u2l_xor, 0, nil, nil},
@@ -91,7 +66,6 @@ var gf256NeonSmall = []gf256Small{
 	{8, 6, 16, mulNeon_8x6_mlir_u1l, mulNeon_8x6_mlir_u1l_xor, 0, nil, nil},
 	{9, 6, 16, mulNeon_9x6_mlir_u1l, mulNeon_9x6_mlir_u1l_xor, 0, nil, nil},
 	{10, 6, 16, mulNeon_10x6_mlir_u1l, mulNeon_10x6_mlir_u1l_xor, 0, nil, nil},
-	// The shapes of 7 outputs.
 	{1, 7, 32, mulNeon_1x7_mlir_u2h, mulNeon_1x7_mlir_u2h_xor, 0, nil, nil},
 	{2, 7, 32, mulNeon_2x7_mlir_u2l, mulNeon_2x7_mlir_u2l_xor, 0, nil, nil},
 	{3, 7, 16, mulNeon_3x7_mlir_u1h, mulNeon_3x7_mlir_u1h_xor, 0, nil, nil},
@@ -102,7 +76,6 @@ var gf256NeonSmall = []gf256Small{
 	{8, 7, 16, mulNeon_8x7_mlir_u1l, mulNeon_8x7_mlir_u1l_xor, 0, nil, nil},
 	{9, 7, 16, mulNeon_9x7_mlir_u1l, mulNeon_9x7_mlir_u1l_xor, 0, nil, nil},
 	{10, 7, 16, mulNeon_10x7_mlir_u1l, mulNeon_10x7_mlir_u1l_xor, 0, nil, nil},
-	// The shapes of 8 outputs.
 	{1, 8, 64, mulNeon_1x8_mlir_u4h, mulNeon_1x8_mlir_u4h_xor, 0, nil, nil},
 	{2, 8, 16, mulNeon_2x8_mlir_u1l, mulNeon_2x8_mlir_u1l_xor, 0, nil, nil},
 	{3, 8, 16, mulNeon_3x8_mlir_u1l, mulNeon_3x8_mlir_u1l_xor, 0, nil, nil},
@@ -113,7 +86,6 @@ var gf256NeonSmall = []gf256Small{
 	{8, 8, 16, mulNeon_8x8_mlir_u1l, mulNeon_8x8_mlir_u1l_xor, 0, nil, nil},
 	{9, 8, 16, mulNeon_9x8_mlir_u1l, mulNeon_9x8_mlir_u1l_xor, 0, nil, nil},
 	{10, 8, 16, mulNeon_10x8_mlir_u1l, mulNeon_10x8_mlir_u1l_xor, 0, nil, nil},
-	// The shapes of 9 outputs.
 	{1, 9, 32, mulNeon_1x9_mlir_u2h, mulNeon_1x9_mlir_u2h_xor, 0, nil, nil},
 	{2, 9, 32, mulNeon_2x9_mlir_u2l, mulNeon_2x9_mlir_u2l_xor, 0, nil, nil},
 	{3, 9, 16, mulNeon_3x9_mlir_u1l, mulNeon_3x9_mlir_u1l_xor, 0, nil, nil},
@@ -124,7 +96,6 @@ var gf256NeonSmall = []gf256Small{
 	{8, 9, 16, mulNeon_8x9_mlir_u1l, mulNeon_8x9_mlir_u1l_xor, 0, nil, nil},
 	{9, 9, 16, mulNeon_9x9_mlir_u1l, mulNeon_9x9_mlir_u1l_xor, 0, nil, nil},
 	{10, 9, 16, mulNeon_10x9_mlir_u1l, mulNeon_10x9_mlir_u1l_xor, 0, nil, nil},
-	// The shapes of 10 outputs.
 	{1, 10, 32, mulNeon_1x10_mlir_u2l, mulNeon_1x10_mlir_u2l_xor, 0, nil, nil},
 	{2, 10, 32, mulNeon_2x10_mlir_u2l, mulNeon_2x10_mlir_u2l_xor, 0, nil, nil},
 	{3, 10, 16, mulNeon_3x10_mlir_u1l, mulNeon_3x10_mlir_u1l_xor, 0, nil, nil},
@@ -137,11 +108,8 @@ var gf256NeonSmall = []gf256Small{
 	{10, 10, 16, mulNeon_10x10_mlir_u1l, mulNeon_10x10_mlir_u1l_xor, 0, nil, nil},
 }
 
-// gf256NeonNoSHA3Small are the kernel pairs of the grid of the table of a core without the ternary XOR
-// of SHA3. The rows stand in the order of the count of outputs and then of the count of inputs. Row for
-// row the shape, the bytes and the knobs match gf256NeonSmall.
+// gf256NeonNoSHA3Small are the kernel pairs of the grid of the target neonnosha3. docs/dispatch.md says how a call runs them.
 var gf256NeonNoSHA3Small = []gf256Small{
-	// The shapes of 1 outputs.
 	{1, 1, 32, mulNeonNoSHA3_1x1_mlir_u2h, mulNeonNoSHA3_1x1_mlir_u2h_xor, 0, nil, nil},
 	{2, 1, 32, mulNeonNoSHA3_2x1_mlir_u2l, mulNeonNoSHA3_2x1_mlir_u2l_xor, 0, nil, nil},
 	{3, 1, 32, mulNeonNoSHA3_3x1_mlir_u2l, mulNeonNoSHA3_3x1_mlir_u2l_xor, 0, nil, nil},
@@ -152,7 +120,6 @@ var gf256NeonNoSHA3Small = []gf256Small{
 	{8, 1, 16, mulNeonNoSHA3_8x1_mlir_u1h, mulNeonNoSHA3_8x1_mlir_u1h_xor, 0, nil, nil},
 	{9, 1, 32, mulNeonNoSHA3_9x1_mlir_u2h, mulNeonNoSHA3_9x1_mlir_u2h_xor, 0, nil, nil},
 	{10, 1, 32, mulNeonNoSHA3_10x1_mlir_u2h, mulNeonNoSHA3_10x1_mlir_u2h_xor, 0, nil, nil},
-	// The shapes of 2 outputs.
 	{1, 2, 32, mulNeonNoSHA3_1x2_mlir_u2l, mulNeonNoSHA3_1x2_mlir_u2l_xor, 0, nil, nil},
 	{2, 2, 32, mulNeonNoSHA3_2x2_mlir_u2l, mulNeonNoSHA3_2x2_mlir_u2l_xor, 0, nil, nil},
 	{3, 2, 32, mulNeonNoSHA3_3x2_mlir_u2l, mulNeonNoSHA3_3x2_mlir_u2l_xor, 0, nil, nil},
@@ -163,7 +130,6 @@ var gf256NeonNoSHA3Small = []gf256Small{
 	{8, 2, 16, mulNeonNoSHA3_8x2_mlir_u1h, mulNeonNoSHA3_8x2_mlir_u1h_xor, 0, nil, nil},
 	{9, 2, 32, mulNeonNoSHA3_9x2_mlir_u2h, mulNeonNoSHA3_9x2_mlir_u2h_xor, 0, nil, nil},
 	{10, 2, 32, mulNeonNoSHA3_10x2_mlir_u2h, mulNeonNoSHA3_10x2_mlir_u2h_xor, 0, nil, nil},
-	// The shapes of 3 outputs.
 	{1, 3, 32, mulNeonNoSHA3_1x3_mlir_u2l, mulNeonNoSHA3_1x3_mlir_u2l_xor, 0, nil, nil},
 	{2, 3, 16, mulNeonNoSHA3_2x3_mlir_u1h, mulNeonNoSHA3_2x3_mlir_u1h_xor, 0, nil, nil},
 	{3, 3, 16, mulNeonNoSHA3_3x3_mlir_u1h, mulNeonNoSHA3_3x3_mlir_u1h_xor, 0, nil, nil},
@@ -174,7 +140,6 @@ var gf256NeonNoSHA3Small = []gf256Small{
 	{8, 3, 16, mulNeonNoSHA3_8x3_mlir_u1h, mulNeonNoSHA3_8x3_mlir_u1h_xor, 0, nil, nil},
 	{9, 3, 16, mulNeonNoSHA3_9x3_mlir_u1h, mulNeonNoSHA3_9x3_mlir_u1h_xor, 0, nil, nil},
 	{10, 3, 16, mulNeonNoSHA3_10x3_mlir_u1h, mulNeonNoSHA3_10x3_mlir_u1h_xor, 0, nil, nil},
-	// The shapes of 4 outputs.
 	{1, 4, 32, mulNeonNoSHA3_1x4_mlir_u2h, mulNeonNoSHA3_1x4_mlir_u2h_xor, 0, nil, nil},
 	{2, 4, 32, mulNeonNoSHA3_2x4_mlir_u2l, mulNeonNoSHA3_2x4_mlir_u2l_xor, 0, nil, nil},
 	{3, 4, 32, mulNeonNoSHA3_3x4_mlir_u2l, mulNeonNoSHA3_3x4_mlir_u2l_xor, 0, nil, nil},
@@ -185,7 +150,6 @@ var gf256NeonNoSHA3Small = []gf256Small{
 	{8, 4, 16, mulNeonNoSHA3_8x4_mlir_u1h, mulNeonNoSHA3_8x4_mlir_u1h_xor, 0, nil, nil},
 	{9, 4, 16, mulNeonNoSHA3_9x4_mlir_u1l, mulNeonNoSHA3_9x4_mlir_u1l_xor, 0, nil, nil},
 	{10, 4, 16, mulNeonNoSHA3_10x4_mlir_u1l, mulNeonNoSHA3_10x4_mlir_u1l_xor, 0, nil, nil},
-	// The shapes of 5 outputs.
 	{1, 5, 32, mulNeonNoSHA3_1x5_mlir_u2h, mulNeonNoSHA3_1x5_mlir_u2h_xor, 0, nil, nil},
 	{2, 5, 32, mulNeonNoSHA3_2x5_mlir_u2l, mulNeonNoSHA3_2x5_mlir_u2l_xor, 0, nil, nil},
 	{3, 5, 32, mulNeonNoSHA3_3x5_mlir_u2l, mulNeonNoSHA3_3x5_mlir_u2l_xor, 0, nil, nil},
@@ -196,7 +160,6 @@ var gf256NeonNoSHA3Small = []gf256Small{
 	{8, 5, 16, mulNeonNoSHA3_8x5_mlir_u1l, mulNeonNoSHA3_8x5_mlir_u1l_xor, 0, nil, nil},
 	{9, 5, 16, mulNeonNoSHA3_9x5_mlir_u1l, mulNeonNoSHA3_9x5_mlir_u1l_xor, 0, nil, nil},
 	{10, 5, 16, mulNeonNoSHA3_10x5_mlir_u1l, mulNeonNoSHA3_10x5_mlir_u1l_xor, 0, nil, nil},
-	// The shapes of 6 outputs.
 	{1, 6, 32, mulNeonNoSHA3_1x6_mlir_u2h, mulNeonNoSHA3_1x6_mlir_u2h_xor, 0, nil, nil},
 	{2, 6, 32, mulNeonNoSHA3_2x6_mlir_u2h, mulNeonNoSHA3_2x6_mlir_u2h_xor, 0, nil, nil},
 	{3, 6, 32, mulNeonNoSHA3_3x6_mlir_u2l, mulNeonNoSHA3_3x6_mlir_u2l_xor, 0, nil, nil},
@@ -207,7 +170,6 @@ var gf256NeonNoSHA3Small = []gf256Small{
 	{8, 6, 16, mulNeonNoSHA3_8x6_mlir_u1l, mulNeonNoSHA3_8x6_mlir_u1l_xor, 0, nil, nil},
 	{9, 6, 16, mulNeonNoSHA3_9x6_mlir_u1l, mulNeonNoSHA3_9x6_mlir_u1l_xor, 0, nil, nil},
 	{10, 6, 16, mulNeonNoSHA3_10x6_mlir_u1l, mulNeonNoSHA3_10x6_mlir_u1l_xor, 0, nil, nil},
-	// The shapes of 7 outputs.
 	{1, 7, 32, mulNeonNoSHA3_1x7_mlir_u2h, mulNeonNoSHA3_1x7_mlir_u2h_xor, 0, nil, nil},
 	{2, 7, 32, mulNeonNoSHA3_2x7_mlir_u2l, mulNeonNoSHA3_2x7_mlir_u2l_xor, 0, nil, nil},
 	{3, 7, 16, mulNeonNoSHA3_3x7_mlir_u1h, mulNeonNoSHA3_3x7_mlir_u1h_xor, 0, nil, nil},
@@ -218,7 +180,6 @@ var gf256NeonNoSHA3Small = []gf256Small{
 	{8, 7, 16, mulNeonNoSHA3_8x7_mlir_u1l, mulNeonNoSHA3_8x7_mlir_u1l_xor, 0, nil, nil},
 	{9, 7, 16, mulNeonNoSHA3_9x7_mlir_u1l, mulNeonNoSHA3_9x7_mlir_u1l_xor, 0, nil, nil},
 	{10, 7, 16, mulNeonNoSHA3_10x7_mlir_u1l, mulNeonNoSHA3_10x7_mlir_u1l_xor, 0, nil, nil},
-	// The shapes of 8 outputs.
 	{1, 8, 64, mulNeonNoSHA3_1x8_mlir_u4h, mulNeonNoSHA3_1x8_mlir_u4h_xor, 0, nil, nil},
 	{2, 8, 16, mulNeonNoSHA3_2x8_mlir_u1l, mulNeonNoSHA3_2x8_mlir_u1l_xor, 0, nil, nil},
 	{3, 8, 16, mulNeonNoSHA3_3x8_mlir_u1l, mulNeonNoSHA3_3x8_mlir_u1l_xor, 0, nil, nil},
@@ -229,7 +190,6 @@ var gf256NeonNoSHA3Small = []gf256Small{
 	{8, 8, 16, mulNeonNoSHA3_8x8_mlir_u1l, mulNeonNoSHA3_8x8_mlir_u1l_xor, 0, nil, nil},
 	{9, 8, 16, mulNeonNoSHA3_9x8_mlir_u1l, mulNeonNoSHA3_9x8_mlir_u1l_xor, 0, nil, nil},
 	{10, 8, 16, mulNeonNoSHA3_10x8_mlir_u1l, mulNeonNoSHA3_10x8_mlir_u1l_xor, 0, nil, nil},
-	// The shapes of 9 outputs.
 	{1, 9, 32, mulNeonNoSHA3_1x9_mlir_u2h, mulNeonNoSHA3_1x9_mlir_u2h_xor, 0, nil, nil},
 	{2, 9, 32, mulNeonNoSHA3_2x9_mlir_u2l, mulNeonNoSHA3_2x9_mlir_u2l_xor, 0, nil, nil},
 	{3, 9, 16, mulNeonNoSHA3_3x9_mlir_u1l, mulNeonNoSHA3_3x9_mlir_u1l_xor, 0, nil, nil},
@@ -240,7 +200,6 @@ var gf256NeonNoSHA3Small = []gf256Small{
 	{8, 9, 16, mulNeonNoSHA3_8x9_mlir_u1l, mulNeonNoSHA3_8x9_mlir_u1l_xor, 0, nil, nil},
 	{9, 9, 16, mulNeonNoSHA3_9x9_mlir_u1l, mulNeonNoSHA3_9x9_mlir_u1l_xor, 0, nil, nil},
 	{10, 9, 16, mulNeonNoSHA3_10x9_mlir_u1l, mulNeonNoSHA3_10x9_mlir_u1l_xor, 0, nil, nil},
-	// The shapes of 10 outputs.
 	{1, 10, 32, mulNeonNoSHA3_1x10_mlir_u2l, mulNeonNoSHA3_1x10_mlir_u2l_xor, 0, nil, nil},
 	{2, 10, 32, mulNeonNoSHA3_2x10_mlir_u2l, mulNeonNoSHA3_2x10_mlir_u2l_xor, 0, nil, nil},
 	{3, 10, 16, mulNeonNoSHA3_3x10_mlir_u1l, mulNeonNoSHA3_3x10_mlir_u1l_xor, 0, nil, nil},

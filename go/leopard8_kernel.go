@@ -1,7 +1,5 @@
 package reedsolomon
 
-import "sync"
-
 // The two butterflies and the buffer multiply of the GF(2^8) Leopard codec, with the kernels of the
 // build where the build has them.
 //
@@ -28,32 +26,6 @@ import "sync"
 // them. Where a build carries no kernel, the list of sets stays empty and no table of any shape is
 // built. In such a build every butterfly and every multiply goes the portable way. That is also the
 // way a build without the tags the generated files ask for runs.
-
-// leo8MulBlock is the count of bytes of the multiplier block one field constant has for a table
-// kernel of the matrix codec. At the head of the block stands the table of the low nibble, and 32
-// bytes into the block the table of the high nibble. Each table is repeated as far as the data vector
-// of the target reaches.
-const leo8MulBlock = 64
-
-// leo8Tabs names the shape a set reads one field constant in. The tables of a shape are built for the
-// installed sets that ask for it and for no others. A table costs memory that no call reads where no
-// kernel of its shape was installed.
-type leo8Tabs uint8
-
-const (
-	// leo8TabsNibble is the pair of nibble tables of every constant, which is what the two butterflies
-	// of a set that shuffles bytes look their products up in.
-	leo8TabsNibble leo8Tabs = 1 << iota
-
-	// leo8TabsBlock is the multiplier block of every constant, which is what the 1x1 table kernel of a
-	// dispatch table multiplies a buffer with.
-	leo8TabsBlock
-
-	// leo8TabsMatrix is the 8x8 bit matrix of every constant, which is what the two butterflies of a set
-	// of the affine transform multiply with. The 1x1 table kernel of the same target reads that one word
-	// too, so a set of that target asks for nothing beside it.
-	leo8TabsMatrix
-)
 
 // leoGroup4 holds the butterflies of four buffers of one set of kernels of a Leopard codec. Such a
 // butterfly runs the two layers of one group of a transform in one pass over its four buffers. It
@@ -109,10 +81,6 @@ type leoKernelSet8 struct {
 	// this package has taken one of them away. The sets of an architecture whose options leave them
 	// alone name nothing, which is the case of arm64.
 	needs isaMask
-
-	// tabs names the shapes of a multiplier table this set reads, which decides what of the tables of
-	// the field is built for it.
-	tabs leo8Tabs
 
 	// ifft is the butterfly of the inverse transform and fft that of the forward one, both over the
 	// bytes one call hands them. Each writes whole passes of [block] bytes and leaves the bytes below
@@ -177,48 +145,6 @@ func leoKernelOf8(off isaMask) *leoKernelSet8 {
 		}
 	}
 	return nil
-}
-
-var (
-	// leo8TabsLock covers the record of which shapes of the multiplier tables are filled, which a call
-	// fills up to the shapes the installed sets read.
-	leo8TabsLock sync.Mutex
-
-	// leo8TabsDone names the shapes that are filled.
-	leo8TabsDone leo8Tabs
-)
-
-// leo8EnsureTabs fills the tables of the shapes the installed sets read, unless an earlier call
-// already filled them. The shapes are counted from the installed sets as they stand at the call. A
-// call that comes before the sets of this CPU were installed therefore fills nothing. A call after
-// that fills what the sets read after all. A kernel of a build that installed no set reads no table,
-// and a set whose shape is already filled leaves the tables as they stand.
-func leo8EnsureTabs() {
-	var want leo8Tabs
-	for i := range leoKernelSetsOf8 {
-		want |= leoKernelSetsOf8[i].tabs
-	}
-	leo8TabsLock.Lock()
-	defer leo8TabsLock.Unlock()
-	if want&^leo8TabsDone == 0 {
-		return
-	}
-	buildLeo8Tabs(want)
-	leo8TabsDone |= want
-}
-
-// leo8NibblePair answers the two nibble tables of the constant of one exponent as one pair. The
-// table of the low nibble stands at the head. The table of the high nibble starts 16 bytes into the
-// pair. Both come out of the multiply row of the constant. The entry of a nibble is the product of
-// the element that holds only that nibble. This works because a multiply by one constant splits over
-// the two nibbles of an element.
-func leo8NibblePair(exponent byte) (pair [2 * 16]byte) {
-	row := &leopard8Products[exponent]
-	for nibble := 0; nibble < 16; nibble++ {
-		pair[nibble] = row[nibble]
-		pair[16+nibble] = row[nibble<<4]
-	}
-	return pair
 }
 
 // leo8Coef is one field constant as a butterfly or a multiply takes it. It holds the multiply row the

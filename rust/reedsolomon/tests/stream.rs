@@ -236,7 +236,9 @@ fn streams_report_shards_that_do_not_fit() {
             Error::ReconstructMismatch
         );
         assert_eq!(refusal(rebuild(&[1, 2, 3], 0)), Error::TooFewShards);
-        assert_eq!(refusal(rebuild(&[], 0)), Error::NoShardData);
+        // Also a call that finds no reader, or that asks for no shard.
+        assert_eq!(refusal(rebuild(&[], 0)), Error::TooFewShards);
+        assert_eq!(refusal(rebuild(&[1], 6)), Error::TooFewShards);
     }
     let codec = StreamEncoder::new(4, 2, &Options::new()).unwrap();
     let mut sinks = vec![Vec::new(); 4];

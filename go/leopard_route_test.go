@@ -184,25 +184,8 @@ func TestLeopardCodecsOfAFittingShapeCodeAndRebuild(t *testing.T) {
 		if c.parity == 0 {
 			continue
 		}
-		enc, err := New(c.data, c.parity, c.opts...)
-		if err != nil {
-			t.Errorf("New(%d, %d): %v", c.data, c.parity, err)
-			continue
-		}
-		shards := make([][]byte, c.data+c.parity)
-		for i := range shards {
-			shards[i] = make([]byte, size)
-		}
-		for i := range c.data {
-			for j := range shards[i] {
-				shards[i][j] = byte(i*7 + j*11 + 3)
-			}
-		}
-		if err := enc.Encode(shards); err != nil {
-			t.Errorf("Encode of the %s codec of %d+%d shards: %v",
-				c.want, c.data, c.parity, err)
-			continue
-		}
+		enc := mustNew(t, c.data, c.parity, c.opts...)
+		coded := codedBlock(t, enc, c.data, c.parity, size, 1)
 		// The lost set holds one data shard, and two parity shards as well where the shape has parity
 		// shards to spare. That loss is covered by the parity shards of the shape and makes the call
 		// rebuild data bytes rather than parity alone.
@@ -210,24 +193,8 @@ func TestLeopardCodecsOfAFittingShapeCodeAndRebuild(t *testing.T) {
 		if c.parity > 2 {
 			lost = append(lost, c.data, c.data+c.parity-1)
 		}
-		want := make([][]byte, len(shards))
-		for i := range shards {
-			want[i] = append([]byte(nil), shards[i]...)
-		}
-		for _, shard := range lost {
-			shards[shard] = nil
-		}
-		if err := enc.Reconstruct(shards); err != nil {
-			t.Errorf("Reconstruct of the %s codec of %d+%d shards: %v",
-				c.want, c.data, c.parity, err)
-			continue
-		}
-		for i := range shards {
-			if string(shards[i]) != string(want[i]) {
-				t.Errorf("shard %d of the %s codec of %d+%d shards came back other than it was coded",
-					i, c.want, c.data, c.parity)
-				break
-			}
+		if why := rebuildDiffers(enc, coded, lost...); why != "" {
+			t.Errorf("the %s codec of %d+%d shards: %s", c.want, c.data, c.parity, why)
 		}
 	}
 }

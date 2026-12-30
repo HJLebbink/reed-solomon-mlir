@@ -71,17 +71,7 @@ func buildOnesShapes() []onesShape {
 
 // copyShapes are the shapes of onesShapes whose coding is the plain copy of one shard. [onesCoding]
 // answers true for one input, a coefficient of one per output, and outputs that the call clears.
-var copyShapes = buildCopyShapes()
-
-func buildCopyShapes() []onesShape {
-	var out []onesShape
-	for _, sh := range onesShapes {
-		if sh.data == 1 {
-			out = append(out, sh)
-		}
-	}
-	return out
-}
+var copyShapes = slices.DeleteFunc(slices.Clone(onesShapes), func(sh onesShape) bool { return sh.data != 1 })
 
 // kernelShapes are the shapes whose coding the copy does not answer, so the kernel of the shape has to
 // run. Two kinds sit here: a matrix that is not all ones, and a matrix of ones that several inputs share.
@@ -151,11 +141,7 @@ func onesCheck(t *testing.T, sh onesShape, size int, parallel bool) {
 	onesCompare(t, "Encode", size, shards[sh.data:], want)
 
 	// The same call of the codec that codes with the portable kernel writes the same bytes.
-	other := make([][]byte, sh.data+sh.parity)
-	copy(other, shards[:sh.data])
-	for i := range other[sh.data:] {
-		other[sh.data+i] = make([]byte, size)
-	}
+	other := append(slices.Clone(shards[:sh.data]), AllocAligned(sh.parity, size)...)
 	if err := port.Encode(other); err != nil {
 		t.Fatalf("encode of the portable codec: %v", err)
 	}
@@ -178,10 +164,7 @@ func onesCheck(t *testing.T, sh onesShape, size int, parallel bool) {
 	onesCompare(t, "Reconstruct of the parity shards", size, dropped[sh.data:], want)
 
 	// EncodeIdx adds the parity of one data shard at a time into zeroed parity shards.
-	indexed := make([][]byte, sh.parity)
-	for i := range indexed {
-		indexed[i] = make([]byte, size)
-	}
+	indexed := AllocAligned(sh.parity, size)
 	for i := range sh.data {
 		if err := rs.EncodeIdx(shards[i], i, indexed); err != nil {
 			t.Fatalf("encodeidx of data shard %d: %v", i, err)
@@ -192,18 +175,16 @@ func onesCheck(t *testing.T, sh onesShape, size int, parallel bool) {
 	// Update takes the parity of the block from the old bytes of one data shard to the new ones. For a
 	// coding of ones the new parity is the old parity with the difference of the two versions of that
 	// shard added.
-	changed := 0
+	//
 	// Only the shard that the call changed is handed to Update. The rest stand in the list empty, the way
 	// a caller reports a data shard that did not change.
 	newData := make([][]byte, sh.data)
-	newData[changed] = rnd.bytes(size)
-	diff := newData[changed]
+	newData[0] = rnd.bytes(size)
 	updated := cloneShards(shards)
-	wantUpdated := make([][]byte, sh.parity)
-	for o := range wantUpdated {
-		wantUpdated[o] = make([]byte, size)
-		for i := range wantUpdated[o] {
-			wantUpdated[o][i] = want[o][i] ^ shards[changed][i] ^ diff[i]
+	wantUpdated := cloneShards(want)
+	for _, shard := range wantUpdated {
+		for i := range shard {
+			shard[i] ^= shards[0][i] ^ newData[0][i]
 		}
 	}
 	if err := rs.Update(updated, newData); err != nil {
@@ -230,10 +211,7 @@ func onesCheck(t *testing.T, sh onesShape, size int, parallel bool) {
 // coefficient.
 func portableParity(rs *reedSolomon, shards [][]byte) [][]byte {
 	size := len(shards[0])
-	out := make([][]byte, rs.parityShards)
-	for i := range out {
-		out[i] = make([]byte, size)
-	}
+	out := AllocAligned(rs.parityShards, size)
 	tableKernel{}.code(rs.parityCoefs, shards[:rs.dataShards], out, 0, size, true)
 	return out
 }
@@ -246,9 +224,6 @@ func onesCompare(t *testing.T, what string, size int, got, want [][]byte) {
 		t.Fatalf("%s: %d shards came back, want %d", what, len(got), len(want))
 	}
 	for i := range got {
-		if got[i] == nil {
-			t.Fatalf("%s: shard %d came back empty", what, i)
-		}
 		if len(got[i]) != size {
 			t.Fatalf("%s: shard %d holds %d bytes, want %d", what, i, len(got[i]), size)
 		}
@@ -291,15 +266,9 @@ func TestOnesCodingGuard(t *testing.T) {
 
 	// A coding of ones writes no byte outside the range. The copy stops where the shorter of the input and
 	// the output stops. The portable kernel stops at the same place.
-	input := make([]byte, 32)
 	rnd := &xorshift{state: 0xC0FFEE}
-	for i := range input {
-		input[i] = byte(rnd.nextU64())
-	}
-	output := make([]byte, 32)
-	for i := range output {
-		output[i] = 0xA5
-	}
+	input := rnd.bytes(32)
+	output := bytes.Repeat([]byte{0xA5}, 32)
 	codeOnes([][]byte{input}, [][]byte{output}, 4, 12)
 	if !bytes.Equal(output[4:12], input[4:12]) {
 		t.Errorf("the range of the copy holds %v, want %v", output[4:12], input[4:12])
@@ -311,13 +280,8 @@ func TestOnesCodingGuard(t *testing.T) {
 	}
 	// An input shorter than the output copies only the bytes that the two of them share. The portable
 	// kernel stops at the same place.
-	short := make([]byte, 6)
-	for i := range short {
-		short[i] = byte(rnd.nextU64())
-	}
-	for i := range output {
-		output[i] = 0xA5
-	}
+	short := rnd.bytes(6)
+	output = bytes.Repeat([]byte{0xA5}, 32)
 	codeOnes([][]byte{short}, [][]byte{output}, 0, 32)
 	if !bytes.Equal(output[:len(short)], short) {
 		t.Fatalf("the copy of a short input holds %v, want %v", output[:len(short)], short)

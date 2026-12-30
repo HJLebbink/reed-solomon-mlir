@@ -6,8 +6,7 @@
 package reedsolomon
 
 import (
-	"bytes"
-	"crypto/sha256"
+	"cmp"
 	"testing"
 )
 
@@ -41,70 +40,44 @@ func (v rsOptShardValue) matches(shard []byte) bool {
 type rsOptRecord struct {
 	c       rsOptCase
 	errCode int
-	errText []byte
+	message recordBytes
 	ok      bool
 	shards  []rsOptShardValue
 }
 
-// rsOptParseRecords reads every record of the record file at path, which has to start with the magic
-// of the format and hold nothing after its last record.
-func rsOptParseRecords(path string, data []byte) ([]rsOptRecord, error) {
-	c := &recordCursor{name: path, data: data}
-	c.literal(rsOptMagic)
-	var records []rsOptRecord
-	for !c.done() {
-		rec := rsOptRecord{
-			c: rsOptCase{
-				method: int(c.u8()),
-				set:    int(c.u8()),
-				data:   c.u16(),
-				parity: c.u16(),
-				size:   c.i32(),
-				defect: int(c.u8()),
-			},
-		}
-		rec.errCode = int(c.u8())
-		if rec.errCode == rsOptErrOther {
-			rec.errText = rsOptReadBlob(c)
-		}
-		rec.ok = c.u8() != 0
-		listLen := c.u16()
-		pinned := rec.errCode == 0
-		for range listLen {
-			rec.shards = append(rec.shards, rsOptReadShard(c, pinned))
-		}
-		records = append(records, rec)
+// rsOptReadRecord reads one record of the file.
+func rsOptReadRecord(r *recordCursor) rsOptRecord {
+	rec := rsOptRecord{
+		c: rsOptCase{
+			method: r.u8(), set: int(r.u8()), data: r.u16(), parity: r.u16(), size: r.i32(), defect: int(r.u8()),
+		},
+		errCode: int(r.u8()),
 	}
-	return records, c.err
-}
-
-// rsOptReadBlob reads a run of bytes that a record carries whole or as its digest.
-func rsOptReadBlob(c *recordCursor) []byte {
-	switch tag := c.u8(); tag {
-	case rsOptTagInline:
-		return c.take(c.u32())
-	case rsOptTagDigest:
-		return c.take(sha256.Size)
-	default:
-		c.failf("a blob of a record carries the unknown tag %d", tag)
-		return nil
+	if rec.errCode == rsOptErrOther {
+		rec.message = r.blob()
 	}
+	rec.ok = r.u8() != 0
+	rec.shards = make([]rsOptShardValue, r.u16())
+	for i := range rec.shards {
+		rec.shards[i] = rsOptReadShard(r, rec.errCode == 0)
+	}
+	return rec
 }
 
 // rsOptReadShard reads the value of one shard of a record list.
-func rsOptReadShard(c *recordCursor, pinned bool) rsOptShardValue {
-	if c.u8() == rsOptTagNil {
+func rsOptReadShard(r *recordCursor, pinned bool) rsOptShardValue {
+	if r.u8() == rsOptTagNil {
 		return rsOptShardValue{isNil: true}
 	}
-	flags := c.u8()
-	v := rsOptShardValue{length: c.u32()}
+	flags := r.u8()
+	v := rsOptShardValue{length: r.u32()}
 	if flags&rsOptFlagBytes != 0 {
-		v.pinned, v.bytes = true, c.take(v.length)
+		v.pinned, v.bytes = true, r.take(v.length)
 		return v
 	}
 	if flags&rsOptFlagAbsent == 0 && pinned {
-		v.pinned, v.digest = true, true
-		v.bytes = c.take(sha256.Size)
+		v.pinned = true
+		v.recordBytes = recordBytes{digest: true, bytes: r.digest()}
 	}
 	return v
 }
@@ -114,41 +87,24 @@ func rsOptReadShard(c *recordCursor, pinned bool) rsOptShardValue {
 // answered with, the parity a call wrote, the shards a rebuild wrote back, and whether Verify found
 // a block intact.
 func TestReplayRSOptionsRecords(t *testing.T) {
-	path := *rsOptOut
-	if path == "" {
-		path = rsOptCommittedFile
-	}
-	data := readRecordFile(t, path, false)
-	records, err := rsOptParseRecords(path, data)
-	if err != nil {
-		t.Fatal(err)
-	}
-
+	r := openRecordFile(t, cmp.Or(*rsOptOut, rsOptCommittedFile), rsOptMagic, false)
 	seen := 0
-	perSet := make([]int, len(rsOptSets))
-	perMethod := make([]int, len(rsOptMethodNames)+1)
-	perErr := make(map[int]int)
 	rsOptSweep(func(c rsOptCase) bool {
-		if seen >= len(records) {
-			t.Fatalf("the table replayed %d cases and the file holds %d records: %s has no record for this one",
-				seen, len(records), c.name())
-			return false
+		rec := rsOptReadRecord(r)
+		if r.err != nil {
+			t.Fatalf("record %d, %s: %v", seen, c.name(), r.err)
 		}
-		rec := records[seen]
-		seen++
 		if rec.c != c {
-			t.Fatalf("record %d names %s, the table expects %s", seen-1, rec.c.name(), c.name())
+			t.Fatalf("record %d names %+v, the table expects %s", seen, rec.c, c.name())
 		}
+		seen++
 		res := rsOptRun(c)
-		perSet[c.set]++
-		perMethod[c.method]++
-		perErr[rsOptErrCode(res.err)]++
 
 		if got := rsOptErrCode(res.err); got != rec.errCode {
 			t.Errorf("%s: the call answered %v, the record holds error code %d (%s)",
 				c.name(), res.err, rec.errCode, rsOptErrName(rec.errCode))
-		} else if rec.errCode == rsOptErrOther && !bytes.Equal(rsOptErrText(res.err), rec.errText) {
-			t.Errorf("%s: the call answered %q, the record holds %q", c.name(), res.err.Error(), rec.errText)
+		} else if got == rsOptErrOther && !rec.message.matches([]byte(res.err.Error())) {
+			t.Errorf("%s: the call answered %q, the record holds %q", c.name(), res.err, rec.message.bytes)
 		}
 		if res.ok != rec.ok {
 			t.Errorf("%s: the call answered %v, the record holds %v", c.name(), res.ok, rec.ok)
@@ -159,49 +115,13 @@ func TestReplayRSOptionsRecords(t *testing.T) {
 			return true
 		}
 		for i, shard := range res.shards {
-			if !rec.shards[i].matches(shard) {
-				t.Errorf("%s: shard %d is %d bytes that are %s, the record holds %d bytes that are %s",
-					c.name(), i, len(shard), rsOptShardKind(shard), rec.shards[i].length,
-					rsOptShardWanted(rec.shards[i]))
+			if want := rec.shards[i]; !want.matches(shard) {
+				t.Errorf("%s: shard %d holds %s (nil %t), the record holds %d bytes, %s (nil %t)",
+					c.name(), i, recordPreview(shard), shard == nil, want.length, want.preview(), want.isNil)
 			}
 		}
 		return true
 	})
-	if seen != len(records) {
-		t.Fatalf("the file holds %d records and the table replayed %d of them", len(records), seen)
-	}
-	for si := range rsOptSets {
-		t.Logf("%-24s %5d records", rsOptSets[si].name, perSet[si])
-	}
-	for method := 1; method < len(rsOptMethodNames); method++ {
-		t.Logf("%-24s %5d records", rsOptMethodNames[method], perMethod[method+1])
-	}
-	for _, code := range rsOptErrCodes(perErr) {
-		t.Logf("%-24s %5d records", "error: "+rsOptErrName(code), perErr[code])
-	}
-	t.Logf("replayed %s: %d bytes, %d records", path, len(data), seen)
-}
-
-// rsOptShardKind says what a shard of a call holds, for a failure message.
-func rsOptShardKind(shard []byte) string {
-	switch {
-	case shard == nil:
-		return "nothing at all"
-	case len(shard) == 0:
-		return "no byte"
-	}
-	return "the bytes of a block"
-}
-
-// rsOptShardWanted says what a shard of a record holds, for a failure message.
-func rsOptShardWanted(v rsOptShardValue) string {
-	switch {
-	case v.isNil:
-		return "nothing at all"
-	case !v.pinned:
-		return "bytes the record does not store"
-	case v.digest:
-		return "a digest of the bytes it holds"
-	}
-	return "the bytes it holds"
+	r.finish(t)
+	t.Logf("%d records replayed", seen)
 }

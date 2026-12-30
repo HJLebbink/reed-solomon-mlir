@@ -85,7 +85,7 @@ func buildLeo8Tables() {
 	buildLeo8Walsh()
 	buildLeo8Products()
 	if len(leoKernelSetsOf8) > 0 {
-		leo8EnsureTabs()
+		buildLeo8Tabs()
 	}
 }
 

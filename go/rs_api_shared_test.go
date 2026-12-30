@@ -10,13 +10,13 @@
 //   - A shard holds nothing.
 // The file pins down which error each of those answers with.
 //
-// The writer copies this file into the upstream package, so the file uses only the exported API and
-// names that upstream does not use.
+// The writer copies this file and record_shared_test.go into the upstream package, so the file uses
+// only the exported API and names that upstream does not use.
 
 package reedsolomon
 
 import (
-	"crypto/sha256"
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"flag"
@@ -34,10 +34,6 @@ var rsAPIOut = flag.String("rs-api", "",
 // carries the message of every error a call answers with, not only that of the ones the table of
 // sentinels does not name.
 const rsAPIMagic = "RSAPI002"
-
-// rsAPIInlineLimit is the largest shard the file stores as bytes. It stores a larger shard as its
-// SHA-256 digest, which keeps the committed file small next to the bytes of the big shard sizes.
-const rsAPIInlineLimit = 512
 
 // The methods a record names.
 const (
@@ -144,29 +140,6 @@ var (
 	rsAPIBigSize  = 100003
 )
 
-// rsAPIErrs is the error table of the records: index 0 is no error, and every other entry is an
-// error variable of the package that a call may answer with. A record stores the index, and the
-// replay compares with errors.Is, so a joined error is found by its sentinel.
-var rsAPIErrs = []error{
-	nil,
-	ErrTooFewShards,
-	ErrShardNoData,
-	ErrShardSize,
-	ErrInvalidShardSize,
-	ErrInvShardNum,
-	ErrMaxShardNum,
-	ErrNotSupported,
-	ErrInvalidInput,
-	ErrShortData,
-	ErrReconstructRequired,
-	ErrReconstructMismatch,
-	ErrInvShardCombo,
-}
-
-// rsAPIErrOther is the code of an error that is none of the errors above, whose message the record
-// then carries.
-const rsAPIErrOther = 255
-
 // rsAPIErrSink is the error that the writer of a Join case reports for the shard it does not take,
 // and rsAPIKeptBytes is the number of bytes it takes in all. Both halves of the comparison hand the
 // very same writer, so the answer of the call is comparable.
@@ -193,14 +166,6 @@ func (w *rsAPIErrSinkWriter) Write(p []byte) (int, error) {
 		return n, rsAPIErrSink
 	}
 	return n, nil
-}
-
-// rsAPISink is the writer of a Join case that takes every byte it is handed.
-type rsAPISink struct{ taken []byte }
-
-func (s *rsAPISink) Write(p []byte) (int, error) {
-	s.taken = append(s.taken, p...)
-	return len(p), nil
 }
 
 // rsAPICase names one call: a method of a shape with a matrix kind, a shard size and a case number.
@@ -336,26 +301,19 @@ func rsAPIExt(enc Encoder) Extensions {
 	return ext
 }
 
-// rsAPISeed folds the coordinates of one shard of one case into the seed of its generator, which
-// both halves of the comparison run the same way. The 16 label bytes hold the method, the shape, the
-// shard size, the matrix kind, the case number, the role of the shard and its index.
-func rsAPISeed(method byte, data, parity int, matrix byte, size, caseIdx int, role byte, shardIdx int) uint64 {
+// seed is the seed of the stream of one shard of the case. The 16 label bytes hold the method, the
+// shape, the shard size, the matrix kind, the case number, the role of the shard and its index.
+func (c rsAPICase) seed(role byte, shardIdx int) uint64 {
 	var label [16]byte
-	label[0] = method
-	binary.LittleEndian.PutUint16(label[1:3], uint16(data))
-	binary.LittleEndian.PutUint16(label[3:5], uint16(parity))
-	binary.LittleEndian.PutUint32(label[5:9], uint32(size))
-	label[9] = matrix
-	binary.LittleEndian.PutUint16(label[10:12], uint16(caseIdx))
+	label[0] = c.method
+	binary.LittleEndian.PutUint16(label[1:3], uint16(c.data))
+	binary.LittleEndian.PutUint16(label[3:5], uint16(c.parity))
+	binary.LittleEndian.PutUint32(label[5:9], uint32(c.size))
+	label[9] = c.matrix
+	binary.LittleEndian.PutUint16(label[10:12], uint16(c.caseIdx))
 	label[12] = role
 	binary.LittleEndian.PutUint16(label[13:15], uint16(shardIdx))
-	const offset, prime = uint64(0xcbf29ce484222325), uint64(0x100000001b3)
-	h := offset
-	for _, b := range label {
-		h ^= uint64(b)
-		h *= prime
-	}
-	return h
+	return recordSeed(label[:])
 }
 
 // The roles a generated shard plays, which keep the streams of the inputs of one call apart.
@@ -366,34 +324,9 @@ const (
 	rsAPIRoleExtra             // a shard that is of another length than the block
 )
 
-// rsAPIRand is splitmix64, the generator that fills the shards. It draws 64-bit words, and fill
-// takes the bytes of a word from the low byte up.
-type rsAPIRand struct{ state uint64 }
-
-func (r *rsAPIRand) next() uint64 {
-	r.state += 0x9E3779B97F4A7C15
-	z := r.state
-	z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9
-	z = (z ^ (z >> 27)) * 0x94D049BB133111EB
-	return z ^ (z >> 31)
-}
-
-func (r *rsAPIRand) fill(p []byte) {
-	for i := 0; i < len(p); {
-		v := r.next()
-		for k := 0; k < 8 && i < len(p); k++ {
-			p[i] = byte(v >> (8 * k))
-			i++
-		}
-	}
-}
-
 // rsAPIBytes draws n bytes of one stream.
 func rsAPIBytes(c rsAPICase, role byte, shardIdx, n int) []byte {
-	out := make([]byte, n)
-	seed := rsAPISeed(c.method, c.data, c.parity, c.matrix, c.size, c.caseIdx, role, shardIdx)
-	(&rsAPIRand{state: seed}).fill(out)
-	return out
+	return drawBytes(c.seed(role, shardIdx), n)
 }
 
 // rsAPIBlock returns the complete block of a case: the data shards that the generator fills and the
@@ -446,22 +379,7 @@ func rsAPIList(c rsAPICase) [][]byte {
 
 // rsAPILostSet draws the lost shard set of a reconstruct case, count shards of the block.
 func rsAPILostSet(c rsAPICase, count int) []int {
-	total := c.data + c.parity
-	lost := make([]int, 0, count)
-	r := &rsAPIRand{state: rsAPISeed(c.method, c.data, c.parity, c.matrix, c.size, c.caseIdx, rsAPIRoleFill, 0)}
-	for len(lost) < count {
-		candidate := int(r.next() % uint64(total))
-		seen := false
-		for _, e := range lost {
-			if e == candidate {
-				seen = true
-			}
-		}
-		if !seen {
-			lost = append(lost, candidate)
-		}
-	}
-	return lost
+	return (&splitmix{state: c.seed(rsAPIRoleFill, 0)}).distinct(count, c.data+c.parity)
 }
 
 // rsAPIRun makes the call of a case and returns what it left behind. Both halves of the comparison
@@ -528,9 +446,9 @@ func rsAPIRun(c rsAPICase) rsAPIResult {
 			err = enc.Join(sink, list, outSize)
 			kept = sink.taken
 		} else {
-			sink := &rsAPISink{}
-			err = enc.Join(sink, list, outSize)
-			kept = sink.taken
+			var sink bytes.Buffer
+			err = enc.Join(&sink, list, outSize)
+			kept = sink.Bytes()
 		}
 		return rsAPIResult{err: err, shards: list, kept: kept, answer: len(kept)}
 
@@ -624,22 +542,14 @@ func rsAPIRequired(c rsAPICase) []bool {
 	list := make([]bool, total)
 	switch c.caseIdx {
 	case 0: // one entry per shard of the shape, every one of them asked for
-		for i := range list {
-			list[i] = true
-		}
+		return allTrue(total)
 	case 1: // one entry per data shard, every one of them asked for
-		list = make([]bool, c.data)
-		for i := range list {
-			list[i] = true
-		}
+		return allTrue(c.data)
 	case 2: // the lost data shard only, out of a list as long as the shape
 		list[1%c.data] = true
 	case 3: // a list as long as the shape that asks for nothing
 	case 4: // a list of another length than the data shards and the shape
-		list = make([]bool, total+1)
-		for i := range list {
-			list[i] = true
-		}
+		return allTrue(total + 1)
 	case 5: // the lost data shard only, out of a list as long as the data shards
 		list = make([]bool, c.data)
 		list[1%c.data] = true
@@ -716,8 +626,7 @@ func rsAPISplitBuffer(c rsAPICase) []byte {
 		capacity = blockLen
 	}
 	buf := make([]byte, blockLen, capacity)
-	(&rsAPIRand{state: rsAPISeed(c.method, c.data, c.parity, c.matrix, c.size, c.caseIdx, rsAPIRoleFill, 0)}).
-		fill(buf[:cap(buf)])
+	(&splitmix{state: c.seed(rsAPIRoleFill, 0)}).fill(buf[:cap(buf)])
 	return buf
 }
 
@@ -769,7 +678,7 @@ func rsAPIDecodeIdxRun(c rsAPICase) rsAPIResult {
 	lostHere := func(index int) bool { return index == lost[0] || index == lost[1] }
 
 	// The cases from 2 up hand one call that does not fit and stop there.
-	all := rsAPIExpectAll(total)
+	all := allTrue(total)
 	switch c.caseIdx {
 	case 2: // the expected list is of another length than the shape
 		return rsAPISingleDecode(ext, block, all[:total-1], nil, nil)
@@ -778,7 +687,7 @@ func rsAPIDecodeIdxRun(c rsAPICase) rsAPIResult {
 	case 4: // the input list is one shard short
 		return rsAPISingleDecode(ext, block, all, rsAPIDstFor(all, c.size), make([][]byte, total-1))
 	case 5: // an input that the expected list does not name
-		expect := rsAPIExpectAll(total)
+		expect := allTrue(total)
 		expect[0] = false
 		input := rsAPIInputAll(block, expect)
 		input[0] = block[0]
@@ -803,7 +712,7 @@ func rsAPIDecodeIdxRun(c rsAPICase) rsAPIResult {
 		}
 		return rsAPISingleDecode(ext, block, all, rsAPIDstFor(all, c.size), input)
 	case 9: // a dst shard of another length than the inputs of the call
-		expect := rsAPIExpectAll(total)
+		expect := allTrue(total)
 		expect[c.data] = false
 		dst := rsAPIDstFor(expect, c.size)
 		dst[c.data] = make([]byte, c.size-1)
@@ -814,7 +723,7 @@ func rsAPIDecodeIdxRun(c rsAPICase) rsAPIResult {
 
 	// The reader rebuilds the block one shard at a time. The order is the order of the shape, or that
 	// order turned round. The first call of the block then is not always the one that names both halves.
-	expect := rsAPIExpectAll(total)
+	expect := allTrue(total)
 	order := make([]int, 0, total)
 	for i := range expect {
 		if lostHere(i) {
@@ -856,7 +765,7 @@ func rsAPIDecodeIdxMerge(c rsAPICase) rsAPIResult {
 	total := c.data + c.parity
 	block := rsAPIBlock(c)
 	lost := []int{1 % c.data, c.data + 1%c.parity}
-	expect := rsAPIExpectAll(total)
+	expect := allTrue(total)
 	for _, index := range lost {
 		expect[index] = false
 	}
@@ -968,15 +877,6 @@ func rsAPIErrMergeLists(c rsAPICase) (Extensions, [][]byte, [][]byte) {
 	return ext, dst, append([][]byte(nil), dst...)
 }
 
-// rsAPIExpectAll marks every shard of the shape an expected input.
-func rsAPIExpectAll(total int) []bool {
-	list := make([]bool, total)
-	for i := range list {
-		list[i] = true
-	}
-	return list
-}
-
 // rsAPIInputAll is the input list that an expected list allows: a shard of the block only where the
 // call is to be given one.
 func rsAPIInputAll(block [][]byte, expect []bool) [][]byte {
@@ -1001,12 +901,10 @@ func rsAPIDstFor(expect []bool, size int) [][]byte {
 	return dst
 }
 
-// The tags of a stored shard and of a stored blob.
+// The tags of a stored shard.
 const (
-	rsAPITagNil    byte = 0
-	rsAPITagShard  byte = 1
-	rsAPITagInline byte = 0
-	rsAPITagDigest byte = 1
+	rsAPITagNil   byte = 0
+	rsAPITagShard byte = 1
 )
 
 // The flags of a stored shard.
@@ -1014,50 +912,3 @@ const (
 	rsAPIFlagInPlace byte = 1 << 0
 	rsAPIFlagDigest  byte = 1 << 1
 )
-
-// rsAPIErrCodes is the error codes of a count map, in the order of the codes.
-func rsAPIErrCodes(perErr map[int]int) []int {
-	codes := make([]int, 0, len(perErr))
-	for code := range perErr {
-		codes = append(codes, code)
-	}
-	for i := 1; i < len(codes); i++ {
-		for j := i; j > 0 && codes[j] < codes[j-1]; j-- {
-			codes[j], codes[j-1] = codes[j-1], codes[j]
-		}
-	}
-	return codes
-}
-
-// rsAPIErrCode is the code of an error: its index in the error table, or rsAPIErrOther where the
-// error is none of the errors the table names.
-func rsAPIErrCode(err error) int {
-	if err == nil {
-		return 0
-	}
-	for i := 1; i < len(rsAPIErrs); i++ {
-		if errors.Is(err, rsAPIErrs[i]) {
-			return i
-		}
-	}
-	return rsAPIErrOther
-}
-
-// rsAPIErrText is the message of an error. The record carries the text next to its code, so a joined or
-// wrapped error is pinned to the very text the package answered with.
-func rsAPIErrText(err error) []byte { return []byte(err.Error()) }
-
-// rsAPIErrMessage is the message of an error, and nothing where the call answered without one.
-func rsAPIErrMessage(err error) []byte {
-	if err == nil {
-		return nil
-	}
-	return []byte(err.Error())
-}
-
-// rsAPIDigest is the SHA-256 digest of a run of bytes, which is how the file stores anything too
-// big to keep whole.
-func rsAPIDigest(p []byte) []byte {
-	sum := sha256.Sum256(p)
-	return sum[:]
-}

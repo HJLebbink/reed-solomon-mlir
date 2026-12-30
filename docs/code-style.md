@@ -14,27 +14,20 @@ The requirements, in order of priority:
 
 ## 1. The checks
 
-| Command, run from `rust/`      | Checks                                                                                                       |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------ |
-| `cargo xtask test --out ../go` | gofmt, go vet, the short Go tests, the same tests under the tags `noasm` and `nopshufb`, and `lower --check` |
-| `cargo xtask test`             | `cargo fmt --check`, `cargo clippy` and `cargo test` of the Rust workspace                                   |
-| `cargo xtask lower --check`    | that every generated file matches its MLIR source                                                            |
-
-A change passes all three before it is committed. [testing.md](testing.md) describes the tests.
+Before a commit, a change passes `cargo xtask test`, `cargo xtask test --out ../go` and
+`cargo xtask lower --check`, run from `rust/`. [testing.md](testing.md) lists what each of them checks.
 
 ## 2. MLIR
 
-- **The kernel body is shared, and a target supplies hooks.** `mlir/body.mlir` holds the loop of a
-  kernel. A target file, such as `mlir/avx2.mlir`, supplies the hooks that the body names
-  (`@loadv`, `@storev`, `@coef`, `@mul`) and the types of one data vector and one coefficient.
-  A new target writes the hooks and no copy of the body.
-- **A knob is a parameter, not a copy.** Variants of one kernel differ in the values the
-  generator fills in ([terms.md](terms.md)), never in a second file.
+- **One body, shared by every target.** A kernel is a run of files from `kernels/mlir/`, as
+  [lowering.md](lowering.md) describes. A new target adds an entry in `rust/xtask/src/kernels.rs` and,
+  at most, a file with its lookup.
+- **A value of a kernel is an alias, never an edit.** The generator writes the values in front of the
+  files. It changes no line of a file, and no file exists in two versions.
 - **Use the most abstract form that measures equally fast:** `vector` and `arith` first. A target
-  instruction goes into a hook, with a comment that says why the portable form is slower or
-  missing.
-- **A file opens with one paragraph** that says what it computes, and for a hook file, which hooks
-  it supplies.
+  instruction goes into a function of its own, with a comment that says why the portable form is
+  slower or missing.
+- **A file opens with a comment** that says what it computes and which functions it supplies.
 
 ## 3. Generated files
 
@@ -63,10 +56,10 @@ A change passes all three before it is committed. [testing.md](testing.md) descr
 ## 5. Rust
 
 - **Layout.** `cargo fmt` lays out the code with the settings of `rust/.rustfmt.toml`.
-- **Lints.** Clippy gives no warning.
+- **Lints.** Clippy gives no warning, and every public item has a doc comment.
 - **Unsafe code stays in four modules.** The crate denies `unsafe_code`. `machine.rs` and
-  `machine_leo.rs` call the generated machine code, so those modules allow `unsafe_code`. `x86.rs` and `neon.rs` allow `unsafe_code` only on the modules of the generated files,
-  which hold `global_asm!`. Every `unsafe` block carries a `// SAFETY:` comment that names the
+  `machine_leo.rs` call the generated machine code, so those modules allow `unsafe_code`. `x86.rs` and
+  `neon.rs` allow `unsafe_code` only on the modules of the generated files, which hold naked functions. Every `unsafe` block carries a `// SAFETY:` comment that names the
   invariant its call rests on. The lint `clippy::undocumented_unsafe_blocks` fails the check when that
   comment is missing.
 - **clap parses the whole command line of `xtask`.** No program scans `argv` by hand, takes a

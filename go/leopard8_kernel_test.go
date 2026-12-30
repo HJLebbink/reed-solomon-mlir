@@ -2,7 +2,6 @@ package reedsolomon
 
 import (
 	"bytes"
-	"fmt"
 	"strings"
 	"testing"
 )
@@ -172,14 +171,13 @@ func leo8RunPair(call leo8Call, kernels *leoKernelSet8, lower, higher []byte, ex
 // exponent 0, the multiplier one of exponent [leo8Cycle], and every other exponent of the field.
 func TestLeopard8KernelSetsMatchThePortableCalls(t *testing.T) {
 	leopard8InitConstants()
-	leo8EnsureTabs()
 	if len(leoKernelSetsOf8) == 0 {
 		t.Skip("this build installs no set of kernels of GF(2^8), so no multiply kernel is kept out and nothing is compared")
 	}
 	for i := range leoKernelSetsOf8 {
 		set := &leoKernelSetsOf8[i]
-		t.Logf("set %s: block %d, needs %#04x, tabs %#02x, pass %d, multiply step %d",
-			set.name, set.block, set.needs, set.tabs, set.block, set.mulStep)
+		t.Logf("set %s: block %d, needs %#04x, pass %d, multiply step %d",
+			set.name, set.block, set.needs, set.block, set.mulStep)
 	}
 	ways := leo8WaysOfMultiplying()
 	t.Logf("this CPU runs %d ways of multiplying GF(2^8): %s", len(ways), leo8WayNames(ways))
@@ -276,7 +274,6 @@ func leo8RunLoad(kernels *leoKernelSet8, lowerOut, higherOut, lowerIn, higherIn 
 // the two needs a check of its own beside the check of the calls that hold one kernel each.
 func TestLeopard8KernelSetsMatchThePortableLoad(t *testing.T) {
 	leopard8InitConstants()
-	leo8EnsureTabs()
 	if len(leoKernelSetsOf8) == 0 {
 		t.Skip("this build installs no set of kernels of GF(2^8), so no multiply kernel is kept out and nothing is compared")
 	}
@@ -316,63 +313,36 @@ func TestLeopard8KernelSetsMatchThePortableLoad(t *testing.T) {
 }
 
 // TestLeopard8KernelSetsReplayTheVectors runs the replay of the records of the reference codec through
-// every kernel set this CPU can run. The replay checks each set over a whole transform of a whole block
-// instead of over one call at a time. The replay gives each codec it builds the set that the check
-// forced, which reaches a set the codec of this CPU would never pick.
+// the portable path and through every kernel set that this CPU can run and does not prefer. The tests of
+// leopard8_test.go replay the records on the preferred set, which stands last. The replay checks each
+// set over a whole transform of a whole block instead of over one call at a time.
 func TestLeopard8KernelSetsReplayTheVectors(t *testing.T) {
 	ways := leo8WaysOfMultiplying()
-	t.Logf("this CPU runs %d ways of multiplying GF(2^8): %s", len(ways), leo8WayNames(ways))
-	for _, way := range ways {
+	for _, way := range ways[:len(ways)-1] {
 		t.Run(way.name, func(t *testing.T) {
-			restore := leo8ForceCodecs(way.set)
-			defer restore()
+			defer leo8ForceCodecs(way.set)()
 			TestLeopard8EncodeMatchesTheGoCodec(t)
 			TestLeopard8RebuildMatchesTheGoCodec(t)
 		})
 	}
 }
 
-// leo8BenchWays returns the ways of multiplying that the benchmark of the kernels compares. The ways are
-// every entry of [leo8WaysOfMultiplying], plus each kernel set again with the multiply of a buffer taken
-// away. The row of a set without the multiply shows what the two butterflies alone earn. The row of the
-// same set whole shows what the multiply kernel adds on top of that.
-func leo8BenchWays() []leo8Way {
-	ways := leo8WaysOfMultiplying()
-	bench := make([]leo8Way, 0, 2*len(ways))
-	for _, way := range ways {
-		bench = append(bench, way)
-		if way.set == nil {
-			continue
-		}
+// BenchmarkLeopard8KernelCodes times the encode and the rebuild of the shapes of the family with the
+// multiply kernel of a set taken away, once per set this CPU can run. Such a row shows what the
+// butterflies of the set alone earn. The row of the whole set in [BenchmarkLeopard8Encode] and
+// [BenchmarkLeopard8Rebuild] shows what the multiply kernel adds on top of that.
+func BenchmarkLeopard8KernelCodes(b *testing.B) {
+	for _, way := range leo8WaysOfMultiplying()[1:] {
 		trimmed := *way.set
 		trimmed.mul, trimmed.mulStep = nil, 0
-		bench = append(bench, leo8Way{name: way.name + "-no-multiply", set: &trimmed})
-	}
-	return bench
-}
-
-// BenchmarkLeopard8KernelCodes times the encode and the rebuild of the shapes of the family. The
-// benchmark covers every way this build can multiply a buffer, in one run of one test binary. The rows
-// of [BenchmarkLeopard16Encode] and [BenchmarkLeopard16Reconstruct] are the control. No call of the
-// GF(2^16) codec reads a table or a kernel of the family of the GF(2^8) codec, so those rows must not
-// move.
-func BenchmarkLeopard8KernelCodes(b *testing.B) {
-	for _, way := range leo8BenchWays() {
-		b.Run(way.name, func(b *testing.B) {
-			restore := leo8ForceCodecs(way.set)
-			defer restore()
+		b.Run(way.name+"-no-multiply", func(b *testing.B) {
+			defer leo8ForceCodecs(&trimmed)()
 			for _, shape := range leopard8BenchShapes {
-				name := fmt.Sprintf("%dx%d", shape[0], shape[1])
-				b.Run("encode/"+name, func(b *testing.B) {
-					enc := leo8Codec(b, shape[0], shape[1])
-					shards := leo8Block(b, enc, shape[0], shape[1], leopard8BenchSize, 0)
-					leo8BenchEncode(b, enc, shards, shape)
-				})
-				b.Run("rebuild/"+name, func(b *testing.B) {
-					enc := leo8Codec(b, shape[0], shape[1])
-					whole := leo8Block(b, enc, shape[0], shape[1], leopard8BenchSize, 0)
-					leo8BenchRebuild(b, enc, whole, shape)
-				})
+				enc := leo8Codec(b, shape[0], shape[1])
+				whole := leo8Block(b, enc, shape[0], shape[1], leopard8BenchSize, 0)
+				name := benchShapeName(shape[0], shape[1])
+				b.Run("encode/"+name, func(b *testing.B) { leo8BenchEncode(b, enc, whole, shape) })
+				b.Run("rebuild/"+name, func(b *testing.B) { leo8BenchRebuild(b, enc, whole, shape) })
 			}
 		})
 	}
@@ -397,7 +367,7 @@ var leo8GroupTriples = [][3]byte{
 
 // leo8GroupMixes hold the entries of a group in the combinations no transform of the package reaches.
 // Such a mix joins an entry of the multiplier zero with an entry that does not name the multiplier zero.
-// No kernel exists for such a mix, so leo8GroupKernel8 answers nil to the caller. The caller then runs
+// No kernel exists for such a mix, so leoGroupKernel8 answers nil to the caller. The caller then runs
 // the four butterflies of two buffers over the group.
 var leo8GroupMixes = [][3]byte{
 	{leo8Cycle, 1, 2},
@@ -450,7 +420,6 @@ func leo8RunGroup(kernels *leoKernelSet8, buf [][]byte, e1, e2, e3 byte, group f
 // one of the four buffers.
 func TestLeopard8GroupKernelsMatchThePortableGroups(t *testing.T) {
 	leopard8InitConstants()
-	leo8EnsureTabs()
 	if len(leoKernelSetsOf8) == 0 {
 		t.Skip("this build installs no set of kernels of GF(2^8), so no butterfly of four buffers is built and nothing is compared")
 	}
@@ -527,7 +496,7 @@ func TestLeopard8GroupKernelsMatchThePortableGroups(t *testing.T) {
 // mix of the two kinds. The skew table holds the multiplier zero at the positions of a power of two
 // minus one. The three entries of a block are spaced by the stride of the layer below the block. Either
 // the front pair of the three entries sits on such a position together or none of the three does.
-// leo8GroupKernel8 answers nil for every other combination, which would send the group to the butterflies
+// leoGroupKernel8 answers nil for every other combination, which would send the group to the butterflies
 // of two buffers. A kind outside those two would leave whole groups of a transform to the butterflies of
 // two buffers.
 func TestLeopard8GroupEntriesHaveTheTwoKindsTheTransformsReach(t *testing.T) {

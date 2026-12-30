@@ -7,7 +7,6 @@ import (
 	"runtime"
 	"strings"
 	"sync"
-	"sync/atomic"
 )
 
 // This file holds the low level calls that use the generated kernels of the shape 1x1. The shape 1x1 is
@@ -42,8 +41,6 @@ type lowLevelKernel struct {
 	call, addCall, tailCall gf256SliceFunc
 	// bytes is the bytes one iteration of the block loop of the pair covers.
 	bytes int
-	// mask is bytes minus one, which is the word a call rounds its byte count down by.
-	mask int
 	// args is the coefficient argument of the kernels of every coefficient, indexed by it.
 	args [][]gf256Matrix
 }
@@ -72,15 +69,13 @@ func gf256SliceEntry(kernel gf256KernelFunc) gf256SliceFunc {
 // level call builds anything.
 var lowLevelKernels = sync.OnceValue(func() *[len(gf256Dispatches)]lowLevelKernel {
 	var out [len(gf256Dispatches)]lowLevelKernel
-	one := []byte{0}
-	rows := matrix{one}
 	for i := range gf256Dispatches {
 		d := &gf256Dispatches[i]
 		k := &out[i]
 		// The row of the shape wins over the kernel pair of the shape. A row names the setting of the
 		// shape that measured fastest on a machine of the table, and a row may hold a masked kernel.
 		// Where the table holds neither, the table has no kernel of this shape at all.
-		r := lowLevelRow(d)
+		r := gf256PlanRow(d, 1, 1)
 		if r == nil {
 			s := gf256SmallOf(d, 1, 1)
 			if s == nil {
@@ -91,67 +86,20 @@ var lowLevelKernels = sync.OnceValue(func() *[len(gf256Dispatches)]lowLevelKerne
 			k.name = r.name
 			k.kernel, k.addKernel, k.tail, k.bytes = r.kernel, r.addKernel, r.tail, r.bytes
 		}
-		k.mask = k.bytes - 1
 		k.call = gf256SliceEntry(k.kernel)
 		k.addCall = gf256SliceEntry(k.addKernel)
 		k.tailCall = gf256SliceEntry(k.tail)
-		// The row of a coefficient-bit kernel holds the coefficients of one matrix inside itself and
-		// reads no argument, so it serves no call of a free coefficient. Such a row has no pair of the
-		// table family beside it either, so the table simply has no kernel here.
-		shape := gf256Row{inputs: 1, outputs: 1}
-		for c := 0; c < 256; c++ {
-			one[0] = byte(c)
-			k.args = append(k.args, gf256Argument(d, &shape, rows))
+		for c := range 256 {
+			k.args = append(k.args, gf256Argument(d, []byte{byte(c)}, 1, 0, 1, 0, 1))
 		}
 	}
 	return &out
 })
 
-// lowLevelRow returns the row of the shape 1x1 of a dispatch table, or nil where the table holds none.
-// A row of the coefficient-bit family holds the parity coefficients of one matrix inside itself and reads
-// no argument. A row of that family therefore serves no call of a free coefficient.
-func lowLevelRow(d *gf256Dispatch) *gf256Row {
-	for i := range d.rows {
-		r := &d.rows[i]
-		if r.inputs == 1 && r.outputs == 1 && !r.cbit {
-			return r
-		}
-	}
-	return nil
-}
-
-// lowLevelKernelChosen returns the kernel of the shape 1x1 that a low level call runs where no option took
-// an instruction set away. The answer is nil where no dispatch table the CPU may run holds the shape. The
-// once value keeps the answer, so such a call reads one pointer rather than walks the tables. The pointer
-// the calls read is published beside the answer. Where no table holds the shape, that pointer names the
-// stand-in below. No call multiplies with the stand-in, and the caller of such a call multiplies by table
-// instead.
+// lowLevelKernelChosen is the kernel of the shape 1x1 of a call whose options took nothing away.
 var lowLevelKernelChosen = sync.OnceValue(func() *lowLevelKernel {
-	if k := lowLevelKernelIn(gf256Tables(0)); k != nil {
-		lowLevelKernelReady.Store(k)
-		return k
-	}
-	lowLevelKernelReady.Store(lowLevelKernelNone)
-	return nil
+	return lowLevelKernelIn(gf256Tables(0))
 })
-
-// lowLevelKernelNone is the stand-in for a CPU whose dispatch tables hold no kernel of the shape 1x1. The
-// fields of the stand-in are all at their zero value. Every call of the stand-in therefore answers that no
-// kernel coded the bytes, the same answer a nil kernel gives the caller.
-var lowLevelKernelNone = new(lowLevelKernel)
-
-// lowLevelKernelReady is the kernel of the shape 1x1 that a value [LowLevel] built without options
-// multiplies with, published by the first call that asks for it. A value that never had an option reads
-// this pointer on every call. Such a value reaches the walk of the dispatch tables only until the walk
-// has been run once.
-var lowLevelKernelReady atomic.Pointer[lowLevelKernel]
-
-// lowLevelKernelSlow is the kernel of the shape 1x1 that a value [LowLevel] built without options
-// multiplies with before the answer has been published. lowLevelKernelSlow walks the dispatch tables once
-// and publishes the answer for every call afterwards.
-func lowLevelKernelSlow() *lowLevelKernel {
-	return lowLevelKernelChosen()
-}
 
 // lowLevelKernelOf returns the kernel of the shape 1x1 that a low level call runs where the options took
 // the instruction sets of off away. The answer is nil where no table left to the call holds the shape.
@@ -235,26 +183,16 @@ func lowLevelGf256Code(k *lowLevelKernel, c byte, in, out []byte, xor bool) int 
 	if call == nil {
 		return 0
 	}
-	n := len(in) &^ k.mask
+	n := len(in) &^ (k.bytes - 1)
 	if n == 0 {
 		return 0
 	}
 	arg := k.args[c]
 	call(arg, in, out, n)
 	if n == len(in) || xor || k.tailCall == nil {
-		// The masked kernel of the row writes its output, so the code uses the masked kernel only where
-		// the call writes its output too. The caller multiplies what the masked kernel leaves by table,
-		// and the caller likewise multiplies everything a call that adds into its output leaves.
 		return n
 	}
-	return lowLevelGf256Tail(k, arg, in, out, n)
-}
-
-// lowLevelGf256Tail codes the bytes of in that stand past the n the block loop of the kernel covered.
-// lowLevelGf256Tail uses the masked kernel of the kernel and the coefficient argument arg of the call. The
-// return is the total count of bytes of in that the block loop and the masked kernel together coded. The
-// masked kernel writes its output, so a call that reaches lowLevelGf256Tail writes its output too.
-func lowLevelGf256Tail(k *lowLevelKernel, arg []gf256Matrix, in, out []byte, n int) int {
+	// The masked kernel writes its output, so it serves only a call that writes its output too.
 	k.tailCall(arg, in[n:], out[n:], len(in)-n)
 	return len(in)
 }

@@ -313,7 +313,7 @@ func gf256CbitTable(inputs, outputs int) [][]byte {
 // from start+(n>>4)<<4 on unchanged.
 //
 //go:noescape
-func mulNeon_12x4_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeon_12x4_cbit_u1(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeon_14x2_cbit_u1 takes 14 inputs and produces 2 outputs of the default
 // encode matrix of the shape. One pass of the block loop covers 16 bytes, and
@@ -330,7 +330,7 @@ func mulNeon_12x4_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start int, n
 // from start+(n>>4)<<4 on unchanged.
 //
 //go:noescape
-func mulNeon_14x2_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeon_14x2_cbit_u1(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeon_13x3_cbit_u1 takes 13 inputs and produces 3 outputs of the default
 // encode matrix of the shape. One pass of the block loop covers 16 bytes, and
@@ -347,7 +347,7 @@ func mulNeon_14x2_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start int, n
 // from start+(n>>4)<<4 on unchanged.
 //
 //go:noescape
-func mulNeon_13x3_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeon_13x3_cbit_u1(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeon_2x1_cbit2_u4 takes 2 inputs and produces 1 output of the default
 // encode matrix of the shape. One pass of the block loop covers 64 bytes, and
@@ -364,7 +364,7 @@ func mulNeon_13x3_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start int, n
 // from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
-func mulNeon_2x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeon_2x1_cbit2_u4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeon_2x2_cbit2_u4 takes 2 inputs and produces 2 outputs of the default
 // encode matrix of the shape. One pass of the block loop covers 64 bytes, and
@@ -381,7 +381,7 @@ func mulNeon_2x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n
 // from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
-func mulNeon_2x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeon_2x2_cbit2_u4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeon_3x1_cbit2_u4 takes 3 inputs and produces 1 output of the default
 // encode matrix of the shape. One pass of the block loop covers 64 bytes, and
@@ -398,7 +398,7 @@ func mulNeon_2x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n
 // from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
-func mulNeon_3x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeon_3x1_cbit2_u4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeon_3x2_cbit2_u4 takes 3 inputs and produces 2 outputs of the default
 // encode matrix of the shape. One pass of the block loop covers 64 bytes, and
@@ -415,7 +415,7 @@ func mulNeon_3x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n
 // from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
-func mulNeon_3x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeon_3x2_cbit2_u4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeon_3x3_cbit2_u2 takes 3 inputs and produces 3 outputs of the default
 // encode matrix of the shape. One pass of the block loop covers 32 bytes, and
@@ -432,7 +432,7 @@ func mulNeon_3x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n
 // from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
-func mulNeon_3x3_cbit2_u2(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeon_3x3_cbit2_u2(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeon_5x1_cbit2_u4 takes 5 inputs and produces 1 output of the default
 // encode matrix of the shape. One pass of the block loop covers 64 bytes, and
@@ -449,7 +449,7 @@ func mulNeon_3x3_cbit2_u2(matrix []byte, in [][]byte, out [][]byte, start int, n
 // from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
-func mulNeon_5x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeon_5x1_cbit2_u4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeon_5x2_cbit2_u4 takes 5 inputs and produces 2 outputs of the default
 // encode matrix of the shape. One pass of the block loop covers 64 bytes, and
@@ -466,7 +466,7 @@ func mulNeon_5x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n
 // from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
-func mulNeon_5x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeon_5x2_cbit2_u4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeon_5x3_cbit2_u4 takes 5 inputs and produces 3 outputs of the default
 // encode matrix of the shape. One pass of the block loop covers 64 bytes, and
@@ -483,7 +483,7 @@ func mulNeon_5x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n
 // from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
-func mulNeon_5x3_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeon_5x3_cbit2_u4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeon_6x1_cbit2_u2 takes 6 inputs and produces 1 output of the default
 // encode matrix of the shape. One pass of the block loop covers 32 bytes, and
@@ -500,7 +500,7 @@ func mulNeon_5x3_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n
 // from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
-func mulNeon_6x1_cbit2_u2(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeon_6x1_cbit2_u2(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeon_6x2_cbit2_u4 takes 6 inputs and produces 2 outputs of the default
 // encode matrix of the shape. One pass of the block loop covers 64 bytes, and
@@ -517,7 +517,7 @@ func mulNeon_6x1_cbit2_u2(matrix []byte, in [][]byte, out [][]byte, start int, n
 // from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
-func mulNeon_6x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeon_6x2_cbit2_u4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeon_7x1_cbit2_u4 takes 7 inputs and produces 1 output of the default
 // encode matrix of the shape. One pass of the block loop covers 64 bytes, and
@@ -534,7 +534,7 @@ func mulNeon_6x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n
 // from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
-func mulNeon_7x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeon_7x1_cbit2_u4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeon_11x1_cbit2_u4 takes 11 inputs and produces 1 output of the default
 // encode matrix of the shape. One pass of the block loop covers 64 bytes, and
@@ -551,7 +551,7 @@ func mulNeon_7x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n
 // from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
-func mulNeon_11x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeon_11x1_cbit2_u4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeon_11x3_cbit2_u1 takes 11 inputs and produces 3 outputs of the default
 // encode matrix of the shape. One pass of the block loop covers 16 bytes, and
@@ -568,7 +568,7 @@ func mulNeon_11x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, 
 // from start+(n>>4)<<4 on unchanged.
 //
 //go:noescape
-func mulNeon_11x3_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeon_11x3_cbit2_u1(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeon_11x5_cbit2_u1 takes 11 inputs and produces 5 outputs of the default
 // encode matrix of the shape. One pass of the block loop covers 16 bytes, and
@@ -585,7 +585,7 @@ func mulNeon_11x3_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, 
 // from start+(n>>4)<<4 on unchanged.
 //
 //go:noescape
-func mulNeon_11x5_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeon_11x5_cbit2_u1(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeon_12x3_cbit2_u1 takes 12 inputs and produces 3 outputs of the default
 // encode matrix of the shape. One pass of the block loop covers 16 bytes, and
@@ -602,7 +602,7 @@ func mulNeon_11x5_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, 
 // from start+(n>>4)<<4 on unchanged.
 //
 //go:noescape
-func mulNeon_12x3_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeon_12x3_cbit2_u1(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeon_13x1_cbit2_u1 takes 13 inputs and produces 1 output of the default
 // encode matrix of the shape. One pass of the block loop covers 16 bytes, and
@@ -619,7 +619,7 @@ func mulNeon_12x3_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, 
 // from start+(n>>4)<<4 on unchanged.
 //
 //go:noescape
-func mulNeon_13x1_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeon_13x1_cbit2_u1(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeon_13x2_cbit2_u1 takes 13 inputs and produces 2 outputs of the default
 // encode matrix of the shape. One pass of the block loop covers 16 bytes, and
@@ -636,7 +636,7 @@ func mulNeon_13x1_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, 
 // from start+(n>>4)<<4 on unchanged.
 //
 //go:noescape
-func mulNeon_13x2_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeon_13x2_cbit2_u1(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeon_14x1_cbit2_u1 takes 14 inputs and produces 1 output of the default
 // encode matrix of the shape. One pass of the block loop covers 16 bytes, and
@@ -653,7 +653,7 @@ func mulNeon_13x2_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, 
 // from start+(n>>4)<<4 on unchanged.
 //
 //go:noescape
-func mulNeon_14x1_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeon_14x1_cbit2_u1(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeon_15x1_cbit2_u1 takes 15 inputs and produces 1 output of the default
 // encode matrix of the shape. One pass of the block loop covers 16 bytes, and
@@ -670,7 +670,7 @@ func mulNeon_14x1_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, 
 // from start+(n>>4)<<4 on unchanged.
 //
 //go:noescape
-func mulNeon_15x1_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeon_15x1_cbit2_u1(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeonNoSHA3_12x4_cbit_u1 takes 12 inputs and produces 4 outputs of the
 // default encode matrix of the shape. One pass of the block loop covers 16
@@ -687,7 +687,7 @@ func mulNeon_15x1_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, 
 // out from start+(n>>4)<<4 on unchanged.
 //
 //go:noescape
-func mulNeonNoSHA3_12x4_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeonNoSHA3_12x4_cbit_u1(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeonNoSHA3_14x2_cbit_u1 takes 14 inputs and produces 2 outputs of the
 // default encode matrix of the shape. One pass of the block loop covers 16
@@ -704,7 +704,7 @@ func mulNeonNoSHA3_12x4_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start 
 // out from start+(n>>4)<<4 on unchanged.
 //
 //go:noescape
-func mulNeonNoSHA3_14x2_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeonNoSHA3_14x2_cbit_u1(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeonNoSHA3_13x3_cbit_u1 takes 13 inputs and produces 3 outputs of the
 // default encode matrix of the shape. One pass of the block loop covers 16
@@ -721,7 +721,7 @@ func mulNeonNoSHA3_14x2_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start 
 // out from start+(n>>4)<<4 on unchanged.
 //
 //go:noescape
-func mulNeonNoSHA3_13x3_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeonNoSHA3_13x3_cbit_u1(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeonNoSHA3_2x1_cbit2_u4 takes 2 inputs and produces 1 output of the default
 // encode matrix of the shape. One pass of the block loop covers 64 bytes, and
@@ -738,7 +738,7 @@ func mulNeonNoSHA3_13x3_cbit_u1(matrix []byte, in [][]byte, out [][]byte, start 
 // from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
-func mulNeonNoSHA3_2x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeonNoSHA3_2x1_cbit2_u4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeonNoSHA3_2x2_cbit2_u4 takes 2 inputs and produces 2 outputs of the
 // default encode matrix of the shape. One pass of the block loop covers 64
@@ -755,7 +755,7 @@ func mulNeonNoSHA3_2x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start 
 // from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
-func mulNeonNoSHA3_2x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeonNoSHA3_2x2_cbit2_u4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeonNoSHA3_3x1_cbit2_u4 takes 3 inputs and produces 1 output of the default
 // encode matrix of the shape. One pass of the block loop covers 64 bytes, and
@@ -772,7 +772,7 @@ func mulNeonNoSHA3_2x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start 
 // from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
-func mulNeonNoSHA3_3x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeonNoSHA3_3x1_cbit2_u4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeonNoSHA3_3x2_cbit2_u4 takes 3 inputs and produces 2 outputs of the
 // default encode matrix of the shape. One pass of the block loop covers 64
@@ -789,7 +789,7 @@ func mulNeonNoSHA3_3x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start 
 // from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
-func mulNeonNoSHA3_3x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeonNoSHA3_3x2_cbit2_u4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeonNoSHA3_3x3_cbit2_u2 takes 3 inputs and produces 3 outputs of the
 // default encode matrix of the shape. One pass of the block loop covers 32
@@ -806,7 +806,7 @@ func mulNeonNoSHA3_3x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start 
 // from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
-func mulNeonNoSHA3_3x3_cbit2_u2(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeonNoSHA3_3x3_cbit2_u2(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeonNoSHA3_5x1_cbit2_u4 takes 5 inputs and produces 1 output of the default
 // encode matrix of the shape. One pass of the block loop covers 64 bytes, and
@@ -823,7 +823,7 @@ func mulNeonNoSHA3_3x3_cbit2_u2(matrix []byte, in [][]byte, out [][]byte, start 
 // from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
-func mulNeonNoSHA3_5x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeonNoSHA3_5x1_cbit2_u4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeonNoSHA3_5x2_cbit2_u4 takes 5 inputs and produces 2 outputs of the
 // default encode matrix of the shape. One pass of the block loop covers 64
@@ -840,7 +840,7 @@ func mulNeonNoSHA3_5x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start 
 // from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
-func mulNeonNoSHA3_5x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeonNoSHA3_5x2_cbit2_u4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeonNoSHA3_5x3_cbit2_u4 takes 5 inputs and produces 3 outputs of the
 // default encode matrix of the shape. One pass of the block loop covers 64
@@ -857,7 +857,7 @@ func mulNeonNoSHA3_5x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start 
 // out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
-func mulNeonNoSHA3_5x3_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeonNoSHA3_5x3_cbit2_u4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeonNoSHA3_6x1_cbit2_u2 takes 6 inputs and produces 1 output of the default
 // encode matrix of the shape. One pass of the block loop covers 32 bytes, and
@@ -874,7 +874,7 @@ func mulNeonNoSHA3_5x3_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start 
 // from start+(n>>5)<<5 on unchanged.
 //
 //go:noescape
-func mulNeonNoSHA3_6x1_cbit2_u2(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeonNoSHA3_6x1_cbit2_u2(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeonNoSHA3_6x2_cbit2_u4 takes 6 inputs and produces 2 outputs of the
 // default encode matrix of the shape. One pass of the block loop covers 64
@@ -891,7 +891,7 @@ func mulNeonNoSHA3_6x1_cbit2_u2(matrix []byte, in [][]byte, out [][]byte, start 
 // out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
-func mulNeonNoSHA3_6x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeonNoSHA3_6x2_cbit2_u4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeonNoSHA3_7x1_cbit2_u4 takes 7 inputs and produces 1 output of the default
 // encode matrix of the shape. One pass of the block loop covers 64 bytes, and
@@ -908,7 +908,7 @@ func mulNeonNoSHA3_6x2_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start 
 // from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
-func mulNeonNoSHA3_7x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeonNoSHA3_7x1_cbit2_u4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeonNoSHA3_11x1_cbit2_u4 takes 11 inputs and produces 1 output of the
 // default encode matrix of the shape. One pass of the block loop covers 64
@@ -925,7 +925,7 @@ func mulNeonNoSHA3_7x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start 
 // out from start+(n>>6)<<6 on unchanged.
 //
 //go:noescape
-func mulNeonNoSHA3_11x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeonNoSHA3_11x1_cbit2_u4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeonNoSHA3_11x3_cbit2_u1 takes 11 inputs and produces 3 outputs of the
 // default encode matrix of the shape. One pass of the block loop covers 16
@@ -942,7 +942,7 @@ func mulNeonNoSHA3_11x1_cbit2_u4(matrix []byte, in [][]byte, out [][]byte, start
 // out from start+(n>>4)<<4 on unchanged.
 //
 //go:noescape
-func mulNeonNoSHA3_11x3_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeonNoSHA3_11x3_cbit2_u1(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeonNoSHA3_11x5_cbit2_u1 takes 11 inputs and produces 5 outputs of the
 // default encode matrix of the shape. One pass of the block loop covers 16
@@ -959,7 +959,7 @@ func mulNeonNoSHA3_11x3_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start
 // out from start+(n>>4)<<4 on unchanged.
 //
 //go:noescape
-func mulNeonNoSHA3_11x5_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeonNoSHA3_11x5_cbit2_u1(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeonNoSHA3_12x3_cbit2_u1 takes 12 inputs and produces 3 outputs of the
 // default encode matrix of the shape. One pass of the block loop covers 16
@@ -976,7 +976,7 @@ func mulNeonNoSHA3_11x5_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start
 // out from start+(n>>4)<<4 on unchanged.
 //
 //go:noescape
-func mulNeonNoSHA3_12x3_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeonNoSHA3_12x3_cbit2_u1(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeonNoSHA3_13x1_cbit2_u1 takes 13 inputs and produces 1 output of the
 // default encode matrix of the shape. One pass of the block loop covers 16
@@ -993,7 +993,7 @@ func mulNeonNoSHA3_12x3_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start
 // out from start+(n>>4)<<4 on unchanged.
 //
 //go:noescape
-func mulNeonNoSHA3_13x1_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeonNoSHA3_13x1_cbit2_u1(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeonNoSHA3_13x2_cbit2_u1 takes 13 inputs and produces 2 outputs of the
 // default encode matrix of the shape. One pass of the block loop covers 16
@@ -1010,7 +1010,7 @@ func mulNeonNoSHA3_13x1_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start
 // out from start+(n>>4)<<4 on unchanged.
 //
 //go:noescape
-func mulNeonNoSHA3_13x2_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeonNoSHA3_13x2_cbit2_u1(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeonNoSHA3_14x1_cbit2_u1 takes 14 inputs and produces 1 output of the
 // default encode matrix of the shape. One pass of the block loop covers 16
@@ -1027,7 +1027,7 @@ func mulNeonNoSHA3_13x2_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start
 // out from start+(n>>4)<<4 on unchanged.
 //
 //go:noescape
-func mulNeonNoSHA3_14x1_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeonNoSHA3_14x1_cbit2_u1(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
 
 // mulNeonNoSHA3_15x1_cbit2_u1 takes 15 inputs and produces 1 output of the
 // default encode matrix of the shape. One pass of the block loop covers 16
@@ -1044,4 +1044,4 @@ func mulNeonNoSHA3_14x1_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start
 // out from start+(n>>4)<<4 on unchanged.
 //
 //go:noescape
-func mulNeonNoSHA3_15x1_cbit2_u1(matrix []byte, in [][]byte, out [][]byte, start int, n int)
+func mulNeonNoSHA3_15x1_cbit2_u1(matrix []uint64, in [][]byte, out [][]byte, start int, n int)

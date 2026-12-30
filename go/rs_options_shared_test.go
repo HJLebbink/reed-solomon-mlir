@@ -9,16 +9,16 @@
 // call the package refused. The options of a record name the matrix and the work of the call, which
 // is what the two packages can disagree on.
 //
-// The writer copies this file into the upstream package, so the file uses only the exported API and
-// names that upstream does not use.
+// The writer copies this file and record_shared_test.go into the upstream package, so the file uses
+// only names that both packages define and names that upstream does not use.
 
 package reedsolomon
 
 import (
-	"crypto/sha256"
-	"errors"
+	"encoding/binary"
 	"flag"
 	"fmt"
+	"slices"
 )
 
 // rsOptOut is the path of the record file: the file that the writer half writes and the replay half
@@ -30,13 +30,9 @@ var rsOptOut = flag.String("rs-options", "",
 // rsOptMagic starts the record file, so that a reader can tell it from any other file.
 const rsOptMagic = "RSOPT001"
 
-// rsOptInlineLimit is the largest shard the file stores as bytes. A larger shard is stored as its
-// SHA-256 digest, which keeps the committed file small next to the bytes of the big shard sizes.
-const rsOptInlineLimit = 512
-
 // The methods a record names.
 const (
-	rsOptNew = iota + 1
+	rsOptNew byte = iota + 1
 	rsOptEncode
 	rsOptVerify
 	rsOptEncodeIdx
@@ -79,9 +75,9 @@ var rsOptSizesWide = []int{1, 4096, 64}
 
 // rsOptCaseDef is one case of the table: the method it calls, the defects it applies to the inputs of
 // that method, and the shard sizes it is recorded with. A defect that needs a parity shard is skipped
-// for a shape that has none, which rsOptApplies decides the same way in both halves.
+// for a shape that has none, which rsOptDefects decides the same way in both halves.
 type rsOptCaseDef struct {
-	method int
+	method byte
 	// defects are the cases the method is recorded with, in the order the file holds them.
 	defects []int
 	// sizes are the shard sizes of the clean defect; the other defects are recorded small, because
@@ -212,9 +208,7 @@ func rsOptRows(data, parity, kind, width int) [][]byte {
 				out[r][c] = 1
 			}
 		default:
-			seed := rsOptHash(uint64(data), uint64(parity), uint64(kind), uint64(r), uint64(cols))
-			rnd := &rsOptRand{state: seed}
-			rnd.fill(out[r])
+			out[r] = drawBytes(rsOptSeed(data, parity, kind, r, cols), cols)
 		}
 	}
 	return out
@@ -255,45 +249,19 @@ func rsOptCauchyRows(data, parity int) [][]byte {
 	return rows
 }
 
-// rsOptHash folds the coordinates of one thing the generator fills into a seed, which both halves run
-// the same way.
-func rsOptHash(parts ...uint64) uint64 {
-	const offset, prime = uint64(0xcbf29ce484222325), uint64(0x100000001b3)
-	h := offset
+// rsOptSeed folds the coordinates of one thing the generator fills into a seed.
+func rsOptSeed(parts ...int) uint64 {
+	var label []byte
 	for _, part := range parts {
-		for k := 0; k < 8; k++ {
-			h ^= (part >> (8 * k)) & 0xff
-			h *= prime
-		}
+		label = binary.LittleEndian.AppendUint64(label, uint64(part))
 	}
-	return h
-}
-
-// rsOptRand is splitmix64, the generator that fills the shards and the hand-written matrices.
-type rsOptRand struct{ state uint64 }
-
-func (r *rsOptRand) next() uint64 {
-	r.state += 0x9E3779B97F4A7C15
-	z := r.state
-	z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9
-	z = (z ^ (z >> 27)) * 0x94D049BB133111EB
-	return z ^ (z >> 31)
-}
-
-func (r *rsOptRand) fill(p []byte) {
-	for i := 0; i < len(p); {
-		v := r.next()
-		for k := 0; k < 8 && i < len(p); k++ {
-			p[i] = byte(v >> (8 * k))
-			i++
-		}
-	}
+	return recordSeed(label)
 }
 
 // rsOptCase names one call: an option set, a method of a shape at a shard size with a defect.
 type rsOptCase struct {
 	set    int
-	method int
+	method byte
 	data   int
 	parity int
 	size   int
@@ -303,7 +271,7 @@ type rsOptCase struct {
 // name says the case in a failure message.
 func (c rsOptCase) name() string {
 	name := "method"
-	if c.method >= 1 && int(c.method) < len(rsOptMethodNames) {
+	if c.method >= 1 && int(c.method) <= len(rsOptMethodNames) {
 		name = rsOptMethodNames[c.method-1]
 	}
 	set := "set"
@@ -409,16 +377,11 @@ func rsOptBlock(c rsOptCase) [][]byte {
 }
 
 // rsOptBytes draws n bytes of the stream of one shard of a case.
-func rsOptBytes(c rsOptCase, role byte, shardIdx, n int) []byte {
-	out := make([]byte, n)
-	seed := rsOptHash(uint64(c.set), uint64(c.method), uint64(c.data), uint64(c.parity),
-		uint64(c.size), uint64(c.defect), uint64(role), uint64(shardIdx))
-	(&rsOptRand{state: seed}).fill(out)
-	return out
+func rsOptBytes(c rsOptCase, role, shardIdx, n int) []byte {
+	return drawBytes(rsOptSeed(c.set, int(c.method), c.data, c.parity, c.size, c.defect, role, shardIdx), n)
 }
 
-// rsOptLostSet is the shard indices a rebuild case drops, and whether they are more than the shape can
-// lose.
+// rsOptLostSet is the shard indices a rebuild case drops.
 func rsOptLostSet(c rsOptCase) []int {
 	total := c.data + c.parity
 	var want int
@@ -436,23 +399,8 @@ func rsOptLostSet(c rsOptCase) []int {
 	case rsOptLostAll:
 		want = total
 	}
-	lost := make([]int, 0, want)
-	seed := rsOptHash(uint64(c.set), uint64(c.method), uint64(c.data), uint64(c.parity),
-		uint64(c.defect), uint64(c.size), 3)
-	rnd := &rsOptRand{state: seed}
-	for len(lost) < want {
-		candidate := int(rnd.next() % uint64(total))
-		seen := false
-		for _, e := range lost {
-			if e == candidate {
-				seen = true
-			}
-		}
-		if !seen {
-			lost = append(lost, candidate)
-		}
-	}
-	return lost
+	seed := rsOptSeed(c.set, int(c.method), c.data, c.parity, c.defect, c.size, 3)
+	return (&splitmix{state: seed}).distinct(want, total)
 }
 
 // rsOptRun makes the call of a case and returns what it left behind. Both halves call this, so the
@@ -529,7 +477,7 @@ func rsOptRun(c rsOptCase) rsOptResult {
 		case rsOptReconstructData:
 			return rsOptResult{err: enc.ReconstructData(block), shards: block}
 		}
-		return rsOptResult{err: enc.ReconstructSome(block, rsOptRequired(c, block)), shards: block}
+		return rsOptResult{err: enc.ReconstructSome(block, rsOptRequired(c)), shards: block}
 	}
 	panic(fmt.Sprintf("no method %d", c.method))
 }
@@ -537,128 +485,59 @@ func rsOptRun(c rsOptCase) rsOptResult {
 // rsOptRequired is the required list of a ReconstructSome case. One list is as long as the shape
 // and asks for every missing shard. The other is as long as the data shards and asks only for the
 // data shard the case dropped.
-func rsOptRequired(c rsOptCase, block [][]byte) []bool {
-	total := c.data + c.parity
-	list := make([]bool, total)
-	switch c.defect {
-	case rsOptLostOne:
-		for i := range list {
-			list[i] = true
-		}
-	case rsOptLostSome:
-		list = make([]bool, c.data)
-		list[0] = true
+func rsOptRequired(c rsOptCase) []bool {
+	if c.defect == rsOptLostOne {
+		return allTrue(c.data + c.parity)
 	}
+	list := make([]bool, c.data)
+	list[0] = true
 	return list
 }
 
-// The tags of a stored shard and of a stored blob.
+// The tags of a stored shard.
 const (
-	rsOptTagNil    = 0
-	rsOptTagShard  = 1
-	rsOptTagInline = 0
-	rsOptTagDigest = 1
+	rsOptTagNil   byte = 0
+	rsOptTagShard byte = 1
 )
 
 // The flags of a stored shard.
 const (
-	rsOptFlagBytes  = 1 << 0 // the shard holds the bytes of the block rather than a digest
-	rsOptFlagAbsent = 1 << 1 // the shard holds nothing
+	rsOptFlagBytes  byte = 1 << 0 // the shard holds the bytes of the block rather than a digest
+	rsOptFlagAbsent byte = 1 << 1 // the shard holds nothing
 )
 
-// rsOptErrs is the error table of the records: index 0 is no error, and every other entry is an error
-// that a call may answer with. A record stores the index, and the replay compares with errors.Is, so a
-// joined error is found by its sentinel.
-var rsOptErrs = []error{
-	nil,
-	ErrTooFewShards,
-	ErrShardNoData,
-	ErrShardSize,
-	ErrInvalidShardSize,
-	ErrInvShardNum,
-	ErrMaxShardNum,
-	ErrNotSupported,
-	ErrInvalidInput,
-	ErrShortData,
-	ErrReconstructRequired,
-	ErrReconstructMismatch,
-	ErrInvShardCombo,
-}
-
-// rsOptErrSentinels names the errors of the tables that a caller cannot reach with errors.Is from the
-// outside, because the package keeps them to itself. Both packages of the comparison keep an error of
-// this text to themselves too, so a record of one is comparable.
-var rsOptErrSentinels = []error{errSingular}
+// rsOptErrs is the error table of the records: the shared table, and the error of a matrix without an
+// inverse, which both packages keep to themselves under the same name.
+var rsOptErrs = append(slices.Clone(recordErrs), errSingular)
 
 // rsOptErrTexts names, by their message, the errors of a New call that both packages keep to themselves,
-// so that a record can tell them apart without reaching inside a package.
+// so that a record can tell them apart without reaching inside a package. Their codes follow those of
+// the table.
 var rsOptErrTexts = []string{
 	"coding matrix must contain at least parityShards rows",
 	"coding matrix must contain at least dataShards columns",
 }
 
-// rsOptErrOther is the code of an error that none of the tables names, whose message the record then
-// carries.
+// rsOptErrOther is the code of an error that neither the table nor the texts name, whose message the
+// record then carries.
 const rsOptErrOther = 254
-
-// rsOptErrText is the message of an error that the tables do not name.
-func rsOptErrText(err error) []byte { return []byte(err.Error()) }
 
 // rsOptErrCode is the code of an error: its index in the tables, rsOptErrOther where none of them names
 // it.
 func rsOptErrCode(err error) int {
-	if err == nil {
-		return 0
+	if code := recordErrCode(rsOptErrs, err); code != recordErrOther {
+		return code
 	}
-	for i := 1; i < len(rsOptErrs); i++ {
-		if errors.Is(err, rsOptErrs[i]) {
-			return i
-		}
-	}
-	for i, sentinel := range rsOptErrSentinels {
-		if errors.Is(err, sentinel) {
-			return len(rsOptErrs) + i
-		}
-	}
-	for i, text := range rsOptErrTexts {
-		if err.Error() == text {
-			return len(rsOptErrs) + len(rsOptErrSentinels) + i
-		}
+	if i := slices.Index(rsOptErrTexts, err.Error()); i >= 0 {
+		return len(rsOptErrs) + i
 	}
 	return rsOptErrOther
 }
 
 // rsOptErrName names an error code of a record for a report.
 func rsOptErrName(code int) string {
-	switch {
-	case code == 0:
-		return "no error"
-	case code < len(rsOptErrs):
-		return rsOptErrs[code].Error()
-	case code < len(rsOptErrs)+len(rsOptErrSentinels):
-		return rsOptErrSentinels[code-len(rsOptErrs)].Error()
-	case code < len(rsOptErrs)+len(rsOptErrSentinels)+len(rsOptErrTexts):
-		return rsOptErrTexts[code-len(rsOptErrs)-len(rsOptErrSentinels)]
+	if i := code - len(rsOptErrs); i >= 0 && i < len(rsOptErrTexts) {
+		return rsOptErrTexts[i]
 	}
-	return "an error the tables do not name"
-}
-
-// rsOptErrCodes is the error codes of a count map, in the order of the codes.
-func rsOptErrCodes(perErr map[int]int) []int {
-	codes := make([]int, 0, len(perErr))
-	for code := range perErr {
-		codes = append(codes, code)
-	}
-	for i := 1; i < len(codes); i++ {
-		for j := i; j > 0 && codes[j] < codes[j-1]; j-- {
-			codes[j], codes[j-1] = codes[j-1], codes[j]
-		}
-	}
-	return codes
-}
-
-// rsOptDigest is the SHA-256 digest of a run of bytes.
-func rsOptDigest(p []byte) []byte {
-	sum := sha256.Sum256(p)
-	return sum[:]
+	return recordErrName(rsOptErrs, code)
 }

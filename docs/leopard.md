@@ -90,8 +90,9 @@ The radix-4 FFT of a Leopard codec needs two operations:
 - a butterfly, which combines two shards with one field constant;
 - a multiply of a shard by one field constant.
 
-`mlir/leo-body.mlir` holds the loop over the bytes of one unit of a shard. Every target shares
-the hooks `@shardload` and `@shardstore` of `mlir/leo-shard.mlir`. They build a data vector from
+`kernels/mlir/leo-body.mlir` holds the loop of the kernels of two buffers, and `leo-body4.mlir` that of
+the kernels of four. The file of a form, such as `leo-fft2.mlir`, holds what one pass does. Every target shares
+the hooks `@loadside` and `@storeside` of `kernels/mlir/leo-shard.mlir`. They build a data vector from
 the halves of the units that the vector spans:
 
 | Target of the family | One vector holds                 |
@@ -198,7 +199,6 @@ The kernels share these steps with the other kernels:
 - the glue function;
 - the checks of [lowering.md](lowering.md).
 
-The knobs X and A of `leo-body.mlir` pick the form, the way the knobs of `body.mlir` pick a shape.
 `rust/xtask/src/leo.rs` holds the ten families of the body, one per target and field. Each family
 names the file of the multiply of its field and the constant its kernels read:
 
@@ -252,7 +252,7 @@ The kernels therefore use the general affine transform `vgf2p8affineqb`.
 A GF(2^8) shard holds one byte per element, with no split. An element is one byte and one
 constant is one `vgf2p8affineqb` matrix. The multiply of a constant needs no nibble table. A
 multiply by one constant is linear over the bits of an element, so the Cantor basis of the
-Leopard field is irrelevant to the multiply. `mlir/leo-gfni8.mlir` therefore multiplies each of
+Leopard field is irrelevant to the multiply. `kernels/mlir/leo-gfni8.mlir` therefore multiplies each of
 the two data vectors of a group with one affine transform that reads the one word of the
 constant. Both GFNI targets of the family write the six forms of the field: the two butterflies
 of two buffers and the four of the butterfly of four buffers. Neither target writes a multiply
@@ -265,10 +265,10 @@ AVX2 set of the field, and installs the ones this CPU runs at package start.
 ## The AVX2 kernels
 
 AVX2 has no affine transform, so the kernels of the AVX2 target multiply by tables of 4-bit halves,
-as the NEON kernels do. `mlir/leo-avx2.mlir` holds the table entry that one `vpshufb` lookup reads.
-The AVX2 and the NEON targets share one `@mulpair` file per field.
+as the NEON kernels do. `kernels/mlir/leo-nibble.mlir` holds the table that one lookup reads. The AVX2 and
+the NEON targets share that file and one multiply file per field.
 
-**GF(2^16).** `mlir/leo-nibble16.mlir` gives each of the two data vectors of a group the two nibble
+**GF(2^16).** `kernels/mlir/leo-nibble16.mlir` gives each of the two data vectors of a group the two nibble
 tables of the byte the vector holds. A constant therefore costs eight lookups: four for the low byte
 of a product and four for the high byte of the product. The XOR of the four lookups is the product.
 The argument is the sixteen 64-bit words that hold the eight 16-byte tables, and `leoTab16` of
@@ -277,14 +277,14 @@ nibble `k & 3` of the element as the byte at `k >> 2` of a product reads it. `le
 `go/leopard16_kernel.go` fills the eight tables in that order, for AVX2 and for NEON. The AVX2 set
 names `leoNibbleTabFor16`, which hands out the sixteen words of the constant a call names. The two
 GFNI sets name `leoTabFor16`, which hands out the four words of the read of the GFNI sets.
-`@coefset` of `mlir/leo-avx2.mlir` reads the 16 bytes of one table and broadcasts them into both
+`@table` of `kernels/mlir/leo-nibble.mlir` reads the 16 bytes of one table and broadcasts them into both
 128-bit halves of the data vector, so that a table lookup covers the whole vector. The index of a
 `vpshufb` has to hold a clear bit 7 in every byte. The reason is that a byte of the index with bit 7
 set tells `vpshufb` to write a zero byte instead of a table entry. The mask of `0x0F` gives the low
 nibble that clear bit, and the
 logical shift right that forms the high nibble leaves the four top bits zero already.
 
-**GF(2^8).** `mlir/leo-nibble8.mlir` multiplies each of the two data vectors of a group by the pair of
+**GF(2^8).** `kernels/mlir/leo-nibble8.mlir` multiplies each of the two data vectors of a group by the pair of
 nibble tables of one constant, four 64-bit words.
 
 **Loop size.** A data vector of the target holds 32 bytes. 32 bytes is one whole side of a unit
@@ -300,12 +300,11 @@ affine transform multiplies with the set of the AVX2 target.
 ## The NEON kernels
 
 NEON has no affine transform. The NEON kernels multiply by tables of 4-bit halves, as `@mul` of
-`mlir/neon.mlir` does. `mlir/leo-neon.mlir` holds the table entry of the two NEON targets. Each field
-has one multiply file, which the AVX2 target shares.
+`kernels/mlir/nibble.mlir` does. They share every file with the AVX2 target.
 
 **GF(2^16).** A constant has eight tables. Four tables write the low byte of a product, and four
 tables write the high byte: one pair per 4-bit half of the element. `@mulpair` of
-`mlir/leo-nibble16.mlir` gives each of the two data vectors of a group the two tables of the halves
+`kernels/mlir/leo-nibble16.mlir` gives each of the two data vectors of a group the two tables of the halves
 that the vector holds. The XOR of the two lookups of one byte is that byte of the product. The
 argument type is `*[8 * 16]byte`, which `leoTab16` of `go/leopard16_kernel_arm64.go` names.
 `leo16NibbleTables` of `go/leopard16_kernel.go` fills the table of every exponent from `mul16LUTs`
@@ -313,7 +312,7 @@ of `go/leopard16_field.go`. `leoTabFor16` hands out the table of the constant a 
 
 **GF(2^8).** A GF(2^8) shard holds one byte per element, with no split. The two data vectors of a
 group are two runs of elements. One constant is the pair of tables of the GF(2^8) multiply, of the
-type `*[2 * 16]byte`. `@mulpair` of `mlir/leo-nibble8.mlir` multiplies each of the two vectors by
+type `*[2 * 16]byte`. `@mulpair` of `kernels/mlir/leo-nibble8.mlir` multiplies each of the two vectors by
 that pair.
 
 **Loop size.** A NEON data vector holds 16 bytes, half of one half of a unit. The U knob of the
@@ -482,8 +481,9 @@ runs have to be the same.
 The constants of a run are the exponent 0, the exponent `q16`, and 64 drawn exponents. The lengths
 are 64, 128, 192 and 320 bytes: one, two, three and five of the units a shard is dealt in.
 The test logs the ways it ran, so the output of the test names the sets it reached. The test replays
-`go/testdata/leopard16/vectors.bin` once per way too. That replay catches a kernel that is right on
-its own and wrong inside a transform.
+`go/testdata/leopard16/vectors.bin` once per way too, except for the set the CPU prefers, which
+`go/leopard16_vectors_test.go` replays. That replay catches a kernel that is right on its own and
+wrong inside a transform.
 
 `TestLeopard16GroupKernelsMatchTheGoLoops` of the same file does the same for the four kernels
 of the butterfly of four buffers. For every set of the CPU and both transforms the test hands
@@ -515,13 +515,16 @@ answers no kernel at all, which is what sends such a group to the four butterfli
   a block whose entries are neither of the two kinds. The generator writes two variants of a
   direction, because that walk reaches two kinds and no third. The check is the reason those two
   variants are enough.
-- `TestLeopard8KernelSetsFollowTheOptions` builds a codec through `New` with every combination
-  of `WithGFNI(false)`, `WithAVXGFNI(false)`, `WithAVX2(false)` and `WithAVX512(false)`. The
-  test checks the set the codec picked against the rule of `leoKernelOf8`, and checks that every
-  combination codes the same parity bytes.
-- `TestLeopard8KernelSetsReplayTheVectors` replays `go/testdata/leopard8/records.bin` once per set.
-- `BenchmarkLeopard8KernelCodes` times the encode and the rebuild with each set, with and without
-  the multiply kernel.
+- `TestLeopard8KernelSetsReplayTheVectors` replays `go/testdata/leopard8/records.bin` with the Go
+  loops and with each set that the CPU does not prefer. `go/leopard8_test.go` replays it with the
+  preferred set.
+- `BenchmarkLeopard8KernelCodes` times the encode and the rebuild with each set without its multiply
+  kernel. `BenchmarkLeopard8Encode` and `BenchmarkLeopard8Rebuild` time the whole set.
+
+`go/leopard_kernels_test.go` holds one test for each field. The test builds a codec through `New` with
+every combination of `WithGFNI(false)`, `WithAVXGFNI(false)`, `WithAVX2(false)`, `WithAVX512(false)`
+and `WithNEON(false)`. The test checks the set the codec picked, and checks that every combination
+codes the same bytes.
 
 The record files are the other half of the checks:
 
@@ -530,19 +533,17 @@ The record files are the other half of the checks:
   records hold the parity of an encode, the shards of a rebuild, the layout of `Split`, the bytes of
   `Join`, and the message of every refused call. The records of a shape whose two counts together go
   past 256 are skipped under `-short`.
-- `go/leopard16_test.go` checks what a record cannot show. The test checks that the codec
-  answers through the method set a caller codes against, and that `AllocAligned` hands out the
-  buffers that `AllocAligned` promised. The test also checks that a rebuild gives a block back
+- `go/leopard16_test.go` checks what a record cannot show. The test checks that `AllocAligned` hands
+  out the buffers that `AllocAligned` promised. The test also checks that a rebuild gives a block back
   whole, and that the pools keep concurrent callers apart.
 - `go/leopard8_test.go` replays `go/testdata/leopard8/records.bin` the same way, the field tables
   first and the calls after.
-- `go/leopard8_methods_test.go` covers the method set, the shape the codec reports, and the three
-  calls the codec cannot do. `go/leopard8_cache_test.go` runs the rebuild cases where the cache of
+- `go/leopard8_methods_test.go` covers the shape the codec reports, and the three calls the codec
+  cannot do. `go/leopard8_cache_test.go` runs the rebuild cases where the cache of
   error locators can hand one call the factors of another.
 - `go/leopard16_bench_test.go` times `BenchmarkLeopard16Encode` and `BenchmarkLeopard16Reconstruct`
   at two shapes and two shard sizes. `go/leopard8_bench_test.go` times `BenchmarkLeopard8Encode`
   and `BenchmarkLeopard8Rebuild`.
 - The two record files come from the writers beside them, `go/testdata/leopard16/writer_test.go`
   and `go/testdata/leopard8/leopard8_vectors_test.go`. The go command never compiles those two
-  files here. The run that refreshes a record file copies the writer into a writable copy of the
-  package that computed the answers, and names the file to write to that run.
+  files here. [testing.md](testing.md) tells how a run writes a record file again.

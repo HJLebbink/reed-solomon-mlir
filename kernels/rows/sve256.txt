@@ -1,0 +1,73 @@
+# SVE registers of exactly 256 bits. rust/xtask/src/rows.rs explains the lines.
+#
+# The rows are the shapes of a MinIO erasure set with two or more data shards, and 14x3, which the neon table has.
+# The dispatch table also takes the coefficient-bit rows of neon, and they come first. llvm-mca puts each of them
+# ahead of the SVE kernel of its shape on the Neoverse V1.
+#
+# The speed of this table is guessed; to be determined. No timing on a real Neoverse V1 supports the choice of
+# the kernels. The tests have run on an emulated one only.
+
+2x1 u1l
+3x1 u1l
+4x1 u1l
+5x1 u1l
+6x1 u1l
+7x1 u1l
+8x1 u1l
+9x1 u1l
+10x1 u1l
+11x1 u1l
+12x1 u1l
+13x1 u1l
+14x1 u1l
+15x1 u1l
+2x2 u1l
+3x2 u1l
+4x2 u1l
+5x2 u1l
+6x2 u1l
+7x2 u1l
+8x2 u1l
+9x2 u1l
+10x2 u1l
+11x2 u1l
+12x2 u1l
+13x2 u1l
+14x2 u1l
+3x3 u1l
+4x3 u1l
+5x3 u1l
+6x3 u1l
+7x3 u1l
+8x3 u1l
+9x3 u1l
+10x3 u1l
+11x3 u1l
+12x3 u1l
+13x3 u1l
+4x4 u1l
+5x4 u1l
+6x4 u1l
+7x4 u1l
+8x4 u1l
+9x4 u1l
+10x4 u1l
+11x4 u1l
+12x4 u1l
+5x5 u1l
+6x5 u1l
+7x5 u1l
+8x5 u1l
+9x5 u1l
+10x5 u1l
+11x5 u1l
+6x6 u1l
+7x6 u1l
+8x6 u1l
+9x6 u1l
+10x6 u1l
+7x7 u1l
+8x7 u1l
+9x7 u1l
+8x8 u1l
+14x3 u1l

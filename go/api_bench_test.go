@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"slices"
 	"testing"
 )
 
@@ -20,7 +21,8 @@ import (
 // one asks for. The rows that carry the _auto suffix run the same call on the goroutines that
 // [WithAutoGoroutines] gives a shard of the block. A storage server gets that count when it hands
 // the codec the shard size it expects. The two rows of a call count the same bytes, so they
-// compare with each other and with the row of the same name in the other package.
+// compare with each other and with the row of the same name in the other package. The rows that carry
+// the _conc suffix read and write the shards of a streaming call with one goroutine each.
 //
 // The file calls nothing but the exported API that the package of this repository and the upstream
 // package share. Every helper of the file carries a name that upstream does not use.
@@ -68,9 +70,12 @@ var apiRows = []apiRow{
 	{name: "encodeidx", shapes: apiShapes, run: benchmarkAPIEncodeIdx},
 	{name: "decodeidx", shapes: apiShapes, run: benchmarkAPIDecodeIdx},
 	{name: "join", shapes: apiShapes, run: benchmarkAPIJoin},
-	{name: "stream_encode", shapes: apiStreamShapes, run: benchmarkAPIStreamEncode},
-	{name: "stream_verify", shapes: apiStreamShapes, run: benchmarkAPIStreamVerify},
-	{name: "stream_reconstruct", shapes: apiStreamShapes, run: benchmarkAPIStreamReconstruct},
+	{name: "stream_encode", shapes: apiStreamShapes, run: apiStream(benchmarkAPIStreamEncode)},
+	{name: "stream_encode_conc", shapes: apiStreamShapes, run: apiStream(benchmarkAPIStreamEncode, WithConcurrentStreams(true))},
+	{name: "stream_verify", shapes: apiStreamShapes, run: apiStream(benchmarkAPIStreamVerify)},
+	{name: "stream_verify_conc", shapes: apiStreamShapes, run: apiStream(benchmarkAPIStreamVerify, WithConcurrentStreams(true))},
+	{name: "stream_reconstruct", shapes: apiStreamShapes, run: apiStream(benchmarkAPIStreamReconstruct)},
+	{name: "stream_reconstruct_conc", shapes: apiStreamShapes, run: apiStream(benchmarkAPIStreamReconstruct, WithConcurrentStreams(true))},
 	{name: "leopard8_encode", shapes: apiWideShapes, run: benchmarkAPILeopard8Encode},
 	{name: "leopard8_reconstruct", shapes: apiWideShapes, run: benchmarkAPILeopard8Reconstruct},
 	{name: "leopard16_encode", shapes: apiWideShapes, run: benchmarkAPILeopard16Encode},
@@ -90,21 +95,15 @@ func BenchmarkAPI(b *testing.B) {
 	}
 }
 
+// apiStream answers the run function of a streaming row, which times call on an encoder with opts added.
+func apiStream(call func(b *testing.B, data, parity int, opts ...Option), opts ...Option) func(b *testing.B, data, parity int) {
+	return func(b *testing.B, data, parity int) { call(b, data, parity, opts...) }
+}
+
 // apiCodec builds the codec of a row: the shape of the row on one goroutine, with the options that the
 // row adds to that.
 func apiCodec(b *testing.B, data, parity int, opts ...Option) Encoder {
 	rs, err := New(data, parity, append([]Option{WithMaxGoroutines(1)}, opts...)...)
-	if err != nil {
-		b.Fatalf("the shape %dx%d does not build: %v", data, parity, err)
-	}
-	return rs
-}
-
-// apiAutoCodec builds the codec of an _auto row: the shape of the row with the count of goroutines
-// that [WithAutoGoroutines] gives a shard of the block. That count is what a storage server gets
-// when the server hands the codec the shard size it expects.
-func apiAutoCodec(b *testing.B, data, parity int) Encoder {
-	rs, err := New(data, parity, WithAutoGoroutines(benchShardSize(data)))
 	if err != nil {
 		b.Fatalf("the shape %dx%d does not build: %v", data, parity, err)
 	}
@@ -138,7 +137,7 @@ func benchmarkAPIVerify(b *testing.B, data, parity int) {
 // benchmarkAPIVerifyAuto times Verify of a whole block on the goroutines that [WithAutoGoroutines]
 // gives a shard of the block.
 func benchmarkAPIVerifyAuto(b *testing.B, data, parity int) {
-	apiVerifyOn(b, data, parity, apiAutoCodec(b, data, parity))
+	apiVerifyOn(b, data, parity, benchAutoCodec(b, data, parity))
 }
 
 // apiVerifyOn times the Verify of rs over the whole block of the row.
@@ -194,7 +193,7 @@ func benchmarkAPIUpdate(b *testing.B, data, parity int) {
 // benchmarkAPIUpdateAuto times the same Update on the goroutines that [WithAutoGoroutines] gives a
 // shard of the block.
 func benchmarkAPIUpdateAuto(b *testing.B, data, parity int) {
-	apiUpdateOn(b, data, parity, apiAutoCodec(b, data, parity))
+	apiUpdateOn(b, data, parity, benchAutoCodec(b, data, parity))
 }
 
 // apiUpdateOn times the Update of rs over a block whose first data shard holds other bytes than the
@@ -321,9 +320,9 @@ func benchmarkAPIJoin(b *testing.B, data, parity int) {
 
 // benchmarkAPIStreamEncode times the Encode of the streaming encoder over one reader per data shard,
 // which writes the parity of the block into one buffer per parity shard.
-func benchmarkAPIStreamEncode(b *testing.B, data, parity int) {
+func benchmarkAPIStreamEncode(b *testing.B, data, parity int, opts ...Option) {
 	all := apiStreamShards(b, data, parity)
-	enc := apiStreamCodec(b, data, parity)
+	enc := apiStreamCodec(b, data, parity, opts...)
 	in, readers := apiReaders(all[:data])
 	out, buffers := apiWriters(apiIndices(parity), parity)
 	if err := enc.Encode(in, out); err != nil {
@@ -346,9 +345,9 @@ func benchmarkAPIStreamEncode(b *testing.B, data, parity int) {
 
 // benchmarkAPIStreamVerify times the Verify of the streaming encoder over one reader per shard of a
 // whole block.
-func benchmarkAPIStreamVerify(b *testing.B, data, parity int) {
+func benchmarkAPIStreamVerify(b *testing.B, data, parity int, opts ...Option) {
 	all := apiStreamShards(b, data, parity)
-	enc := apiStreamCodec(b, data, parity)
+	enc := apiStreamCodec(b, data, parity, opts...)
 	in, readers := apiReaders(all)
 	ok, err := enc.Verify(in)
 	if err != nil {
@@ -372,9 +371,9 @@ func benchmarkAPIStreamVerify(b *testing.B, data, parity int) {
 
 // benchmarkAPIStreamReconstruct times the Reconstruct of the streaming encoder over a block that lost
 // its first data shard, which reads the shards that remain and writes that one shard.
-func benchmarkAPIStreamReconstruct(b *testing.B, data, parity int) {
+func benchmarkAPIStreamReconstruct(b *testing.B, data, parity int, opts ...Option) {
 	all := apiStreamShards(b, data, parity)
-	enc := apiStreamCodec(b, data, parity)
+	enc := apiStreamCodec(b, data, parity, opts...)
 	in, readers := apiReaders(all)
 	in[apiLost[0]] = nil
 	readers[apiLost[0]] = nil
@@ -451,9 +450,10 @@ func benchmarkAPIRebuild(b *testing.B, data, parity int, opt Option, call string
 	}
 }
 
-// apiStreamCodec builds the streaming codec of a row: the shape of the row on one goroutine.
-func apiStreamCodec(b *testing.B, data, parity int) StreamEncoder {
-	enc, err := NewStream(data, parity, WithMaxGoroutines(1))
+// apiStreamCodec builds the streaming codec of a row: the shape of the row, coded on one goroutine, with
+// the options that the row adds to that.
+func apiStreamCodec(b *testing.B, data, parity int, opts ...Option) StreamEncoder {
+	enc, err := NewStream(data, parity, append([]Option{WithMaxGoroutines(1)}, opts...)...)
 	if err != nil {
 		b.Fatalf("the stream of the shape %dx%d does not build: %v", data, parity, err)
 	}
@@ -476,11 +476,7 @@ func apiStreamShards(b *testing.B, data, parity int) [][]byte {
 	for i := range all[data:] {
 		all[data+i] = make([]byte, apiStreamShard)
 	}
-	rs, err := New(data, parity, WithMaxGoroutines(1))
-	if err != nil {
-		b.Fatalf("the shape %dx%d does not build: %v", data, parity, err)
-	}
-	if err := rs.Encode(all); err != nil {
+	if err := apiCodec(b, data, parity).Encode(all); err != nil {
 		b.Fatalf("encode: %v", err)
 	}
 	return all
@@ -505,7 +501,7 @@ func apiWriters(write []int, shards int) ([]io.Writer, []*bytes.Buffer) {
 	out := make([]io.Writer, shards)
 	buffers := make([]*bytes.Buffer, shards)
 	for i := range buffers {
-		if !apiHas(write, i) {
+		if !slices.Contains(write, i) {
 			continue
 		}
 		buffers[i] = bytes.NewBuffer(make([]byte, 0, apiStreamShard))
@@ -521,16 +517,6 @@ func apiIndices(n int) []int {
 		list[i] = i
 	}
 	return list
-}
-
-// apiHas reports whether an index is one of the indices of a list.
-func apiHas(list []int, index int) bool {
-	for _, e := range list {
-		if e == index {
-			return true
-		}
-	}
-	return false
 }
 
 // apiRewind puts the reader of every shard back at the start of the bytes it reads. A reader of a shard

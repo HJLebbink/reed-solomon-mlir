@@ -3,20 +3,14 @@ package reedsolomon
 import (
 	"bytes"
 	"crypto/sha256"
-	"encoding/binary"
 	"flag"
-	"fmt"
-	"os"
-	"path/filepath"
 	"testing"
 )
 
 // This file writes the record file that the tests of the Go package of the kernels repository
 // replay: testdata/lowlevel/records.bin there. It sits under testdata, where the go command builds
-// nothing, so a run copies it into a writable copy of the reference package and runs it there:
-//
-//	cp lowlevel_records_test.go <copy>/lowlevel_records_test.go
-//	cd <copy> && go test -run TestWriteLowLevelRecords -count=1 -v . -args -lowlevel-records=<path>
+// nothing. A run copies it, go/lowlevel_shared_test.go and go/record_shared_test.go into a writable
+// copy of the reference package and runs it there. docs/testing.md gives the commands.
 //
 // The file states what the low level calls answer: the bytes GalMulSlice and GalMulSliceXor write
 // for every coefficient and every input length, what Inv returns for every element, and the
@@ -24,8 +18,8 @@ import (
 // in and filled with pseudo-random bytes, so that a record also states which bytes of out past
 // len(in) a call left alone.
 //
-// The bytes a call read do not sit in the file. lowLevelRecordFill fills in and out the same way
-// in this writer and in the replay test, so the file carries only the expected answer of a case,
+// The bytes a call read do not sit in the file. refFill fills in and out the same way in this writer
+// and in the replay test, so the file carries only the expected answer of a case,
 // and that answer as a digest: the bytes of the big inputs would make the file many times bigger
 // than it is now.
 //
@@ -66,16 +60,10 @@ import (
 var lowLevelRecordOut = flag.String("lowlevel-records", "",
 	"the path of the low level record file to write")
 
-// The magic of the file, the width of a per-case digest, the count of bytes of out past len(in),
-// and the two call kinds.
+// The width of a per-case digest and the count of bytes of out past len(in).
 const (
-	lowLevelRecordMagic   = "RSLLEAD1"
-	lowLevelRecordFine    = 3
-	lowLevelRecordTail    = 61
-	lowLevelRecordMul     = 0
-	lowLevelRecordXor     = 1
-	lowLevelRecordKinds   = 2
-	lowLevelRecordPattern = 7
+	lowLevelRecordFine = 3
+	lowLevelRecordTail = 61
 )
 
 // The coefficients and the input lengths of the cases whose answer the file holds as bytes.
@@ -104,12 +92,6 @@ func lowLevelRecordLengths() []int {
 	return append(l, 4096)
 }
 
-// lowLevelRecordOptions are the options of the second pass. They name the matrix of an encoder and
-// the goroutine count a coding call may use, which the low level calls read in no case.
-func lowLevelRecordOptions() []Option {
-	return []Option{WithMaxGoroutines(3), WithCauchyMatrix(), WithAutoGoroutines(65536)}
-}
-
 // TestWriteLowLevelRecords writes the record file named by the flag -lowlevel-records, and only
 // when that flag holds a path. The replay test of the Go package of the kernels repository reads
 // that file and must answer every case with the same bytes.
@@ -123,11 +105,11 @@ func TestWriteLowLevelRecords(t *testing.T) {
 	}
 	lengths := lowLevelRecordLengths()
 	var plain, opts LowLevel
-	opts.WithOptions(lowLevelRecordOptions()...)
+	opts.WithOptions(refOptions()...)
 
-	var b lowLevelRecordBuf
-	b.raw([]byte(lowLevelRecordMagic))
-	b.u32(lowLevelRecordKinds)
+	var b recordWriter
+	b.bytes([]byte(refMagic))
+	b.u32(refKinds)
 	b.u32(256)
 	b.u32(len(lengths))
 	for _, n := range lengths {
@@ -139,19 +121,19 @@ func TestWriteLowLevelRecords(t *testing.T) {
 	// The plain pass: the per-case digest of every answer, and the digest of the whole answers of
 	// one kind and coefficient.
 	cases := 0
-	coarse := make([][]byte, 0, lowLevelRecordKinds*256)
-	for kind := 0; kind < lowLevelRecordKinds; kind++ {
-		for c := 0; c < 256; c++ {
+	coarse := make([][]byte, 0, refKinds*256)
+	for kind := range refKinds {
+		for c := range 256 {
 			h := sha256.New()
 			for _, n := range lengths {
-				got := lowLevelRecordCase(&plain, kind, c, n)
+				got := refCase(&plain, kind, c, n, lowLevelRecordTail)
 				sum := sha256.Sum256(got)
-				b.raw(sum[:lowLevelRecordFine])
+				b.bytes(sum[:lowLevelRecordFine])
 				h.Write(got)
 				cases++
 			}
 			one := h.Sum(nil)
-			b.raw(one)
+			b.bytes(one)
 			coarse = append(coarse, one)
 		}
 	}
@@ -162,33 +144,33 @@ func TestWriteLowLevelRecords(t *testing.T) {
 	for _, c := range lowLevelRecordOptCoefs {
 		b.u32(c)
 	}
-	for kind := 0; kind < lowLevelRecordKinds; kind++ {
+	for kind := range refKinds {
 		for _, c := range lowLevelRecordOptCoefs {
 			h := sha256.New()
 			for _, n := range lengths {
-				h.Write(lowLevelRecordCase(&opts, kind, c, n))
+				h.Write(refCase(&opts, kind, c, n, lowLevelRecordTail))
 				optCases++
 			}
 			one := h.Sum(nil)
 			if want := coarse[kind*256+c]; !bytes.Equal(one, want) {
 				t.Errorf("kind %d, coefficient %d: the options changed the bytes the calls wrote", kind, c)
 			}
-			b.raw(one)
+			b.bytes(one)
 		}
 	}
 
 	// The corner cases, whose answer the file holds as bytes.
 	corners := 0
-	b.u32(len(lowLevelRecordCornerCoefs) * len(lowLevelRecordCornerLens) * lowLevelRecordKinds)
-	for kind := 0; kind < lowLevelRecordKinds; kind++ {
+	b.u32(len(lowLevelRecordCornerCoefs) * len(lowLevelRecordCornerLens) * refKinds)
+	for kind := range refKinds {
 		for _, c := range lowLevelRecordCornerCoefs {
 			for _, n := range lowLevelRecordCornerLens {
-				got := lowLevelRecordCase(&plain, kind, c, n)
+				got := refCase(&plain, kind, c, n, lowLevelRecordTail)
 				b.u32(kind)
 				b.u32(c)
 				b.u32(n)
 				b.u32(len(got))
-				b.raw(got)
+				b.bytes(got)
 				corners++
 			}
 		}
@@ -199,13 +181,13 @@ func TestWriteLowLevelRecords(t *testing.T) {
 	for e := range inv {
 		inv[e] = Inv(byte(e))
 	}
-	b.raw(inv[:])
+	b.bytes(inv[:])
 
 	// The message every short out raises.
-	b.u32(len(lowLevelRecordPanics) * lowLevelRecordKinds)
-	for kind := 0; kind < lowLevelRecordKinds; kind++ {
+	b.u32(len(lowLevelRecordPanics) * refKinds)
+	for kind := range refKinds {
 		for _, p := range lowLevelRecordPanics {
-			msg := lowLevelRecordPanic(&plain, kind, 3, p.inLen, p.outLen)
+			msg := refPanic(&plain, kind, 3, p.inLen, p.outLen)
 			if msg == "" {
 				t.Errorf("kind %d: a call of len(out)=%d and len(in)=%d did not panic",
 					kind, p.outLen, p.inLen)
@@ -215,90 +197,10 @@ func TestWriteLowLevelRecords(t *testing.T) {
 			b.u32(p.inLen)
 			b.u32(p.outLen)
 			b.u32(len(msg))
-			b.raw([]byte(msg))
+			b.bytes([]byte(msg))
 		}
 	}
 
-	path := filepath.FromSlash(*lowLevelRecordOut)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, b.b, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	t.Logf("magic %s, kinds %d, coefficients 256, input lengths %d",
-		lowLevelRecordMagic, lowLevelRecordKinds, len(lengths))
-	t.Logf("digest records %d, option records %d, byte records %d, inverse records %d, panic records %d",
-		cases, optCases, corners, len(inv), len(lowLevelRecordPanics)*lowLevelRecordKinds)
-	t.Logf("%s: %d bytes", path, len(b.b))
-	// The digest of the whole file, so that a run on a machine that keeps no copy of the file can
-	// still say what it wrote.
-	t.Logf("sha256 %x", sha256.Sum256(b.b))
-}
-
-// lowLevelRecordCase returns the bytes out holds after the call of kind with coefficient c over an
-// in of n bytes. The out of the case is longer than its in and holds pseudo-random bytes before
-// the call.
-func lowLevelRecordCase(l *LowLevel, kind, c, n int) []byte {
-	in := make([]byte, n)
-	lowLevelRecordFill(in, kind, c, n)
-	out := make([]byte, n+lowLevelRecordTail)
-	lowLevelRecordFill(out, lowLevelRecordPattern, c, n)
-	lowLevelRecordCall(l, kind, byte(c), in, out)
-	return out
-}
-
-// lowLevelRecordCall runs the low level call of kind.
-func lowLevelRecordCall(l *LowLevel, kind int, c byte, in, out []byte) {
-	if kind == lowLevelRecordMul {
-		l.GalMulSlice(c, in, out)
-		return
-	}
-	l.GalMulSliceXor(c, in, out)
-}
-
-// lowLevelRecordPanic returns the message of the panic that the call of kind raises with an in of
-// inLen bytes and an out of outLen bytes, or an empty string where the call returned.
-func lowLevelRecordPanic(l *LowLevel, kind, c, inLen, outLen int) (msg string) {
-	in := make([]byte, inLen)
-	lowLevelRecordFill(in, kind, c, inLen)
-	out := make([]byte, outLen)
-	lowLevelRecordFill(out, lowLevelRecordPattern, c, inLen)
-	defer func() {
-		if r := recover(); r != nil {
-			msg = fmt.Sprint(r)
-		}
-	}()
-	lowLevelRecordCall(l, kind, byte(c), in, out)
-	return ""
-}
-
-// lowLevelRecordFill fills dst with the pseudo-random bytes of the case named by kind, c and n,
-// one SHA-256 block per 32 bytes of dst. The writer of the record file and its replay test fill
-// the same way, which is why the file carries no input bytes.
-func lowLevelRecordFill(dst []byte, kind, c, n int) {
-	var blk [20]byte
-	binary.LittleEndian.PutUint32(blk[0:], uint32(kind))
-	binary.LittleEndian.PutUint32(blk[4:], uint32(c))
-	binary.LittleEndian.PutUint32(blk[8:], uint32(n))
-	for block := 0; len(dst) > 0; block++ {
-		binary.LittleEndian.PutUint32(blk[16:], uint32(block))
-		sum := sha256.Sum256(blk[:])
-		dst = dst[copy(dst, sum[:]):]
-	}
-}
-
-// lowLevelRecordBuf builds the record file: it appends the integers of the layout low byte first.
-type lowLevelRecordBuf struct {
-	b []byte
-}
-
-func (w *lowLevelRecordBuf) u32(v int) {
-	var t [4]byte
-	binary.LittleEndian.PutUint32(t[:], uint32(v))
-	w.b = append(w.b, t[:]...)
-}
-
-func (w *lowLevelRecordBuf) raw(p []byte) {
-	w.b = append(w.b, p...)
+	t.Logf("%d digest cases, %d cases with options, %d cases of whole bytes", cases, optCases, corners)
+	b.save(t, *lowLevelRecordOut)
 }

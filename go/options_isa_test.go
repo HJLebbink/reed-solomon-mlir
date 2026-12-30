@@ -4,7 +4,8 @@ package reedsolomon
 
 import (
 	"bytes"
-	"runtime"
+	"fmt"
+	"slices"
 	"testing"
 )
 
@@ -35,34 +36,47 @@ type isaOptionCase struct {
 	set func(enabled bool) Option
 	// off is the mask the option leaves in the config of a codec when called with false.
 	off isaMask
-	// arch names the architecture whose tables the option bears on, for the report of the test.
-	arch string
 }
 
 // isaOptionCases lists the eight instruction set options of the package.
 var isaOptionCases = []isaOptionCase{
-	{name: "WithSSE2", set: WithSSE2, off: isaSSE2, arch: "amd64"},
-	{name: "WithSSSE3", set: WithSSSE3, off: isaSSSE3, arch: "amd64"},
-	{name: "WithAVX2", set: WithAVX2, off: isaAVX2, arch: "amd64"},
-	{name: "WithAVX512", set: WithAVX512, off: isaAVX512, arch: "amd64"},
-	{name: "WithGFNI", set: WithGFNI, off: isaGFNI512, arch: "amd64"},
-	{name: "WithAVXGFNI", set: WithAVXGFNI, off: isaGFNI256, arch: "amd64"},
-	{name: "WithNEON", set: WithNEON, off: isaNEON, arch: "arm64"},
-	{name: "WithSVE", set: WithSVE, off: isaSVE, arch: "arm64"},
+	{name: "WithSSE2", set: WithSSE2, off: isaSSE2},
+	{name: "WithSSSE3", set: WithSSSE3, off: isaSSSE3},
+	{name: "WithAVX2", set: WithAVX2, off: isaAVX2},
+	{name: "WithAVX512", set: WithAVX512, off: isaAVX512},
+	{name: "WithGFNI", set: WithGFNI, off: isaGFNI512},
+	{name: "WithAVXGFNI", set: WithAVXGFNI, off: isaGFNI256},
+	{name: "WithNEON", set: WithNEON, off: isaNEON},
+	{name: "WithSVE", set: WithSVE, off: isaSVE},
 }
 
 // isaAllOff is the mask that takes every instruction set an option names away from a codec, which is
 // the state of a codec that codes with the portable kernel alone.
 const isaAllOff = isaSSE2 | isaSSSE3 | isaAVX2 | isaAVX512 | isaGFNI512 | isaGFNI256 | isaNEON | isaSVE
 
-// isaAllOffOptions hands the eight options of the package each called with false, which builds the
-// codec that codes every byte through the portable kernel on any machine.
-func isaAllOffOptions() []Option {
-	opts := make([]Option, 0, len(isaOptionCases))
+// isaOffOptions hands the options that take the instruction sets of off away, each called with false.
+func isaOffOptions(off isaMask) []Option {
+	var opts []Option
 	for _, c := range isaOptionCases {
-		opts = append(opts, c.set(false))
+		if off&c.off != 0 {
+			opts = append(opts, c.set(false))
+		}
 	}
 	return opts
+}
+
+// isaAllOffOptions hands the eight options of the package each called with false, which builds the
+// codec that codes every byte through the portable kernel on any machine.
+func isaAllOffOptions() []Option { return isaOffOptions(isaAllOff) }
+
+// isaCombos are the combinations that take more than one instruction set away: the steps that each
+// architecture walks down. An architecture ignores the options of the other one, so one list covers both.
+var isaCombos = []isaMask{
+	isaGFNI512 | isaGFNI256,
+	isaAVX512 | isaGFNI512 | isaGFNI256,
+	isaAVX512 | isaAVX2,
+	isaSSE2 | isaSSSE3,
+	isaSVE | isaNEON,
 }
 
 // isaShapes are the shapes whose kernel name the tests of this file report. The list holds the two
@@ -82,31 +96,19 @@ var isaSizes = []int{1000, 4096 + 5}
 // false takes it away.
 func TestIsaOptionsRecordTheirMask(t *testing.T) {
 	for _, c := range isaOptionCases {
-		off := config{}
-		c.set(false)(&off)
-		if off.isaOff != c.off {
-			t.Fatalf("%s(false) recorded %#04x in the config, want %#04x", c.name, off.isaOff, c.off)
-		}
-		allowed := config{}
-		c.set(true)(&allowed)
-		if allowed.isaOff != 0 {
-			t.Fatalf("%s(true) recorded %#04x in the config, want nothing", c.name, allowed.isaOff)
-		}
-		// The same option twice, in both orders, which is what two callers that hand a codec their
-		// own wish have to be able to rely on.
-		offTrue := config{}
-		c.set(false)(&offTrue)
-		c.set(true)(&offTrue)
-		if offTrue.isaOff != 0 {
-			t.Fatalf("%s(false) and then %s(true) left %#04x in the config, want nothing",
-				c.name, c.name, offTrue.isaOff)
-		}
-		trueOff := config{}
-		c.set(true)(&trueOff)
-		c.set(false)(&trueOff)
-		if trueOff.isaOff != c.off {
-			t.Fatalf("%s(true) and then %s(false) left %#04x in the config, want %#04x",
-				c.name, c.name, trueOff.isaOff, c.off)
+		for _, step := range []struct {
+			calls []bool
+			want  isaMask
+		}{
+			{[]bool{false}, c.off}, {[]bool{true}, 0}, {[]bool{false, true}, 0}, {[]bool{true, false}, c.off},
+		} {
+			var got config
+			for _, enabled := range step.calls {
+				c.set(enabled)(&got)
+			}
+			if got.isaOff != step.want {
+				t.Fatalf("%s called with %v recorded %#04x in the config, want %#04x", c.name, step.calls, got.isaOff, step.want)
+			}
 		}
 	}
 	// Every bit the options name is distinct, so eight options cannot hide one another.
@@ -118,49 +120,24 @@ func TestIsaOptionsRecordTheirMask(t *testing.T) {
 
 // TestIsaOptionsTakeTheirTablesOutOfTheChoice checks the tables that the mask of a codec leaves standing.
 // The invariant is that a table is a candidate for a codec only where the codec left every instruction set
-// of the table allowed. Every candidate that is left is a table that the CPU reported the features of. The second half is the rule that an option never makes the package run an instruction
-// the CPU lacks.
+// of the table allowed. Every candidate is a table that the CPU reported the features of, so an option
+// never makes the package run an instruction the CPU lacks.
 func TestIsaOptionsTakeTheirTablesOutOfTheChoice(t *testing.T) {
 	gf256Pinned = gf256PinAuto
 	all := gf256Tables(0)
+	for _, d := range all {
+		if !d.ready() {
+			t.Fatalf("the %s table stands, whose features the CPU does not report", d.name)
+		}
+	}
 	for _, c := range isaOptionCases {
-		standing := gf256Tables(c.off)
-		// A table that names the bit loses its candidacy, and every table that keeps it is one the
-		// CPU reported the features of.
-		for _, s := range standing {
-			if s.isa&c.off != 0 {
-				t.Fatalf("%s(false) still leaves the %s table standing, which is built with that set",
-					c.name, s.name)
-			}
-			if !s.ready() {
-				t.Fatalf("%s(false) leaves the %s table standing, whose features the CPU does not report",
-					c.name, s.name)
-			}
+		// A table built with the set loses its candidacy, and every other table keeps its place.
+		want := slices.DeleteFunc(slices.Clone(all), func(d *gf256Dispatch) bool { return d.isa&c.off != 0 })
+		if got := gf256Tables(c.off); !slices.Equal(got, want) {
+			t.Fatalf("%s(false) leaves the tables %s, want %s", c.name, gf256TableNames(got), gf256TableNames(want))
 		}
-		for i := range gf256Dispatches {
-			d := &gf256Dispatches[i]
-			if d.isa&c.off == 0 {
-				continue
-			}
-			if gf256Chosen(c.off) == d {
-				t.Fatalf("%s(false) still chooses the %s table", c.name, d.name)
-			}
-		}
-		// A table the CPU has and that the option does not name keeps its place in the list.
-		for _, s := range all {
-			if s.isa&c.off != 0 {
-				continue
-			}
-			found := false
-			for _, kept := range standing {
-				if kept == s {
-					found = true
-				}
-			}
-			if !found {
-				t.Fatalf("%s(false) dropped the %s table, which is not built with that set",
-					c.name, s.name)
-			}
+		if d := gf256Chosen(c.off); d != nil && d.isa&c.off != 0 {
+			t.Fatalf("%s(false) still chooses the %s table", c.name, d.name)
 		}
 	}
 	// No table of this architecture is built with an instruction set that no option names. Every
@@ -174,102 +151,67 @@ func TestIsaOptionsTakeTheirTablesOutOfTheChoice(t *testing.T) {
 	}
 }
 
-// TestIsaOptionsLeaveTheKernelOfTheCpu reports the kernel that New picks for every shape of isaShapes, for
-// every instruction set option set to false and to true. The test compares the bytes of an encode and of a
-// rebuild with those of the portable kernel. The invariant is that an option only moves the choice of New.
-// The bytes stay those of the portable kernel. The kernel of a codec that was told to code without every
-// instruction set is the portable kernel itself.
+// TestIsaOptionsLeaveTheKernelOfTheCpu builds a codec of every shape of isaShapes with every instruction set
+// option set to false and to true, and with the combinations of isaCombos. The invariant is that an option
+// only moves the choice of New. The bytes of an encode and of a rebuild stay those of the portable kernel.
+// An option called with true asks for the tables of the CPU back, so it leaves the kernel of a codec
+// without options. The kernel of a codec that was told to code without every instruction set is the
+// portable kernel itself.
 func TestIsaOptionsLeaveTheKernelOfTheCpu(t *testing.T) {
 	gf256Pinned = gf256PinAuto
-	portable := tableKernel{}.name()
-	t.Logf("machine %s/%s: the tables of this CPU are %s", runtime.GOOS, runtime.GOARCH,
-		gf256TableNames(0))
+	t.Logf("the tables of this CPU are %s", gf256TableNames(gf256Tables(0)))
+	var allOn []Option
+	for _, c := range isaOptionCases {
+		allOn = append(allOn, c.set(true))
+	}
 	for _, sp := range isaShapes {
 		data, parity := sp[0], sp[1]
-		// The kernel of the codec built without any option, which is the reference of the bytes below.
 		plain := codecOf(t, mustNew(t, data, parity, isaAllOffOptions()...))
-		if plain.KernelName() != portable {
+		if want := (tableKernel{}).name(); plain.KernelName() != want {
 			t.Fatalf("%dx%d built without every instruction set runs %s, want the portable kernel",
 				data, parity, plain.KernelName())
 		}
-		// The kernel of a codec built with no option at all. The enabling of an option asks for the
-		// tables of the CPU back and reaches past none of them, so it has to give this name back.
 		base := codecOf(t, mustNew(t, data, parity))
-		t.Logf("%dx%d: no option: %s; every option false: %s",
-			data, parity, base.KernelName(), plain.KernelName())
-		for _, c := range isaOptionCases {
-			for _, enabled := range []bool{false, true} {
-				concrete := codecOf(t, mustNew(t, data, parity, c.set(enabled)))
-				if enabled && concrete.KernelName() != base.KernelName() {
-					t.Fatalf("%dx%d with %s(true) runs %s, want the kernel of the CPU, which is %s",
-						data, parity, c.name, concrete.KernelName(), base.KernelName())
+		t.Logf("%dx%d runs %s", data, parity, base.KernelName())
+		isaCheckBytes(t, base, plain, data, parity)
+		for i, c := range isaOptionCases {
+			for _, opts := range [][]Option{allOn[i : i+1], allOn} {
+				if got := codecOf(t, mustNew(t, data, parity, opts...)).KernelName(); got != base.KernelName() {
+					t.Fatalf("%dx%d with %d options called with true, among them %s, runs %s, want the kernel of the CPU, which is %s",
+						data, parity, len(opts), c.name, got, base.KernelName())
 				}
-				t.Logf("%dx%d: %s(%t) [%s]: %s", data, parity, c.name, enabled, c.arch,
-					concrete.KernelName())
-				isaCheckBytes(t, concrete, plain, data, parity)
 			}
+			isaCheckBytes(t, codecOf(t, mustNew(t, data, parity, c.set(false))), plain, data, parity)
+		}
+		for _, off := range isaCombos {
+			isaCheckBytes(t, codecOf(t, mustNew(t, data, parity, isaOffOptions(off)...)), plain, data, parity)
 		}
 	}
 }
 
-// isaCheckBytes encodes one block of the shape with the codec of the test and with the codec that codes
-// through the portable kernel. The helper rebuilds the same lost shards with both. The invariant is that
-// both codecs write the same parity bytes. Both codecs also give back the same bytes for a rebuild.
+// isaCheckBytes codes one block of the shape with the codec of the test and with plain, the codec that
+// codes through the portable kernel. The invariant is that both codecs write the same parity bytes. Both
+// codecs also give back the bytes of the block for a rebuild.
 func isaCheckBytes(t *testing.T, got, plain *reedSolomon, data, parity int) {
 	t.Helper()
 	for _, size := range isaSizes {
-		rnd := &xorshift{state: 0x9E3779B97F4A7C15 ^ uint64(size*131+data*17+parity)}
-		pristine := block(data, parity, size, rnd)
-		original := cloneShards(pristine)
-		if err := got.Encode(original); err != nil {
-			t.Fatalf("%dx%d size %d: the block does not encode: %v", data, parity, size, err)
-		}
-		// The parity of the portable kernel over the same data shards is the reference of the encode.
-		want := portableParity(got, pristine)
-		for p := 0; p < parity; p++ {
-			if !bytes.Equal(original[data+p], want[p]) {
-				t.Fatalf("%dx%d size %d: %s wrote parity shard %d differing from the portable kernel at byte %d",
-					data, parity, size, got.KernelName(), p, firstDiff(original[data+p], want[p]))
+		seed := 0x9E3779B97F4A7C15 ^ uint64(size*131+data*17+parity)
+		coded := codedBlock(t, got, data, parity, size, seed)
+		want := codedBlock(t, plain, data, parity, size, seed)
+		for i := range want {
+			if !bytes.Equal(coded[i], want[i]) {
+				t.Fatalf("%dx%d size %d: %s wrote shard %d differing from the portable kernel at byte %d",
+					data, parity, size, got.KernelName(), i, firstDiff(coded[i], want[i]))
 			}
 		}
-
-		// One data shard and, where the shape can spare it, one parity shard go missing, which is a
-		// set both codecs can rebuild. truth holds the block as the codec of the test encoded it, which
-		// is what a rebuild of either codec has to give back.
+		// One data shard and, where the shape can spare it, one parity shard go missing.
 		lost := []int{0}
 		if parity >= 2 {
 			lost = append(lost, data+parity-1)
 		}
-		truth := cloneShards(original)
-		broken := make([][]byte, data+parity)
-		copy(broken, truth)
-		ref := cloneShards(pristine)
-		if err := plain.Encode(ref); err != nil {
-			t.Fatalf("%dx%d size %d: the portable codec does not encode: %v", data, parity, size, err)
-		}
-		refBroken := make([][]byte, data+parity)
-		copy(refBroken, ref)
-		for _, index := range lost {
-			broken[index] = nil
-			refBroken[index] = nil
-		}
-		if err := got.Reconstruct(broken); err != nil {
-			t.Fatalf("%dx%d size %d: reconstruct lost %v: %v", data, parity, size, lost, err)
-		}
-		if err := plain.Reconstruct(refBroken); err != nil {
-			t.Fatalf("%dx%d size %d: the portable codec cannot reconstruct lost %v: %v",
-				data, parity, size, lost, err)
-		}
-		for i, shard := range broken {
-			// The bytes the encode left are the truth of a rebuild, and the portable codec has to have
-			// rebuilt the same bytes from the same surviving shards.
-			if !bytes.Equal(shard, truth[i]) {
-				t.Fatalf("%dx%d size %d: %s rebuilt shard %d of the lost set %v differently from the block it came from, first byte %d",
-					data, parity, size, got.KernelName(), i, lost, firstDiff(shard, truth[i]))
-			}
-			if !bytes.Equal(shard, refBroken[i]) {
-				t.Fatalf("%dx%d size %d: %s rebuilt shard %d of the lost set %v differently from the portable codec, first byte %d",
-					data, parity, size, got.KernelName(), i, lost, firstDiff(shard, refBroken[i]))
+		for _, codec := range []*reedSolomon{got, plain} {
+			if why := rebuildDiffers(codec, want, lost...); why != "" {
+				t.Fatalf("%dx%d size %d: %s: %s", data, parity, size, codec.KernelName(), why)
 			}
 		}
 	}
@@ -290,7 +232,7 @@ func TestIsaOptionsApplyToLowLevelCalls(t *testing.T) {
 		for _, enabled := range []bool{false, true} {
 			var l LowLevel
 			l.WithOptions(c.set(enabled))
-			t.Logf("LowLevel: %s(%t) [%s]: %s", c.name, enabled, c.arch, l.KernelName())
+			t.Logf("LowLevel: %s(%t): %s", c.name, enabled, l.KernelName())
 			for _, coef := range []byte{0, 1, 2, 0x8d, 0xff} {
 				got := make([]byte, size)
 				want := make([]byte, size)
@@ -318,8 +260,8 @@ func TestIsaOptionsApplyToLowLevelCalls(t *testing.T) {
 	var l LowLevel
 	l.WithOptions(isaAllOffOptions()...)
 	l.WithOptions()
-	if l.KernelName() != lowLevelKernelName() {
-		t.Fatalf("a low level value with no option runs %s, want %s", l.KernelName(), lowLevelKernelName())
+	if l.KernelName() != (LowLevel{}).KernelName() {
+		t.Fatalf("a low level value with no option runs %s, want %s", l.KernelName(), (LowLevel{}).KernelName())
 	}
 }
 
@@ -327,55 +269,37 @@ func TestIsaOptionsApplyToLowLevelCalls(t *testing.T) {
 // with the choice pinned to each table the CPU serves. The test compares the bytes of an encode and of a
 // rebuild with those of the portable kernel. The invariant is that every table of this machine really
 // codes the shapes of isaShapes. The option that names the instruction sets of a table is what takes that
-// table away. One run on one machine therefore names the kernel of every table beside the option that
-// reaches for it. A table that the CPU cannot run is reported and skipped, because its kernels hold
-// instructions this machine never executes.
+// table away.
 func TestIsaOptionsNameTheKernelOfEachTable(t *testing.T) {
-	gf256Pinned = gf256PinAuto
-	defer func() { gf256Pinned = gf256PinAuto }()
-	for _, tt := range gf256TestTables() {
+	forEachGf256Table(t, func(t *testing.T, tt gf256TestTable) {
 		d := tt.d
-		if !d.ready() {
-			t.Logf("table %-9s %#04x: the CPU of this run does not have its features", d.name, d.isa)
-			continue
-		}
 		for _, sp := range isaShapes {
 			data, parity := sp[0], sp[1]
-			gf256Pinned = tt.pin
 			concrete := codecOf(t, mustNew(t, data, parity, WithMaxGoroutines(1)))
-			gf256Pinned = gf256PinAuto
 			plain := codecOf(t, mustNew(t, data, parity, isaAllOffOptions()...))
 			t.Logf("table %-9s %#04x %dx%d: %s", d.name, d.isa, data, parity, concrete.KernelName())
-			// A table stands and every instruction set of this machine is allowed, so the codec may not
-			// be handed to the portable kernel. That would mean that the pinned table refused a shape
-			// that the table is listed for.
-			if concrete.KernelName() == plain.KernelName() && len(gf256Tables(0)) > 0 {
-				t.Fatalf("%dx%d with the %s table pinned runs the portable kernel, although %d tables stand",
-					data, parity, d.name, len(gf256Tables(0)))
+			// Every instruction set of this machine is allowed, so the codec may not be handed to the
+			// portable kernel. That would mean that the pinned table refused a shape.
+			if concrete.KernelName() == plain.KernelName() {
+				t.Fatalf("%dx%d with the %s table pinned runs the portable kernel", data, parity, d.name)
 			}
 			isaCheckBytes(t, concrete, plain, data, parity)
 		}
 		// The option that names the sets of this table takes the table out of the choice again, which
 		// is the other half of the same rule.
+		gf256Pinned = gf256PinAuto
 		if got := gf256Chosen(d.isa); got == d {
 			t.Fatalf("taking the instruction sets %#04x of the %s table away leaves the table standing",
 				d.isa, d.name)
 		}
-	}
+	})
 }
 
-// gf256TableNames lists the dispatch tables that the mask off leaves standing, so that a test report
-// names the tables of the machine it runs on.
-func gf256TableNames(off isaMask) string {
-	names := ""
-	for i, d := range gf256Tables(off) {
-		if i > 0 {
-			names += ", "
-		}
-		names += d.name
+// gf256TableNames lists the names of tables, for a report and for a failure message.
+func gf256TableNames(tables []*gf256Dispatch) string {
+	var names []string
+	for _, d := range tables {
+		names = append(names, d.name)
 	}
-	if names == "" {
-		return "none"
-	}
-	return names
+	return fmt.Sprint(names)
 }

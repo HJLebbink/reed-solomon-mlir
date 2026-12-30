@@ -157,7 +157,7 @@ impl<E: Element> Leopard<E> {
         let cached = self.locators.as_ref().and_then(|cache| {
             let total = self.data_shards + self.parity_shards;
             let lost = pattern((0..total).filter(|&shard| is_lost(shard)));
-            cache.get(lost, self.rebuild_size * E::BYTES, || Some(build()))
+            cache.get(lost, |locator| locator.len() * E::BYTES, || Some(build()))
         });
         cached.unwrap_or_else(|| Arc::new(build()))
     }

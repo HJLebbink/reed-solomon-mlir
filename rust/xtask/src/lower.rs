@@ -1,1637 +1,285 @@
-//! The lower command: the machine code of the kernels of the mlir directory becomes the Go assembly of
-//! the package.
+//! The command `lower`: the MLIR of `kernels/` becomes the generated files of the Go package and of the Rust crate.
 //!
-//! Each kernel is lowered with the LLVM tools. `mlir-opt` takes the kernel from the dialects it is
-//! written in to the LLVM dialect. `mlir-translate` turns the LLVM dialect into LLVM IR. `opt`
-//! optimizes that LLVM IR with the stack frame kept above the stack pointer. `llc` writes the
-//! assembly of the target, in Intel syntax for the x86-64 targets. `llvm-mc` assembles the body of
-//! the kernel function and the constant pool that body reads. The bytes of the assembled result go
-//! into a Go assembly file as QUAD, LONG, WORD and BYTE lines. The first line of each instruction
-//! carries the instruction as a comment. Nothing is rewritten into Go assembly syntax. A listing
-//! that needs a relocation fails the run, because such a listing reaches outside its own bytes. A
-//! branch to anything that is not inside the kernel fails the run, and so does a write of a register
-//! the Go runtime keeps to itself.
-//!
-//! The kernel gets a NOSPLIT function of its own. The calling convention of the target names the
-//! registers that hold the arguments at entry. x86-64 uses the System V registers, and arm64 uses
-//! the argument registers of the Arm procedure call standard. The glue is a normal Go function. The
-//! frame of the glue holds all of the stack that the kernel and its call reach, plus at least 128
-//! more bytes. The glue loads the Go arguments into those registers and calls the kernel with the
-//! stack pointer moved, so that all of that stack sits inside the frame.
+//! `mlir-opt`, `mlir-translate`, `opt` and `llc` turn a kernel into a listing, and `llvm-mc` turns the listing into
+//! bytes. The checks of [`crate::asm`] keep out a kernel that could not run as a copy of its bytes. docs/lowering.md
+//! describes the steps.
 
 use std::collections::HashMap;
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::path::PathBuf;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use crate::asm;
-use crate::cbit::{
-    CBIT_FAMILIES, CBIT_SHAPES, CBIT_STEM, CbitSpec, MaskedHook, cbit_kernel, cbit_tables,
-    masked_hook_call,
-};
+use crate::asm::{Insn, assemble, check_aapcs, max_stack};
+use crate::cbit::cbit_kernels;
 use crate::cli::Out;
 use crate::extract::extract;
-use crate::kernels::{
-    FRAME_MARGIN, KERNEL_TARGETS, Kernel, KernelFamily, SLICE_ARG_SIZE, Target, arg_size,
-    frame_plan, glue, has_slice_entry, slice_doc, slice_frame, slice_glue, slice_key, slice_name,
-    slice_row, slice_sig, slice_table, small_file, small_tables, table_kernels,
-};
-use crate::leo::{
-    LEO_BODY_FILE, LEO_FAMILIES, LEO_MARKER, LEO_STEM, leo_forms_of, leo_kernel, leo_marked,
-};
-use crate::netfile::cbit_nets;
-use crate::rows::{go_tables, rows_file};
-use crate::rustasm;
-use crate::tools::{Llvm, passes, split_lines};
-use crate::work::WorkDir;
-use crate::xor::{XOR_BODY_FILE, XOR_FAMILIES, XOR_MARKER, XOR_STEM, xor_kernels_of, xor_marked};
+use crate::kernels::{AMD64, ARM64, Kernel, table_kernels};
+use crate::leo::leo_kernels;
+use crate::tools::{Llvm, PIPELINE};
+use crate::work::{RunDir, package_dir, repository};
+use crate::xor::xor_kernels;
+use crate::{goasm, rustasm};
 
-/// The build constraint of the generated files, the line of `galois_cpu_amd64.go`. The files of the
-/// Leopard and the binary XOR families of amd64 carry the same line, because `galois_cpu_amd64.go`
-/// carries it. That file reads the instruction sets of the architecture, and a build without the
-/// byte shuffle leaves the kernels out together with that read.
-pub(crate) const BUILD_LINE: &str = "!appengine && !noasm && !nogen && !nopshufb && gc";
+/// The command that a generated file names in its first line.
+pub(crate) const GENERATOR: &str = "xtask lower of github.com/HJLebbink/reed-solomon-mlir";
 
-/// The build constraint of the generated files of the Leopard and the binary XOR families of arm64, the
-/// line of `galois_arm64.go`, whose calls reach those kernels. A build without pshufb leaves every arm64
-/// call of the package to the Go loops, so the kernels are built with that line and no other.
-const FAMILY_BUILD_ARM64: &str = "!appengine && !noasm && !gccgo && !nopshufb";
-
-/// The build constraint of the pair of generated files of the Leopard or the binary XOR family of
-/// `goarch`. The line depends on the architecture alone, so every target of one architecture writes the
-/// pair of its family with the same line.
-fn family_build(goarch: &str) -> &'static str {
-    if goarch == "arm64" {
-        FAMILY_BUILD_ARM64
-    } else {
-        BUILD_LINE
-    }
+/// The flags of every command that runs the LLVM tools.
+#[derive(clap::Args, Default)]
+pub(crate) struct Places {
+    /// The directory of the LLVM and MLIR tools [default: the tools on PATH]
+    #[arg(long, value_name = "DIR")]
+    pub llvm: Option<PathBuf>,
+    /// The directory a run writes its files into and removes them from [default: rust/target/xtask]
+    #[arg(long, value_name = "DIR")]
+    pub work: Option<PathBuf>,
 }
 
-/// The command that writes the generated files, in the line Go's tools look for.
-const GENERATOR: &str = "xtask lower of github.com/HJLebbink/reed-solomon-mlir";
-
-/// The front of every generated file: the line that says which command wrote it, and the build
-/// constraint.
-pub(crate) fn file_head(generator: &str, build: &str) -> String {
-    format!("// Code generated by command: {generator}. DO NOT EDIT.\n\n//go:build {build}\n\n")
-}
-
-/// The front of the assembly, after `file_head`: the include of the TEXT flags.
-pub(crate) const ASM_HEAD: &str = "#include \"textflag.h\"\n";
-
-/// The front of the Go file, after `file_head`: the package line.
-pub(crate) const GO_HEAD: &str = "package reedsolomon\n";
-
-/// The two MLIR files every kernel is built from, beside the file of its target: the names the
-/// kernels share, and the body they share.
-const COMMON_FILE: &str = "common.mlir";
-const BODY_FILE: &str = "body.mlir";
-
-/// Starts the comment that names a line of the body the lower command rewrites.
-const MARKER: &str = "// gf256:";
-
-/// The module line of the package the kernels go into.
-const PACKAGE_MODULE: &str = "module github.com/klauspost/reedsolomon";
-
-/// The directory of the repository that holds the Go package the kernels go into, which is where
-/// `--out` looks when the flag names none.
-const PACKAGE_DIR: &str = "go";
-
-/// Where a command of the GF(2^8) tooling looks.
-///
-/// - `llvm`: The LLVM tools.
-/// - `mlir`: The MLIR sources.
-/// - `out`: The package the kernels go into.
-/// - `nets`: The networks of the coefficient-bit family.
-/// - `rust`: The source directory of the Rust crate.
-/// - `work`: The work directory.
-#[derive(Clone, Default)]
-pub(crate) struct Paths {
-    pub llvm: String,
-    pub mlir: String,
-    pub out: String,
-    pub nets: String,
-    pub work: String,
-    /// The source directory of the Rust crate that holds the generated kernels of the crate. An empty
-    /// name takes the directory of this repository, because this repository holds the crate that reads
-    /// those kernels. The `--out` flag moves the Go package alone.
-    pub rust: String,
-}
-
-impl Paths {
-    /// Fills in every place the flags left empty and checks that they are there. An empty `llvm` takes
-    /// the tools from `PATH`, which is how the operating system starts a program.
-    pub(crate) fn resolve(&mut self) -> Result<(), String> {
-        if !self.llvm.is_empty() && !is_dir(&self.llvm) {
-            return Err(format!("the LLVM directory {} is no directory", self.llvm));
-        }
-        default_root(&mut self.out)?;
-        if self.mlir.is_empty() {
-            self.mlir = tool_dir("mlir")?;
-        }
-        if !is_dir(&self.mlir) {
-            return Err(format!("the MLIR directory {} is no directory", self.mlir));
-        }
-        if self.nets.is_empty() {
-            // The networks belong to the tool, like the MLIR sources do. The directory may be
-            // missing altogether, which leaves every shape to the greedy pass of the
-            // coefficient-bit family.
-            self.nets = tool_dir("nets")?;
-        }
-        if self.rust.is_empty() {
-            self.rust = tool_dir(rustasm::RUST_SRC_DIR)?;
-        }
-        Ok(())
-    }
-}
-
-/// Reports whether `name` is a directory.
-fn is_dir(name: &str) -> bool {
-    Path::new(name).is_dir()
-}
-
-/// Reports whether `dir` holds the go.mod of the reedsolomon module. The carriage returns go away
-/// first, because a Windows checkout can hold CRLF.
-pub(crate) fn is_package_root(dir: &str) -> bool {
-    match fs::read_to_string(Path::new(dir).join("go.mod")) {
-        Ok(text) => text
-            .replace('\r', "")
-            .contains(&format!("{PACKAGE_MODULE}\n")),
-        Err(_) => false,
-    }
-}
-
-/// Fills an empty `out` with the `go` directory of this repository, the directory of the Go package
-/// the kernels join. The run rejects a directory whose go.mod names no reedsolomon module.
-pub(crate) fn default_root(out: &mut String) -> Result<(), String> {
-    if out.is_empty() {
-        *out = tool_dir(PACKAGE_DIR)?;
-    }
-    if !is_package_root(out) {
-        return Err(format!(
-            "{out} is no reedsolomon package: its go.mod must declare {PACKAGE_MODULE}"
-        ));
-    }
-    Ok(())
-}
-
-/// The root of this repository, the directory that holds mlir and nets. The search walks
-/// up from the working directory until it finds the directory that holds the mlir directory and the
-/// file rust/Cargo.toml.
-pub(crate) fn tool_root() -> Result<PathBuf, String> {
-    let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
-    let mut dir = PathBuf::from(&cwd);
-    loop {
-        if is_tool_root(&dir) {
-            return Ok(dir);
-        }
-        match dir.parent() {
-            Some(up) if up != dir => dir = up.to_path_buf(),
-            _ => {
-                return Err(format!(
-                    "{}: not inside the reed-solomon-mlir repository, run xtask from a directory under its root",
-                    cwd.display()
-                ));
-            }
-        }
-    }
-}
-
-/// Reports whether `dir` is the root of this repository: it holds the mlir directory and the file
-/// rust/Cargo.toml.
-fn is_tool_root(dir: &Path) -> bool {
-    dir.join("mlir").is_dir() && dir.join("rust/Cargo.toml").is_file()
-}
-
-/// The path of `name` in the root of this repository, which holds the MLIR sources, the committed
-/// networks and the table of the search. An empty name gives the root itself.
-pub(crate) fn tool_dir(name: &str) -> Result<String, String> {
-    Ok(tool_root()?.join(name).to_string_lossy().into_owned())
-}
-
-/// One run of the lowering steps: where the tools and the MLIR sources are, and the directory of the
-/// run that the steps of a kernel write to.
-pub(crate) struct Lowering {
-    llvm: Llvm,
-    mlir: PathBuf,
-    work: PathBuf,
-    /// The source file of the MLIR directory that this run has read, by name. Every kernel of a family
-    /// is built from the same handful of files, which are what every worker of the run reads again.
-    sources: Mutex<HashMap<String, Vec<u8>>>,
-}
-
-/// The generated pair of the table: the assembly of the kernels and the Go declarations of their
-/// glue, in that order.
-fn gen_files(stem: &str, goarch: &str) -> [String; 2] {
-    [format!("{stem}_{goarch}.s"), format!("{stem}_{goarch}.go")]
-}
-
-/// The pair of files this command writes for one architecture.
-fn table_files(goarch: &str) -> [String; 2] {
-    gen_files("galois_gf256", goarch)
-}
-
-/// The pair of generated files of one architecture and the buffers the kernels of every target of that
-/// architecture are appended to.
-struct GenPair {
-    files: [String; 2],
-    s: String,
-    decl: String,
-}
-
-impl GenPair {
-    /// An empty pair of the given files, holding the head of a generated file with the build constraint
-    /// `build` in each of its two buffers.
-    fn new_build(files: [String; 2], build: &str) -> Self {
-        Self {
-            files,
-            s: file_head(GENERATOR, build) + ASM_HEAD,
-            decl: file_head(GENERATOR, build) + GO_HEAD,
-        }
-    }
-}
-
-/// Returns the index of the pair named by `files`. A pair the run has not asked for yet is added,
-/// with the head of a generated file in each of its two buffers. `fresh` is true for a new pair.
-fn pair_of(pairs: &mut Vec<GenPair>, files: [String; 2]) -> (usize, bool) {
-    pair_of_build(pairs, files, BUILD_LINE)
-}
-
-/// Returns the index of the pair named by `files`, with the build constraint `build` on both of its
-/// files. A pair the run has not asked for yet is added. `fresh` is true for a new pair.
-fn pair_of_build(pairs: &mut Vec<GenPair>, files: [String; 2], build: &str) -> (usize, bool) {
-    if let Some(at) = pairs.iter().position(|p| p.files == files) {
-        return (at, false);
-    }
-    pairs.push(GenPair::new_build(files, build));
-    (pairs.len() - 1, true)
-}
-
-/// Appends the text of every part to the pair that the job of that kernel names. A family whose
-/// targets sit in the pairs of two architectures hands each kernel to the file of that kernel.
-fn append_parts(
-    pairs: &mut [GenPair],
-    jobs: &[(usize, &Kernel)],
-    parts: &[Generated],
-) -> Vec<String> {
-    let mut tails: Vec<String> = vec![String::new(); pairs.len()];
-    for ((at, _), part) in jobs.iter().zip(parts) {
-        pairs[*at].s.push_str(&part.s);
-        pairs[*at].decl.push_str(&part.decl);
-        tails[*at].push_str(&part.slice);
-    }
-    tails
-}
-
-/// Keeps the machine code of every job, which the run writes into the Rust crate too. Two tables that name
-/// one kernel keep that kernel once, under the bytes of the batch that last lowered it.
-fn keep_codes(
-    codes: &mut HashMap<String, rustasm::Machine>,
-    jobs: &[(usize, &Kernel)],
-    parts: &[Generated],
-) {
-    for ((_, k), part) in jobs.iter().zip(parts) {
-        codes.insert(
-            k.name.clone(),
-            rustasm::Machine {
-                bytes: part.code.clone(),
-                depth: part.depth,
-            },
-        );
-    }
-}
-
-/// Writes both files of every pair into `dir` and returns their names, in the order of the pairs.
-fn write_pairs(pairs: &[GenPair], dir: &Path) -> Result<Vec<String>, String> {
-    let mut names = Vec::with_capacity(pairs.len() * 2);
-    for p in pairs {
-        for (i, name) in p.files.iter().enumerate() {
-            let out = if i == 0 { &p.s } else { &p.decl };
-            fs::write(dir.join(name), out.as_bytes())
-                .map_err(|e| format!("{}: {e}", dir.join(name).display()))?;
-        }
-        names.extend(p.files.iter().cloned());
-    }
-    Ok(names)
-}
-
-/// Lowers every kernel of `built` into the pair that the index of that kernel names, and writes both
-/// files of every pair into `dir`. The return holds the names of those files and the count of
-/// kernels. The families whose kernels have no slice entry end their run with this. The run also puts the
-/// machine code of every kernel into `codes`, for the Rust crate.
-fn write_built(
-    pairs: &mut [GenPair],
-    built: &[(usize, Kernel)],
-    dir: &Path,
-    d: &Lowering,
-    codes: &mut HashMap<String, rustasm::Machine>,
-) -> Result<(Vec<String>, usize), String> {
-    let jobs: Vec<(usize, &Kernel)> = built.iter().map(|(at, k)| (*at, k)).collect();
-    let parts = d.gen_all(&jobs)?;
-    keep_codes(codes, &jobs, &parts);
-    append_parts(pairs, &jobs, &parts);
-    write_pairs(pairs, dir).map(|names| (names, built.len()))
-}
-
-/// The flags `opt` and `llc` share for the kernel.
-///
-/// - The target.
-/// - The scheduling model the CPU is timed on.
-/// - The features the kernel uses, among them the registers of the Go runtime that the register
-///   allocator must keep away from.
-/// - The flags the target names for both tools.
-///
-/// The model of a kernel takes the place of the model of its target. That setting is how the search
-/// lowers one target on several CPUs.
-fn tool_flags(k: &Kernel) -> Vec<String> {
-    let t = k.target;
-    let mut flags = vec![
-        format!("-mtriple={}", t.triple),
-        format!("-mcpu={}", k.mcpu.unwrap_or(t.mcpu)),
-        format!("-mattr={}", t.attrs.join(",")),
-    ];
-    flags.extend(t.tool.iter().map(|f| f.to_string()));
-    if t.intel {
-        flags.push("-x86-asm-syntax=intel".to_string());
-    }
-    flags
-}
-
-/// One file the lower command writes: its name and the tree whose copy the check compares it with.
-pub(crate) struct GenFile {
-    pub name: String,
-    pub package: Package,
-}
-
-/// The tree a generated file of the lower command belongs to.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Package {
-    /// The Go package of `--out`.
-    Go,
-    /// The source directory of the Rust crate that holds the machine code the crate runs.
-    Rust,
-}
-
-impl Package {
-    /// The directory of the tree that holds the files of this package.
-    fn dir(self, paths: &Paths) -> &str {
-        match self {
-            Package::Go => &paths.out,
-            Package::Rust => &paths.rust,
-        }
-    }
-
-    /// The word that names the tree of this package in a message.
-    fn noun(self) -> &'static str {
-        match self {
-            Package::Go => "package",
-            Package::Rust => "crate",
-        }
-    }
-}
-
-/// Returns one entry per name, all of the same package.
-fn into_files(names: Vec<String>, package: Package) -> Vec<GenFile> {
-    names
-        .into_iter()
-        .map(|name| GenFile { name, package })
-        .collect()
-}
-
-/// The names of the files the command wrote, for the line that says what it wrote.
-fn file_names(files: &[GenFile]) -> Vec<&str> {
-    files.iter().map(|f| f.name.as_str()).collect()
-}
-
-/// The lower command: it writes the machine code of the kernels of the table, coefficient-bit and
-/// Leopard families into the package.
+/// The command `lower`.
+#[derive(clap::Args)]
 pub(crate) struct LowerCmd {
-    pub paths: Paths,
+    /// Compare the files instead of writing them, and fail when one differs
+    #[arg(long)]
     pub check: bool,
-    pub leo: bool,
+    /// The directory of the Go package [default: go/ of this repository]
+    #[arg(long, value_name = "DIR")]
+    pub out: Option<PathBuf>,
+    #[command(flatten)]
+    pub places: Places,
 }
 
 impl LowerCmd {
     pub(crate) fn run(&self, x: &Out) -> Result<(), String> {
-        let mut paths = self.paths.clone();
-        paths.resolve()?;
-        let work = WorkDir::of(&paths.work)?;
-        if self.check {
-            return self.check_committed(x, &paths, &work);
-        }
-        let (files, count) = self.lower(
-            x,
-            &paths,
-            &work,
-            Path::new(&paths.out),
-            Path::new(&paths.rust),
-        )?;
-        x.step(&format!(
-            "wrote {}: {count} kernels",
-            file_names(&files).join(", ")
-        ));
-        if self.leo {
-            // The command writes the files of the Leopard family alone, so the files of the other
-            // families keep the bytes already on disk.
-            x.note(
-                "left alone: the galois_gf256, galois_gf256_dispatch_small, galois_gf256cbit and \
-                    galois_xor files of both architectures, and the files of the Rust crate that hold \
-                    other kernels",
-            );
-        }
-        Ok(())
-    }
-
-    /// Writes the generated files of every family the command carries: the files of the package into
-    /// `go_dir` and the generated kernels of the Rust crate into `rust_dir`. The return holds one
-    /// entry per file that the call wrote, plus the count of kernels. The table comes first, then the
-    /// coefficient-bit family, then the Leopard family, each in the order that lists its targets,
-    /// shapes and forms. With `leo` set the command writes the Leopard family alone. The steps of
-    /// every kernel write to a directory of the run that this call removes again.
-    fn lower(
-        &self,
-        x: &Out,
-        paths: &Paths,
-        work: &WorkDir,
-        go_dir: &Path,
-        rust_dir: &Path,
-    ) -> Result<(Vec<GenFile>, usize), String> {
-        for dir in [go_dir, rust_dir] {
-            fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        }
-        let steps = work.dir("lower");
-        let d = Lowering::new(
-            Llvm::new((!paths.llvm.is_empty()).then(|| PathBuf::from(&paths.llvm))),
-            PathBuf::from(&paths.mlir),
-            steps.to_path_buf(),
-        );
-        let crate_files = match self.leo {
-            true => rustasm::leo_files(),
-            false => rustasm::files()?,
-        };
-        let mut codes: HashMap<String, rustasm::Machine> = HashMap::new();
-        let mut files: Vec<GenFile> = Vec::new();
-        let mut count = 0;
-        let mut add = |(names, kernels): (Vec<String>, usize)| {
-            files.extend(into_files(names, Package::Go));
-            count += kernels;
-        };
-        if !self.leo {
-            add(self.lower_table(x, go_dir, &d, &mut codes)?);
-            add(self.lower_cbit(x, go_dir, &d, &paths.nets, &mut codes)?);
-        }
-        add(self.lower_leo(x, go_dir, &d, &mut codes)?);
-        if !self.leo {
-            add(self.lower_xor(x, go_dir, &d, &mut codes)?);
-        }
-        let names = rustasm::write(&crate_files, &codes, rust_dir)?;
-        if !self.check {
-            x.step(&format!(
-                "{} of the Rust crate: {} kernels, the deepest x86 kernel of them reaching {deepest} \
-                 bytes of stack below its entry",
-                names.join(", "),
-                rustasm::held(&crate_files),
-                deepest = rustasm::deepest_x86(&crate_files, &codes)
-            ));
-        }
-        files.extend(into_files(names, Package::Rust));
-        Ok((files, count))
-    }
-
-    /// Writes the kernels of the table into `dir`, in one pair of files per architecture. Each pair
-    /// holds the kernels of every target of that architecture. The kernel pair tables of the grid of
-    /// an architecture go into the file of that architecture. The machine code of every kernel is kept
-    /// in `codes` for the Rust crate.
-    fn lower_table(
-        &self,
-        x: &Out,
-        dir: &Path,
-        d: &Lowering,
-        codes: &mut HashMap<String, rustasm::Machine>,
-    ) -> Result<(Vec<String>, usize), String> {
-        let kernels = table_kernels();
-        // The pairs of generated files, in the order the run first asked for them, each with the head
-        // of a generated file already in its two buffers. Targets of one architecture that write the
-        // same pair put their kernels beside each other.
-        let mut pairs: Vec<GenPair> = Vec::new();
-        // The kernel of each job and the pair its text is appended to.
-        let mut jobs: Vec<(usize, &Kernel)> = Vec::new();
-        for t in KERNEL_TARGETS {
-            let (at, _) = pair_of(&mut pairs, table_files(t.goarch));
-            jobs.extend(
-                kernels
-                    .iter()
-                    .filter(|k| std::ptr::eq(k.target, *t))
-                    .map(|k| (at, k)),
-            );
-        }
-        if !self.check {
-            for (_, k) in &jobs {
-                x.step(&format!(
-                    "{} from {}: {}x{}, U={}",
-                    k.name,
-                    k.target.file,
-                    k.inputs,
-                    k.outputs,
-                    k.impl_()
+        let files = generated_files(package_dir(self.out.as_deref())?, &self.places)?;
+        let mut wrong = 0;
+        for (path, text) in &files {
+            if !self.check {
+                fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+            } else if fs::read_to_string(path).ok().as_ref() != Some(text) {
+                x.fail(&format!(
+                    "{} is not what the lowering writes",
+                    path.display()
                 ));
+                wrong += 1;
             }
         }
-        let parts = d.gen_all(&jobs)?;
-        keep_codes(codes, &jobs, &parts);
-        let tails = append_parts(&mut pairs, &jobs, &parts);
-        // The table that keys the slice entry of every kernel of the shape 1x1 on the entry point of the
-        // list entry of that kernel. The command writes a kernel of the shape and its slice entry in one
-        // run. A table therefore names every slice entry the lowering holds, and no name of a kernel is
-        // kept by hand beside the dispatch tables.
-        let mut rows: Vec<String> = vec![String::new(); pairs.len()];
-        let mut width: Vec<usize> = vec![0; pairs.len()];
-        for (at, k) in &jobs {
-            if has_slice_entry(k) {
-                width[*at] = width[*at].max(slice_key(k).len());
-            }
-        }
-        for (at, k) in &jobs {
-            if has_slice_entry(k) {
-                rows[*at].push_str(&slice_row(k, width[*at]));
-            }
-        }
-        for (at, p) in pairs.iter_mut().enumerate() {
-            if !rows[at].is_empty() {
-                p.decl.push_str(&slice_table(&rows[at]));
-            }
-            // The slice entries stand at the end of the file, so that adding one never moves the
-            // machine code of a kernel or the glue of its list entry.
-            p.s.push_str(&tails[at]);
-        }
-        let mut names = write_pairs(&pairs, dir)?;
-        // The kernel pair tables of the grid, one file per architecture, beside the kernels their entries
-        // name. Every entry of a table follows from the tables of the targets of kernels.rs.
-        let mut archs: Vec<&str> = Vec::new();
-        for t in KERNEL_TARGETS {
-            if !archs.contains(&t.goarch) {
-                archs.push(t.goarch);
-            }
-        }
-        for goarch in archs {
-            for (file, tables) in [
-                (small_file(goarch), small_tables(goarch)),
-                (rows_file(goarch), go_tables(goarch)),
-            ] {
-                let text = file_head(GENERATOR, BUILD_LINE) + GO_HEAD + &tables;
-                let path = dir.join(&file);
-                fs::write(&path, text.as_bytes())
-                    .map_err(|e| format!("{}: {e}", path.display()))?;
-                names.push(file);
-            }
-        }
-        Ok((names, jobs.len()))
-    }
-
-    /// Writes the kernels of the coefficient-bit family into `dir`, into one pair of files per
-    /// architecture beside the pair of the table. The network of a shape follows from three facts: the
-    /// matrix of the shape, the beta of its outputs and the kind of XOR of its target. Every target of
-    /// one kind and every setting of the U knob of one shape therefore share one network. A committed
-    /// network in the nets directory is the network a search found for that shape and kind, and the
-    /// shape takes it. The machine code of every kernel is kept in `codes` for the
-    /// Rust crate. A coefficient-bit row of any of the dispatch tables names a kernel of that map.
-    fn lower_cbit(
-        &self,
-        x: &Out,
-        dir: &Path,
-        d: &Lowering,
-        nets_dir: &str,
-        codes: &mut HashMap<String, rustasm::Machine>,
-    ) -> Result<(Vec<String>, usize), String> {
-        let nets = cbit_nets(nets_dir, self.check, x)?;
-        let mut pairs: Vec<GenPair> = Vec::new();
-        let mut built: Vec<(usize, Kernel)> = Vec::new();
-        for f in CBIT_FAMILIES {
-            let (at, fresh) = pair_of(&mut pairs, gen_files(CBIT_STEM, f.t.goarch));
-            if fresh {
-                // The coefficient tables of the architecture stand ahead of the declarations of the
-                // kernels that were built for them.
-                pairs[at].decl.push('\n');
-                pairs[at].decl.push_str(&cbit_tables(f.t.goarch));
-            }
-            for (i, sh) in CBIT_SHAPES.iter().enumerate() {
-                for v in sh.variants(f) {
-                    let n = nets[i][f.xor as usize]
-                        .as_ref()
-                        .expect("a shape that needs a kernel needs a network");
-                    let k = cbit_kernel(f, &CbitSpec::of(sh), v.vectors, v.tail, n, None);
-                    if !self.check {
-                        x.step(&format!(
-                            "{} from the network of {}x{}: U={}, {} {} per data vector",
-                            k.name, sh.inputs, sh.outputs, v.vectors, n.muls, f.mul_noun
-                        ));
-                    }
-                    built.push((at, k));
-                }
-            }
-        }
-        write_built(&mut pairs, &built, dir, d, codes)
-    }
-
-    /// Writes the kernels of the Leopard family into `dir`, into one pair of files per architecture
-    /// beside the pairs of the other families. The forms of a family are those of its field, and the
-    /// two NEON targets of a field write the pair of files of arm64 one after the other. The machine code
-    /// of every kernel is kept in `codes` for the Rust crate.
-    fn lower_leo(
-        &self,
-        x: &Out,
-        dir: &Path,
-        d: &Lowering,
-        codes: &mut HashMap<String, rustasm::Machine>,
-    ) -> Result<(Vec<String>, usize), String> {
-        let mut pairs: Vec<GenPair> = Vec::new();
-        let mut built: Vec<(usize, Kernel)> = Vec::new();
-        for f in LEO_FAMILIES {
-            let forms = leo_forms_of(f);
-            let (at, fresh) = pair_of_build(
-                &mut pairs,
-                gen_files(LEO_STEM, f.t.goarch),
-                family_build(f.t.goarch),
-            );
-            if fresh && !self.check {
-                x.step(&format!(
-                    "Leopard kernels of {}: {} forms, {} bytes at a time, {} and {}",
-                    f.t.name,
-                    forms.len(),
-                    f.blocks * 2 * f.t.width,
-                    f.t.file,
-                    f.hooks.join(" and ")
-                ));
-            }
-            for form in forms {
-                let k = leo_kernel(f, form);
-                if !self.check {
-                    x.step(&format!(
-                        "{} from {} and {}: {} bytes at a time",
-                        k.name,
-                        f.t.file,
-                        f.hooks.join(" and "),
-                        k.bytes()
-                    ));
-                }
-                built.push((at, k));
-            }
-        }
-        write_built(&mut pairs, &built, dir, d, codes)
-    }
-
-    /// Writes the kernels of the binary XOR family into `dir`, into one pair of files per architecture
-    /// beside the pairs of the other families. The two forms of a target and the settings of its U knob
-    /// are lowered one after the other into the pair of files of its architecture. The machine code of
-    /// every kernel is kept in `codes` for the Rust crate.
-    fn lower_xor(
-        &self,
-        x: &Out,
-        dir: &Path,
-        d: &Lowering,
-        codes: &mut HashMap<String, rustasm::Machine>,
-    ) -> Result<(Vec<String>, usize), String> {
-        let mut pairs: Vec<GenPair> = Vec::new();
-        let mut built: Vec<(usize, Kernel)> = Vec::new();
-        for f in XOR_FAMILIES {
-            let (at, fresh) = pair_of_build(
-                &mut pairs,
-                gen_files(XOR_STEM, f.t.goarch),
-                family_build(f.t.goarch),
-            );
-            if fresh && !self.check {
-                x.step(&format!(
-                    "XOR kernels of {}: 2 forms, {} and {}",
-                    f.t.name, f.t.file, XOR_BODY_FILE
-                ));
-            }
-            for k in xor_kernels_of(f) {
-                if !self.check {
-                    x.step(&format!(
-                        "{} from {} and {}: {} bytes at a time",
-                        k.name,
-                        f.t.file,
-                        XOR_BODY_FILE,
-                        k.bytes()
-                    ));
-                }
-                built.push((at, k));
-            }
-        }
-        write_built(&mut pairs, &built, dir, d, codes)
-    }
-
-    /// Lowers into a directory of the run and returns the line of the status for a run that passed. It
-    /// fails when a file of the package differs from it, naming each file that differs. The carriage
-    /// returns go away before the comparison, because a Windows checkout can hold CRLF where the tool
-    /// wrote LF.
-    fn check_committed(&self, x: &Out, paths: &Paths, work: &WorkDir) -> Result<(), String> {
-        let dir = work.dir("check");
-        let (files, _) = self.lower(x, paths, work, &dir, &dir)?;
-        let mut differing: Vec<String> = Vec::new();
-        for file in &files {
-            let got = fs::read(dir.join(&file.name)).map_err(|e| format!("{}: {e}", file.name))?;
-            let committed = Path::new(file.package.dir(paths)).join(&file.name);
-            let want = match fs::read(&committed) {
-                Ok(bs) => bs,
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                    differing.push(format!(
-                        "{} is missing from the {} it belongs to",
-                        committed.display(),
-                        file.package.noun()
-                    ));
-                    continue;
-                }
-                Err(e) => return Err(format!("{}: {e}", committed.display())),
-            };
-            if strip_cr(&got) != strip_cr(&want) {
-                differing.push(format!("{} differs from the lowering", committed.display()));
-            }
-        }
-        if !differing.is_empty() {
-            for d in &differing {
-                x.fail(d);
-            }
+        if wrong > 0 {
             return Err(format!(
-                "run xtask lower: {} of the {} generated files of {} differ from the lowering",
-                differing.len(),
-                files.len(),
-                trees(paths, &files).join(" and ")
+                "run xtask lower: {wrong} of {} files differ",
+                files.len()
             ));
         }
-        x.step(&format!(
-            "lower -check: {} generated files of {} match the lowering",
-            files.len(),
-            trees(paths, &files).join(" and ")
-        ));
+        let did = if self.check {
+            "match the lowering"
+        } else {
+            "written"
+        };
+        x.step(&format!("{} generated files {did}", files.len()));
         Ok(())
     }
 }
 
-/// The directories that the files the run wrote belong to, in the order of the files and without
-/// repeats. The message of the check names these directories.
-fn trees<'a>(paths: &'a Paths, files: &[GenFile]) -> Vec<&'a str> {
-    let mut out: Vec<&str> = Vec::new();
-    for file in files {
-        let tree = file.package.dir(paths);
-        if !out.contains(&tree) {
-            out.push(tree);
+/// Lowers every kernel and returns the path and the text of every generated file.
+fn generated_files(go: PathBuf, places: &Places) -> Result<Vec<(PathBuf, String)>, String> {
+    // One family per pair of Go files: the start of their names and the kernels.
+    let families = [
+        ("galois_gf256", table_kernels()),
+        ("galois_gf256cbit", cbit_kernels()?),
+        ("galois_leo", leo_kernels()),
+        ("galois_xor", xor_kernels()),
+    ];
+    let kernels: Vec<&Kernel> = families.iter().flat_map(|(_, ks)| ks).collect();
+    let lowering = Lowering::new(places, "lower")?;
+    let codes: Vec<Code> = par_map(&kernels, |k| lowering.lower(k))
+        .into_iter()
+        .collect::<Result<_, _>>()?;
+    let lowered: HashMap<&str, (&Kernel, &Code)> = kernels
+        .iter()
+        .zip(&codes)
+        .map(|(k, code)| (k.name.as_str(), (*k, code)))
+        .collect();
+
+    let mut go_files = Vec::new();
+    let mut rust_files = rustasm::table_files(&lowered)?;
+    for (stem, kernels) in &families {
+        let all: Vec<(&Kernel, &Code)> = kernels.iter().map(|k| lowered[k.name.as_str()]).collect();
+        for arch in [&AMD64, &ARM64] {
+            let of_arch = all.iter().filter(|(k, _)| k.target.arch.go == arch.go);
+            let of_arch: Vec<_> = of_arch.copied().collect();
+            let lead = match *stem {
+                "galois_gf256cbit" => goasm::cbit_tables(arch)?,
+                _ => String::new(),
+            };
+            go_files.extend(goasm::files(stem, arch, &of_arch, &lead)?);
+        }
+        match *stem {
+            "galois_leo" => {
+                rust_files.extend(rustasm::family_files("leo", "Leopard kernels", &all)?)
+            }
+            "galois_xor" => {
+                rust_files.extend(rustasm::family_files("xor", "binary XOR kernels", &all)?)
+            }
+            _ => {}
         }
     }
-    out
+    for arch in [&AMD64, &ARM64] {
+        go_files.extend(goasm::dispatch_files(arch));
+    }
+    let rust = repository().join("rust/reedsolomon/src");
+    let in_dir = |dir: PathBuf| move |(name, text): (String, String)| (dir.join(name), text);
+    let files = go_files.into_iter().map(in_dir(go));
+    Ok(files
+        .chain(rust_files.into_iter().map(in_dir(rust)))
+        .collect())
 }
 
-/// The generated text of one kernel: the machine code for the assembly, the declaration for the Go
-/// file, and the listing `llc` wrote. The listing holds the block loop that the search models.
-pub(crate) struct Generated {
-    pub s: String,
-    pub decl: String,
-    pub listing: String,
-    /// The whole `.text` the assembler wrote for the kernel: its code followed by the constant pool that
-    /// code reads by loads relative to the instruction pointer. The Rust crate holds these bytes as they
-    /// are. The Go assembly holds the same bytes as the lines of two `emit_bytes` calls.
-    pub code: Vec<u8>,
-    /// The deepest byte of stack the kernel reaches below the pointer it is entered with. The
-    /// comment of the generated Go kernel carries that count. `xtask lower` rejects an x86 kernel
-    /// that reaches past the guard page of a Windows stack.
+/// The machine code of a kernel.
+#[derive(Default)]
+pub(crate) struct Code {
+    /// The code and, behind it, the constant pool that the code reads relative to the instruction pointer.
+    pub bytes: Vec<u8>,
+    /// The bytes of the code alone.
+    pub len: usize,
+    pub insns: Vec<Insn>,
+    /// The deepest byte of stack that the kernel reaches below the pointer it is entered with.
     pub depth: i64,
-    /// The text of the slice entry of the kernel. The run writes that text at the end of the file of the
-    /// pair, not beside the kernel. Adding an entry there never moves the machine code of a kernel. A
-    /// kernel without a slice entry leaves the field empty.
-    pub slice: String,
+    /// What `llc` wrote.
+    pub listing: String,
+}
+
+/// The tools and the work directory of one run.
+pub(crate) struct Lowering {
+    pub llvm: Llvm,
+    work: RunDir,
 }
 
 impl Lowering {
-    /// A run of the lowering steps: the tools, the MLIR sources, and the directory of the run the
-    /// steps of one kernel write their files into.
-    pub(crate) fn new(llvm: Llvm, mlir: PathBuf, work: PathBuf) -> Self {
-        Self {
-            llvm,
-            mlir,
-            work,
-            sources: Mutex::new(HashMap::new()),
-        }
-    }
-    /// The MLIR of `k` read from the sources of this repository, for a check of the text itself that
-    /// runs no LLVM tool. The steps of `kernel_text` read no file of the directory of the run, so the
-    /// directory it is given holds nothing.
-    #[cfg(test)]
-    pub(crate) fn kernel_text_of(k: &Kernel) -> Result<Vec<u8>, String> {
-        let d = Lowering::new(
-            Llvm::new(None),
-            PathBuf::from(tool_dir("mlir")?),
-            PathBuf::new(),
-        );
-        d.kernel_text(k)
-    }
-
-    /// Lowers the kernels of the jobs on one worker per CPU. Each kernel writes to buffers of its own.
-    /// The parts come back in the order of the jobs, so the generated files do not depend on which
-    /// kernel finishes first. The error of the first job that failed is the error of the call.
-    pub(crate) fn gen_all(&self, jobs: &[(usize, &Kernel)]) -> Result<Vec<Generated>, String> {
-        let made = par_each(jobs.len(), |i| self.generate(jobs[i].1));
-        let mut parts = Vec::with_capacity(jobs.len());
-        for ((_, k), out) in jobs.iter().zip(made) {
-            parts.push(out.map_err(|e| format!("{}: {e}", k.name))?);
-        }
-        Ok(parts)
-    }
-
-    /// Appends the kernel bytes and the glue of the kernel to s, and its Go declaration to decl.
-    pub(crate) fn generate(&self, k: &Kernel) -> Result<Generated, String> {
-        let text = self.kernel_text(k)?;
-        let mut args: Vec<&str> = passes();
-        args.extend(["-", "-o", "-"]);
-        let llvm_ir = self
-            .llvm
-            .tool("mlir-opt", &args, &text)
-            .map_err(|e| format!("mlir-opt: {e}"))?;
-        check_straight_line(&llvm_ir, &k.name)?;
-        let ir = self
-            .llvm
-            .tool(
-                "mlir-translate",
-                &["--mlir-to-llvmir", "-", "-o", "-"],
-                &llvm_ir,
-            )
-            .map_err(|e| format!("mlir-translate: {e}"))?;
-        let mut args: Vec<String> = vec!["-O3".into(), "-force-attribute=noredzone".into()];
-        args.extend(tool_flags(k));
-        let opt_args: Vec<&str> = args
-            .iter()
-            .map(String::as_str)
-            .chain(["-", "-o", "-"])
-            .collect();
-        let ir = self
-            .llvm
-            .tool("opt", &opt_args, &ir)
-            .map_err(|e| format!("opt: {e}"))?;
-        let mut args: Vec<String> = vec!["-O3".into(), "-asm-verbose=false".into()];
-        args.extend(tool_flags(k));
-        args.extend(k.target.llc_flags(&k.name).iter().map(|f| f.to_string()));
-        let llc_args: Vec<&str> = args
-            .iter()
-            .map(String::as_str)
-            .chain(["-", "-o", "-"])
-            .collect();
-        let listing = self
-            .llvm
-            .tool("llc", &llc_args, &ir)
-            .map_err(|e| format!("llc: {e}"))?;
-        let listing = String::from_utf8_lossy(&listing).into_owned();
-        let body = extract(&listing, &k.name)?;
-        let stem = self.work.join(&k.name);
-        let (full, code_len) = asm::assemble_text(&self.llvm, &body, &stem, k.target)?;
-        // The whole `.text` of the kernel, which the Rust crate holds as one blob of bytes.
-        let code = full.clone();
-        if code_len > full.len() {
-            return Err(format!(
-                "the code of {} bytes is longer than the {} byte listing",
-                code_len,
-                full.len()
-            ));
-        }
-        let depth = max_stack(k.target, &body)?;
-        let obj = asm::disassemble(&self.llvm, &stem.with_extension("o"), k.target)?;
-        if k.target.arm() {
-            asm::check_aapcs(&obj)?;
-        } else {
-            asm::check_registers(&obj, asm::RESERVED_AMD64)?;
-        }
-
-        let mut s = String::new();
-        s.push_str(&format!(
-            "\n// llc wrote the machine code below for the kernel {} of {}.\n\
-             // The machine code holds {} bytes and the constant pool holds {} bytes.\n\
-             // {}\n\
-             // The kernel reaches {} bytes of stack below the stack pointer at entry.\n",
-            k.name,
-            k.target.file,
-            code_len,
-            full.len() - code_len,
-            k.target.entry,
-            depth
-        ));
-        s.push_str(&format!(
-            "TEXT ·{}Kernel(SB), NOSPLIT|NOFRAME, $0-0\n",
-            k.name
-        ));
-        // Go starts an amd64 function at a 32-byte boundary and an arm64 function at a 16-byte
-        // boundary. The kernel starts at a 64-byte boundary, as in the Rust crate, so the bytes of
-        // its loop always fall on the same cache lines. The speed of a kernel then does not depend
-        // on the kernels before it.
-        s.push_str("\tPCALIGN\t$64\n");
-        asm::emit_bytes(&mut s, &full[..code_len], &obj, k.target);
-        if full.len() > code_len {
-            s.push_str("\n// The constant pool the kernel reads by loads relative to the instruction pointer.\n");
-            asm::emit_bytes(&mut s, &full[code_len..], &[], k.target);
-        }
-
-        let (frame, spare) = frame_plan(k.target, depth);
-        s.push_str(&format!("\n// func {}\n", k.sig));
-        if spare > 0 {
-            s.push_str(&format!(
-                "// The frame holds the {depth} bytes of stack the kernel reaches below the stack\n\
-                 // pointer at entry. The glue moves the pointer up {spare} bytes before the call.\n\
-                 // The move puts all of the stack of the kernel inside the frame. The frame holds\n\
-                 // {FRAME_MARGIN} more bytes for the register save of the prologue and the alignment.\n"
-            ));
-        } else {
-            s.push_str(&format!(
-                "// The frame holds the {depth} bytes of stack the kernel reaches below the stack\n\
-                 // pointer at entry. The frame holds {FRAME_MARGIN} more bytes for the return\n\
-                 // address of the call, the register save of the prologue and the alignment.\n"
-            ));
-        }
-        s.push_str(&format!("TEXT ·{}(SB), ${frame}-{}\n", k.name, arg_size(k)));
-        s.push_str(&glue(k.target, k, spare));
-        // The text of the slice entry goes at the end of the file of the pair. Adding an entry there
-        // never moves the machine code of a kernel.
-        let mut slice = String::new();
-        if has_slice_entry(k) {
-            // The comment of the entry states the slice layout the entry rests on. That comment is the
-            // one place in the package that writes the layout down.
-            let tail = depth == 0;
-            slice.push_str(&format!(
-                "\n// The slice entry of {name} takes the two shards as plain slices.\n\
-                 // The kernel of the entry reads its two shards as lists of one entry each. One entry\n\
-                 // of such a list holds the three words of a slice header. A slice header holds the base\n\
-                 // pointer, the count and the capacity of the bytes of the shard. The header of a plain\n\
-                 // slice is such a list entry, so the entry builds no shard list. The entry hands the\n\
-                 // machine code of its kernel the address of the entry's own in argument as the input\n\
-                 // shard list. The entry hands the address of the entry's own out argument as the\n\
-                 // output shard list. No caller of the entry builds a shard list either. The entry\n\
-                 // enters its kernel at the start of the code of the kernel. The entry hands the kernel\n\
-                 // the constant zero for the start of the range.\n",
-                name = k.name
-            ));
-            if tail {
-                slice.push_str(
-                    "// The kernel reaches no stack, so the entry keeps no stack of its own. The entry\n\
-                     // reaches its kernel with a jump of its own. The kernel runs on the stack pointer\n\
-                     // that the entry was started with. The return of the kernel goes back to the caller\n\
-                     // of the entry.\n",
-                );
-            } else {
-                slice.push_str(&format!(
-                    "// The frame is the frame the plan of the kernel gives the call, which covers the\n\
-                     // {depth} bytes of stack the kernel reaches below the pointer it is entered with.\n"
-                ));
-            }
-            slice.push_str(&format!(
-                "TEXT ·{}(SB), ${frame}-{SLICE_ARG_SIZE}\n",
-                slice_name(k),
-                frame = slice_frame(depth, frame)
-            ));
-            slice.push_str(&slice_glue(k.target, k, spare, tail));
-        }
-
-        let mut decl = String::new();
-        decl.push_str(&format!("\n// {}\n", k.doc.join("\n// ")));
-        decl.push_str("//\n//go:noescape\nfunc ");
-        decl.push_str(&k.sig);
-        decl.push('\n');
-        if has_slice_entry(k) {
-            decl.push_str(&format!("\n// {}\n", slice_doc(k)));
-            decl.push_str("//\n//go:noescape\nfunc ");
-            decl.push_str(&slice_sig(k));
-            decl.push('\n');
-        }
-        Ok(Generated {
-            s,
-            decl,
-            listing,
-            code,
-            depth,
-            slice,
+    pub(crate) fn new(places: &Places, tag: &str) -> Result<Self, String> {
+        Ok(Self {
+            llvm: Llvm::new(places.llvm.clone()),
+            work: RunDir::new(places.work.as_deref(), tag)?,
         })
     }
 
-    /// The MLIR of one kernel, from three pieces.
-    ///
-    /// - The names the kernels share.
-    /// - The hooks of the target of the kernel.
-    /// - The body, with the name, the shape and the knobs of the kernel written into its marked
-    ///   lines.
-    ///
-    /// A kernel that carries a body of its own brings that text in place of the shared body. The
-    /// Leopard family reads a body and hook files of its own beside the names the kernels share and
-    /// the file of its target. Every one of those files carries the markers of that family.
-    fn kernel_text(&self, k: &Kernel) -> Result<Vec<u8>, String> {
-        let names: Vec<&str> = match &k.family {
-            KernelFamily::Table => vec![COMMON_FILE, k.target.file, BODY_FILE],
-            KernelFamily::Leo(leo) => {
-                let mut names = vec![COMMON_FILE, k.target.file, LEO_BODY_FILE];
-                names.extend_from_slice(leo.fam.hooks);
-                names
-            }
-            KernelFamily::Xor(_) => vec![COMMON_FILE, k.target.file, XOR_BODY_FILE],
-        };
-        let mut text = Vec::new();
-        for name in names {
-            if name == BODY_FILE
-                && let Some(body) = &k.body
-            {
-                text.extend(body.as_bytes());
-                continue;
-            }
-            let bs = self.source(name)?;
-            if name == BODY_FILE || !matches!(k.family, KernelFamily::Table) {
-                text.extend(
-                    substitute(&k.name, k, String::from_utf8_lossy(&bs).as_ref())?.into_bytes(),
-                );
-            } else {
-                text.extend(bs);
-            }
-        }
-        Ok(text)
+    pub(crate) fn lower(&self, k: &Kernel) -> Result<Code, String> {
+        self.steps(k).map_err(|e| format!("{}: {e}", k.name))
     }
 
-    /// The bytes of a file of the MLIR directory. The kernels of a family are all built from the same
-    /// handful of files, so a run reads each of them once, whatever worker asks for it first.
-    fn source(&self, name: &str) -> Result<Vec<u8>, String> {
-        let mut read = self.sources.lock().unwrap();
-        if let Some(bs) = read.get(name) {
-            return Ok(bs.clone());
+    fn steps(&self, k: &Kernel) -> Result<Code, String> {
+        let t = k.target;
+        let mlir = mlir_of(k)?;
+        let dialect = self
+            .llvm
+            .tool("mlir-opt", &[&PIPELINE, "-"], mlir.as_bytes())?;
+        let ir = self
+            .llvm
+            .tool("mlir-translate", &["--mlir-to-llvmir", "-"], &dialect)?;
+
+        let attrs = [t.attrs, t.arch.reserved].concat().join(",");
+        let mut flags = vec![
+            format!("-mtriple={}", t.arch.triple),
+            format!("-mcpu={}", k.model.map_or(t.mcpu, |m| m.mcpu)),
+            format!("-mattr={attrs}"),
+        ];
+        flags.extend(t.flags.iter().map(|f| f.to_string()));
+        if !t.arm() {
+            flags.push("-x86-asm-syntax=intel".into());
         }
-        let path = self.mlir.join(name);
-        let bs = fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        read.insert(name.to_string(), bs.clone());
-        Ok(bs)
+        let run = |tool: &str, own: &[&str], input: &[u8]| {
+            let shared = flags.iter().map(String::as_str);
+            let args: Vec<&str> = own
+                .iter()
+                .copied()
+                .chain(shared)
+                .chain(["-", "-o", "-"])
+                .collect();
+            self.llvm.tool(tool, &args, input)
+        };
+        let ir = run("opt", &["-O3", "-force-attribute=noredzone"], &ir)?;
+        let own = [&["-O3", "-asm-verbose=false"], t.llc_flags(&k.name)].concat();
+        let listing = run("llc", &own, &ir)?;
+
+        let listing = String::from_utf8_lossy(&listing).into_owned();
+        let body = extract(&listing, "kernel")?;
+        let (bytes, len, insns) = assemble(&self.llvm, &body, &self.work.join(&k.name), t)?;
+        if t.arm() {
+            check_aapcs(&insns)?;
+        }
+        Ok(Code {
+            bytes,
+            len,
+            insns,
+            depth: max_stack(t, &body)?,
+            listing,
+        })
     }
 }
 
-/// Runs `work` for every index below `n` on one worker per CPU and returns the answers in the order
-/// of the indices. A run therefore writes its files and prints its report the same way whatever
-/// worker finished an index first.
-pub(crate) fn par_each<T: Send>(n: usize, work: impl Fn(usize) -> T + Sync) -> Vec<T> {
-    let slots: Vec<Mutex<Option<T>>> = (0..n).map(|_| Mutex::new(None)).collect();
+/// The MLIR of a kernel: its aliases, its files and its own body.
+fn mlir_of(k: &Kernel) -> Result<String, String> {
+    let mut text = k.aliases.clone();
+    for name in ["common.mlir"].iter().chain(&k.files) {
+        let path = repository().join("kernels/mlir").join(name);
+        text += &fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    }
+    Ok(text + &k.body)
+}
+
+/// Runs `work` on every item with one thread per CPU. The answers stand in the order of the items.
+pub(crate) fn par_map<T: Sync, R: Send + Sync>(
+    items: &[T],
+    work: impl Fn(&T) -> R + Sync,
+) -> Vec<R> {
     let next = AtomicUsize::new(0);
-    let workers = std::thread::available_parallelism()
-        .map_or(1, |n| n.get())
-        .min(n.max(1));
-    let (slots_ref, next_ref) = (&slots, &next);
+    let answers: Vec<OnceLock<R>> = items.iter().map(|_| OnceLock::new()).collect();
     std::thread::scope(|scope| {
-        for _ in 0..workers {
+        for _ in 0..std::thread::available_parallelism().map_or(1, usize::from) {
             scope.spawn(|| {
                 loop {
-                    let i = next_ref.fetch_add(1, Ordering::Relaxed);
-                    if i >= n {
-                        break;
-                    }
-                    let out = work(i);
-                    *slots_ref[i].lock().unwrap_or_else(|e| e.into_inner()) = Some(out);
+                    let at = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(item) = items.get(at) else { break };
+                    let _ = answers[at].set(work(item));
                 }
             });
         }
     });
-    let mut out = Vec::with_capacity(n);
-    for slot in slots {
-        let taken = slot
-            .into_inner()
-            .unwrap_or_else(|e| e.into_inner())
-            .expect("a worker ran every index");
-        out.push(taken);
-    }
-    out
-}
-
-/// The deepest byte of the stack the code of a kernel reaches below the pointer it is entered with,
-/// followed the way the architecture of its target moves the pointer.
-fn max_stack(t: &Target, code: &str) -> Result<i64, String> {
-    if t.arm() {
-        return asm::max_stack_arm64(code);
-    }
-    asm::max_stack_amd64(code)
-}
-
-/// Removes every carriage return, which a Windows checkout puts at the end of a line.
-pub(crate) fn strip_cr(bs: &[u8]) -> Vec<u8> {
-    bs.iter().copied().filter(|b| *b != b'\r').collect()
-}
-
-/// Returns the text of the body with the name, the shape and the knobs of the kernel written into the
-/// lines whose last comment names a marker. The body is whole MLIR as it stands. A marker the command
-/// does not know fails the run, so the body cannot ask for a knob the table of kernels does not carry.
-/// A kernel of the Leopard family reads the marker and the knob table of its own family.
-pub(crate) fn substitute(name: &str, k: &Kernel, text: &str) -> Result<String, String> {
-    let prefix = match k.family {
-        KernelFamily::Table => MARKER,
-        KernelFamily::Leo(_) => LEO_MARKER,
-        KernelFamily::Xor(_) => XOR_MARKER,
-    };
-    // The carriage returns go away first. A Windows checkout ends each line of the body with a
-    // carriage return, and the name of a marker is read to the end of its line.
-    let mut lines: Vec<String> = text
-        .replace('\r', "")
-        .split('\n')
-        .map(str::to_string)
-        .collect();
-    for line in lines.iter_mut() {
-        if line.trim_start().starts_with("//") {
-            continue;
-        }
-        let Some(at) = line.find(prefix) else {
-            continue;
-        };
-        let (code, mark) = (&line[..at], &line[at + prefix.len()..]);
-        let indent: String = code
-            .chars()
-            .take_while(|c| *c == ' ' || *c == '\t')
-            .collect();
-        // The carriage return of a Windows checkout belongs to the line ending, not the marker.
-        let mark = mark.trim_end_matches([' ', '\t', '\r']);
-        if mark.is_empty() || mark.contains([' ', '\t']) {
-            return Err(format!("{name}: the marker of {line:?} names nothing"));
-        }
-        let body = code[indent.len()..].trim_end_matches([' ', '\t']);
-        let one = match k.family {
-            KernelFamily::Table => marked(name, k, body, mark)?,
-            KernelFamily::Leo(_) => leo_marked(k, body, mark)?,
-            KernelFamily::Xor(_) => xor_marked(k, body, mark)?,
-        };
-        *line = format!("{indent}{one} {prefix}{mark}");
-    }
-    Ok(lines.join("\n"))
-}
-
-/// Returns the code of a marked line of the body, without its comment, as the kernel wants it. The
-/// line keeps its own text, and only the number or the name the marker stands for goes in. The body
-/// therefore stays the one place that writes its loops and its constants.
-fn marked(name: &str, k: &Kernel, code: &str, mark: &str) -> Result<String, String> {
-    let constant = |value: i32| replace_after(code, "arith.constant ", value);
-    let count = |value: i32| replace_after(code, " to ", value);
-    match mark {
-        "name" => replace_name(code, &k.name),
-        "vec" => Ok(format!("!vec = vector<{} x i8>", k.target.width)),
-        "coef" => Ok(format!("!coef = vector<{}>", k.target.coef_shape)),
-        "acc" => Ok(format!(
-            "!acc = vector<{} x {} x {} x i8>",
-            k.outputs, k.vectors, k.target.width
-        )),
-        "data" => Ok(format!(
-            "!data = vector<{} x {} x i8>",
-            k.vectors, k.target.width
-        )),
-        "coefs" => Ok(format!(
-            "!coefs = vector<{} x {} x {}>",
-            k.inputs, k.outputs, k.target.coef_shape
-        )),
-        "cB" => constant(k.bytes()),
-        "cW" => constant(k.target.width),
-        "cO" => constant(k.outputs),
-        "cK" => constant(k.held()),
-        "forK" => count(k.held()),
-        "cX" => constant(i32::from(k.add)),
-        "forI" => count(k.inputs),
-        "forO" => count(k.outputs),
-        "forU" => count(k.vectors),
-        "blocks" => {
-            if !k.masked {
-                return Ok(code.to_string());
-            }
-            // The last data vector of a masked kernel holds only the bytes the call leaves. The loop
-            // of that vector runs over every data vector those bytes reach into, not over the whole
-            // iterations of the call.
-            Ok(masked_hook_call(
-                MaskedHook::Tailblocks,
-                "%blocks = ",
-                &["%cB"],
-                &["index"],
-                "index",
-            ))
-        }
-        "loadv" => {
-            if !k.masked {
-                return Ok(code.to_string());
-            }
-            masked_call(code, MaskedHook::Load)
-        }
-        "storev" => {
-            if !k.masked {
-                return Ok(code.to_string());
-            }
-            masked_call(code, MaskedHook::Store)
-        }
-        _ => Err(format!(
-            "{name}: the marker gf256:{mark:?} names no knob of the table"
-        )),
-    }
-}
-
-/// Returns the line that calls the masked hook of `hook` in place of the plain hook the body names.
-/// The masked access reads or writes only the bytes the call leaves. The byte count of the call goes
-/// in as one more operand. The masked hook compares that count with the offset of the access and
-/// builds the mask of the bytes that are left of it. The line has to be the call of that plain hook.
-/// A body whose access changed fails the run instead of lowering a kernel that reads the whole of a
-/// shard. The call form of the masked hooks is written in `masked_hook_call` of the coefficient-bit
-/// family.
-fn masked_call(line: &str, hook: MaskedHook) -> Result<String, String> {
-    let plain = hook
-        .plain_name()
-        .ok_or_else(|| format!("{line:?} masks no access of the body"))?;
-    let (call, rest) = line
-        .split_once(" : (")
-        .filter(|(call, _)| call.ends_with(')'))
-        .ok_or_else(|| format!("{line:?} is no call of {plain} of the body"))?;
-    let head = format!("func.call @{plain}(");
-    let at = call
-        .find(&head)
-        .ok_or_else(|| format!("{line:?} holds no call of {plain}"))?;
-    let operands = &call[at + head.len()..call.len() - 1];
-    let close = rest
-        .find(')')
-        .ok_or_else(|| format!("{line:?} holds no type list of a call of {plain}"))?;
-    let answer = rest[close..]
-        .strip_prefix(") -> ")
-        .ok_or_else(|| format!("{line:?} answers no type of a call of {plain}"))?;
-    Ok(masked_hook_call(
-        hook,
-        &call[..at],
-        &operands.split(", ").collect::<Vec<_>>(),
-        &rest[..close].split(", ").collect::<Vec<_>>(),
-        answer,
-    ))
-}
-
-/// Returns the line that defines a function with the name of that function set to `name`.
-pub(crate) fn replace_name(line: &str, name: &str) -> Result<String, String> {
-    let at = line
-        .find('@')
-        .ok_or_else(|| format!("no function name in {line:?}"))?;
-    let rest = &line[at + 1..];
-    let end = rest
-        .find(['(', ' ', '\t'])
-        .ok_or_else(|| format!("the function name of {line:?} reaches the end of the line"))?;
-    Ok(format!("{}{name}{}", &line[..at + 1], &rest[end..]))
-}
-
-/// Returns the line with the digits that follow `anchor` set to `value`. A missing anchor or a
-/// missing number is an error. A marked line whose shape changed therefore fails the run instead of
-/// writing a kernel with the wrong constant in it.
-pub(crate) fn replace_after(line: &str, anchor: &str, value: i32) -> Result<String, String> {
-    let at = line
-        .find(anchor)
-        .ok_or_else(|| format!("no {anchor:?} in {line:?}"))?;
-    let rest = &line[at + anchor.len()..];
-    let n = rest.bytes().take_while(|c| c.is_ascii_digit()).count();
-    if n == 0 {
-        return Err(format!("no digits after {anchor:?} in {line:?}"));
-    }
-    Ok(format!(
-        "{}{value}{}",
-        &line[..at + anchor.len()],
-        &rest[n..]
-    ))
-}
-
-/// The operations of the dialects the body is written in that must not survive the lowering. The pass
-/// list of `mlir-opt` unrolls the constant loops away. A call to a helper function that outlived
-/// inlining would leave the kernel reaching outside its own bytes.
-const BODY_OPS: [&str; 5] = [
-    "affine.for",
-    "affine.yield",
-    "scf.for",
-    "scf.yield",
-    "func.call",
-];
-
-/// Fails when the lowering left a loop of the body or a call to one of its helpers in the kernel. The
-/// block loop must hold straight-line code, the way the kernels written by hand do. The kernel bytes
-/// can hold no call to code outside the kernel.
-fn check_straight_line(llvm: &[u8], name: &str) -> Result<(), String> {
-    for line in split_lines(&String::from_utf8_lossy(llvm)) {
-        let mut t = line.trim();
-        if t.starts_with('%')
-            && let Some(i) = t.find("= ")
-        {
-            t = &t[i + 2..];
-        }
-        for op in BODY_OPS {
-            if !t.starts_with(op) || t.len() == op.len() {
-                continue;
-            }
-            if t[op.len()..]
-                .chars()
-                .next()
-                .is_some_and(|c| " {(".contains(c))
-            {
-                return Err(format!(
-                    "{name}: {op} survived the lowering: {}",
-                    line.trim()
-                ));
-            }
-        }
-    }
-    Ok(())
+    let answers = answers.into_iter().map(OnceLock::into_inner);
+    answers
+        .map(|a| a.expect("a thread ran every item"))
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernels::{GFNI512, Hoist, Kernel, NEON};
 
-    /// Builds a kernel of the GFNI target without going through the table, so that a test can name one
-    /// setting of the knobs.
-    fn kernel(
-        target: &'static Target,
-        inputs: i32,
-        outputs: i32,
-        vectors: i32,
-        hoist: impl Into<Hoist>,
-        add: bool,
-    ) -> Kernel {
-        let mut k = Kernel {
-            name: String::new(),
-            target,
-            inputs,
-            outputs,
-            vectors,
-            hoist: hoist.into(),
-            add,
-            masked: false,
-            doc: Vec::new(),
-            sig: String::new(),
-            body: None,
-            family: KernelFamily::Table,
-            args: None,
-            mcpu: None,
-        };
-        k.name = format!(
-            "{}_{}x{}_{}_mlir_{}",
-            target.prefix,
-            inputs,
-            outputs,
-            target.width,
-            k.impl_()
-        );
-        k.sig = format!(
-            "{}(matrix {}, in [][]byte, out [][]byte, start int, n int)",
-            k.name, target.matrix_type
-        );
-        k
-    }
-
-    /// Rewrites the marked lines of a body: the name of the function, the vector types, and the
-    /// constants of the shape and the knobs.
+    /// A file under `kernels/mlir/` that no kernel reads would go stale unseen, and a wrong name would fail only a
+    /// run with the LLVM tools.
     #[test]
-    fn substitute_writes_the_knobs_into_the_body() {
-        let k = kernel(&GFNI512, 12, 4, 2, false, false);
-        let body = "\
-func.func @mulGFNI_0x0_64_mlir_u0l() { // gf256:name
-  %cB = arith.constant 0 : index // gf256:cB
-  %cW = arith.constant 0 : index // gf256:cW
-  %cO = arith.constant 0 : index // gf256:cO
-  %cK = arith.constant 0 : index // gf256:cK
-  affine.for %hw = 0 to 0 { // gf256:forK
-  }
-  %cX = arith.constant 0 : index // gf256:cX
-  affine.for %i = 0 to 0 { // gf256:forI
-    affine.for %o = 0 to 0 { // gf256:forO
-      affine.for %u = 0 to 0 { // gf256:forU
-      }
-    }
-  }
-  // gf256:vec
-  return
-}
-";
-        let want = "\
-func.func @mulGFNI_12x4_64_mlir_u2l() { // gf256:name
-  %cB = arith.constant 128 : index // gf256:cB
-  %cW = arith.constant 64 : index // gf256:cW
-  %cO = arith.constant 4 : index // gf256:cO
-  %cK = arith.constant 0 : index // gf256:cK
-  affine.for %hw = 0 to 0 { // gf256:forK
-  }
-  %cX = arith.constant 0 : index // gf256:cX
-  affine.for %i = 0 to 12 { // gf256:forI
-    affine.for %o = 0 to 4 { // gf256:forO
-      affine.for %u = 0 to 2 { // gf256:forU
-      }
-    }
-  }
-  // gf256:vec
-  return
-}
-";
-        assert_eq!(
-            substitute(&k.name, &k, body).expect("the markers name knobs"),
-            want
-        );
-    }
-
-    /// Writes the count of the partial hold into the two lines that name it. One line holds the
-    /// constant that says which coefficients reach their use from before the block loop. The other
-    /// holds the bound of the loop that reads the coefficients the block loop holds.
-    #[test]
-    fn substitute_writes_the_count_of_the_partial_hold() {
-        let k = kernel(&NEON, 10, 2, 2, Hoist::Fit, false);
-        let body = "\
-%cK = arith.constant 0 : index // gf256:cK
-affine.for %hw = 0 to 0 { // gf256:forK
-";
-        let want = "\
-%cK = arith.constant 9 : index // gf256:cK
-affine.for %hw = 0 to 9 { // gf256:forK
-";
-        assert_eq!(
-            substitute("mulNeon_10x2_mlir_u2p", &k, body)
-                .expect("the markers name knobs of the partial hold"),
-            want
-        );
-    }
-
-    /// Leaves a comment line alone, because the body holds its own explanation there. A marker that
-    /// names no knob of the table fails the test.
-    #[test]
-    fn substitute_fails_an_unknown_marker() {
-        let k = kernel(&GFNI512, 4, 4, 1, true, false);
-        let err = substitute(&k.name, &k, "  %x = arith.constant 0 : index // gf256:cZ\n")
-            .expect_err("an unknown marker passed");
-        assert!(err.contains("names no knob"), "{err}");
-        let err = substitute(&k.name, &k, "  %x = arith.constant 0 : index // gf256:\n")
-            .expect_err("a marker that names nothing passed");
-        assert!(err.contains("names nothing"), "{err}");
-    }
-
-    /// Rewrites the call of the plain access of the target into the call of its masked hook, with the
-    /// bytes of the call as one more operand. A line that calls no such access fails the test.
-    #[test]
-    fn masked_call_adds_the_bytes_of_the_call() {
-        let line = "%v = func.call @loadv(%base, %off) : (memref<...>, index) -> !data";
-        let got = masked_call(line, MaskedHook::Load).expect("the line is a call of the hook");
-        assert_eq!(
-            got,
-            "%v = func.call @loadvm(%base, %off, %n) : (memref<...>, index, index) -> !data"
-        );
-        let line = "func.call @storev(%base, %off, %v) : (!p, index, !vec) -> ()";
-        let got = masked_call(line, MaskedHook::Store).expect("the line is a call of the hook");
-        assert_eq!(
-            got,
-            "func.call @storevm(%base, %off, %v, %n) : (!p, index, !vec, index) -> ()"
-        );
-        let err = masked_call(
-            "%v = func.call @mulv(%base) : (!p) -> !vec",
-            MaskedHook::Load,
-        )
-        .expect_err("a call of another hook passed");
-        assert!(err.contains("holds no call of loadv"), "{err}");
-        assert_eq!(
-            masked_hook_call(
-                MaskedHook::Tailblocks,
-                "%blocks = ",
-                &["%cB"],
-                &["index"],
-                "index",
-            ),
-            "%blocks = func.call @tailblocks(%n, %cB) : (index, index) -> index"
-        );
-    }
-
-    /// Fails a lowering that left a loop of the body or a call of one of its helpers in the kernel.
-    #[test]
-    fn straight_line_rejects_a_loop_of_the_body() {
-        check_straight_line(b"  %0 = arith.addi %a, %b : i32\n", "k").expect("no loop");
-        let err =
-            check_straight_line(b"  affine.for %i = 0 to 4 {\n", "k").expect_err("a loop passed");
-        assert!(err.contains("affine.for survived"), "{err}");
-        let err = check_straight_line(b"  func.call @loadv(%a) : () -> ()\n", "k")
-            .expect_err("a call of a helper passed");
-        assert!(err.contains("func.call survived"), "{err}");
-    }
-
-    /// Reads the go.mod of a directory the way the command does, carriage returns and all, and asks
-    /// that only the reedsolomon module passes as a package.
-    #[test]
-    fn package_root_reads_the_module_line() {
-        let dir = WorkDir::of_test().dir("package-root");
-        let write = |module: &str| {
-            fs::write(dir.join("go.mod"), format!("{module}\n\ngo 1.25\r\n")).expect("writable");
-        };
-        write("module github.com/klauspost/reedsolomon");
-        assert!(
-            is_package_root(&dir.to_string_lossy()),
-            "the module line of the package"
-        );
-        write("module github.com/HJLebbink/reed-solomon-mlir/rust");
-        assert!(
-            !is_package_root(&dir.to_string_lossy()),
-            "the module line of another Go module"
-        );
-        write("module example.com/other");
-        assert!(!is_package_root(&dir.to_string_lossy()), "another module");
-    }
-
-    /// Runs the whole lowering twice, each time with another `--work` directory, and asks that the
-    /// files of the second run are the bytes of the first, name for name. The steps of a kernel write
-    /// their listing, their source and their object under the work directory. A name of that directory
-    /// that reached a generated file would show up here. The run writes a pair of files per family and
-    /// architecture, beside the kernel pair table of each architecture.
-    #[test]
-    fn a_lowering_writes_the_same_bytes_into_any_work_directory() {
-        let work = WorkDir::of_test();
-        let out = work.dir("same-files");
-        fs::write(out.join("go.mod"), format!("{PACKAGE_MODULE}\n\ngo 1.25\n"))
-            .expect("the package directory of the run is writable");
-        let out = out.to_string_lossy().into_owned();
-        let x = Out::new(crate::cli::Color::Never);
-        let mut runs: Vec<Vec<(String, Vec<u8>)>> = Vec::new();
-        let mut dirs: Vec<String> = Vec::new();
-        for tag in ["same-1", "same-2"] {
-            let run = work.dir(tag);
-            let named = run.to_string_lossy().into_owned();
-            let cmd = LowerCmd {
-                paths: Paths {
-                    llvm: String::new(),
-                    mlir: String::new(),
-                    out: out.clone(),
-                    nets: String::new(),
-                    work: named.clone(),
-                    rust: run.join("rust-src").to_string_lossy().into_owned(),
-                },
-                check: false,
-                leo: false,
-            };
-            cmd.run(&x)
-                .expect("the lowering of the work directory runs");
-            dirs.push(named);
-            // The Rust crate files land under the work directory of the run. Their names are read from
-            // there, and their bytes are compared like the bytes of the Go package files.
-            let rust_src = run.join("rust-src");
-            let mut names: Vec<(String, PathBuf)> = fs::read_dir(Path::new(&out))
-                .expect("the package directory of the run is readable")
-                .filter_map(|entry| entry.ok())
-                .map(|entry| entry.file_name().to_string_lossy().into_owned())
-                .filter(|name| name.starts_with("galois_"))
-                .map(|name| (name.clone(), Path::new(&out).join(name)))
-                .collect();
-            names.extend(
-                fs::read_dir(&rust_src)
-                    .expect("the source directory of the run is readable")
-                    .filter_map(|entry| entry.ok())
-                    .map(|entry| entry.file_name().to_string_lossy().into_owned())
-                    .filter(|name| name.starts_with("neon_") || name.starts_with("x86_"))
-                    .map(|name| (name.clone(), rust_src.join(name))),
-            );
-            names.sort();
-            let files = names
-                .into_iter()
-                .map(|(name, path)| {
-                    let bytes = fs::read(path).expect("written file");
-                    (name, bytes)
-                })
-                .collect();
-            runs.push(files);
+    fn the_kernels_read_every_mlir_file() {
+        let families = [
+            table_kernels(),
+            cbit_kernels().unwrap(),
+            leo_kernels(),
+            xor_kernels(),
+        ];
+        let mut used = vec!["common.mlir"];
+        for k in families.iter().flatten() {
+            used.extend(&k.files);
+            mlir_of(k).unwrap();
         }
-        assert_eq!(runs[0].len(), 31, "the files the command writes");
-        assert_ne!(dirs[0], dirs[1], "both runs were given one work directory");
-        assert_eq!(
-            runs[0].len(),
-            runs[1].len(),
-            "the two runs wrote a different count of files"
-        );
-        for (one, two) in runs[0].iter().zip(&runs[1]) {
-            assert_eq!(one.0, two.0, "the name of a generated file");
-            assert_eq!(
-                one.1, two.1,
-                "the bytes of {} differ between the two work directories",
-                one.0
-            );
+        for entry in fs::read_dir(repository().join("kernels/mlir")).unwrap() {
+            let name = entry.unwrap().file_name().into_string().unwrap();
+            assert!(used.contains(&name.as_str()), "no kernel reads {name}");
         }
-        assert!(
-            runs[0].iter().all(|(_, bs)| !bs.is_empty()),
-            "a generated file is empty"
-        );
     }
 
-    /// Says what the add form of a kernel does with the bytes its outputs already hold, in the comment
-    /// of its declaration.
     #[test]
-    fn add_form_says_that_it_reads_its_outputs() {
-        let k = kernel(&GFNI512, 12, 1, 2, true, true);
-        assert!(k.name.ends_with("_mlir_u2h_xor"), "{}", k.name);
-        let doc = crate::kernels::doc_text(&k);
-        let unwrapped = doc.replace('\n', " ");
-        assert!(
-            unwrapped.contains("It reads an output where it writes it"),
-            "{doc:?}"
+    fn the_answers_stand_in_the_order_of_the_items() {
+        let items: Vec<usize> = (0..100).collect();
+        assert_eq!(
+            par_map(&items, |n| 2 * n),
+            items.iter().map(|n| 2 * n).collect::<Vec<_>>()
         );
-    }
-
-    /// Names the bytes a masked kernel works on and the bytes it leaves alone.
-    #[test]
-    fn masked_kernel_doc_names_the_mask() {
-        let mut k = kernel(&GFNI512, 12, 4, 2, false, false);
-        k.masked = true;
-        let doc = crate::kernels::tail_doc_text(&k);
-        let unwrapped = doc.replace('\n', " ");
-        assert!(
-            unwrapped.contains("the bytes a call leaves below one whole iteration"),
-            "{doc:?}"
-        );
-        assert!(unwrapped.contains("mask built from n"), "{doc:?}");
     }
 }

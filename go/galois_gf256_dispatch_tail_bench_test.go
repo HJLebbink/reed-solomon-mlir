@@ -23,8 +23,8 @@ const gf256RowWholeSize = 4096
 // with the given number of inputs. It is the shard of a 1 MiB block. A row covers the 131072-byte shard of
 // 8 inputs in whole iterations, so the function takes 64 bytes off a shard that divides the block evenly.
 func gf256RowTailSize(inputs int) int {
-	size := (gf256BlockSize + inputs - 1) / inputs
-	if size*inputs == gf256BlockSize {
+	size := benchShardSize(inputs)
+	if size*inputs == benchBlock {
 		size -= 64
 	}
 	return size
@@ -36,13 +36,10 @@ func gf256RowTailSize(inputs int) int {
 // both sizes. The benchmark names a row by its table and its shape, so a tree without the masked kernel
 // times the same row under the same name.
 func BenchmarkGF256RowTail(b *testing.B) {
-	for _, family := range gf256Families() {
-		b.Run(family.name, func(b *testing.B) {
-			if !family.runnable() {
-				b.Skip(family.absent)
-			}
-			defer family.pin()()
-			d := gf256DispatchOfPin(family.table)
+	for _, tt := range gf256TestTables() {
+		b.Run(tt.d.name, func(b *testing.B) {
+			tt.use(b)
+			d := tt.d
 			for _, sh := range gf256RowTailShapes {
 				inputs, outputs := sh[0], sh[1]
 				for _, size := range []int{gf256RowTailSize(inputs), gf256RowWholeSize} {
@@ -66,13 +63,10 @@ func BenchmarkGF256RowTail(b *testing.B) {
 // therefore shows how steady the machine was.
 func BenchmarkGF256CbitRowTail(b *testing.B) {
 	inputs, outputs := gf256CbitRowTailShape[0], gf256CbitRowTailShape[1]
-	for _, family := range gf256Families() {
-		b.Run(family.name, func(b *testing.B) {
-			if !family.runnable() {
-				b.Skip(family.absent)
-			}
-			defer family.pin()()
-			d := gf256DispatchOfPin(family.table)
+	for _, tt := range gf256TestTables() {
+		b.Run(tt.d.name, func(b *testing.B) {
+			tt.use(b)
+			d := tt.d
 			cbit := gf256RowOfShape(d, gf256CbitRowTailShape, true)
 			table := gf256RowOfShape(d, gf256CbitRowTailShape, false)
 			parity := gf256CbitTable(inputs, outputs)
@@ -123,11 +117,8 @@ func benchmarkGF256RowTail(b *testing.B, d *gf256Dispatch, r *gf256Row, size int
 		b.Fatal(err)
 	}
 	shards := rs.(Extensions).AllocAligned(size)
-	k := &gf256Kernel{
-		row: r, coefs: coefs, matrix: gf256Argument(d, r, rows),
-		inputs: inputs, outputs: outputs, bytes: r.bytes,
-	}
-	if name := gf256KernelName(r.kernel); name != r.name {
+	k := gf256KernelOfRow(d, r, coefs)
+	if name := gf256KernelFuncName(r.kernel); name != r.name {
 		b.Fatalf("the row %s of the %s table runs %s", r.name, d.name, name)
 	}
 	b.SetBytes(int64(size * (inputs + outputs)))

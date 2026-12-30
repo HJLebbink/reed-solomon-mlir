@@ -1,50 +1,18 @@
 package reedsolomon
 
-// The shape of the GF(2^16) Leopard codec as a caller sees the codec: the method set, the signatures,
-// and the behavior that belongs to those methods.
+// The behavior of the GF(2^16) Leopard codec as a caller sees it.
 //
 // The byte-for-byte comparison of the codec lives in leopard16_vectors_test.go, which replays the
-// record file the Go codec wrote. The checks here cover the part a record cannot show. The codec
-// answers through the method set a caller codes against. The buffers the codec hands out are the
-// buffers the codec promised. The shared buffer pool of the codec keeps concurrent callers apart.
+// record file the Go codec wrote. The checks here cover the part a record cannot show. The buffers the
+// codec hands out are the buffers the codec promised. The shared buffer pool of the codec keeps
+// concurrent callers apart.
 
 import (
 	"bytes"
 	"errors"
-	"io"
 	"sync"
 	"testing"
 	"unsafe"
-)
-
-// leoEncoder is the Encoder interface of the Go package, declared here so that this module stays
-// free of a dependency on it. A method that is missing, or that answers in another shape, fails the
-// assignment below rather than a caller.
-type leoEncoder interface {
-	Encode(shards [][]byte) error
-	EncodeIdx(dataShard []byte, idx int, parity [][]byte) error
-	Verify(shards [][]byte) (bool, error)
-	Reconstruct(shards [][]byte) error
-	ReconstructData(shards [][]byte) error
-	ReconstructSome(shards [][]byte, required []bool) error
-	Update(shards [][]byte, newDatashards [][]byte) error
-	Split(data []byte) ([][]byte, error)
-	Join(dst io.Writer, shards [][]byte, outSize int) error
-}
-
-// leoExtensions is the Extensions interface of the Go package.
-type leoExtensions interface {
-	ShardSizeMultiple() int
-	DataShards() int
-	ParityShards() int
-	TotalShards() int
-	AllocAligned(each int) [][]byte
-	DecodeIdx(dst [][]byte, expectInput []bool, input [][]byte) error
-}
-
-var (
-	_ leoEncoder    = (*leopardFF16)(nil)
-	_ leoExtensions = (*leopardFF16)(nil)
 )
 
 // leo16Codec builds a codec of a shape, or fails the test.
@@ -57,19 +25,10 @@ func leo16Codec(t *testing.T, data, parity int) *leopardFF16 {
 	return enc
 }
 
-// leo16Data returns the shard list of a shape whose data shards the generator filled and whose parity
-// shards are empty, which is the list a caller hands Encode.
+// leo16Data returns the shard list a caller hands Encode: data shards of drawn bytes, the same for every
+// call of one shape and size, and empty parity shards.
 func leo16Data(data, parity, size int) [][]byte {
-	rec := leoCall{data: data, parity: parity, fillMethod: leoMethEncode, fillSize: size}
-	shards := make([][]byte, data+parity)
-	for i := range shards[:data] {
-		shards[i] = make([]byte, size)
-		leoFill(rec, i, shards[i])
-	}
-	for i := data; i < len(shards); i++ {
-		shards[i] = make([]byte, size)
-	}
-	return shards
+	return block(data, parity, size, &xorshift{uint64(data*1000+parity) ^ uint64(size)<<32})
 }
 
 func TestLeopard16ShardSizeMultipleAndCounts(t *testing.T) {
@@ -180,7 +139,6 @@ func TestLeopard16EncodeVerifyReconstruct(t *testing.T) {
 			// The parity of the same data has to come out the same twice, which is the work buffers
 			// of the pool coming back clean.
 			again := leo16Data(data, parity, size)
-			copy(again[:data], shards[:data])
 			if err := enc.Encode(again); err != nil {
 				t.Fatalf("%dx%d size %d: second Encode: %v", data, parity, size, err)
 			}
@@ -193,24 +151,10 @@ func TestLeopard16EncodeVerifyReconstruct(t *testing.T) {
 			// Lose as many shards as there is parity for, spread over the block, and expect it back.
 			lost := make([]int, parity)
 			for i := range lost {
-				lost[i] = i * (data + parity) / parity % (data + parity)
+				lost[i] = i * (data + parity) / parity
 			}
-			broken := make([][]byte, data+parity)
-			copy(broken, shards)
-			for _, idx := range lost {
-				broken[idx] = nil
-			}
-			if err := enc.Reconstruct(broken); err != nil {
-				t.Fatalf("%dx%d size %d: Reconstruct of %v: %v", data, parity, size, lost, err)
-			}
-			for i := range broken {
-				if !bytes.Equal(shards[i], broken[i]) {
-					t.Errorf("%dx%d size %d: shard %d is not the shard it was after Reconstruct of %v", data, parity, size, i, lost)
-				}
-			}
-			ok, err = enc.Verify(broken)
-			if err != nil || !ok {
-				t.Errorf("%dx%d size %d: Verify after Reconstruct: %v %v", data, parity, size, ok, err)
+			if why := rebuildDiffers(enc, shards, lost...); why != "" {
+				t.Errorf("%dx%d size %d: %s", data, parity, size, why)
 			}
 		}
 	}
@@ -238,7 +182,6 @@ func TestLeopard16ConcurrentCallers(t *testing.T) {
 		go func(i int) {
 			defer wg.Done()
 			shards := leo16Data(data, parity, size)
-			copy(shards[:data], want[:data])
 			if err := enc.Encode(shards); err != nil {
 				errs[i] = err
 				return
@@ -274,12 +217,11 @@ func TestLeopard16SplitLayout(t *testing.T) {
 	enc := leo16Codec(t, data, parity)
 	for _, length := range []int{1, 63, 64, 1000, 4097} {
 		// The shard a caller gets holds a whole number of the 64-byte units the field works on.
-		perShard := (length + data - 1) / data
-		perShard = ((perShard + shardUnit16 - 1) / shardUnit16) * shardUnit16
+		perShard := alignUp((length+data-1)/data, shardUnit16)
 		need := perShard * (data + parity)
 		for _, spare := range []int{0, need / 2, need} {
 			buf := make([]byte, length+spare)[:length]
-			leoFill(leoCall{fillMethod: leoMethSplit, fillSize: length}, 0, buf)
+			leoFill(leoCall{fillMethod: leoMethodSplit, fillSize: length}, 0, buf)
 
 			shards, err := enc.Split(buf)
 			if err != nil {
@@ -301,33 +243,18 @@ func TestLeopard16SplitLayout(t *testing.T) {
 			if got := bytes.Join(shards[:data], nil); !bytes.Equal(got[:length], buf) {
 				t.Errorf("length %d spare %d: the data shards do not hold the buffer", length, spare)
 			}
-			for i := range shards[data:] {
-				if !leo16AllZero(shards[data+i]) {
+			for i, shard := range shards[data:] {
+				if countNonZero(shard) != 0 {
 					t.Errorf("length %d spare %d: parity shard %d is not zeroed", length, spare, i)
 				}
 			}
-			joined := &leo16Buffer{}
-			if err := enc.Join(joined, shards, length); err != nil {
+			var joined bytes.Buffer
+			if err := enc.Join(&joined, shards, length); err != nil {
 				t.Fatalf("length %d spare %d: Join: %v", length, spare, err)
 			}
-			if !bytes.Equal(buf, joined.buf.Bytes()) {
+			if !bytes.Equal(buf, joined.Bytes()) {
 				t.Errorf("length %d spare %d: Join does not write the buffer back", length, spare)
 			}
 		}
 	}
 }
-
-// leo16AllZero reports whether a shard holds nothing but zero bytes.
-func leo16AllZero(b []byte) bool {
-	for _, v := range b {
-		if v != 0 {
-			return false
-		}
-	}
-	return true
-}
-
-// leo16Buffer collects what Join writes.
-type leo16Buffer struct{ buf bytes.Buffer }
-
-func (b *leo16Buffer) Write(p []byte) (int, error) { return b.buf.Write(p) }

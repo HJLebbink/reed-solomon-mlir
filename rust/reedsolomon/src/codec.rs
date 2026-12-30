@@ -7,7 +7,8 @@ use crate::matrix::{Matrix, coding_matrix, invert, multiply_row_with_matrix};
 use crate::pool::Pool;
 use crate::shard::{Shard, fill_lost};
 use crate::{CodecKind, Error, Kernel, MAX_SHARDS, Options};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread::Builder;
 
 /// The encoder and decoder of one shape: a number of data shards and a number of parity shards.
 ///
@@ -689,7 +690,7 @@ impl MatrixCodec {
         let decode = match &self.inverses {
             Some(cache) => {
                 let key = pattern(valid.iter().copied());
-                cache.get(key, valid.len() * valid.len(), inverse)
+                cache.get(key, |rows| rows.iter().map(Vec::len).sum(), inverse)
             }
             None => inverse().map(Arc::new),
         };
@@ -753,23 +754,39 @@ impl MatrixCodec {
             kernel.code(coefs, inputs, outputs, clear);
             return;
         }
-        std::thread::scope(|scope| {
-            let mut rest_in = inputs.to_vec();
-            let mut rest_out: Vec<&mut [u8]> = outputs.iter_mut().map(|o| &mut o[..]).collect();
-            for _ in 0..(size - 1) / chunk {
-                let (part_in, behind): (Vec<_>, Vec<_>) = rest_in
-                    .into_iter()
-                    .map(|shard| shard.split_at(chunk))
-                    .unzip();
-                rest_in = behind;
-                let (mut part_out, behind): (Vec<_>, Vec<_>) = rest_out
-                    .into_iter()
-                    .map(|shard| shard.split_at_mut(chunk))
-                    .unzip();
-                rest_out = behind;
-                scope.spawn(move || kernel.code(coefs, &part_in, &mut part_out, clear));
+        let mut parts = Vec::new();
+        let mut rest_in = inputs.to_vec();
+        let mut rest_out: Vec<&mut [u8]> = outputs.iter_mut().map(|o| &mut o[..]).collect();
+        for _ in 0..(size - 1) / chunk {
+            let (part_in, behind): (Vec<_>, Vec<_>) = rest_in
+                .into_iter()
+                .map(|shard| shard.split_at(chunk))
+                .unzip();
+            rest_in = behind;
+            let (part_out, behind): (Vec<_>, Vec<_>) = rest_out
+                .into_iter()
+                .map(|shard| shard.split_at_mut(chunk))
+                .unzip();
+            rest_out = behind;
+            parts.push((part_in, part_out));
+        }
+        parts.push((rest_in, rest_out));
+        let threads = parts.len();
+        let parts = Mutex::new(parts);
+        let next = || parts.lock().unwrap_or_else(PoisonError::into_inner).pop();
+        let work = || {
+            while let Some((inputs, mut outputs)) = next() {
+                kernel.code(coefs, &inputs, &mut outputs, clear);
             }
-            kernel.code(coefs, &rest_in, &mut rest_out, clear);
+        };
+        std::thread::scope(|scope| {
+            for _ in 1..threads {
+                // The threads that run take the parts of a thread that the system refuses.
+                if Builder::new().spawn_scoped(scope, work).is_err() {
+                    break;
+                }
+            }
+            work();
         });
     }
 

@@ -3,7 +3,7 @@ package reedsolomon
 import (
 	"bytes"
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -76,27 +76,18 @@ func xorWaysOfAdding() []xorWay {
 // set this CPU runs. A kernel whose loop ends one group early shows up on both sides of the boundary
 // of its own target. The same holds for a kernel that runs one group past the length it is handed.
 func xorCheckedLengths() []int {
-	seen := make(map[int]bool)
 	var out []int
-	add := func(n int) {
-		if !seen[n] {
-			seen[n] = true
-			out = append(out, n)
-		}
-	}
 	for n := 0; n <= xorMaxChecked; n++ {
-		add(n)
+		out = append(out, n)
 	}
 	for _, set := range xorKernelSetsOfCPU {
 		for blocks := 1; blocks <= 3; blocks++ {
 			head := blocks * set.group
-			add(head + 1)
-			add(head + set.group/2)
-			add(head + set.group - 1)
+			out = append(out, head+1, head+set.group/2, head+set.group-1)
 		}
 	}
-	sort.Ints(out)
-	return out
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // xorBuffers are the buffers of one call of a check, each with its range at the offset the case names and
@@ -335,28 +326,12 @@ func TestXorCodecCarriesTheChosenSet(t *testing.T) {
 		t.Errorf("a codec of GF(2^8) of the options that took AVX2 away carries %v, expected %v",
 			nameOf(enc8.xors), nameOf(want))
 	}
-	rs, err := New(7, 3, WithAVX512(false))
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	if want := xorKernelOf(isaAVX512); rs.(*reedSolomon).xors != want {
-		t.Errorf("a codec of the options that took AVX-512 away carries %v, expected %v",
-			nameOf(rs.(*reedSolomon).xors), nameOf(want))
-	}
-	built, err := New(7, 3, WithAVX2(false))
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	if want := xorKernelOf(isaAVX2); built.(*reedSolomon).xors != want {
-		t.Errorf("a codec of the options that took AVX2 away carries %v, expected %v",
-			nameOf(built.(*reedSolomon).xors), nameOf(want))
-	}
-	plain, err := New(7, 3)
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	if want := xorKernelOf(0); plain.(*reedSolomon).xors != want {
-		t.Errorf("a codec built without options carries %v, expected %v",
-			nameOf(plain.(*reedSolomon).xors), nameOf(want))
+	for _, c := range []struct {
+		off  isaMask
+		opts []Option
+	}{{0, nil}, {isaAVX512, []Option{WithAVX512(false)}}, {isaAVX2, []Option{WithAVX2(false)}}} {
+		if got, want := codecOf(t, mustNew(t, 7, 3, c.opts...)).xors, xorKernelOf(c.off); got != want {
+			t.Errorf("a codec of the options that took %#x away carries %v, expected %v", c.off, nameOf(got), nameOf(want))
+		}
 	}
 }

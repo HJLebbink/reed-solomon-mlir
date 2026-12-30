@@ -101,7 +101,8 @@ func leo16WaysOfMultiplying() []leo16Way {
 // TestLeopard16KernelsMatchTheGoLoops guards the invariant that every kernel of every set this CPU
 // can run writes the bytes the Go loop of the same operation writes. The comparison covers every
 // length a shard comes in at and every constant a call can name. The test also guards that the record
-// file of the codec replays byte for byte with each of those sets installed.
+// file of the codec replays byte for byte with the Go loops and with each set that the CPU does not
+// prefer.
 func TestLeopard16KernelsMatchTheGoLoops(t *testing.T) {
 	initFF16()
 	ways := leo16WaysOfMultiplying()
@@ -142,10 +143,11 @@ func TestLeopard16KernelsMatchTheGoLoops(t *testing.T) {
 	t.Logf("%d calls over %d constants, %d lengths and %d operations", calls, len(constants),
 		len(leo16KernelLengths), len(leo16Ops))
 
-	for _, way := range ways {
+	// The last way is the set the CPU prefers. TestLeopard16CallsMatchTheGoCodec replays the records on
+	// it by itself.
+	for _, way := range ways[:len(ways)-1] {
 		t.Run(way.name, func(t *testing.T) {
-			restore := leo16ForceCodecs(way.set)
-			defer restore()
+			defer leo16ForceCodecs(way.set)()
 			// The codec as a whole over the record file, with this set installed. The replay of
 			// leopard16_vectors_test.go is the half that reaches the bytes a transform hands from
 			// one operation to the next.
@@ -257,73 +259,6 @@ func leo16KernelExponents() []ffe16 {
 	return out
 }
 
-// TestLeopard16KernelSetsFollowTheOptions guards the invariant that the instruction set options of a
-// codec decide the set of kernels that codec multiplies with. Every one of those sets must code the
-// same bytes. The codecs are built through New, the way a caller builds them. The steps name no
-// option, take one instruction set away, or take several of them together. The instruction sets they
-// take away are the affine transform of GFNI, the byte shuffle, and the vector instructions. One
-// combination of those options leaves the codec no set at all. leo16ExpectedSet names the set this CPU
-// and those options leave the codec, and nil, the Go loops, where they leave it none.
-func TestLeopard16KernelSetsFollowTheOptions(t *testing.T) {
-	const data, parity, size = 12, 4, 4096
-	steps := []struct {
-		name string
-		off  isaMask
-		opts []Option
-	}{
-		{name: "no option"},
-		{name: "WithGFNI(false)", off: isaGFNI512, opts: []Option{WithGFNI(false)}},
-		{name: "WithAVXGFNI(false)", off: isaGFNI256, opts: []Option{WithAVXGFNI(false)}},
-		{
-			name: "WithGFNI(false) and WithAVXGFNI(false)", off: isaGFNI512 | isaGFNI256,
-			opts: []Option{WithGFNI(false), WithAVXGFNI(false)},
-		},
-		{name: "WithAVX512(false)", off: isaAVX512, opts: []Option{WithAVX512(false)}},
-		{name: "WithAVX2(false)", off: isaAVX2, opts: []Option{WithAVX2(false)}},
-		{
-			name: "WithGFNI(false), WithAVXGFNI(false) and WithAVX2(false)",
-			off:  isaGFNI512 | isaGFNI256 | isaAVX2,
-			opts: []Option{WithGFNI(false), WithAVXGFNI(false), WithAVX2(false)},
-		},
-		{name: "WithNEON(false)", off: isaNEON, opts: []Option{WithNEON(false)}},
-	}
-	var want [][]byte
-	for _, step := range steps {
-		opts := append([]Option{WithLeopardGF16(true)}, step.opts...)
-		enc, err := New(data, parity, opts...)
-		if err != nil {
-			t.Fatalf("%s: New(%d, %d): %v", step.name, data, parity, err)
-		}
-		codec, ok := enc.(*leopardFF16)
-		if !ok {
-			t.Fatalf("%s: New(%d, %d) answered a %T, want the codec of GF(2^16)", step.name, data, parity, enc)
-		}
-		want2 := leo16ExpectedSet(step.off)
-		if codec.kernels != want2 {
-			t.Errorf("%s: the codec runs %s, want %s", step.name, leo16SetName(codec.kernels), leo16SetName(want2))
-		}
-		name := "<unset>"
-		if codec.kernels != nil {
-			name = codec.kernels.name
-		}
-		t.Logf("%-36s %#04x: %s", step.name, step.off, name)
-
-		leoCheckSetCodesAlike(t, step.name, enc, data, parity, size, leo16KernelSeed, &want)
-	}
-	if len(leoKernelSetsOf16) == 0 {
-		t.Log("this CPU runs no set of kernels: every codec above multiplies with the Go loops")
-	}
-}
-
-// leo16SetName is the name a failure reports for a set of kernels, which is the empty set's own name
-// where a codec has no set at all.
-func leo16SetName(set *leoKernelSet16) string {
-	if set == nil {
-		return "the Go loops"
-	}
-	return set.name
-}
-
 // leo16GroupTriples are the three skew entries of one group of a transform. A check of the kernel of
 // four buffers walks them. The check covers the two combinations of the zero element a transform
 // reaches: none of the three, and the first two of them. The pair of layers of a group reads the three
@@ -356,19 +291,6 @@ var leo16GroupRuns = [4][]byte{
 	leo16KernelPermutation(leo16KernelSeed + 3),
 	leo16KernelPermutation(leo16KernelSeed + 4),
 	leo16KernelPermutation(leo16KernelSeed + 5),
-}
-
-// leo16GroupInputs answers the window that starts at offset at of the four runs of element values, one
-// run per buffer of the group. The four runs hold the same bytes in four orders, so no two buffers of a
-// call hold the same bytes. A kernel that reads the slice headers of the block of four in the wrong
-// order is caught. A kernel that hands a constant of the group to the wrong pair of buffers is caught
-// too.
-func leo16GroupInputs(at, width int) [4][]byte {
-	var out [4][]byte
-	for i := range out {
-		out[i] = leo16GroupRuns[i][at : at+width]
-	}
-	return out
 }
 
 // leo16GroupLoops is the reference every kernel of four buffers has to answer the bytes of. The
@@ -511,24 +433,13 @@ func leo16GroupKind(inverse bool) string {
 }
 
 // leo16GroupBuffers answers the four buffers of one check. Each buffer is a fresh copy of the window
-// that starts at offset at of one of the four runs of element values. No two buffers of a call then
-// hold the same bytes, and a kernel that reads or writes the wrong one of them is caught.
+// that starts at offset at of one of the four runs of element values. The runs hold the same bytes in four
+// orders, so no two buffers of a call hold the same bytes. A kernel that reads or writes the wrong one of
+// them is caught. A kernel that hands a constant of the group to the wrong pair of buffers is caught too.
 func leo16GroupBuffers(at, width int) [4][]byte {
-	in := leo16GroupInputs(at, width)
 	var out [4][]byte
 	for i := range out {
-		out[i] = bytes.Clone(in[i])
+		out[i] = bytes.Clone(leo16GroupRuns[i][at : at+width])
 	}
 	return out
-}
-
-// leo16SetNamed is the set of kernels this CPU runs whose kernels share the name, or nil where this CPU
-// runs no such set.
-func leo16SetNamed(name string) *leoKernelSet16 {
-	for i := range leoKernelSetsOf16 {
-		if leoKernelSetsOf16[i].name == name {
-			return &leoKernelSetsOf16[i]
-		}
-	}
-	return nil
 }

@@ -1,0 +1,49 @@
+# AVX-512 without GFNI. rust/xtask/src/rows.rs explains the lines.
+#
+# A shape has a table row when its kernel passed two bars on an Intel Core i9-11900K, against the pairs of the
+# avx2 table that ran before it:
+#
+# - at least 2 percent faster at the shard of a 1 MiB block;
+# - at most 1 percent slower at 4096 bytes.
+#
+# A Skylake-SP or Cascade Lake core lowers its clock more on 512-bit instructions, so such a server gains less.
+#
+# The shard of a 1 MiB block of 12+4 is 87382 bytes, which leaves 86 bytes to a masked kernel. A masked kernel
+# stays while its row runs within 1 percent of the row without one, at a size with a tail and at 4096 bytes.
+
+12x4 cbit_u2 tail
+# The table kernels. The row of 12x4 codes the matrices of a rebuild.
+8x1 u2l_spr xor tail
+8x2 u4h_znver4 xor tail
+8x3 u4l_znver4 xor tail
+8x4 u4l_spr xor tail
+12x1 u2l_spr xor tail
+12x2 u2h_znver4 xor tail
+12x3 u2l_znver4 xor tail
+12x4 u2l_znver4 xor tail
+4x2 u4h_znver4 xor tail
+6x2 u2h_znver4 xor tail
+7x2 u2h_znver4 xor tail
+10x2 u2h_znver4 xor tail
+14x2 u4h_znver4 xor tail
+3x3 u1h_spr xor tail
+4x3 u4l_znver4 xor tail
+5x3 u4h_znver4 xor tail
+6x3 u4h_znver4 xor tail
+10x3 u4h_znver4 xor tail
+11x3 u4l_znver4 xor tail
+13x3 u2l_znver4 xor tail
+6x4 u4l_spr xor tail
+7x4 u4h_znver4 xor tail
+9x4 u4l_spr xor tail
+11x4 u2l_znver4 xor tail
+8x5 u4l_znver4 xor tail
+10x5 u2l_znver4 xor tail
+6x6 u2l_znver4 xor tail
+8x6 u2l_znver4 xor tail
+9x6 u2l_znver4 xor tail
+10x6 u2l_znver4 xor tail
+7x7 u2l_znver4 xor tail
+8x7 u2l_znver4 xor tail
+9x7 u2l_znver4 xor tail
+8x8 u2l_znver4 xor tail

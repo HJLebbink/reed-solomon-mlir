@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -247,14 +248,9 @@ var gf256SearchTableSizes = []int{4096, gf256SearchShard12, gf256SearchShard8, 1
 // gen kept for the shape and from the table that the machine chose by itself. The rounding never comes
 // from the code that is timed.
 func BenchmarkGF256SearchTableBase(b *testing.B) {
-	families := gf256Families()
-	for _, f := range families {
-		b.Run(f.name, func(b *testing.B) {
-			if !f.runnable() {
-				b.Skip(f.absent)
-			}
-			gf256Pinned = f.table
-			defer func() { gf256Pinned = gf256PinAuto }()
+	for _, tt := range gf256TestTables() {
+		b.Run(tt.d.name, func(b *testing.B) {
+			tt.use(b)
 			for _, sh := range searchShapes {
 				b.Run(sh.name, func(b *testing.B) {
 					block := gf256SearchBlock(b, sh, gf256SearchBaseOf(b, sh))
@@ -262,8 +258,8 @@ func BenchmarkGF256SearchTableBase(b *testing.B) {
 					code := base.kernel.code
 					coefs := base.coefs
 					cbit := false
-					if k, ok := base.kernel.(*gf256Kernel); ok && k.row != nil {
-						cbit = k.row.cbit
+					if k, ok := base.kernel.(*gf256Kernel); ok {
+						cbit = strings.Contains(k.name(), "_cbit")
 					}
 					gf256SearchBenchSizes(b, sh, block, "row", func(in, out [][]byte, n int) {
 						code(coefs, in, out, 0, n, true)
@@ -452,8 +448,7 @@ func gf256SearchRandomRows(rnd *xorshift, sh gf256SearchShape) (rows matrix, coe
 // coefficient. The rows are the parity rows the call codes with.
 func gf256SearchArgument(sh gf256SearchShape, v *gf256SearchVariant, rows matrix) []gf256Matrix {
 	d := &gf256Dispatch{nibble: v.nibble}
-	r := &gf256Row{inputs: sh.inputs, outputs: sh.outputs}
-	return gf256Argument(d, r, rows)
+	return gf256Argument(d, slices.Concat(rows...), sh.inputs, 0, sh.inputs, 0, sh.outputs)
 }
 
 // gf256SearchCallOf returns the call of one variant of a shape over a range of the shards the call is

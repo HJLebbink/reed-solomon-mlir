@@ -7,12 +7,12 @@ checks, the record files that the tests replay, and how to write a record file a
 
 Run these commands from `rust/`:
 
-| Command                               | What it checks                                                                                                              |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `cargo xtask test --out ../go`        | gofmt, go vet, the short tests of the Go package, the same tests under the tags `noasm` and `nopshufb`, and `lower --check` |
-| `cargo xtask test --out ../go --full` | the same, with the whole test suite                                                                                         |
-| `cargo xtask test`                    | `cargo fmt --check`, `cargo clippy` and `cargo test` of the Rust workspace                                                  |
-| `cargo xtask lower --check`           | that the generated files in `go/` and the crate match the MLIR sources                                                      |
+| Command                               | What it checks                                                                                              |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `cargo xtask test --out ../go`        | gofmt, go vet, the short tests of the Go package, the same tests under the tag `noasm`, and `lower --check` |
+| `cargo xtask test --out ../go --full` | the same, with the whole test suite                                                                         |
+| `cargo xtask test`                    | `cargo fmt --check`, `cargo clippy` and `cargo test` of the Rust workspace                                  |
+| `cargo xtask lower --check`           | that the generated files in `go/` and the crate match the MLIR sources                                      |
 
 `cargo xtask test` stops at the first check that fails. The tests of `go/` check the package in
 three ways:
@@ -35,10 +35,10 @@ The paths below are relative to `go/testdata/`. Each file sits beside the writer
 | `rs_options.bin`        | the same calls under the matrix, goroutine and split options of `New` | `rs_options_writer_test.go`   | `rs_options_shared_test.go`   | `-rs-options`       |
 | `rs_stream.bin`         | the stream encoder                                                    | `rs_stream_writer_test.go`    | `rs_stream_shared_test.go`    | `-rs-stream`        |
 | `minio_shapes.bin`      | encode and rebuild of the 64 MinIO shapes                             | `minio_shapes_writer_test.go` | `minio_shapes_shared_test.go` | `-minio-shapes`     |
-| `lowlevel/records.bin`  | `GalMulSlice`, `GalMulSliceXor` and `Inv`                             | `lowlevel_records_test.go`    | none                          | `-lowlevel-records` |
+| `lowlevel/records.bin`  | `GalMulSlice`, `GalMulSliceXor` and `Inv`                             | `lowlevel_records_test.go`    | `lowlevel_shared_test.go`     | `-lowlevel-records` |
 | `leopard_api.bin`       | the API of the two Leopard codecs                                     | `leopard_api_writer_test.go`  | `leopard_api_shared_test.go`  | `-leopard-api`      |
-| `leopard16/vectors.bin` | the Leopard codec of GF(2^16)                                         | `writer_test.go`              | none                          | `-leo16-vectors`    |
-| `leopard8/records.bin`  | the Leopard codec of GF(2^8)                                          | `leopard8_vectors_test.go`    | none                          | `-leopard8-vectors` |
+| `leopard16/vectors.bin` | the Leopard codec of GF(2^16)                                         | `writer_test.go`              | `leopard16_shared_test.go`    | `-leo16-vectors`    |
+| `leopard8/records.bin`  | the Leopard codec of GF(2^8)                                          | `leopard8_vectors_test.go`    | `leopard8_shared_test.go`     | `-leopard8-vectors` |
 
 The tests that replay them:
 
@@ -56,19 +56,21 @@ The tests that replay them:
 ## Write a record file again
 
 Every writer is a Go test of the upstream package. It runs inside a writable copy of upstream at
-the commit that the tool pins. Some writers share their cases and calls with the test that replays
-them. That shared half is one file in `go/`, the Shared file of the table, and it must sit beside
-the writer in the copy.
+the commit that the tool pins. Three files go into that copy:
+
+- the writer;
+- the Shared file of the table, which holds what the writer shares with the test that replays the
+  file;
+- `go/record_shared_test.go`, which holds the helpers of all writers.
 
 These two commands write `minio_shapes.bin`. `<copy>` is the copy of upstream, and `<path>` is the
 file to write:
 
-    cp go/testdata/minio_shapes_writer_test.go go/minio_shapes_shared_test.go <copy>/
+    cp go/testdata/minio_shapes_writer_test.go go/minio_shapes_shared_test.go go/record_shared_test.go <copy>/
     cd <copy> && go test -run TestWriteMinIOShapeRecords -count=1 -v . -args -minio-shapes=<path>
 
 The other files follow the same steps, with the writer, the shared file and the flag of their row.
-A writer without a shared file goes into the copy alone. A plain `go test` names no path, so a
-normal run of a writer skips and writes nothing.
+A plain `go test` names no path, so a normal run of a writer skips and writes nothing.
 
 ## The tests of the Rust crate
 
@@ -87,8 +89,7 @@ normal run of a writer skips and writes nothing.
 | `cpu.rs`        | the table that the crate picks on a CPU of amd64 against the gate of the package                                              |
 
 The unit tests of the Leopard codecs stand beside the code. They replay the records of upstream in
-`go/testdata/`. The dev profile takes every record of a block up to 32 KiB and one in 16 of the larger
-ones. `cargo test --release` takes them all.
+`go/testdata/`.
 
 `kernels.rs` runs on arm64 Linux, and on x86-64 Linux and Windows, because the machine code it calls
 exists on no other target. It logs the rows and the pairs it checked per table, and how many calls each of

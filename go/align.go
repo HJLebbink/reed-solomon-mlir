@@ -14,6 +14,24 @@ const (
 	alignStart = 64
 )
 
+// AllocAligned allocates shards slices of each bytes each, in one block. Every shard starts on an
+// address that is a multiple of [alignStart] bytes, where the build can align. The shards of the block are
+// as far apart as the rule of [strideGap] asks. That spacing keeps a block whose shard size is a multiple of
+// the page size out of its own cache sets. The capacity of a shard is each rounded up to a multiple of
+// [alignEach] bytes and never reaches into the next shard. Writing past the length of a shard therefore
+// copies the shard instead of writing into the shard that follows it.
+func AllocAligned(shards, each int) [][]byte {
+	return cutBlock(shards, each, shardStride(shards, each))
+}
+
+// cutBlock allocates the buffer of a block of shards shards of each bytes, stride bytes apart, and
+// cuts the shards out of it. The spare bytes are the room to skip forward to the first address of the
+// buffer that a shard may start at.
+func cutBlock(shards, each, stride int) [][]byte {
+	block := make([]byte, shards*stride+alignStart-1)
+	return cutShards(block[alignedHead(block, 0):], shards, each, stride)
+}
+
 // alignUp is n rounded up to a multiple of align, which is a power of two.
 func alignUp(n, align int) int {
 	return (n + align - 1) &^ (align - 1)

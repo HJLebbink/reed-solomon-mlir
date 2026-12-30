@@ -39,8 +39,8 @@ type StreamEncoder interface {
 
 	// Split writes the data shards of the object that data holds to the writers of dst, size bytes in
 	// all. The last shard is padded with zeros to the length of the shards before it, so every writer
-	// takes the same count. The call does not
-	// notice when data holds fewer bytes than size. A negative size is an [ErrInvalidInput].
+	// takes the same count. Zeros also take the place of bytes that data lacks, as long as the parity
+	// shards of the shape could hold those bytes. A negative size is an [ErrInvalidInput].
 	Split(data io.Reader, dst []io.Writer, size int64) error
 
 	// Join writes outSize bytes of the object that the readers of shards hold to dst, which is the
@@ -165,29 +165,35 @@ func (s *streamEncoder) Encode(data []io.Reader, parity []io.Writer) error {
 	all := s.round()
 	defer s.rounds.Put(all)
 	in, out := all[:s.r.dataShards], all[s.r.dataShards:]
-	coded := 0
-	for {
-		err := s.fillShards(in, data)
-		switch {
-		case err == io.EOF:
-			if coded == 0 {
-				return ErrShardNoData
-			}
-			return nil
-		case err != nil:
-			return err
-		}
-		size := shardSize(in)
+	_, err := s.eachRound(in, data, func(size int) (bool, error) {
 		for i := range out {
 			out[i] = out[i][:size]
 		}
 		if err := s.r.Encode(all); err != nil {
-			return err
+			return false, err
 		}
-		if err := s.drainShards(parity, out); err != nil {
-			return err
+		return true, s.drainShards(parity, out)
+	})
+	return err
+}
+
+// eachRound fills the buffers of filled from the readers of in, round after round, and hands the bytes per
+// shard of every round to code. It ends with the readers, with the first error, or with the first round for
+// which code answers false.
+func (s *streamEncoder) eachRound(filled [][]byte, in []io.Reader, code func(size int) (bool, error)) (bool, error) {
+	for coded := false; ; coded = true {
+		err := s.fillShards(filled, in)
+		switch {
+		case err == io.EOF && coded:
+			return true, nil
+		case err == io.EOF:
+			return false, ErrShardNoData
+		case err != nil:
+			return false, err
 		}
-		coded += size
+		if ok, err := code(shardSize(filled)); !ok || err != nil {
+			return ok, err
+		}
 	}
 }
 
@@ -206,23 +212,7 @@ func (s *streamEncoder) Verify(shards []io.Reader) (bool, error) {
 
 	all := s.round()
 	defer s.rounds.Put(all)
-	coded := 0
-	for {
-		err := s.fillShards(all, shards)
-		switch {
-		case err == io.EOF:
-			if coded == 0 {
-				return false, ErrShardNoData
-			}
-			return true, nil
-		case err != nil:
-			return false, err
-		}
-		coded += shardSize(all)
-		if ok, err := s.r.Verify(all); !ok || err != nil {
-			return ok, err
-		}
-	}
+	return s.eachRound(all, shards, func(int) (bool, error) { return s.r.Verify(all) })
 }
 
 // Reconstruct rebuilds the shards of a block that the readers of valid do not hold and writes what
@@ -260,37 +250,17 @@ func (s *streamEncoder) Reconstruct(valid []io.Reader, fill []io.Writer) error {
 		}
 	}
 
-	coded := 0
-	for {
-		err := s.fillShards(all, valid)
-		switch {
-		case err == io.EOF:
-			if coded == 0 {
-				return ErrShardNoData
-			}
-			return nil
-		case err != nil:
-			return err
-		}
-		size := shardSize(all)
-		coded += size
-		for i := range all {
-			if len(all[i]) != 0 {
-				all[i] = all[i][:size]
-			}
-		}
-		if dataOnly {
-			err = s.r.ReconstructData(all)
-		} else {
-			err = s.r.Reconstruct(all)
-		}
-		if err != nil {
-			return err
-		}
-		if err := s.drainShards(fill, all); err != nil {
-			return err
-		}
+	rebuild := s.r.Reconstruct
+	if dataOnly {
+		rebuild = s.r.ReconstructData
 	}
+	_, err := s.eachRound(all, valid, func(int) (bool, error) {
+		if err := rebuild(all); err != nil {
+			return false, err
+		}
+		return true, s.drainShards(fill, all)
+	})
+	return err
 }
 
 // Split writes the data shards of the object that data holds to the writers of dst, size bytes in all.
@@ -299,8 +269,10 @@ func (s *streamEncoder) Reconstruct(valid []io.Reader, fill []io.Writer) error {
 //
 // Split reports [ErrInvalidInput] when size is negative.
 // Split reports [ErrShortData] when size is zero. Where data holds fewer bytes than size, zeros take
-// their place and Split reports no error. Where data holds more, the padding of the last shard is made of
-// those bytes. A caller that needs to know counts the bytes of data. Split
+// their place and Split reports no error, as long as the parity shards of the shape could hold the
+// missing bytes. Where more are missing, Split reports [ErrShortData] behind the shards it could fill.
+// Where data holds more bytes than size, the padding of the last shard is made of those bytes. A caller
+// that needs to know counts the bytes of data. Split
 // reports [ErrInvShardNum] when dst holds another count of writers than the data shards of the shape,
 // and a [StreamWriteError] naming the shard where a writer is nil. The error of a reader of data or of
 // a writer of dst comes back as that error itself, because a copy between the two names no shard.
@@ -325,10 +297,11 @@ func (s *streamEncoder) Split(data io.Reader, dst []io.Writer, size int64) error
 	per := (size + int64(s.r.dataShards) - 1) / int64(s.r.dataShards)
 	behind := int64(s.r.totalShards)*per - size
 	src := io.MultiReader(data, io.LimitReader(zeroBytes{}, behind))
+	buf := make([]byte, min(per, 32<<10))
 	for i := range dst {
-		taken, err := io.CopyN(dst[i], src, per)
+		taken, err := io.CopyBuffer(dst[i], io.LimitReader(src, per), buf)
 		switch {
-		case err != nil && err != io.EOF:
+		case err != nil:
 			return err
 		case taken != per:
 			return ErrShortData

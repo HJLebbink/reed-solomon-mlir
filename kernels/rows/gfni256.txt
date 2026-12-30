@@ -1,0 +1,59 @@
+# GFNI on 256-bit registers, for the CPUs without AVX-512. rust/xtask/src/rows.rs explains the lines.
+#
+# A shape of up to 10x10 has a row when its kernel reached 0.98 of the speed of the kernel of upstream, at 4096
+# and at 87360 bytes on an Intel Core i9-11900K. 6x8 and 10x10 have none. Their coefficients do not fit in
+# registers, and a kernel that reads them inside the loop reached 0.84 and 0.52 at 4096 bytes.
+#
+# A row with a model was timed with the two models of x86 at the shard of a 1 MiB block. It names the faster one.
+
+12x4 cbit_u2
+4x4 u1l
+10x4 u2l_spr
+12x4 u2l
+2x1 u2h
+3x1 u2h
+4x1 u2h
+6x1 u2h
+8x1 u2h
+9x1 u4h
+10x1 u2h
+12x1 u2h xor
+1x2 u2h
+2x2 u2h
+3x2 u2h
+4x2 u2h
+5x2 u2h
+9x2 u2h
+1x3 u2h
+2x3 u2h
+3x3 u2h
+4x3 u2h
+5x3 u2h
+7x3 u2h
+12x3 u2l xor
+1x4 u2h
+2x4 u2h
+3x4 u2h
+6x4 u2h
+1x5 u2h
+2x5 u2h
+3x5 u2h
+5x5 u2h
+1x6 u2h
+2x6 u2h
+1x7 u2h
+1x8 u2h
+1x9 u2h
+1x10 u2h
+8x2 u4h_znver4
+8x4 u2l_spr
+9x4 u2l_spr
+11x4 u2l_spr
+8x6 u2l_znver4
+10x6 u2l_znver4
+8x8 u1l_znver4
+# Pairs of shapes without a row.
+pair 7x2 u2h
+pair 10x2 u2l
+pair 8x3 u2h
+pair 10x3 u2l

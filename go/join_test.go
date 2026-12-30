@@ -27,19 +27,6 @@ func (w *joinWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// codecKind names the codec New built: the matrix codec or one of the two Leopard codecs.
-func codecKind(enc Encoder) string {
-	switch enc.(type) {
-	case *reedSolomon:
-		return "matrix"
-	case *leopardFF16:
-		return "leopard16"
-	case *leopardFF8:
-		return "leopard8"
-	}
-	return "other"
-}
-
 // TestJoinOfTheThreeCodecsFollowsOneRule checks the edge cases of Join of the matrix codec and of the
 // two Leopard codecs, whose blocks end at the same byte of the same shard list.
 //
@@ -53,7 +40,7 @@ func TestJoinOfTheThreeCodecsFollowsOneRule(t *testing.T) {
 		parity     = 2
 		shardBytes = 64
 	)
-	kinds := []string{"matrix", "leopard16", "leopard8"}
+	kinds := []string{"matrix", "GF(2^16)", "GF(2^8)"}
 	opts := [][]Option{
 		nil,
 		{WithLeopardGF16(true)},
@@ -72,7 +59,7 @@ func TestJoinOfTheThreeCodecsFollowsOneRule(t *testing.T) {
 
 	for i, name := range kinds {
 		enc := mustNew(t, data, parity, opts[i]...)
-		if got := codecKind(enc); got != name {
+		if got, _ := leoRouteCodec(enc); got != name {
 			t.Fatalf("the codec named %s is a %s", name, got)
 		}
 		for _, c := range []struct {

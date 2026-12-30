@@ -30,14 +30,11 @@ import (
 // LowLevel multiplies slices of bytes in GF(2^8). Build one value and reuse it: it holds no state
 // that a call changes, so one value serves any number of goroutines.
 type LowLevel struct {
-	// cfg is the configuration that WithOptions left in the value, or nil for the configuration
-	// New starts from. The instruction set options choose the dispatch table that both calls
-	// multiply with. A low level call names the bytes it multiplies outright, so an option that
-	// names anything else is ignored.
-	cfg *config
-	// kernel is the generated kernel of the shape 1x1 that the calls of this value multiply with,
-	// which WithOptions found once. A value no WithOptions call touched holds nil here and takes the
-	// kernel of the CPU, which the package keeps for every such value.
+	// off is the set of instruction sets that the options of the value took away.
+	off isaMask
+	// kernel is the generated kernel of the shape 1x1 that the options left standing, or nil where they
+	// left none. A value whose options took nothing away runs the kernel of the CPU, which the package
+	// keeps for every such value.
 	kernel *lowLevelKernel
 }
 
@@ -49,44 +46,16 @@ func (l *LowLevel) WithOptions(opts ...Option) {
 	for _, opt := range opts {
 		opt(&cfg)
 	}
-	l.cfg = &cfg
-	// WithOptions finds the kernel here rather than on every call. The options can leave the value with
-	// a table other than the one of the CPU, and the choice of a table is a walk of the tables.
-	l.kernel = lowLevelKernelOf(cfg.isaOff)
+	l.off, l.kernel = cfg.isaOff, lowLevelKernelOf(cfg.isaOff)
 }
 
-// isaOff is the set of instruction sets that the options handed to [LowLevel.WithOptions] took away,
-// or the empty set where the value was built without options.
-func (l LowLevel) isaOff() isaMask {
-	if l.cfg == nil {
-		return 0
-	}
-	return l.cfg.isaOff
-}
-
-// gf256Kernel is the generated kernel of the shape 1x1 that the calls of this value multiply with, read
-// from the value. The value holds the kernel that [LowLevel.WithOptions] left in it. A value that no
-// WithOptions call touched answers the kernel of the CPU, which the package keeps for every such value.
-// The answer is nil where the kernel of the CPU is not published yet. [LowLevel.resolveKernel] is the
-// call that publishes it.
+// gf256Kernel is the generated kernel of the shape 1x1 that the calls of this value multiply with, or nil
+// where they multiply by table.
 func (l LowLevel) gf256Kernel() *lowLevelKernel {
-	if l.cfg != nil {
+	if l.off != 0 {
 		return l.kernel
 	}
-	return lowLevelKernelReady.Load()
-}
-
-// resolveKernel is the kernel of the shape 1x1 of a call whose [LowLevel.gf256Kernel] answered nil. For
-// a value that no WithOptions call touched, resolveKernel answers the kernel of the CPU. That call
-// publishes the kernel for every call of such a value afterwards. For a value the options touched,
-// resolveKernel answers the kernel that the options left in the value. Every call of a value built
-// without options takes resolveKernel until the kernel of the CPU has been published. A value the
-// options touched never takes resolveKernel once WithOptions has run.
-func (l LowLevel) resolveKernel() *lowLevelKernel {
-	if l.cfg != nil {
-		return l.kernel
-	}
-	return lowLevelKernelSlow()
+	return lowLevelKernelOf(0)
 }
 
 // KernelName is the name of the code that the calls of this value multiply with. The answer names the
@@ -94,7 +63,7 @@ func (l LowLevel) resolveKernel() *lowLevelKernel {
 // set options of [LowLevel.WithOptions] left standing. The answer names the portable kernel where no
 // table is left to the value.
 func (l LowLevel) KernelName() string {
-	return lowLevelKernelNameOf(l.isaOff())
+	return lowLevelKernelNameOf(l.off)
 }
 
 // GalMulSlice multiplies the elements of in by c, writing the result to out: out[i] = c * in[i].
@@ -105,11 +74,7 @@ func (l LowLevel) GalMulSlice(c byte, in, out []byte) {
 	if len(out) < len(in) {
 		galMulShortOutput("GalMulSlice", in, out)
 	}
-	k := l.gf256Kernel()
-	if k == nil {
-		k = l.resolveKernel()
-	}
-	galMulBytes(c, in, out[:len(in)], k)
+	galMulBytes(c, in, out[:len(in)], l.gf256Kernel())
 }
 
 // GalMulSliceXor multiplies the elements of in by c and adds the product into out:
@@ -120,11 +85,7 @@ func (l LowLevel) GalMulSliceXor(c byte, in, out []byte) {
 	if len(out) < len(in) {
 		galMulShortOutput("GalMulSliceXor", in, out)
 	}
-	k := l.gf256Kernel()
-	if k == nil {
-		k = l.resolveKernel()
-	}
-	galMulBytesXor(c, in, out[:len(in)], k, l.isaOff())
+	galMulBytesXor(c, in, out[:len(in)], l.gf256Kernel(), l.off)
 }
 
 // galMulShortOutput reports that the output of a low level call holds fewer bytes than its input. That
@@ -138,12 +99,6 @@ func galMulShortOutput(call string, in, out []byte) {
 // multiplied with e. Do not call it with 0, which has no inverse and which the table answers 0.
 func Inv(e byte) byte {
 	return invTable[e]
-}
-
-// lowLevelKernelName is the name of the code that a low level call multiplies with where no option took
-// an instruction set away. A value built without options runs that code.
-func lowLevelKernelName() string {
-	return lowLevelKernelNameOf(0)
 }
 
 // galMulBytes multiplies the bytes of in by c into out, which holds the same count of bytes. It writes
@@ -162,15 +117,8 @@ func galMulBytes(c byte, in, out []byte, k *lowLevelKernel) {
 		clear(out)
 		return
 	}
-	if done := lowLevelGf256Code(k, c, in, out, false); done > 0 {
-		if done == len(in) {
-			// The kernel covered every byte, so no byte is left for the table loop, which would
-			// read the table of the coefficient for nothing.
-			return
-		}
-		in, out = in[done:], out[done:]
-	}
-	galMulTable(c, in, out)
+	done := lowLevelGf256Code(k, c, in, out, false)
+	galMulTable(c, in[done:], out[done:])
 }
 
 // galMulBytesXor multiplies the bytes of in by c and adds the product into the bytes of out, which
@@ -191,15 +139,8 @@ func galMulBytesXor(c byte, in, out []byte, k *lowLevelKernel, off isaMask) {
 		xorSlices(xorKernelOf(off), out, in)
 		return
 	}
-	if done := lowLevelGf256Code(k, c, in, out, true); done > 0 {
-		if done == len(in) {
-			// The kernel covered every byte, so no byte is left for the table loop, which would
-			// read the table of the coefficient for nothing.
-			return
-		}
-		in, out = in[done:], out[done:]
-	}
-	galMulTableXor(c, in, out)
+	done := lowLevelGf256Code(k, c, in, out, true)
+	galMulTableXor(c, in[done:], out[done:])
 }
 
 // galMulWord is the product of the eight bytes of w and the coefficient whose two-byte table is t. One
@@ -214,6 +155,10 @@ func galMulWord(t *lowLevelMul16, w uint64) uint64 {
 	return p
 }
 
+// lowLevelMul16Min is the smallest count of bytes that the two loops below read the two-byte table of a
+// coefficient for. That table takes 128 KiB, and a shorter call reads the row of the field instead.
+const lowLevelMul16Min = 256
+
 // galMulTable multiplies the bytes of in by c into out with the table of the coefficient, where
 // both slices hold the same count of bytes.
 //
@@ -222,13 +167,15 @@ func galMulWord(t *lowLevelMul16, w uint64) uint64 {
 // costs. The table answers a pair of bytes outright, because the table holds the two products of a
 // pair a byte of the result apart.
 func galMulTable(c byte, in, out []byte) {
-	t := lowLevelMul16For(c)
 	t8 := &mulTable[c]
 	n := len(in)
 	i := 0
-	for ; i+8 <= n; i += 8 {
-		p := galMulWord(t, binary.LittleEndian.Uint64(in[i:]))
-		binary.LittleEndian.PutUint64(out[i:], p)
+	if n >= lowLevelMul16Min {
+		t := lowLevelMul16For(c)
+		for ; i+8 <= n; i += 8 {
+			p := galMulWord(t, binary.LittleEndian.Uint64(in[i:]))
+			binary.LittleEndian.PutUint64(out[i:], p)
+		}
 	}
 	for ; i < n; i++ {
 		out[i] = t8[in[i]]
@@ -240,13 +187,15 @@ func galMulTable(c byte, in, out []byte) {
 // galMulTable reads and one word of out per group of eight. That word holds the eight bytes the call
 // adds to.
 func galMulTableXor(c byte, in, out []byte) {
-	t := lowLevelMul16For(c)
 	t8 := &mulTable[c]
 	n := len(in)
 	i := 0
-	for ; i+8 <= n; i += 8 {
-		p := galMulWord(t, binary.LittleEndian.Uint64(in[i:]))
-		binary.LittleEndian.PutUint64(out[i:], binary.LittleEndian.Uint64(out[i:])^p)
+	if n >= lowLevelMul16Min {
+		t := lowLevelMul16For(c)
+		for ; i+8 <= n; i += 8 {
+			p := galMulWord(t, binary.LittleEndian.Uint64(in[i:]))
+			binary.LittleEndian.PutUint64(out[i:], binary.LittleEndian.Uint64(out[i:])^p)
+		}
 	}
 	for ; i < n; i++ {
 		out[i] ^= t8[in[i]]

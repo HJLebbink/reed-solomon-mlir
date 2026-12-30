@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"math/bits"
 	"runtime"
 	"sync"
 	"testing"
@@ -21,8 +22,8 @@ import (
 // differs from the parity rows of the other matrices at these widths.
 var optShapes = [][2]int{{4, 2}, {7, 4}, {8, 4}, {9, 4}, {10, 4}, {12, 4}, {12, 6}}
 
-// optMatrixSets are the matrix options an option test asks for. custom says that the rows of
-// optOnesRows join the options, which has to happen per shape.
+// optMatrixSets are the matrix options an option test asks for. custom says that parity rows of ones join
+// the options, which has to happen per shape. A locally reconstructible code asks for such rows.
 var optMatrixSets = []struct {
 	name   string
 	opts   []Option
@@ -36,34 +37,6 @@ var optMatrixSets = []struct {
 	{name: "par1 and fastoneparity", opts: []Option{WithPAR1Matrix(), WithFastOneParityMatrix()}},
 	{name: "cauchy and jerasure", opts: []Option{WithCauchyMatrix(), WithJerasureMatrix()}},
 	{name: "custom", custom: true},
-}
-
-// optOnesRows returns parity rows of ones, the shape a locally reconstructible code asks for and the
-// easiest rows to check a coded block against.
-func optOnesRows(dataShards, parityShards int) [][]byte {
-	rows := make([][]byte, parityShards)
-	for p := range rows {
-		rows[p] = make([]byte, dataShards)
-		for c := range rows[p] {
-			rows[p][c] = 1
-		}
-	}
-	return rows
-}
-
-// optInputShards returns the shards of a block, filled with the generator of the vector files, one
-// stream per shard. The parity shards come back empty for an encoder to write.
-func optInputShards(dataShards, parityShards, size int, seed uint64) [][]byte {
-	shards := make([][]byte, dataShards+parityShards)
-	for s := range shards {
-		shards[s] = make([]byte, size)
-		if s >= dataShards {
-			continue
-		}
-		r := &splitmix{state: seed + uint64(s)*0x9E3779B97F4A7C15}
-		r.fill(shards[s])
-	}
-	return shards
 }
 
 // optParityFromRows codes the parity rows over the data shards with the field arithmetic of the
@@ -97,15 +70,12 @@ func TestMatrixOptionsCodeWhatTheirRowsSay(t *testing.T) {
 		for _, set := range optMatrixSets {
 			opts := append([]Option(nil), set.opts...)
 			if set.custom {
-				opts = append(opts, WithCustomMatrix(optOnesRows(dataShards, parityShards)))
+				opts = append(opts, WithCustomMatrix(rsOptRows(dataShards, parityShards, 0, 1)))
 			}
 			enc := mustNew(t, dataShards, parityShards, opts...)
 			rs := enc.(*reedSolomon)
 			size := 4096
-			shards := optInputShards(dataShards, parityShards, size, uint64(dataShards)*4096+uint64(parityShards))
-			if err := rs.Encode(shards); err != nil {
-				t.Fatalf("%dx%d %s: Encode: %v", dataShards, parityShards, set.name, err)
-			}
+			shards := codedBlock(t, rs, dataShards, parityShards, size, uint64(dataShards)*4096+uint64(parityShards))
 			want := optParityFromRows(rs.parity, shards[:dataShards], size)
 			for p := range parityShards {
 				if !bytes.Equal(shards[dataShards+p], want[p]) {
@@ -147,7 +117,7 @@ func TestMatrixOptionsOfOneKindLetTheLastOneDecide(t *testing.T) {
 // options and checks that the parity is that of the custom rows alone.
 func TestCustomMatrixDecidesOverTheMatrixOptions(t *testing.T) {
 	const dataShards, parityShards, size = 8, 4, 1024
-	rows := optOnesRows(dataShards, parityShards)
+	rows := rsOptRows(dataShards, parityShards, 0, 1)
 	alone := mustNew(t, dataShards, parityShards, WithCustomMatrix(rows)).(*reedSolomon)
 	for _, other := range []Option{WithCauchyMatrix(), WithJerasureMatrix(), WithPAR1Matrix(), WithFastOneParityMatrix()} {
 		mixed := mustNew(t, dataShards, parityShards, other, WithCustomMatrix(rows)).(*reedSolomon)
@@ -163,17 +133,9 @@ func TestCustomMatrixDecidesOverTheMatrixOptions(t *testing.T) {
 func TestFastOneParityMatrixCodesTheExclusiveOrOfOneParityShape(t *testing.T) {
 	const dataShards, size = 8, 1024
 	enc := mustNew(t, dataShards, 1, WithFastOneParityMatrix()).(*reedSolomon)
-	shards := optInputShards(dataShards, 1, size, 7)
-	if err := enc.Encode(shards); err != nil {
-		t.Fatalf("Encode of a one parity shape: %v", err)
-	}
-	parity := make([]byte, size)
-	for _, input := range shards[:dataShards] {
-		for b := range parity {
-			parity[b] ^= input[b]
-		}
-	}
-	if !bytes.Equal(shards[dataShards], parity) {
+	shards := codedBlock(t, enc, dataShards, 1, size, 7)
+	want := optParityFromRows(rsOptRows(dataShards, 1, 0, 1), shards[:dataShards], size)
+	if !bytes.Equal(shards[dataShards], want[0]) {
 		t.Errorf("the one parity shard is not the exclusive-or of the data shards")
 	}
 
@@ -203,14 +165,14 @@ func TestJerasureAndPAR1MatricesStartWithAnExclusiveOrRow(t *testing.T) {
 // TestCustomMatrixRefusesRowsThatDoNotFitTheShape checks the two errors of a custom matrix that does
 // not cover the shape, with the text a caller of the reference codec sees.
 func TestCustomMatrixRefusesRowsThatDoNotFitTheShape(t *testing.T) {
-	_, err := New(4, 3, WithCustomMatrix(optOnesRows(4, 2)))
+	_, err := New(4, 3, WithCustomMatrix(rsOptRows(4, 2, 0, 1)))
 	if !errors.Is(err, errCustomRows) {
 		t.Errorf("too few rows gave %v", err)
 	}
 	if err == nil || err.Error() != "coding matrix must contain at least parityShards rows" {
 		t.Errorf("too few rows gave the text %q", err)
 	}
-	short := optOnesRows(4, 3)
+	short := rsOptRows(4, 3, 0, 1)
 	short[1] = short[1][:3]
 	_, err = New(4, 3, WithCustomMatrix(short))
 	if !errors.Is(err, errCustomCols) {
@@ -224,15 +186,12 @@ func TestCustomMatrixRefusesRowsThatDoNotFitTheShape(t *testing.T) {
 // TestNewCopiesTheRowsOfACustomMatrix hands New rows, changes them afterwards, and checks that the
 // codec still codes the rows it was given.
 func TestNewCopiesTheRowsOfACustomMatrix(t *testing.T) {
-	rows := optOnesRows(4, 2)
+	rows := rsOptRows(4, 2, 0, 1)
 	enc := mustNew(t, 4, 2, WithCustomMatrix(rows)).(*reedSolomon)
 	for c := range rows[0] {
 		rows[0][c] = 0
 	}
-	shards := optInputShards(4, 2, 512, 11)
-	if err := enc.Encode(shards); err != nil {
-		t.Fatalf("Encode: %v", err)
-	}
+	shards := codedBlock(t, enc, 4, 2, 512, 11)
 	want := optParityFromRows([][]byte{{1, 1, 1, 1}, {1, 1, 1, 1}}, shards[:4], 512)
 	if !bytes.Equal(shards[4], want[0]) {
 		t.Errorf("the codec coded the rows the caller changed after New")
@@ -247,35 +206,13 @@ func TestInversionCacheMakesOneInversionPerLostPattern(t *testing.T) {
 	if enc.cache == nil {
 		t.Fatal("New left a codec without a cache, which is on by default")
 	}
-	original := optInputShards(dataShards, parityShards, size, 3)
-	if err := enc.Encode(original); err != nil {
-		t.Fatalf("Encode: %v", err)
-	}
-	lost := func(indices ...int) [][]byte {
-		shards := make([][]byte, dataShards+parityShards)
-		for i := range shards {
-			shards[i] = bytes.Clone(original[i])
-		}
-		for _, index := range indices {
-			shards[index] = nil
-		}
-		return shards
-	}
-	rebuild := func(indices ...int) {
-		shards := lost(indices...)
-		if err := enc.Reconstruct(shards); err != nil {
-			t.Fatalf("Reconstruct of %v: %v", indices, err)
-		}
-		for _, index := range indices {
-			if !bytes.Equal(shards[index], original[index]) {
-				t.Fatalf("shard %d of %v came back wrong", index, indices)
-			}
+	original := codedBlock(t, enc, dataShards, parityShards, size, 3)
+	for _, lost := range [][]int{{0, 3}, {0, 3}, {1, 2}} {
+		if why := rebuildDiffers(enc, original, lost...); why != "" {
+			t.Fatal(why)
 		}
 	}
-	rebuild(0, 3)
-	rebuild(0, 3)
-	rebuild(1, 2)
-	if got := enc.cache.inversions(); got != 2 {
+	if got := enc.cache.made; got != 2 {
 		t.Errorf("three rebuilds of two patterns made %d inversions, want 2", got)
 	}
 	if got := len(enc.cache.byKey); got != 2 {
@@ -291,19 +228,10 @@ func TestInversionCacheOffKeepsNothing(t *testing.T) {
 	if enc.cache != nil {
 		t.Fatal("the option left a cache on the codec")
 	}
-	original := optInputShards(dataShards, parityShards, size, 5)
-	if err := enc.Encode(original); err != nil {
-		t.Fatalf("Encode: %v", err)
-	}
-	for round := 0; round < 3; round++ {
-		shards := make([][]byte, dataShards+parityShards)
-		copy(shards, original)
-		shards[2], shards[7] = nil, nil
-		if err := enc.Reconstruct(shards); err != nil {
-			t.Fatalf("Reconstruct: %v", err)
-		}
-		if !bytes.Equal(shards[2], original[2]) || !bytes.Equal(shards[7], original[7]) {
-			t.Fatal("a rebuild without a cache returned the wrong bytes")
+	original := codedBlock(t, enc, dataShards, parityShards, size, 5)
+	for range 3 {
+		if why := rebuildDiffers(enc, original, 2, 7); why != "" {
+			t.Fatal(why)
 		}
 	}
 }
@@ -313,45 +241,26 @@ func TestInversionCacheOffKeepsNothing(t *testing.T) {
 func TestInversionCacheStaysWithinItsBounds(t *testing.T) {
 	const dataShards, parityShards, size = 12, 4, 32
 	enc := mustNew(t, dataShards, parityShards).(*reedSolomon)
-	original := optInputShards(dataShards, parityShards, size, 13)
-	if err := enc.Encode(original); err != nil {
-		t.Fatalf("Encode: %v", err)
-	}
+	original := codedBlock(t, enc, dataShards, parityShards, size, 13)
 	// Four lost shards of sixteen give more patterns than the bound of patterns the cache holds. The
 	// pattern bound is the bound that binds for a shape this narrow, because an inverse of it costs a
 	// byte per shard pair.
 	patterns := 0
-	combos := make([]int, 0, 4)
-	var walk func(start, left int)
-	walk = func(start, left int) {
-		if patterns >= 1820 {
-			return
+	for mask := range uint(1) << (dataShards + parityShards) {
+		if bits.OnesCount(mask) != parityShards {
+			continue
 		}
-		if left == 0 {
-			lost := append([]int(nil), combos...)
-			shards := make([][]byte, dataShards+parityShards)
-			copy(shards, original)
-			for _, index := range lost {
-				shards[index] = nil
+		var lost []int
+		for index := range dataShards + parityShards {
+			if mask>>index&1 != 0 {
+				lost = append(lost, index)
 			}
-			if err := enc.Reconstruct(shards); err != nil {
-				t.Fatalf("Reconstruct of %v: %v", lost, err)
-			}
-			for _, index := range lost {
-				if !bytes.Equal(shards[index], original[index]) {
-					t.Fatalf("shard %d of %v came back wrong", index, lost)
-				}
-			}
-			patterns++
-			return
 		}
-		for index := start; index < dataShards+parityShards; index++ {
-			combos = append(combos, index)
-			walk(index+1, left-1)
-			combos = combos[:len(combos)-1]
+		if why := rebuildDiffers(enc, original, lost...); why != "" {
+			t.Fatal(why)
 		}
+		patterns++
 	}
-	walk(0, 4)
 	if patterns <= maxCachePatterns {
 		t.Fatalf("the walk rebuilt %d patterns, which does not pass the bound of %d", patterns, maxCachePatterns)
 	}
@@ -364,9 +273,6 @@ func TestInversionCacheStaysWithinItsBounds(t *testing.T) {
 	if held > maxCacheBytes {
 		t.Errorf("the cache holds %d coefficient bytes, above the bound of %d", held, maxCacheBytes)
 	}
-	if entries == maxCachePatterns {
-		t.Logf("%d patterns of %d bytes each, within the bound of %d bytes", entries, held/entries, maxCacheBytes)
-	}
 }
 
 // TestInversionCacheServesManyGoroutines rebuilds from eight goroutines at once, which is what the race
@@ -375,75 +281,56 @@ func TestInversionCacheStaysWithinItsBounds(t *testing.T) {
 // The invariant the test guards: the readers share one cache. Each pattern of lost shards is inverted
 // exactly once, however the readers interleave. The shards that come back hold the bytes that went in.
 func TestInversionCacheServesManyGoroutines(t *testing.T) {
-	const dataShards, parityShards, size, readers = 12, 4, 4096, 8
+	// The inverse of a shape this wide takes long enough that the readers meet in the cache.
+	const dataShards, parityShards, size, readers = 100, 30, 256, 8
 	enc := mustNew(t, dataShards, parityShards).(*reedSolomon)
-	original := optInputShards(dataShards, parityShards, size, 17)
-	if err := enc.Encode(original); err != nil {
-		t.Fatalf("Encode: %v", err)
-	}
-	sets := [][]int{{0, 1}, {2, 3}, {0, 1}, {11, 15}, {5, 9}}
-	distinct := 0
-	{
-		seen := make(map[string]bool, len(sets))
-		for _, lost := range sets {
-			key := patternKey(dataShards+parityShards, lost)
-			if !seen[key] {
-				seen[key] = true
-				distinct++
-			}
+	original := codedBlock(t, enc, dataShards, parityShards, size, 17)
+	const distinct = 4 // the first and the third set are the same pattern
+	var sets [][]int
+	for _, first := range []int{0, 20, 0, 100, 50} {
+		var lost []int
+		for i := range parityShards {
+			lost = append(lost, first+i)
 		}
+		sets = append(sets, lost)
 	}
 	var wg sync.WaitGroup
 	bad := make([]string, readers)
-	for g := 0; g < readers; g++ {
+	// The readers start together and ask for the patterns in the same order. A pattern that one of them
+	// inverts is then a pattern that the others wait for.
+	start := make(chan struct{})
+	for g := range readers {
 		wg.Go(func() {
-			for round := 0; round < 20; round++ {
-				if reason := optRebuildSet(enc, original, sets[(g+round)%len(sets)]); reason != "" {
+			<-start
+			for round := range 20 {
+				if reason := rebuildDiffers(enc, original, sets[round%len(sets)]...); reason != "" {
 					bad[g] = reason
 					return
 				}
 			}
 		})
 	}
+	close(start)
 	wg.Wait()
 	for g, failure := range bad {
 		if failure != "" {
 			t.Fatalf("reader %d: %s", g, failure)
 		}
 	}
-	if got, want := enc.cache.inversions(), distinct; got != want {
-		t.Errorf("%d inversions for %d patterns, so a pattern was inverted more than once, or a pattern was rebuilt without inverting it", got, want)
+	if got := enc.cache.made; got != distinct {
+		t.Errorf("%d inversions for %d patterns, so a pattern was inverted more than once, or a pattern was rebuilt without inverting it", got, distinct)
 	}
 	// A rebuild of a pattern the cache holds costs no inversion, which the serial pass checks while no
 	// other reader is at work in the cache.
-	made := enc.cache.inversions()
+	made := enc.cache.made
 	for _, lost := range sets {
-		if reason := optRebuildSet(enc, original, lost); reason != "" {
+		if reason := rebuildDiffers(enc, original, lost...); reason != "" {
 			t.Errorf("the rebuild of %v outside the goroutines: %s", lost, reason)
 		}
 	}
-	if extra := enc.cache.inversions() - made; extra != 0 {
+	if extra := enc.cache.made - made; extra != 0 {
 		t.Errorf("%d rebuilds of the patterns the cache holds asked for %d more inversions", len(sets), extra)
 	}
-}
-
-// optRebuildSet rebuilds the shards whose indices are the entries of lost. The function answers the
-// reason the shards did not come back as original holds them, or the empty string where they did.
-func optRebuildSet(enc *reedSolomon, original [][]byte, lost []int) string {
-	shards := make([][]byte, len(original))
-	copy(shards, original)
-	for _, index := range lost {
-		shards[index] = nil
-	}
-	if err := enc.Reconstruct(shards); err != nil {
-		return err.Error()
-	}
-	for _, index := range lost {
-		if !bytes.Equal(shards[index], original[index]) {
-			return "wrong bytes"
-		}
-	}
-	return ""
 }
 
 // TestMinSplitSizeKeepsRangesAboveIt encodes a big block with a large count of goroutines and a
@@ -461,14 +348,8 @@ func TestMinSplitSizeKeepsRangesAboveIt(t *testing.T) {
 	if _, ok := split.splitRange(1024); ok {
 		t.Errorf("a block of 1024 bytes was split, although the minimum range is %d bytes", 64<<10)
 	}
-	coded := optInputShards(dataShards, parityShards, size, 23)
-	if err := split.Encode(coded); err != nil {
-		t.Fatalf("Encode across goroutines: %v", err)
-	}
-	one := optInputShards(dataShards, parityShards, size, 23)
-	if err := plain.Encode(one); err != nil {
-		t.Fatalf("Encode in one range: %v", err)
-	}
+	coded := codedBlock(t, split, dataShards, parityShards, size, 23)
+	one := codedBlock(t, plain, dataShards, parityShards, size, 23)
 	for p := range parityShards {
 		if !bytes.Equal(coded[dataShards+p], one[dataShards+p]) {
 			t.Errorf("parity shard %d of a split encode differs from that of an unsplit one", p)
@@ -710,13 +591,10 @@ func TestUpdateRangesKeepTheBytesTheDivideLeftThem(t *testing.T) {
 				size, chunk, alignUp(plain, codec.roundBytes), codec.roundBytes)
 		}
 	}
-	coded := optInputShards(dataShards, parityShards, size, 9)
-	if err := enc.Encode(coded); err != nil {
-		t.Fatalf("Encode: %v", err)
-	}
+	coded := codedBlock(t, enc, dataShards, parityShards, size, 9)
 	// The same update of the same two shards runs twice: once across the ranges of the codec and once
 	// by the calling goroutine alone. Both runs have to answer with the same parity.
-	changed := optInputShards(dataShards, parityShards, size, 57)
+	changed := block(dataShards, parityShards, size, &xorshift{57})
 	one := mustNew(t, dataShards, parityShards, WithMaxGoroutines(1)).(*reedSolomon)
 	for _, shard := range []int{0, 3} {
 		copy(changed[shard], coded[shard])
@@ -724,11 +602,7 @@ func TestUpdateRangesKeepTheBytesTheDivideLeftThem(t *testing.T) {
 			changed[shard][i] ^= byte(i)
 		}
 	}
-	fresh := make([][]byte, len(coded))
-	for i, shard := range coded {
-		fresh[i] = make([]byte, len(shard))
-		copy(fresh[i], shard)
-	}
+	fresh := cloneShards(coded)
 	if err := one.Update(fresh, changed[:dataShards]); err != nil {
 		t.Fatalf("Update by one goroutine: %v", err)
 	}
@@ -786,73 +660,5 @@ func TestEncodeIdxSharesItsBytesWhereItsKernelCodesThem(t *testing.T) {
 			t.Errorf("EncodeIdx shared a block of %d bytes out, below the %d bytes of one round of a coding",
 				short, enc.codeRound)
 		}
-	}
-}
-
-// TestMatrixOptionsNameTheKernelThatCodesThem logs the kernel that codes each shape under each matrix
-// option, which is the report of which dispatch row a matrix of a shape reaches on this CPU. A shape
-// whose dispatch table holds no row that takes any coefficients is coded by the portable kernel, and the
-// log says so.
-func TestMatrixOptionsNameTheKernelThatCodesThem(t *testing.T) {
-	for _, shape := range optShapes {
-		dataShards, parityShards := shape[0], shape[1]
-		for _, set := range optMatrixSets {
-			opts := append([]Option(nil), set.opts...)
-			if set.custom {
-				opts = append(opts, WithCustomMatrix(optOnesRows(dataShards, parityShards)))
-			}
-			rs := mustNew(t, dataShards, parityShards, opts...).(*reedSolomon)
-			t.Logf("%dx%d %-24s %s", dataShards, parityShards, set.name, rs.kern.name())
-		}
-	}
-}
-
-// BenchmarkRebuildBlock8x4WithCache and its three siblings rebuild a block of 1 MiB shards that lost
-// two data shards. Each row runs once with the inversion cache of the codec and once with the cache
-// off, for the two shapes the block benchmark of the package measures.
-func BenchmarkRebuildBlock8x4WithCache(b *testing.B) {
-	benchmarkRebuildTwoDataShards(b, 8, 4, true)
-}
-
-func BenchmarkRebuildBlock8x4WithoutCache(b *testing.B) {
-	benchmarkRebuildTwoDataShards(b, 8, 4, false)
-}
-
-func BenchmarkRebuildBlock12x4WithCache(b *testing.B) {
-	benchmarkRebuildTwoDataShards(b, 12, 4, true)
-}
-
-func BenchmarkRebuildBlock12x4WithoutCache(b *testing.B) {
-	benchmarkRebuildTwoDataShards(b, 12, 4, false)
-}
-
-// benchmarkRebuildTwoDataShards rebuilds the block of one shape per measurement, with the cache of the
-// codec on or off. The two lost shards are data shards, so the rebuild inverts a matrix of the shape and
-// codes two outputs, which is what the cache is there to spare.
-func benchmarkRebuildTwoDataShards(b *testing.B, dataShards, parityShards int, useCache bool) {
-	const size = 1 << 20
-	var opts []Option
-	if !useCache {
-		opts = append(opts, WithInversionCache(false))
-	}
-	enc := mustNew(b, dataShards, parityShards, opts...).(*reedSolomon)
-	full := optInputShards(dataShards, parityShards, size, 41)
-	if err := enc.Encode(full); err != nil {
-		b.Fatalf("Encode: %v", err)
-	}
-	shards := make([][]byte, dataShards+parityShards)
-	copy(shards, full)
-	b.SetBytes(size)
-	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		shards[1] = nil
-		shards[2] = nil
-		if err := enc.Reconstruct(shards); err != nil {
-			b.Fatalf("Reconstruct: %v", err)
-		}
-	}
-	if !bytes.Equal(shards[1], full[1]) || !bytes.Equal(shards[2], full[2]) {
-		b.Fatal("the rebuilt shards do not match the block that was encoded")
 	}
 }

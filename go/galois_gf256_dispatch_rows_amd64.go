@@ -4,7 +4,7 @@
 
 package reedsolomon
 
-// gf256Gfni512Rows are the rows of the dispatch table of the target gfni512, which the files of rows/ list.
+// gf256Gfni512Rows are the rows of the dispatch table of the target gfni512, which the files of kernels/rows/ list.
 var gf256Gfni512Rows = []gf256Row{
 	{name: "mulGFNI_7x4_64_cbit_u2", inputs: 7, outputs: 4, bytes: 128, cbit: true, kernel: mulGFNI_7x4_64_cbit_u2},
 	{name: "mulGFNI_9x4_64_cbit_u2", inputs: 9, outputs: 4, bytes: 128, cbit: true, kernel: mulGFNI_9x4_64_cbit_u2},
@@ -99,7 +99,7 @@ var gf256Gfni512Rows = []gf256Row{
 	{name: "mulGFNI_10x9_64_mlir_u2l", inputs: 10, outputs: 9, bytes: 128, kernel: mulGFNI_10x9_64_mlir_u2l},
 }
 
-// gf256Gfni256Rows are the rows of the dispatch table of the target gfni256, which the files of rows/ list.
+// gf256Gfni256Rows are the rows of the dispatch table of the target gfni256, which the files of kernels/rows/ list.
 var gf256Gfni256Rows = []gf256Row{
 	{name: "mulGFNI256_12x4_32_cbit_u2", inputs: 12, outputs: 4, bytes: 64, cbit: true, kernel: mulGFNI256_12x4_32_cbit_u2},
 	{name: "mulGFNI256_4x4_32_mlir_u1l", inputs: 4, outputs: 4, bytes: 32, kernel: mulGFNI256_4x4_32_mlir_u1l},
@@ -149,7 +149,7 @@ var gf256Gfni256Rows = []gf256Row{
 	{name: "mulGFNI256_8x8_32_mlir_u1l_znver4", inputs: 8, outputs: 8, bytes: 32, kernel: mulGFNI256_8x8_32_mlir_u1l_znver4},
 }
 
-// gf256Avx2Rows are the rows of the dispatch table of the target avx2, which the files of rows/ list.
+// gf256Avx2Rows are the rows of the dispatch table of the target avx2, which the files of kernels/rows/ list.
 var gf256Avx2Rows = []gf256Row{
 	{name: "mulAvx2_12x4_cbit_u4", inputs: 12, outputs: 4, bytes: 128, cbit: true, kernel: mulAvx2_12x4_cbit_u4},
 	{name: "mulAvx2_6x2_cbit2_u2", inputs: 6, outputs: 2, bytes: 64, cbit: true, kernel: mulAvx2_6x2_cbit2_u2},
@@ -197,7 +197,7 @@ var gf256Avx2Rows = []gf256Row{
 	{name: "mulAvx2_12x2_mlir_u2l_znver4", inputs: 12, outputs: 2, bytes: 64, kernel: mulAvx2_12x2_mlir_u2l_znver4, addKernel: mulAvx2_12x2_mlir_u2l_znver4_xor},
 }
 
-// gf256Avx512BWRows are the rows of the dispatch table of the target avx512bw, which the files of rows/ list.
+// gf256Avx512BWRows are the rows of the dispatch table of the target avx512bw, which the files of kernels/rows/ list.
 var gf256Avx512BWRows = []gf256Row{
 	{name: "mulAvx512BW_12x4_cbit_u2", inputs: 12, outputs: 4, bytes: 128, cbit: true, kernel: mulAvx512BW_12x4_cbit_u2, tail: mulAvx512BW_12x4_cbit_tail},
 	{name: "mulAvx512BW_8x1_mlir_u2l_spr", inputs: 8, outputs: 1, bytes: 128, kernel: mulAvx512BW_8x1_mlir_u2l_spr, addKernel: mulAvx512BW_8x1_mlir_u2l_spr_xor, tail: mulAvx512BW_8x1_tail_l_spr},

@@ -35,7 +35,7 @@ var shapes = [][2]int{
 var sizes = []int{1, 63, 64, 4096}
 
 // xorshift is xorshift64star, which fills the blocks of these tests with bytes that never change.
-// The generator of vectors_test.go has to agree with the reference codec, and this one only has to
+// The generator of the record files has to agree with their writers, and this one only has to
 // be reproducible.
 type xorshift struct {
 	state uint64
@@ -83,6 +83,36 @@ func cloneShards(shards [][]byte) [][]byte {
 	return out
 }
 
+// codedBlock is a block whose data shards are drawn from seed and whose parity shards enc wrote. The
+// seed must not be 0.
+func codedBlock(t testing.TB, enc Encoder, data, parity, size int, seed uint64) [][]byte {
+	t.Helper()
+	shards := block(data, parity, size, &xorshift{seed})
+	if err := enc.Encode(shards); err != nil {
+		t.Fatalf("%dx%d size %d: the block does not encode: %v", data, parity, size, err)
+	}
+	return shards
+}
+
+// rebuildDiffers rebuilds a copy of a coded block without the shards that lost names. It answers how the
+// result differs from the block, or the empty string where every shard holds the bytes of the block.
+func rebuildDiffers(enc Encoder, coded [][]byte, lost ...int) string {
+	shards := cloneShards(coded)
+	for _, index := range lost {
+		shards[index] = nil
+	}
+	if err := enc.Reconstruct(shards); err != nil {
+		return fmt.Sprintf("the rebuild of %v: %v", lost, err)
+	}
+	for i := range coded {
+		if !bytes.Equal(shards[i], coded[i]) {
+			return fmt.Sprintf("the rebuild of %v leaves shard %d with other bytes from byte %d on",
+				lost, i, firstDiff(shards[i], coded[i]))
+		}
+	}
+	return ""
+}
+
 // mustNew builds an encoder or ends the test.
 func mustNew(t testing.TB, dataShards, parityShards int, opts ...Option) Encoder {
 	t.Helper()
@@ -104,67 +134,38 @@ func codecOf(t testing.TB, rs Encoder) *reedSolomon {
 	return c
 }
 
-// optionsFor picks the Cauchy option when the test runs that matrix kind.
-func optionsFor(cauchy bool) []Option {
-	if cauchy {
-		return []Option{WithCauchyMatrix()}
-	}
-	return nil
-}
-
-// shardName says the shape, size, matrix kind and lost set of a case in a failure message.
-func shardName(data, parity, size int, cauchy bool, lost []int) string {
-	kind := "vandermonde"
-	if cauchy {
-		kind = "cauchy"
-	}
-	return fmt.Sprintf("%dx%d %s size %d lost %v", data, parity, kind, size, lost)
-}
-
 // TestEncodeThenLoseShardsThenReconstructGivesTheOriginal rebuilds a block that lost shards. One
-// shard of the block goes missing at a time, then a random set of parity shards, and finally
-// parity + 1 shards, which no shape can recover. Every shard that comes back has to hold the
-// bytes the block started with.
+// shard of the block goes missing at a time, then every parity shard, then a random set of as many
+// shards as the shape has parity shards, and finally parity + 1 shards, which no shape can recover. Every
+// shard that comes back has to hold the bytes the block started with.
 func TestEncodeThenLoseShardsThenReconstructGivesTheOriginal(t *testing.T) {
 	for _, sp := range shapes {
 		data, parity := sp[0], sp[1]
+		total := data + parity
 		for _, size := range sizes {
-			for _, cauchy := range []bool{false, true} {
-				rs := mustNew(t, data, parity, optionsFor(cauchy)...)
-				r := &xorshift{0x9E3779B97F4A7C15 ^ uint64(size*131+data*17+parity)}
-				original := block(data, parity, size, r)
-				if err := rs.Encode(original); err != nil {
-					t.Fatalf("%s: the block does not encode: %v", shardName(data, parity, size, cauchy, nil), err)
+			for name, opts := range map[string][]Option{"vandermonde": nil, "cauchy": {WithCauchyMatrix()}} {
+				where := fmt.Sprintf("%dx%d %s size %d", data, parity, name, size)
+				rs := mustNew(t, data, parity, opts...)
+				original := codedBlock(t, rs, data, parity, size, 0x9E3779B97F4A7C15^uint64(size*131+data*17+parity))
+				if ok, err := rs.Verify(original); err != nil || !ok {
+					t.Fatalf("%s: the block does not verify (err %v)", where, err)
 				}
-				total := data + parity
-
-				// One lost shard at a time, which covers a data shard and a parity shard of
-				// every shape, and needs nothing but the shards the block still has.
-				for lostIndex := 0; lostIndex < total; lostIndex++ {
-					missing := cloneShards(original)
-					missing[lostIndex] = nil
-					if err := rs.Reconstruct(missing); err != nil {
-						t.Fatalf("%s: %v", shardName(data, parity, size, cauchy, []int{lostIndex}), err)
+				r := &splitmix{state: uint64(size*131 + data*17 + parity)}
+				cases := [][]int{r.distinct(parity, total)}
+				var allParity []int
+				for index := range total {
+					cases = append(cases, []int{index})
+					if index >= data {
+						allParity = append(allParity, index)
 					}
-					assertShardsBack(t, missing, original, data, parity, size, cauchy, []int{lostIndex})
+				}
+				for _, lost := range append(cases, allParity) {
+					if why := rebuildDiffers(rs, original, lost...); why != "" {
+						t.Fatalf("%s: %s", where, why)
+					}
 				}
 
-				// A random set of the most shards the shape can lose.
-				lost := lostSet(data, parity, r, parity)
-				missing := cloneShards(original)
-				for _, index := range lost {
-					missing[index] = nil
-				}
-				if err := rs.Reconstruct(missing); err != nil {
-					t.Fatalf("%s: %v", shardName(data, parity, size, cauchy, lost), err)
-				}
-				assertShardsBack(t, missing, original, data, parity, size, cauchy, lost)
-				ok, err := rs.Verify(missing)
-				if err != nil || !ok {
-					t.Fatalf("%s did not verify after reconstruction (err %v)", shardName(data, parity, size, cauchy, lost), err)
-				}
-
-				tooMany := lostSet(data, parity, r, parity+1)
+				tooMany := r.distinct(parity+1, total)
 				broken := cloneShards(original)
 				for _, index := range tooMany {
 					broken[index] = nil
@@ -176,75 +177,8 @@ func TestEncodeThenLoseShardsThenReconstructGivesTheOriginal(t *testing.T) {
 					wantErr = ErrShardNoData
 				}
 				if err := rs.Reconstruct(broken); !errors.Is(err, wantErr) {
-					t.Fatalf("%s recovered, which is more shards than the shape can lose (err %v, want %v)",
-						shardName(data, parity, size, cauchy, tooMany), err, wantErr)
-				}
-			}
-		}
-	}
-}
-
-// lostSet is count different shard indices of a block of data + parity shards, drawn by r.
-func lostSet(data, parity int, r *xorshift, count int) []int {
-	total := data + parity
-	if count > total {
-		count = total
-	}
-	lost := make([]int, 0, count)
-	for len(lost) < count {
-		candidate := int(r.nextU64() % uint64(total))
-		if !slices.Contains(lost, candidate) {
-			lost = append(lost, candidate)
-		}
-	}
-	return lost
-}
-
-// assertShardsBack checks that every shard of a reconstruction is there and holds the bytes the
-// block started with.
-func assertShardsBack(t testing.TB, missing, original [][]byte, data, parity, size int, cauchy bool, lost []int) {
-	t.Helper()
-	for index, shard := range missing {
-		if shard == nil {
-			t.Fatalf("%s: shard %d stayed missing", shardName(data, parity, size, cauchy, lost), index)
-		}
-		if len(shard) != size {
-			t.Fatalf("%s: shard %d has the wrong length", shardName(data, parity, size, cauchy, lost), index)
-		}
-		if !bytes.Equal(shard, original[index]) {
-			t.Fatalf("%s: shard %d is not what the block held", shardName(data, parity, size, cauchy, lost), index)
-		}
-	}
-}
-
-// TestEncodeThenLoseParityShardsThenReconstructGivesTheOriginal encodes a block, loses exactly
-// parity shards, and requires the data shards back. Losing that many shards is the most a shape
-// can take.
-func TestEncodeThenLoseParityShardsThenReconstructGivesTheOriginal(t *testing.T) {
-	for _, sp := range shapes {
-		data, parity := sp[0], sp[1]
-		for _, size := range sizes {
-			rs := mustNew(t, data, parity)
-			r := &xorshift{0x2545F4914F6CDD1D ^ uint64(size*31+data*7+parity)}
-			original := block(data, parity, size, r)
-			shards := cloneShards(original)
-			if err := rs.Encode(shards); err != nil {
-				t.Fatalf("%dx%d size %d: encode: %v", data, parity, size, err)
-			}
-			for index := data; index < data+parity; index++ {
-				shards[index] = nil
-			}
-			if err := rs.Reconstruct(shards); err != nil {
-				t.Fatalf("%dx%d size %d: reconstruct: %v", data, parity, size, err)
-			}
-			for index := 0; index < data; index++ {
-				if !bytes.Equal(shards[index], original[index]) {
-					t.Fatalf("%dx%d size %d changed data shard %d", data, parity, size, index)
-				}
-			}
-			for index := data; index < data+parity; index++ {
-				if len(shards[index]) != size {
-					t.Fatalf("%dx%d size %d did not rebuild parity shard %d", data, parity, size, index)
+					t.Fatalf("%s lost %v recovered, which is more shards than the shape can lose (err %v, want %v)",
+						where, tooMany, err, wantErr)
 				}
 			}
 		}
@@ -258,11 +192,7 @@ func TestVerifyIsFalseAfterAFlippedByte(t *testing.T) {
 		data, parity := sp[0], sp[1]
 		for _, size := range sizes {
 			rs := mustNew(t, data, parity)
-			r := &xorshift{0x123456789ABCDEF0 ^ uint64(size*7+data+parity*13)}
-			shards := block(data, parity, size, r)
-			if err := rs.Encode(shards); err != nil {
-				t.Fatalf("%dx%d size %d: encode: %v", data, parity, size, err)
-			}
+			shards := codedBlock(t, rs, data, parity, size, 0x123456789ABCDEF0^uint64(size*7+data+parity*13))
 			ok, err := rs.Verify(shards)
 			if err != nil || !ok {
 				t.Fatalf("%dx%d size %d refused its own block (err %v)", data, parity, size, err)
@@ -291,12 +221,8 @@ func TestReconstructDataFillsTheDataShardsOnly(t *testing.T) {
 		data, parity := sp[0], sp[1]
 		rs := mustNew(t, data, parity)
 		size := 512
-		r := &xorshift{0xFACEB00C ^ uint64(data*256+parity)}
-		original := block(data, parity, size, r)
+		original := codedBlock(t, rs, data, parity, size, 0xFACEB00C^uint64(data*256+parity))
 		shards := cloneShards(original)
-		if err := rs.Encode(shards); err != nil {
-			t.Fatalf("%dx%d: encode: %v", data, parity, err)
-		}
 		// One data shard and one parity shard, which any shape of this list can recover. A
 		// shape with one parity shard only loses that shard.
 		lost := []int{data}
@@ -402,10 +328,7 @@ func TestSplitZeroesTheTailAndEncodeKeepsTheDataShards(t *testing.T) {
 		r := &xorshift{0x0DD1 ^ uint64(data*256+parity)}
 		payload := r.bytes(blockLen)
 
-		buf := make([]byte, blockRoom(data, parity, blockLen))
-		for i := range buf {
-			buf[i] = 0xA5
-		}
+		buf := bytes.Repeat([]byte{0xA5}, blockRoom(data, parity, blockLen))
 		copy(buf, payload)
 		per := perShard(blockLen, data)
 		shards, err := rs.Split(buf[:blockLen])
@@ -415,15 +338,10 @@ func TestSplitZeroesTheTailAndEncodeKeepsTheDataShards(t *testing.T) {
 		if len(shards) != data+parity {
 			t.Fatalf("%dx%d shard count %d", data, parity, len(shards))
 		}
-		dataShards := make([][]byte, data)
-		for i := 0; i < data; i++ {
-			dataShards[i] = append([]byte(nil), shards[i]...)
-		}
-		for i := data; i < data+parity; i++ {
-			for _, b := range shards[i] {
-				if b != 0 {
-					t.Fatalf("%dx%d handed out a parity shard that is not zeroed", data, parity)
-				}
+		dataShards := cloneShards(shards[:data])
+		for _, shard := range shards[data:] {
+			if countNonZero(shard) != 0 {
+				t.Fatalf("%dx%d handed out a parity shard that is not zeroed", data, parity)
 			}
 		}
 
@@ -441,10 +359,8 @@ func TestSplitZeroesTheTailAndEncodeKeepsTheDataShards(t *testing.T) {
 				t.Fatalf("%dx%d data shard %d is not the buffer at its offset", data, parity, index)
 			}
 		}
-		for _, b := range buf[blockLen : data*per] {
-			if b != 0 {
-				t.Fatalf("%dx%d did not zero the bytes its last data shard is short of the block", data, parity)
-			}
+		if countNonZero(buf[blockLen:data*per]) != 0 {
+			t.Fatalf("%dx%d did not zero the bytes its last data shard is short of the block", data, parity)
 		}
 	}
 }
@@ -735,16 +651,9 @@ func TestGoroutineCodingMatchesTheSingleGoroutineCoding(t *testing.T) {
 		if _, split := codecOf(t, spread).splitRange(size); !split {
 			t.Fatalf("%dx%d does not spread a call of %d-byte shards", data, parity, size)
 		}
-		r := &xorshift{0x5EED ^ uint64(data*256+parity)}
-		original := block(data, parity, size, r)
-		base := cloneShards(original)
-		if err := plain.Encode(base); err != nil {
-			t.Fatalf("%dx%d: encode: %v", data, parity, err)
-		}
-		fast := cloneShards(original)
-		if err := spread.Encode(fast); err != nil {
-			t.Fatalf("%dx%d: spread encode: %v", data, parity, err)
-		}
+		seed := 0x5EED ^ uint64(data*256+parity)
+		base := codedBlock(t, plain, data, parity, size, seed)
+		fast := codedBlock(t, spread, data, parity, size, seed)
 		for index := range base {
 			if !bytes.Equal(base[index], fast[index]) {
 				t.Fatalf("%dx%d: shard %d differs between the one-goroutine and the spread encode", data, parity, index)
@@ -754,18 +663,9 @@ func TestGoroutineCodingMatchesTheSingleGoroutineCoding(t *testing.T) {
 		if err != nil || !ok {
 			t.Fatalf("%dx%d: the spread encoder refused its own block (err %v)", data, parity, err)
 		}
-
 		// A rebuild through several goroutines has to give the same block back.
-		for _, index := range []int{0, data + parity - 1} {
-			fast[index] = nil
-		}
-		if err := spread.Reconstruct(fast); err != nil {
-			t.Fatalf("%dx%d: spread reconstruct: %v", data, parity, err)
-		}
-		for index := range base {
-			if !bytes.Equal(base[index], fast[index]) {
-				t.Fatalf("%dx%d: shard %d differs after a spread reconstruct of %d and %d", data, parity, index, 0, data+parity-1)
-			}
+		if why := rebuildDiffers(spread, base, 0, data+parity-1); why != "" {
+			t.Fatalf("%dx%d: spread: %s", data, parity, why)
 		}
 	}
 }

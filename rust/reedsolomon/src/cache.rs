@@ -11,9 +11,10 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 /// The largest number of values one cache holds.
 const MAX_VALUES: usize = 1024;
 
-/// The largest number of bytes one cache holds. The bound leaves room for 16 inverses of the widest shape and
-/// for many thousands of the shapes a storage server uses.
-const MAX_BYTES: usize = 1 << 20;
+/// The largest number of bytes one cache holds. The bound leaves room for [`MAX_VALUES`] values of every shape a
+/// storage server uses. The largest is the plan of 8 lost shards of 8+8 on a CPU without GFNI, with 64 bytes for
+/// each of its 64 coefficients.
+const MAX_BYTES: usize = 8 << 20;
 
 /// A set of shards of one shape, one bit per shard.
 pub(crate) type Pattern = [u64; MAX_SHARDS / 64];
@@ -54,21 +55,22 @@ impl<K, V> Default for Cache<K, V> {
 }
 
 impl<K: Clone + Eq + Hash, V> Cache<K, V> {
-    /// The value of `key`, from the cache or from `build`. A new value counts as `bytes` bytes. A `build` that
-    /// answers `None` leaves nothing in the cache.
+    /// The value of `key`, from the cache or from `build`. A new value counts as the bytes that `size` answers.
+    /// A `build` that answers `None` leaves nothing in the cache.
     ///
     /// The lock is free while `build` runs, so two threads can work out one value at the same time. Both values
     /// are equal.
     pub(crate) fn get(
         &self,
         key: K,
-        bytes: usize,
+        size: impl FnOnce(&V) -> usize,
         build: impl FnOnce() -> Option<V>,
     ) -> Option<Arc<V>> {
         if let Some(value) = self.lock().values.get(&key) {
             return Some(Arc::clone(value));
         }
         let value = Arc::new(build()?);
+        let bytes = size(&value);
         let mut state = self.lock();
         if state
             .values
@@ -112,8 +114,11 @@ mod tests {
         ] {
             let cache = Cache::default();
             for key in 0..3 * held {
-                assert_eq!(cache.get(key, bytes, || Some(key)).as_deref(), Some(&key));
-                let again = cache.get(key, bytes, || panic!("the cache lost {key}"));
+                assert_eq!(
+                    cache.get(key, |_| bytes, || Some(key)).as_deref(),
+                    Some(&key)
+                );
+                let again = cache.get(key, |_| bytes, || panic!("the cache lost {key}"));
                 assert_eq!(again.as_deref(), Some(&key));
             }
             let state = cache.lock();
@@ -128,8 +133,8 @@ mod tests {
     #[test]
     fn a_failed_build_is_not_kept() {
         let cache = Cache::default();
-        assert_eq!(cache.get(1, 1, || None), None);
-        assert_eq!(cache.get(1, 1, || Some(2)).as_deref(), Some(&2));
+        assert_eq!(cache.get(1, |_| 1, || None), None);
+        assert_eq!(cache.get(1, |_| 1, || Some(2)).as_deref(), Some(&2));
     }
 
     /// Every shard has a bit of its own.

@@ -1,8 +1,6 @@
 package reedsolomon
 
 import (
-	"bytes"
-	"crypto/sha256"
 	"encoding/binary"
 	"testing"
 )
@@ -22,10 +20,7 @@ import (
 const vectorFile = "../rust/reedsolomon/testdata/vectors.bin"
 
 // vectorMagic is the byte sequence that starts the file.
-var vectorMagic = []byte("RSVEC001")
-
-// inlineLimit is the largest shard the file stores as bytes.
-const inlineLimit = 512
+const vectorMagic = "RSVEC001"
 
 // The record tags and the table kinds of the file.
 const (
@@ -64,60 +59,32 @@ type vecRecord struct {
 
 // vectors is the content of the file.
 type vectors struct {
-	log          [fieldSize]byte
-	exp          [fieldSize]byte
-	inv          [fieldSize]byte
-	mul          [fieldSize][fieldSize]byte
-	sample       []byte
-	sampleDigest []byte
-	records      []vecRecord
+	tables  map[byte]string
+	records []vecRecord
 }
 
-// parseVectors reads the whole file and reports the offset it stopped at, so that a truncated or
-// a damaged file never looks like a coding mistake.
-func parseVectors(data []byte) (*vectors, error) {
-	c := &recordCursor{name: "vector file", data: data}
-	c.literal(string(vectorMagic))
-	v := &vectors{}
+// readVectors loads and parses the file, and skips the test when a lone module copy does not hold
+// the file beside it.
+func readVectors(t *testing.T) *vectors {
+	t.Helper()
+	c := openRecordFile(t, vectorFile, vectorMagic, true)
+	v := &vectors{tables: map[byte]string{}}
 	for !c.done() {
 		switch tag := c.u8(); tag {
 		case recordTable:
 			kind := c.u8()
-			n := c.u32()
-			b := c.take(n)
-			if c.err != nil {
-				break
-			}
-			switch kind {
-			case tableLog, tableExp, tableInv:
-				if n != fieldSize {
-					c.failf("table %d holds %d bytes", kind, n)
-					break
-				}
-				// The three kinds are numbered in the order of this list.
-				tables := [...]*[fieldSize]byte{&v.log, &v.exp, &v.inv}
-				copy(tables[kind][:], b)
-			case tableMul:
-				if n != fieldSize*fieldSize {
-					c.failf("the multiply table holds %d bytes", n)
-					break
-				}
-				for row := range v.mul {
-					copy(v.mul[row][:], b[row*fieldSize:])
-				}
-			default:
-				c.failf("unknown table kind %d", kind)
-			}
-		case recordDigestSample:
-			v.sample = c.take(c.u32())
-			v.sampleDigest = c.take(32)
+			v.tables[kind] = string(c.take(c.u32()))
+		case recordDigestSample: // a text and its digest, which name the digest of the format
+			c.take(c.u32())
+			c.digest()
 		case recordEncode, recordReconstruct:
 			v.records = append(v.records, vecReadRecord(c, tag))
 		default:
 			c.failf("offset %d: unknown record tag %d", c.pos-1, tag)
 		}
 	}
-	return v, c.err
+	c.finish(t)
+	return v
 }
 
 // vecReadRecord reads one encode or reconstruct record, with its lost set and its expected shards.
@@ -138,37 +105,9 @@ func vecReadRecord(c *recordCursor, tag byte) vecRecord {
 		count = h.data + h.parity
 	}
 	for range count {
-		rec.shards = append(rec.shards, vecReadShard(c))
+		rec.shards = append(rec.shards, c.blob())
 	}
 	return rec
-}
-
-// vecReadShard reads one shard value of a record.
-func vecReadShard(c *recordCursor) recordBytes {
-	switch tag := c.u8(); tag {
-	case 0:
-		n := c.u32()
-		if n > inlineLimit {
-			c.failf("offset %d: a shard of %d bytes is stored as bytes, above the limit of %d", c.pos, n, inlineLimit)
-		}
-		return recordBytes{bytes: c.take(n)}
-	case 1:
-		return recordBytes{digest: true, bytes: c.take(32)}
-	default:
-		c.failf("offset %d: unknown shard tag %d", c.pos, tag)
-		return recordBytes{}
-	}
-}
-
-// readVectors loads and parses the file, and skips the test when a lone module copy does not hold
-// the file beside it.
-func readVectors(t *testing.T) *vectors {
-	t.Helper()
-	v, err := parseVectors(readRecordFile(t, vectorFile, true))
-	if err != nil {
-		t.Fatalf("%s is not a vector file (%v)", vectorFile, err)
-	}
-	return v
 }
 
 // newFor builds the encoder of a record's shape and matrix kind.
@@ -183,30 +122,16 @@ func newFor(t *testing.T, h vecHeader) Encoder {
 
 func TestFieldTablesMatchTheGoCodec(t *testing.T) {
 	v := readVectors(t)
-	if v.log != logTable {
-		t.Errorf("the log table differs")
+	var mul []byte
+	for row := range mulTable {
+		mul = append(mul, mulTable[row][:]...)
 	}
-	if v.exp != expTable {
-		t.Errorf("the exp table differs")
-	}
-	if v.inv != invTable {
-		t.Errorf("the inverse table differs")
-	}
-	if v.mul != mulTable {
-		t.Errorf("the multiply table differs")
-	}
-}
-
-func TestDigestImplementationMatchesTheGoCodec(t *testing.T) {
-	v := readVectors(t)
-	if v.sample == nil {
-		t.Fatal("the file holds no digest sample")
-	}
-	// The digest implementation has to agree with the one that wrote the file, or a digest of a
-	// big shard would prove nothing.
-	sum := sha256.Sum256(v.sample)
-	if !bytes.Equal(sum[:], v.sampleDigest) {
-		t.Errorf("this sha256 disagrees with the one that wrote the file")
+	for kind, have := range map[byte][]byte{
+		tableLog: logTable[:], tableExp: expTable[:], tableInv: invTable[:], tableMul: mul,
+	} {
+		if v.tables[kind] != string(have) {
+			t.Errorf("table %d differs from the one of the file", kind)
+		}
 	}
 }
 
@@ -292,23 +217,17 @@ func TestReconstructMatchesTheGoCodec(t *testing.T) {
 	t.Logf("reconstruct: %d records compared", checked)
 }
 
-// dataShardsOf fills the data shards of a record with the generator, one independent stream per
-// shard. The Go test that wrote the file runs the same arithmetic on the same coordinates, so both
-// languages fill a shard the same way.
+// dataShardsOf draws the data shards of a record, one independent stream per shard.
 func dataShardsOf(h vecHeader) [][]byte {
 	out := make([][]byte, h.data)
 	for s := range out {
-		target := make([]byte, h.size)
-		r := &splitmix{state: seedOf(h, s)}
-		r.fill(target)
-		out[s] = target
+		out[s] = drawBytes(seedOf(h, s), h.size)
 	}
 	return out
 }
 
-// seedOf is the 16 label bytes of one shard of one record folded into a seed. The label holds the
-// tag of the record type, the shape, the shard size, the matrix kind, the case number and the shard
-// index.
+// seedOf is the seed of one shard of one record. The label holds the tag of the record type, the shape,
+// the shard size, the matrix kind, the case number and the shard index.
 func seedOf(h vecHeader, shard int) uint64 {
 	var label [16]byte
 	label[0] = recordEncode
@@ -318,33 +237,5 @@ func seedOf(h vecHeader, shard int) uint64 {
 	label[9] = h.matrix
 	binary.LittleEndian.PutUint32(label[10:14], h.caseNo)
 	binary.LittleEndian.PutUint16(label[14:16], uint16(shard))
-	return fnv1a(string(label[:]))
-}
-
-// splitmix is splitmix64, the generator that fills the input shards of a record.
-type splitmix struct {
-	state uint64
-}
-
-func (r *splitmix) next() uint64 {
-	r.state += 0x9E3779B97F4A7C15
-	z := r.state
-	z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9
-	z = (z ^ (z >> 27)) * 0x94D049BB133111EB
-	return z ^ (z >> 31)
-}
-
-// fill writes the drawn bytes over target, eight bytes per draw, from the low byte up.
-func (r *splitmix) fill(target []byte) {
-	i := 0
-	for i < len(target) {
-		word := r.next()
-		for k := 0; k < 8; k++ {
-			if i == len(target) {
-				break
-			}
-			target[i] = byte(word >> (8 * k))
-			i++
-		}
-	}
+	return recordSeed(label[:])
 }

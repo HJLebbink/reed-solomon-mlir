@@ -4,28 +4,8 @@
 
 package reedsolomon
 
-// These are the kernel pairs of the grid that a grouped coding runs on the amd64 tables. One pair
-// stands per shape of 1 to gf256GroupMax inputs and 1 to gf256GroupMax outputs, for each of the three
-// targets that hold kernel pairs of the table family. The rows of those shapes stand in
-// galois_gf256_dispatch_amd64.go and are tried first. Each row holds the setting of its shape that
-// measured fastest over the whole shape. A pair here covers two cases: a shape with no row of the
-// table, and the corner of a matrix that no row of a wider shape covers.
-//
-// A pair names two kernels that code at most 64 bytes in one pass. Upstream gives a kernel the bytes of
-// one piece of work, a multiple of 64. A pair of the avx2 table also names two wide kernels where the
-// setting of its shape codes more than 64 bytes in one pass. A coding of such a pair runs the wide
-// kernels over the largest multiple of their pass, then the narrow kernels over the rest. The rest is 0
-// or 64 bytes, so the block of every table stays 64. Where the table has no row of the shape, the pair
-// names the setting that the search of the lowering ranks best for it. The generator narrows that
-// setting to the same count.
-//
-// The avx512bw target names no kernel pair table, so it has no pairs here. An encoder of that CPU
-// groups with the pairs of the avx2 table. The comment of gf256Dispatches says the same.
-
-// gf256Gfni512Small are the kernel pairs of the grid of the AVX-512 GFNI table, in the order of the
-// count of outputs and then of the count of inputs.
+// gf256Gfni512Small are the kernel pairs of the grid of the target gfni512. docs/dispatch.md says how a call runs them.
 var gf256Gfni512Small = []gf256Small{
-	// The shapes of 1 outputs.
 	{1, 1, 64, mulGFNI_1x1_64_mlir_u1h, mulGFNI_1x1_64_mlir_u1h_xor, 0, nil, nil},
 	{2, 1, 64, mulGFNI_2x1_64_mlir_u1l, mulGFNI_2x1_64_mlir_u1l_xor, 0, nil, nil},
 	{3, 1, 64, mulGFNI_3x1_64_mlir_u1l, mulGFNI_3x1_64_mlir_u1l_xor, 0, nil, nil},
@@ -36,7 +16,6 @@ var gf256Gfni512Small = []gf256Small{
 	{8, 1, 64, mulGFNI_8x1_64_mlir_u1h, mulGFNI_8x1_64_mlir_u1h_xor, 0, nil, nil},
 	{9, 1, 64, mulGFNI_9x1_64_mlir_u1h, mulGFNI_9x1_64_mlir_u1h_xor, 0, nil, nil},
 	{10, 1, 64, mulGFNI_10x1_64_mlir_u1h, mulGFNI_10x1_64_mlir_u1h_xor, 0, nil, nil},
-	// The shapes of 2 outputs.
 	{1, 2, 64, mulGFNI_1x2_64_mlir_u1l, mulGFNI_1x2_64_mlir_u1l_xor, 0, nil, nil},
 	{2, 2, 64, mulGFNI_2x2_64_mlir_u1h, mulGFNI_2x2_64_mlir_u1h_xor, 0, nil, nil},
 	{3, 2, 64, mulGFNI_3x2_64_mlir_u1l, mulGFNI_3x2_64_mlir_u1l_xor, 0, nil, nil},
@@ -47,7 +26,6 @@ var gf256Gfni512Small = []gf256Small{
 	{8, 2, 64, mulGFNI_8x2_64_mlir_u1h, mulGFNI_8x2_64_mlir_u1h_xor, 0, nil, nil},
 	{9, 2, 64, mulGFNI_9x2_64_mlir_u1l, mulGFNI_9x2_64_mlir_u1l_xor, 0, nil, nil},
 	{10, 2, 64, mulGFNI_10x2_64_mlir_u1l, mulGFNI_10x2_64_mlir_u1l_xor, 0, nil, nil},
-	// The shapes of 3 outputs.
 	{1, 3, 64, mulGFNI_1x3_64_mlir_u1h, mulGFNI_1x3_64_mlir_u1h_xor, 0, nil, nil},
 	{2, 3, 64, mulGFNI_2x3_64_mlir_u1h, mulGFNI_2x3_64_mlir_u1h_xor, 0, nil, nil},
 	{3, 3, 64, mulGFNI_3x3_64_mlir_u1h, mulGFNI_3x3_64_mlir_u1h_xor, 0, nil, nil},
@@ -58,7 +36,6 @@ var gf256Gfni512Small = []gf256Small{
 	{8, 3, 64, mulGFNI_8x3_64_mlir_u1l, mulGFNI_8x3_64_mlir_u1l_xor, 0, nil, nil},
 	{9, 3, 64, mulGFNI_9x3_64_mlir_u1h, mulGFNI_9x3_64_mlir_u1h_xor, 0, nil, nil},
 	{10, 3, 64, mulGFNI_10x3_64_mlir_u1h, mulGFNI_10x3_64_mlir_u1h_xor, 0, nil, nil},
-	// The shapes of 4 outputs.
 	{1, 4, 64, mulGFNI_1x4_64_mlir_u1h, mulGFNI_1x4_64_mlir_u1h_xor, 0, nil, nil},
 	{2, 4, 64, mulGFNI_2x4_64_mlir_u1l, mulGFNI_2x4_64_mlir_u1l_xor, 0, nil, nil},
 	{3, 4, 64, mulGFNI_3x4_64_mlir_u1l, mulGFNI_3x4_64_mlir_u1l_xor, 0, nil, nil},
@@ -69,7 +46,6 @@ var gf256Gfni512Small = []gf256Small{
 	{8, 4, 64, mulGFNI_8x4_64_mlir_u1h, mulGFNI_8x4_64_mlir_u1h_xor, 0, nil, nil},
 	{9, 4, 64, mulGFNI_9x4_64_mlir_u1h, mulGFNI_9x4_64_mlir_u1h_xor, 0, nil, nil},
 	{10, 4, 64, mulGFNI_10x4_64_mlir_u1h, mulGFNI_10x4_64_mlir_u1h_xor, 0, nil, nil},
-	// The shapes of 5 outputs.
 	{1, 5, 64, mulGFNI_1x5_64_mlir_u1h, mulGFNI_1x5_64_mlir_u1h_xor, 0, nil, nil},
 	{2, 5, 64, mulGFNI_2x5_64_mlir_u1h, mulGFNI_2x5_64_mlir_u1h_xor, 0, nil, nil},
 	{3, 5, 64, mulGFNI_3x5_64_mlir_u1h, mulGFNI_3x5_64_mlir_u1h_xor, 0, nil, nil},
@@ -80,7 +56,6 @@ var gf256Gfni512Small = []gf256Small{
 	{8, 5, 64, mulGFNI_8x5_64_mlir_u1l, mulGFNI_8x5_64_mlir_u1l_xor, 0, nil, nil},
 	{9, 5, 64, mulGFNI_9x5_64_mlir_u1l, mulGFNI_9x5_64_mlir_u1l_xor, 0, nil, nil},
 	{10, 5, 64, mulGFNI_10x5_64_mlir_u1h, mulGFNI_10x5_64_mlir_u1h_xor, 0, nil, nil},
-	// The shapes of 6 outputs.
 	{1, 6, 64, mulGFNI_1x6_64_mlir_u1h, mulGFNI_1x6_64_mlir_u1h_xor, 0, nil, nil},
 	{2, 6, 64, mulGFNI_2x6_64_mlir_u1h, mulGFNI_2x6_64_mlir_u1h_xor, 0, nil, nil},
 	{3, 6, 64, mulGFNI_3x6_64_mlir_u1h, mulGFNI_3x6_64_mlir_u1h_xor, 0, nil, nil},
@@ -91,7 +66,6 @@ var gf256Gfni512Small = []gf256Small{
 	{8, 6, 64, mulGFNI_8x6_64_mlir_u1l, mulGFNI_8x6_64_mlir_u1l_xor, 0, nil, nil},
 	{9, 6, 64, mulGFNI_9x6_64_mlir_u1l, mulGFNI_9x6_64_mlir_u1l_xor, 0, nil, nil},
 	{10, 6, 64, mulGFNI_10x6_64_mlir_u1l, mulGFNI_10x6_64_mlir_u1l_xor, 0, nil, nil},
-	// The shapes of 7 outputs.
 	{1, 7, 64, mulGFNI_1x7_64_mlir_u1h, mulGFNI_1x7_64_mlir_u1h_xor, 0, nil, nil},
 	{2, 7, 64, mulGFNI_2x7_64_mlir_u1h, mulGFNI_2x7_64_mlir_u1h_xor, 0, nil, nil},
 	{3, 7, 64, mulGFNI_3x7_64_mlir_u1h, mulGFNI_3x7_64_mlir_u1h_xor, 0, nil, nil},
@@ -102,7 +76,6 @@ var gf256Gfni512Small = []gf256Small{
 	{8, 7, 64, mulGFNI_8x7_64_mlir_u1l, mulGFNI_8x7_64_mlir_u1l_xor, 0, nil, nil},
 	{9, 7, 64, mulGFNI_9x7_64_mlir_u1l_znver4, mulGFNI_9x7_64_mlir_u1l_znver4_xor, 0, nil, nil},
 	{10, 7, 64, mulGFNI_10x7_64_mlir_u1l, mulGFNI_10x7_64_mlir_u1l_xor, 0, nil, nil},
-	// The shapes of 8 outputs.
 	{1, 8, 64, mulGFNI_1x8_64_mlir_u1h, mulGFNI_1x8_64_mlir_u1h_xor, 0, nil, nil},
 	{2, 8, 64, mulGFNI_2x8_64_mlir_u1l, mulGFNI_2x8_64_mlir_u1l_xor, 0, nil, nil},
 	{3, 8, 64, mulGFNI_3x8_64_mlir_u1h, mulGFNI_3x8_64_mlir_u1h_xor, 0, nil, nil},
@@ -113,7 +86,6 @@ var gf256Gfni512Small = []gf256Small{
 	{8, 8, 64, mulGFNI_8x8_64_mlir_u1l, mulGFNI_8x8_64_mlir_u1l_xor, 0, nil, nil},
 	{9, 8, 64, mulGFNI_9x8_64_mlir_u1l, mulGFNI_9x8_64_mlir_u1l_xor, 0, nil, nil},
 	{10, 8, 64, mulGFNI_10x8_64_mlir_u1l, mulGFNI_10x8_64_mlir_u1l_xor, 0, nil, nil},
-	// The shapes of 9 outputs.
 	{1, 9, 64, mulGFNI_1x9_64_mlir_u1h, mulGFNI_1x9_64_mlir_u1h_xor, 0, nil, nil},
 	{2, 9, 64, mulGFNI_2x9_64_mlir_u1l, mulGFNI_2x9_64_mlir_u1l_xor, 0, nil, nil},
 	{3, 9, 64, mulGFNI_3x9_64_mlir_u1h, mulGFNI_3x9_64_mlir_u1h_xor, 0, nil, nil},
@@ -124,7 +96,6 @@ var gf256Gfni512Small = []gf256Small{
 	{8, 9, 64, mulGFNI_8x9_64_mlir_u1l, mulGFNI_8x9_64_mlir_u1l_xor, 0, nil, nil},
 	{9, 9, 64, mulGFNI_9x9_64_mlir_u1l, mulGFNI_9x9_64_mlir_u1l_xor, 0, nil, nil},
 	{10, 9, 64, mulGFNI_10x9_64_mlir_u1l, mulGFNI_10x9_64_mlir_u1l_xor, 0, nil, nil},
-	// The shapes of 10 outputs.
 	{1, 10, 64, mulGFNI_1x10_64_mlir_u1h, mulGFNI_1x10_64_mlir_u1h_xor, 0, nil, nil},
 	{2, 10, 64, mulGFNI_2x10_64_mlir_u1h, mulGFNI_2x10_64_mlir_u1h_xor, 0, nil, nil},
 	{3, 10, 64, mulGFNI_3x10_64_mlir_u1h, mulGFNI_3x10_64_mlir_u1h_xor, 0, nil, nil},
@@ -137,10 +108,8 @@ var gf256Gfni512Small = []gf256Small{
 	{10, 10, 64, mulGFNI_10x10_64_mlir_u1l, mulGFNI_10x10_64_mlir_u1l_xor, 0, nil, nil},
 }
 
-// gf256Gfni256Small are the kernel pairs of the grid of the GFNI table of the 256-bit registers. The
-// rows stand in the order of the count of outputs and then of the count of inputs.
+// gf256Gfni256Small are the kernel pairs of the grid of the target gfni256. docs/dispatch.md says how a call runs them.
 var gf256Gfni256Small = []gf256Small{
-	// The shapes of 1 outputs.
 	{1, 1, 32, mulGFNI256_1x1_32_mlir_u1h, mulGFNI256_1x1_32_mlir_u1h_xor, 0, nil, nil},
 	{2, 1, 64, mulGFNI256_2x1_32_mlir_u2h, mulGFNI256_2x1_32_mlir_u2h_xor, 0, nil, nil},
 	{3, 1, 64, mulGFNI256_3x1_32_mlir_u2h, mulGFNI256_3x1_32_mlir_u2h_xor, 0, nil, nil},
@@ -151,7 +120,6 @@ var gf256Gfni256Small = []gf256Small{
 	{8, 1, 64, mulGFNI256_8x1_32_mlir_u2h, mulGFNI256_8x1_32_mlir_u2h_xor, 0, nil, nil},
 	{9, 1, 64, mulGFNI256_9x1_32_mlir_u2h, mulGFNI256_9x1_32_mlir_u2h_xor, 0, nil, nil},
 	{10, 1, 64, mulGFNI256_10x1_32_mlir_u2h, mulGFNI256_10x1_32_mlir_u2h_xor, 0, nil, nil},
-	// The shapes of 2 outputs.
 	{1, 2, 64, mulGFNI256_1x2_32_mlir_u2h, mulGFNI256_1x2_32_mlir_u2h_xor, 0, nil, nil},
 	{2, 2, 64, mulGFNI256_2x2_32_mlir_u2h, mulGFNI256_2x2_32_mlir_u2h_xor, 0, nil, nil},
 	{3, 2, 64, mulGFNI256_3x2_32_mlir_u2h, mulGFNI256_3x2_32_mlir_u2h_xor, 0, nil, nil},
@@ -162,7 +130,6 @@ var gf256Gfni256Small = []gf256Small{
 	{8, 2, 64, mulGFNI256_8x2_32_mlir_u2h_znver4, mulGFNI256_8x2_32_mlir_u2h_znver4_xor, 0, nil, nil},
 	{9, 2, 64, mulGFNI256_9x2_32_mlir_u2h, mulGFNI256_9x2_32_mlir_u2h_xor, 0, nil, nil},
 	{10, 2, 64, mulGFNI256_10x2_32_mlir_u2l, mulGFNI256_10x2_32_mlir_u2l_xor, 0, nil, nil},
-	// The shapes of 3 outputs.
 	{1, 3, 64, mulGFNI256_1x3_32_mlir_u2h, mulGFNI256_1x3_32_mlir_u2h_xor, 0, nil, nil},
 	{2, 3, 64, mulGFNI256_2x3_32_mlir_u2h, mulGFNI256_2x3_32_mlir_u2h_xor, 0, nil, nil},
 	{3, 3, 64, mulGFNI256_3x3_32_mlir_u2h, mulGFNI256_3x3_32_mlir_u2h_xor, 0, nil, nil},
@@ -173,7 +140,6 @@ var gf256Gfni256Small = []gf256Small{
 	{8, 3, 64, mulGFNI256_8x3_32_mlir_u2h, mulGFNI256_8x3_32_mlir_u2h_xor, 0, nil, nil},
 	{9, 3, 32, mulGFNI256_9x3_32_mlir_u1h, mulGFNI256_9x3_32_mlir_u1h_xor, 0, nil, nil},
 	{10, 3, 64, mulGFNI256_10x3_32_mlir_u2l, mulGFNI256_10x3_32_mlir_u2l_xor, 0, nil, nil},
-	// The shapes of 4 outputs.
 	{1, 4, 64, mulGFNI256_1x4_32_mlir_u2h, mulGFNI256_1x4_32_mlir_u2h_xor, 0, nil, nil},
 	{2, 4, 64, mulGFNI256_2x4_32_mlir_u2h, mulGFNI256_2x4_32_mlir_u2h_xor, 0, nil, nil},
 	{3, 4, 64, mulGFNI256_3x4_32_mlir_u2h, mulGFNI256_3x4_32_mlir_u2h_xor, 0, nil, nil},
@@ -184,7 +150,6 @@ var gf256Gfni256Small = []gf256Small{
 	{8, 4, 64, mulGFNI256_8x4_32_mlir_u2l_spr, mulGFNI256_8x4_32_mlir_u2l_spr_xor, 0, nil, nil},
 	{9, 4, 64, mulGFNI256_9x4_32_mlir_u2l_spr, mulGFNI256_9x4_32_mlir_u2l_spr_xor, 0, nil, nil},
 	{10, 4, 64, mulGFNI256_10x4_32_mlir_u2l_spr, mulGFNI256_10x4_32_mlir_u2l_spr_xor, 0, nil, nil},
-	// The shapes of 5 outputs.
 	{1, 5, 64, mulGFNI256_1x5_32_mlir_u2h, mulGFNI256_1x5_32_mlir_u2h_xor, 0, nil, nil},
 	{2, 5, 64, mulGFNI256_2x5_32_mlir_u2h, mulGFNI256_2x5_32_mlir_u2h_xor, 0, nil, nil},
 	{3, 5, 64, mulGFNI256_3x5_32_mlir_u2h, mulGFNI256_3x5_32_mlir_u2h_xor, 0, nil, nil},
@@ -195,7 +160,6 @@ var gf256Gfni256Small = []gf256Small{
 	{8, 5, 32, mulGFNI256_8x5_32_mlir_u1l, mulGFNI256_8x5_32_mlir_u1l_xor, 0, nil, nil},
 	{9, 5, 32, mulGFNI256_9x5_32_mlir_u1l, mulGFNI256_9x5_32_mlir_u1l_xor, 0, nil, nil},
 	{10, 5, 32, mulGFNI256_10x5_32_mlir_u1l, mulGFNI256_10x5_32_mlir_u1l_xor, 0, nil, nil},
-	// The shapes of 6 outputs.
 	{1, 6, 64, mulGFNI256_1x6_32_mlir_u2h, mulGFNI256_1x6_32_mlir_u2h_xor, 0, nil, nil},
 	{2, 6, 64, mulGFNI256_2x6_32_mlir_u2h, mulGFNI256_2x6_32_mlir_u2h_xor, 0, nil, nil},
 	{3, 6, 32, mulGFNI256_3x6_32_mlir_u1h, mulGFNI256_3x6_32_mlir_u1h_xor, 0, nil, nil},
@@ -206,7 +170,6 @@ var gf256Gfni256Small = []gf256Small{
 	{8, 6, 64, mulGFNI256_8x6_32_mlir_u2l_znver4, mulGFNI256_8x6_32_mlir_u2l_znver4_xor, 0, nil, nil},
 	{9, 6, 32, mulGFNI256_9x6_32_mlir_u1l, mulGFNI256_9x6_32_mlir_u1l_xor, 0, nil, nil},
 	{10, 6, 64, mulGFNI256_10x6_32_mlir_u2l_znver4, mulGFNI256_10x6_32_mlir_u2l_znver4_xor, 0, nil, nil},
-	// The shapes of 7 outputs.
 	{1, 7, 64, mulGFNI256_1x7_32_mlir_u2h, mulGFNI256_1x7_32_mlir_u2h_xor, 0, nil, nil},
 	{2, 7, 32, mulGFNI256_2x7_32_mlir_u1h, mulGFNI256_2x7_32_mlir_u1h_xor, 0, nil, nil},
 	{3, 7, 32, mulGFNI256_3x7_32_mlir_u1h, mulGFNI256_3x7_32_mlir_u1h_xor, 0, nil, nil},
@@ -217,7 +180,6 @@ var gf256Gfni256Small = []gf256Small{
 	{8, 7, 32, mulGFNI256_8x7_32_mlir_u1l, mulGFNI256_8x7_32_mlir_u1l_xor, 0, nil, nil},
 	{9, 7, 32, mulGFNI256_9x7_32_mlir_u1l, mulGFNI256_9x7_32_mlir_u1l_xor, 0, nil, nil},
 	{10, 7, 32, mulGFNI256_10x7_32_mlir_u1l, mulGFNI256_10x7_32_mlir_u1l_xor, 0, nil, nil},
-	// The shapes of 8 outputs.
 	{1, 8, 64, mulGFNI256_1x8_32_mlir_u2h, mulGFNI256_1x8_32_mlir_u2h_xor, 0, nil, nil},
 	{2, 8, 32, mulGFNI256_2x8_32_mlir_u1h, mulGFNI256_2x8_32_mlir_u1h_xor, 0, nil, nil},
 	{3, 8, 32, mulGFNI256_3x8_32_mlir_u1h, mulGFNI256_3x8_32_mlir_u1h_xor, 0, nil, nil},
@@ -228,7 +190,6 @@ var gf256Gfni256Small = []gf256Small{
 	{8, 8, 32, mulGFNI256_8x8_32_mlir_u1l_znver4, mulGFNI256_8x8_32_mlir_u1l_znver4_xor, 0, nil, nil},
 	{9, 8, 32, mulGFNI256_9x8_32_mlir_u1l, mulGFNI256_9x8_32_mlir_u1l_xor, 0, nil, nil},
 	{10, 8, 32, mulGFNI256_10x8_32_mlir_u1l, mulGFNI256_10x8_32_mlir_u1l_xor, 0, nil, nil},
-	// The shapes of 9 outputs.
 	{1, 9, 64, mulGFNI256_1x9_32_mlir_u2h, mulGFNI256_1x9_32_mlir_u2h_xor, 0, nil, nil},
 	{2, 9, 32, mulGFNI256_2x9_32_mlir_u1h, mulGFNI256_2x9_32_mlir_u1h_xor, 0, nil, nil},
 	{3, 9, 32, mulGFNI256_3x9_32_mlir_u1h, mulGFNI256_3x9_32_mlir_u1h_xor, 0, nil, nil},
@@ -239,7 +200,6 @@ var gf256Gfni256Small = []gf256Small{
 	{8, 9, 32, mulGFNI256_8x9_32_mlir_u1l, mulGFNI256_8x9_32_mlir_u1l_xor, 0, nil, nil},
 	{9, 9, 32, mulGFNI256_9x9_32_mlir_u1l, mulGFNI256_9x9_32_mlir_u1l_xor, 0, nil, nil},
 	{10, 9, 32, mulGFNI256_10x9_32_mlir_u1l, mulGFNI256_10x9_32_mlir_u1l_xor, 0, nil, nil},
-	// The shapes of 10 outputs.
 	{1, 10, 64, mulGFNI256_1x10_32_mlir_u2h, mulGFNI256_1x10_32_mlir_u2h_xor, 0, nil, nil},
 	{2, 10, 32, mulGFNI256_2x10_32_mlir_u1h, mulGFNI256_2x10_32_mlir_u1h_xor, 0, nil, nil},
 	{3, 10, 32, mulGFNI256_3x10_32_mlir_u1h, mulGFNI256_3x10_32_mlir_u1h_xor, 0, nil, nil},
@@ -252,10 +212,8 @@ var gf256Gfni256Small = []gf256Small{
 	{10, 10, 32, mulGFNI256_10x10_32_mlir_u1l, mulGFNI256_10x10_32_mlir_u1l_xor, 0, nil, nil},
 }
 
-// gf256Avx2Small are the kernel pairs of the grid of the AVX2 table, in the order of the count of
-// outputs and then of the count of inputs.
+// gf256Avx2Small are the kernel pairs of the grid of the target avx2. docs/dispatch.md says how a call runs them.
 var gf256Avx2Small = []gf256Small{
-	// The shapes of 1 outputs.
 	{1, 1, 32, mulAvx2_1x1_mlir_u1h, mulAvx2_1x1_mlir_u1h_xor, 0, nil, nil},
 	{2, 1, 64, mulAvx2_2x1_mlir_u2h, mulAvx2_2x1_mlir_u2h_xor, 128, mulAvx2_2x1_mlir_u4h, mulAvx2_2x1_mlir_u4h_xor},
 	{3, 1, 64, mulAvx2_3x1_mlir_u2h, mulAvx2_3x1_mlir_u2h_xor, 128, mulAvx2_3x1_mlir_u4h, mulAvx2_3x1_mlir_u4h_xor},
@@ -266,7 +224,6 @@ var gf256Avx2Small = []gf256Small{
 	{8, 1, 64, mulAvx2_8x1_mlir_u2h, mulAvx2_8x1_mlir_u2h_xor, 128, mulAvx2_8x1_mlir_u4h, mulAvx2_8x1_mlir_u4h_xor},
 	{9, 1, 64, mulAvx2_9x1_mlir_u2h, mulAvx2_9x1_mlir_u2h_xor, 128, mulAvx2_9x1_mlir_u4h, mulAvx2_9x1_mlir_u4h_xor},
 	{10, 1, 64, mulAvx2_10x1_mlir_u2l, mulAvx2_10x1_mlir_u2l_xor, 128, mulAvx2_10x1_mlir_u4l, mulAvx2_10x1_mlir_u4l_xor},
-	// The shapes of 2 outputs.
 	{1, 2, 64, mulAvx2_1x2_mlir_u2h, mulAvx2_1x2_mlir_u2h_xor, 0, nil, nil},
 	{2, 2, 64, mulAvx2_2x2_mlir_u2h, mulAvx2_2x2_mlir_u2h_xor, 0, nil, nil},
 	{3, 2, 32, mulAvx2_3x2_mlir_u1h, mulAvx2_3x2_mlir_u1h_xor, 0, nil, nil},
@@ -277,7 +234,6 @@ var gf256Avx2Small = []gf256Small{
 	{8, 2, 64, mulAvx2_8x2_mlir_u2l, mulAvx2_8x2_mlir_u2l_xor, 0, nil, nil},
 	{9, 2, 32, mulAvx2_9x2_mlir_u1l, mulAvx2_9x2_mlir_u1l_xor, 0, nil, nil},
 	{10, 2, 64, mulAvx2_10x2_mlir_u2l_znver4, mulAvx2_10x2_mlir_u2l_znver4_xor, 0, nil, nil},
-	// The shapes of 3 outputs.
 	{1, 3, 32, mulAvx2_1x3_mlir_u1h, mulAvx2_1x3_mlir_u1h_xor, 0, nil, nil},
 	{2, 3, 32, mulAvx2_2x3_mlir_u1h, mulAvx2_2x3_mlir_u1h_xor, 0, nil, nil},
 	{3, 3, 32, mulAvx2_3x3_mlir_u1h, mulAvx2_3x3_mlir_u1h_xor, 0, nil, nil},
@@ -288,7 +244,6 @@ var gf256Avx2Small = []gf256Small{
 	{8, 3, 32, mulAvx2_8x3_mlir_u1l, mulAvx2_8x3_mlir_u1l_xor, 0, nil, nil},
 	{9, 3, 32, mulAvx2_9x3_mlir_u1l, mulAvx2_9x3_mlir_u1l_xor, 0, nil, nil},
 	{10, 3, 64, mulAvx2_10x3_mlir_u2l_spr, mulAvx2_10x3_mlir_u2l_spr_xor, 0, nil, nil},
-	// The shapes of 4 outputs.
 	{1, 4, 64, mulAvx2_1x4_mlir_u2h, mulAvx2_1x4_mlir_u2h_xor, 0, nil, nil},
 	{2, 4, 32, mulAvx2_2x4_mlir_u1h, mulAvx2_2x4_mlir_u1h_xor, 0, nil, nil},
 	{3, 4, 32, mulAvx2_3x4_mlir_u1l, mulAvx2_3x4_mlir_u1l_xor, 0, nil, nil},
@@ -299,7 +254,6 @@ var gf256Avx2Small = []gf256Small{
 	{8, 4, 32, mulAvx2_8x4_mlir_u1l_znver4, mulAvx2_8x4_mlir_u1l_znver4_xor, 0, nil, nil},
 	{9, 4, 32, mulAvx2_9x4_mlir_u1l, mulAvx2_9x4_mlir_u1l_xor, 0, nil, nil},
 	{10, 4, 32, mulAvx2_10x4_mlir_u1l, mulAvx2_10x4_mlir_u1l_xor, 0, nil, nil},
-	// The shapes of 5 outputs.
 	{1, 5, 32, mulAvx2_1x5_mlir_u1h, mulAvx2_1x5_mlir_u1h_xor, 0, nil, nil},
 	{2, 5, 32, mulAvx2_2x5_mlir_u1l, mulAvx2_2x5_mlir_u1l_xor, 0, nil, nil},
 	{3, 5, 32, mulAvx2_3x5_mlir_u1h, mulAvx2_3x5_mlir_u1h_xor, 0, nil, nil},
@@ -310,7 +264,6 @@ var gf256Avx2Small = []gf256Small{
 	{8, 5, 32, mulAvx2_8x5_mlir_u1l, mulAvx2_8x5_mlir_u1l_xor, 0, nil, nil},
 	{9, 5, 32, mulAvx2_9x5_mlir_u1l, mulAvx2_9x5_mlir_u1l_xor, 0, nil, nil},
 	{10, 5, 32, mulAvx2_10x5_mlir_u1l, mulAvx2_10x5_mlir_u1l_xor, 0, nil, nil},
-	// The shapes of 6 outputs.
 	{1, 6, 32, mulAvx2_1x6_mlir_u1h, mulAvx2_1x6_mlir_u1h_xor, 0, nil, nil},
 	{2, 6, 32, mulAvx2_2x6_mlir_u1h, mulAvx2_2x6_mlir_u1h_xor, 0, nil, nil},
 	{3, 6, 32, mulAvx2_3x6_mlir_u1l, mulAvx2_3x6_mlir_u1l_xor, 0, nil, nil},
@@ -321,7 +274,6 @@ var gf256Avx2Small = []gf256Small{
 	{8, 6, 32, mulAvx2_8x6_mlir_u1l, mulAvx2_8x6_mlir_u1l_xor, 0, nil, nil},
 	{9, 6, 32, mulAvx2_9x6_mlir_u1l, mulAvx2_9x6_mlir_u1l_xor, 0, nil, nil},
 	{10, 6, 32, mulAvx2_10x6_mlir_u1l_spr, mulAvx2_10x6_mlir_u1l_spr_xor, 0, nil, nil},
-	// The shapes of 7 outputs.
 	{1, 7, 32, mulAvx2_1x7_mlir_u1h, mulAvx2_1x7_mlir_u1h_xor, 0, nil, nil},
 	{2, 7, 32, mulAvx2_2x7_mlir_u1h, mulAvx2_2x7_mlir_u1h_xor, 0, nil, nil},
 	{3, 7, 32, mulAvx2_3x7_mlir_u1l, mulAvx2_3x7_mlir_u1l_xor, 0, nil, nil},
@@ -332,7 +284,6 @@ var gf256Avx2Small = []gf256Small{
 	{8, 7, 32, mulAvx2_8x7_mlir_u1l_spr, mulAvx2_8x7_mlir_u1l_spr_xor, 0, nil, nil},
 	{9, 7, 32, mulAvx2_9x7_mlir_u1l_spr, mulAvx2_9x7_mlir_u1l_spr_xor, 0, nil, nil},
 	{10, 7, 32, mulAvx2_10x7_mlir_u1l, mulAvx2_10x7_mlir_u1l_xor, 0, nil, nil},
-	// The shapes of 8 outputs.
 	{1, 8, 32, mulAvx2_1x8_mlir_u1h, mulAvx2_1x8_mlir_u1h_xor, 0, nil, nil},
 	{2, 8, 32, mulAvx2_2x8_mlir_u1h, mulAvx2_2x8_mlir_u1h_xor, 0, nil, nil},
 	{3, 8, 32, mulAvx2_3x8_mlir_u1l, mulAvx2_3x8_mlir_u1l_xor, 0, nil, nil},
@@ -343,7 +294,6 @@ var gf256Avx2Small = []gf256Small{
 	{8, 8, 32, mulAvx2_8x8_mlir_u1l_spr, mulAvx2_8x8_mlir_u1l_spr_xor, 0, nil, nil},
 	{9, 8, 32, mulAvx2_9x8_mlir_u1l, mulAvx2_9x8_mlir_u1l_xor, 0, nil, nil},
 	{10, 8, 32, mulAvx2_10x8_mlir_u1l, mulAvx2_10x8_mlir_u1l_xor, 0, nil, nil},
-	// The shapes of 9 outputs.
 	{1, 9, 32, mulAvx2_1x9_mlir_u1h, mulAvx2_1x9_mlir_u1h_xor, 0, nil, nil},
 	{2, 9, 32, mulAvx2_2x9_mlir_u1l, mulAvx2_2x9_mlir_u1l_xor, 0, nil, nil},
 	{3, 9, 32, mulAvx2_3x9_mlir_u1l, mulAvx2_3x9_mlir_u1l_xor, 0, nil, nil},
@@ -354,7 +304,6 @@ var gf256Avx2Small = []gf256Small{
 	{8, 9, 32, mulAvx2_8x9_mlir_u1l, mulAvx2_8x9_mlir_u1l_xor, 0, nil, nil},
 	{9, 9, 32, mulAvx2_9x9_mlir_u1l, mulAvx2_9x9_mlir_u1l_xor, 0, nil, nil},
 	{10, 9, 32, mulAvx2_10x9_mlir_u1l, mulAvx2_10x9_mlir_u1l_xor, 0, nil, nil},
-	// The shapes of 10 outputs.
 	{1, 10, 32, mulAvx2_1x10_mlir_u1l, mulAvx2_1x10_mlir_u1l_xor, 0, nil, nil},
 	{2, 10, 32, mulAvx2_2x10_mlir_u1l, mulAvx2_2x10_mlir_u1l_xor, 0, nil, nil},
 	{3, 10, 32, mulAvx2_3x10_mlir_u1l, mulAvx2_3x10_mlir_u1l_xor, 0, nil, nil},

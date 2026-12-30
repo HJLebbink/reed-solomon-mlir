@@ -5,9 +5,8 @@ package reedsolomon
 // testdata/leopard16/vectors.bin holds the field tables of that codec. For a table of shapes, shard
 // sizes and loss patterns, the file holds what the calls of the codec answer. The records cover the
 // parity of an encode, the shards a rebuild writes, the layout Split produces, the bytes Join writes,
-// and the error message a call reports. The file is written by the writer beside it. That writer runs
-// inside a copy of the Go package rather than here, so this test is the other half of the comparison.
-// The portable codec has to reach every byte of that file with the same calls.
+// and the error message a call reports. The writer beside the file runs inside a copy of the Go
+// package. The layout that the two halves share is in leopard16_shared_test.go.
 //
 // The file names the generator that filled the input shards of a record, so this test fills the
 // same bytes itself and hands the codec the same call. An input shard whose fill is the encode case
@@ -23,68 +22,14 @@ package reedsolomon
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
-	"sort"
-	"strings"
+	"slices"
 	"testing"
 )
 
 // leoVectorFile is the record file, relative to this directory.
 const leoVectorFile = "testdata/leopard16/vectors.bin"
-
-// leoVectorMagic is the byte sequence that starts the file.
-var leoVectorMagic = []byte("LEO16V01")
-
-// The record tags of the file.
-const (
-	leoTagTable  = 1
-	leoTagDigest = 2
-	leoTagSample = 3
-	leoTagCall   = 4
-)
-
-// The methods of a call record, which name the call the record replayed.
-const (
-	leoMethEncode = iota + 1
-	leoMethVerify
-	leoMethReconstruct
-	leoMethReconstructData
-	leoMethReconstructSome
-	leoMethSplit
-	leoMethJoin
-	leoMethEncodeIdx
-	leoMethDecodeIdx
-	leoMethUpdate
-	leoMethShardSizeMultiple
-	leoMethNew
-)
-
-// leoMethodName is what a record of a method is called in a failure and in a tally.
-var leoMethodName = map[byte]string{
-	leoMethEncode:            "encode",
-	leoMethVerify:            "verify",
-	leoMethReconstruct:       "reconstruct",
-	leoMethReconstructData:   "reconstructdata",
-	leoMethReconstructSome:   "reconstructsome",
-	leoMethSplit:             "split",
-	leoMethJoin:              "join",
-	leoMethEncodeIdx:         "encodeidx",
-	leoMethDecodeIdx:         "decodeidx",
-	leoMethUpdate:            "update",
-	leoMethShardSizeMultiple: "shardsizemultiple",
-	leoMethNew:               "new",
-}
-
-// The table kinds of a table record.
-const (
-	leoKindLog = iota
-	leoKindExp
-	leoKindSkew
-	leoKindWalsh
-	leoKindMul16
-)
 
 // leoExpect is the expected value of one shard of a record: its length, and its bytes or their
 // SHA-256 digest, for the two ways the file stores a shard.
@@ -93,8 +38,8 @@ type leoExpect struct {
 	recordBytes
 }
 
-// leoCall is one call record of the file: the header, the shard list the call was handed, the answer
-// the record expects, and the payload of that answer.
+// leoCall is one call record of the file: the header, the shard list the call was handed, and the answer
+// the record expects. A method fills only the fields of its own answer.
 type leoCall struct {
 	method byte
 	// shape and the shard size or output size of the case, plus the case number, which names the
@@ -109,183 +54,139 @@ type leoCall struct {
 	// wantErr is the message of the error the call reports, empty when it reports none.
 	wantErr string
 
-	// The payload of the answer, per method. Unused fields stay empty.
-	required       byte
-	hasRequired    bool
-	lost           []int
-	expects        []leoExpect
-	blockDigest    []byte
-	wantOK         bool
-	hasOK          bool
-	counts         [3]int
-	shardCount     int
-	shardLen       int
-	layoutBytes    []byte
-	layoutDigest   []byte
-	isLayoutDigest bool
-	written        int
-	u32Value       int
+	required    byte        // the length of the required list of a ReconstructSome
+	lost        []int       // the shards a rebuild has to bring back
+	expects     []leoExpect // the parity of an encode, the shards of a rebuild, or what Join writes
+	blockDigest []byte      // the digest of the whole block after a rebuild
+	verified    bool        // the answer of Verify
+	counts      [3]int      // the shard counts of a codec
+	shardCount  int         // the count of shards of a Split
+	shardLen    int         // the length of each of them
+	layout      recordBytes // the bytes of all of them, or the digest leoLayoutDigest gives
+	multiple    int         // the shard size multiple of a codec
 }
 
 // leoVectors is the content of the file.
 type leoVectors struct {
-	tables       map[byte][]byte
-	mulDigest    []byte
-	sample       []byte
-	sampleDigest []byte
-	calls        []leoCall
+	tables    map[byte][]byte
+	mulDigest []byte
+	calls     []leoCall
 }
 
 // readLeoVectors loads and parses the file, and skips the test when a lone module copy does not hold
 // the file beside it.
 func readLeoVectors(t *testing.T) *leoVectors {
 	t.Helper()
-	v, err := parseLeoVectors(readRecordFile(t, leoVectorFile, true))
-	if err != nil {
-		t.Fatalf("%s is not a record file (%v)", leoVectorFile, err)
-	}
-	return v
-}
-
-// parseLeoVectors reads the whole file and reports the offset it stopped at, so that a truncated or a
-// damaged file never looks like a coding mistake.
-func parseLeoVectors(data []byte) (*leoVectors, error) {
-	c := &recordCursor{name: "record file", data: data}
-	c.literal(string(leoVectorMagic))
+	c := openRecordFile(t, leoVectorFile, leoVectorMagic, true)
 	v := &leoVectors{tables: map[byte][]byte{}}
 	for !c.done() {
 		switch tag := c.u8(); tag {
-		case leoTagTable:
+		case leoRecordTable:
 			kind := c.u8()
-			n := c.u32()
-			b := c.take(n)
-			if kind == leoKindMul16 {
-				c.failf("the multiply table is stored as a digest, not as %d bytes", n)
-			}
-			v.tables[kind] = b
-		case leoTagDigest:
-			kind := c.u8()
-			c.take(c.u32()) // the label naming what was hashed
-			digest := c.take(32)
-			if kind != leoKindMul16 {
+			v.tables[kind] = c.take(c.u32())
+		case leoRecordDigest:
+			if kind := c.u8(); kind != leoTableMul16 {
 				c.failf("unknown digest kind %d", kind)
 			}
-			v.mulDigest = digest
-		case leoTagSample:
-			v.sample = c.take(c.u32())
-			v.sampleDigest = c.take(32)
-		case leoTagCall:
+			c.take(c.u32()) // the label naming what was hashed
+			v.mulDigest = c.digest()
+		case leoRecordSample: // a text and its digest, which name the digest of the format
+			c.take(c.u32())
+			c.digest()
+		case leoRecordCall:
 			v.calls = append(v.calls, leoReadCall(c))
 		default:
 			c.failf("offset %d: unknown record tag %d", c.pos-1, tag)
 		}
 	}
-	return v, c.err
+	c.finish(t)
+	return v
 }
 
-// leoReadCall reads one call record: the header, the shard list, the answer, and the payload the
-// method of the record needs.
+// leoReadCall reads one call record: the header, the shard list, and the answer.
 func leoReadCall(c *recordCursor) leoCall {
-	var rec leoCall
-	rec.method = c.u8()
-	rec.data = c.i32()
-	rec.parity = c.i32()
-	rec.size = c.u32()
-	rec.caseNo = c.u32()
-	rec.fillMethod = c.u8()
-	rec.fillSize = c.u32()
-	rec.fillCase = c.u32()
+	rec := leoCall{
+		method: c.u8(), data: c.i32(), parity: c.i32(), size: c.u32(), caseNo: c.u32(),
+		fillMethod: c.u8(), fillSize: c.u32(), fillCase: c.u32(),
+	}
 	for range c.u16() {
 		count := c.u16()
-		length := c.u32()
-		for range count {
-			rec.lengths = append(rec.lengths, length)
-		}
+		rec.lengths = append(rec.lengths, slices.Repeat([]int{c.u32()}, count)...)
 	}
-	if status := c.u8(); status == 1 {
-		rec.wantErr = string(c.take(c.u16()))
+	if c.u8() != 0 {
+		rec.wantErr = c.text()
 		return rec
 	}
 
 	switch rec.method {
-	case leoMethEncode:
-		n := c.u16()
-		if n != rec.parity {
-			c.failf("the encode record of %dx%d holds %d shards", rec.data, rec.parity, n)
+	case leoMethodEncode:
+		rec.expects = leoReadExpects(c, rec.parity)
+	case leoMethodVerify:
+		rec.verified = c.u8() != 0
+	case leoMethodReconstruct, leoMethodReconstructData, leoMethodReconstructSome:
+		if rec.method == leoMethodReconstructSome {
+			rec.required = c.u8()
 		}
-		rec.expects = leoReadExpects(c, n)
-	case leoMethVerify:
-		rec.wantOK, rec.hasOK = c.u8() != 0, true
-	case leoMethReconstruct, leoMethReconstructData, leoMethReconstructSome:
-		if rec.method == leoMethReconstructSome {
-			rec.required, rec.hasRequired = c.u8(), true
-		}
-		lostCount := c.u16()
-		for range lostCount {
+		for range c.u16() {
 			rec.lost = append(rec.lost, c.u16())
 		}
-		n := c.u16()
-		if n != len(rec.lost) {
-			c.failf("the rebuild record of %dx%d holds %d shards for %d lost", rec.data, rec.parity, n, lostCount)
-		}
-		rec.expects = leoReadExpects(c, n)
-		rec.blockDigest = c.take(32)
-	case leoMethSplit:
-		rec.shardCount = c.u16()
-		rec.shardLen = c.u32()
-		if kind := c.u8(); kind == 0 {
-			rec.layoutBytes = c.take(rec.shardCount * rec.shardLen)
+		rec.expects = leoReadExpects(c, len(rec.lost))
+		rec.blockDigest = c.digest()
+	case leoMethodSplit:
+		rec.shardCount, rec.shardLen = c.u16(), c.u32()
+		if rec.layout.digest = c.u8() != 0; rec.layout.digest {
+			rec.layout.bytes = c.digest()
 		} else {
-			rec.isLayoutDigest = true
-			rec.layoutDigest = c.take(32)
+			rec.layout.bytes = c.take(rec.shardCount * rec.shardLen)
 		}
-	case leoMethJoin:
-		rec.written = c.u32()
-		rec.expects = leoReadExpects(c, 1)
-	case leoMethShardSizeMultiple:
-		rec.u32Value = c.u32()
-	case leoMethNew:
-		for i := range rec.counts {
-			rec.counts[i] = c.u32()
+	case leoMethodJoin:
+		written := c.u32()
+		rec.expects = []leoExpect{leoReadExpect(c)}
+		if rec.expects[0].length != written {
+			c.failf("a join record of %d bytes holds %d", written, rec.expects[0].length)
 		}
-	case leoMethEncodeIdx, leoMethDecodeIdx, leoMethUpdate:
+	case leoMethodShardSizeMultiple:
+		rec.multiple = c.u32()
+	case leoMethodNew:
+		rec.counts = [3]int{c.u32(), c.u32(), c.u32()}
+	case leoMethodEncodeIdx, leoMethodDecodeIdx, leoMethodUpdate:
 	default:
 		c.failf("offset %d: unknown method %d", c.pos, rec.method)
 	}
 	return rec
 }
 
-// leoReadExpects reads the expected value of n shards.
-func leoReadExpects(c *recordCursor, n int) []leoExpect {
-	list := make([]leoExpect, n)
+// leoReadExpects reads the expected value of the shards of an answer, whose count has to be want.
+func leoReadExpects(c *recordCursor, want int) []leoExpect {
+	if n := c.u16(); n != want {
+		c.failf("offset %d: the answer holds %d shards, want %d", c.pos, n, want)
+		return nil
+	}
+	list := make([]leoExpect, want)
 	for i := range list {
-		list[i].length = c.u32()
-		switch kind := c.u8(); kind {
-		case 0:
-			list[i].bytes = c.take(list[i].length)
-		case 1:
-			list[i].recordBytes = recordBytes{digest: true, bytes: c.take(32)}
-		default:
-			c.failf("offset %d: unknown shard tag %d", c.pos, kind)
-		}
+		list[i] = leoReadExpect(c)
 	}
 	return list
+}
+
+// leoReadExpect reads the expected value of one shard.
+func leoReadExpect(c *recordCursor) leoExpect {
+	e := leoExpect{length: c.u32()}
+	switch kind := c.u8(); kind {
+	case recordTagInline:
+		e.bytes = c.take(e.length)
+	case recordTagDigest:
+		e.recordBytes = recordBytes{digest: true, bytes: c.digest()}
+	default:
+		c.failf("offset %d: unknown shard tag %d", c.pos, kind)
+	}
+	return e
 }
 
 // matches reports whether a shard is the one the record expects. The shard has to hold the length the
 // record names, and its bytes or its digest have to be the ones the record holds.
 func (e leoExpect) matches(got []byte) bool {
 	return len(got) == e.length && e.recordBytes.matches(got)
-}
-
-// TestLeopard16DigestImplementationMatchesTheGoCodec checks this test's own digest implementation
-// against the writer's, before any digest of the file is trusted.
-func TestLeopard16DigestImplementationMatchesTheGoCodec(t *testing.T) {
-	v := readLeoVectors(t)
-	sum := sha256.Sum256(v.sample)
-	if !bytes.Equal(sum[:], v.sampleDigest) {
-		t.Errorf("%q digests to %x, the file says %x", v.sample, sum[:], v.sampleDigest)
-	}
 }
 
 // TestLeopard16FieldTablesMatchTheGoCodec compares the tables of GF(2^16) against the tables the Go
@@ -295,55 +196,21 @@ func TestLeopard16FieldTablesMatchTheGoCodec(t *testing.T) {
 	v := readLeoVectors(t)
 	initFF16()
 
-	tables := map[byte]struct {
-		want []byte
-		have []ffe16
-	}{
-		leoKindLog:   {v.tables[leoKindLog], logLUT16[:]},
-		leoKindExp:   {v.tables[leoKindExp], expLUT16[:]},
-		leoKindSkew:  {v.tables[leoKindSkew], fftSkew16[:]},
-		leoKindWalsh: {v.tables[leoKindWalsh], logWalsh16[:]},
-	}
-	for _, kind := range []byte{leoKindLog, leoKindExp, leoKindSkew, leoKindWalsh} {
-		table := tables[kind]
-		if table.want == nil {
-			t.Errorf("the file holds no table %d", kind)
-			continue
+	for kind, table := range map[byte][]ffe16{
+		leoTableLog: logLUT16[:], leoTableExp: expLUT16[:], leoTableSkew: fftSkew16[:], leoTableWalsh: logWalsh16[:],
+	} {
+		var have []byte
+		for _, e := range table {
+			have = binary.LittleEndian.AppendUint16(have, uint16(e))
 		}
-		if len(table.want) != 2*len(table.have) {
-			t.Errorf("table %d holds %d bytes, the codec has %d elements", kind, len(table.want), len(table.have))
-			continue
+		if want := v.tables[kind]; !bytes.Equal(have, want) {
+			t.Errorf("table %d holds %d bytes, the file holds %d, and they differ from entry %d on",
+				kind, len(have), len(want), firstDiff(have, want)/2)
 		}
-		for i, e := range table.have {
-			if got := binary.LittleEndian.Uint16(table.want[i*2:]); got != uint16(e) {
-				t.Fatalf("table %d entry %d is %d, the codec has %d", kind, i, got, e)
-			}
-		}
-	}
-
-	if v.mulDigest == nil {
-		t.Fatal("the file holds no digest of the multiply table")
 	}
 	if got := leoMulTableDigest(); !bytes.Equal(got, v.mulDigest) {
 		t.Errorf("the multiply table digests to %x, the file says %x", got, v.mulDigest)
 	}
-}
-
-// leoMulTableDigest is the digest of the whole multiply table of the field, taken over the low row
-// and the high row of every constant in that order.
-func leoMulTableDigest() []byte {
-	h := sha256.New()
-	var scratch [1024]byte
-	for _, lut := range mul16LUTs[:] {
-		for i, e := range lut.Lo {
-			binary.LittleEndian.PutUint16(scratch[i*2:], uint16(e))
-		}
-		for i, e := range lut.Hi {
-			binary.LittleEndian.PutUint16(scratch[512+i*2:], uint16(e))
-		}
-		h.Write(scratch[:])
-	}
-	return h.Sum(nil)
 }
 
 // TestLeopard16CallsMatchTheGoCodec replays every call of the file against the portable codec: the
@@ -352,38 +219,17 @@ func TestLeopard16CallsMatchTheGoCodec(t *testing.T) {
 	v := readLeoVectors(t)
 	initFF16()
 
-	tallies := map[string]int{}
-	shapes := map[string]int{}
-	errs := map[string]int{}
 	codecs := map[[2]int]*leopardFF16{}
-	failures := 0
-	report := func(t *testing.T, rec leoCall, format string, args ...any) {
-		t.Helper()
-		if failures < 20 {
-			head := fmt.Sprintf("%s %dx%d size %d case %d: ", leoMethodName[rec.method], rec.data, rec.parity, rec.size, rec.caseNo)
-			t.Error(head + fmt.Sprintf(format, args...))
-		}
-		failures++
-	}
-
+	var fails cappedFails
+	skipped := 0
 	for _, rec := range v.calls {
-		name := leoMethodName[rec.method]
-		if name == "" {
-			t.Fatalf("unknown method %d", rec.method)
-		}
-		tallies[name]++
-		if rec.wantErr != "" {
-			tallies[name+"-error"]++
-			errs[name+": "+rec.wantErr]++
-		}
-		shapes[fmt.Sprintf("%dx%d", rec.data, rec.parity)]++
 		if testing.Short() && rec.data+rec.parity > 256 {
-			tallies["skipped"]++
+			skipped++
 			continue
 		}
 		key := [2]int{rec.data, rec.parity}
-		enc, ok := codecs[key]
-		if !ok && rec.method != leoMethNew {
+		enc := codecs[key]
+		if enc == nil && rec.method != leoMethodNew {
 			built, err := newFF16(rec.data, rec.parity, nil, 0)
 			if err != nil {
 				t.Fatalf("newFF16(%d, %d): %v", rec.data, rec.parity, err)
@@ -392,216 +238,123 @@ func TestLeopard16CallsMatchTheGoCodec(t *testing.T) {
 			enc = built
 			codecs[key] = enc
 		}
-
-		switch rec.method {
-		case leoMethNew:
-			built, err := newFF16(rec.data, rec.parity, nil, 0)
-			if msg := leoMessage(err); msg != rec.wantErr {
-				report(t, rec, "reports %q, the file says %q", msg, rec.wantErr)
-				continue
-			}
-			if err != nil {
-				continue
-			}
-			want := [3]int{built.DataShards(), built.ParityShards(), built.TotalShards()}
-			if want != rec.counts {
-				report(t, rec, "counts %v, the file says %v", want, rec.counts)
-			}
-
-		case leoMethShardSizeMultiple:
-			if got := enc.ShardSizeMultiple(); got != rec.u32Value {
-				report(t, rec, "reports the shard multiple %d, the file says %d", got, rec.u32Value)
-			}
-
-		case leoMethEncode:
-			shards := leoShards(enc, rec)
-			// The parity of an encode is what the record is about, so the call starts from empty
-			// shards rather than from the parity the input build already computed.
-			for i := rec.data; i < len(shards); i++ {
-				if shards[i] != nil {
-					shards[i] = make([]byte, len(shards[i]))
-				}
-			}
-			err := enc.Encode(shards)
-			if msg := leoMessage(err); msg != rec.wantErr {
-				report(t, rec, "Encode reports %q, the file says %q", msg, rec.wantErr)
-				continue
-			}
-			if err != nil {
-				continue
-			}
-			for i, want := range rec.expects {
-				if !want.matches(shards[rec.data+i]) {
-					report(t, rec, "parity shard %d differs from the file", i)
-				}
-			}
-
-		case leoMethVerify:
-			shards := leoShards(enc, rec)
-			ok, err := enc.Verify(shards)
-			if msg := leoMessage(err); msg != rec.wantErr {
-				report(t, rec, "Verify reports %q, the file says %q", msg, rec.wantErr)
-				continue
-			}
-			if err != nil {
-				continue
-			}
-			if !rec.hasOK {
-				report(t, rec, "Verify answers %v and the file holds no answer", ok)
-			} else if ok != rec.wantOK {
-				report(t, rec, "Verify answers %v, the file says %v", ok, rec.wantOK)
-			}
-
-		case leoMethReconstruct, leoMethReconstructData, leoMethReconstructSome:
-			shards := leoShards(enc, rec)
-			var err error
-			switch rec.method {
-			case leoMethReconstructData:
-				err = enc.ReconstructData(shards)
-			case leoMethReconstructSome:
-				required := make([]bool, rec.data)
-				if rec.required == 0 {
-					required = make([]bool, rec.data+rec.parity)
-				}
-				for i := range required {
-					required[i] = true
-				}
-				err = enc.ReconstructSome(shards, required)
-			default:
-				err = enc.Reconstruct(shards)
-			}
-			if msg := leoMessage(err); msg != rec.wantErr {
-				report(t, rec, "rebuild reports %q, the file says %q", msg, rec.wantErr)
-				continue
-			}
-			if err != nil {
-				continue
-			}
-			for j, idx := range rec.lost {
-				if !rec.expects[j].matches(shards[idx]) {
-					report(t, rec, "rebuilt shard %d differs from the file", idx)
-				}
-			}
-			if got := leoLayoutDigest(shards); !bytes.Equal(got, rec.blockDigest) {
-				report(t, rec, "the rebuilt block digests to %x, the file says %x", got, rec.blockDigest)
-			}
-
-		case leoMethSplit:
-			// The two lengths of the shard list are the length of the buffer and its capacity.
-			if len(rec.lengths) != 2 {
-				t.Fatalf("split record of %dx%d holds %d lengths", rec.data, rec.parity, len(rec.lengths))
-			}
-			length, capacity := rec.lengths[0], rec.lengths[1]
-			buf := make([]byte, capacity)[:length]
-			(&splitmix{state: leoSeed(rec.fillMethod, rec.data, rec.parity, rec.fillSize, rec.fillCase, 0)}).fill(buf)
-			shards, err := enc.Split(buf)
-			if msg := leoMessage(err); msg != rec.wantErr {
-				report(t, rec, "Split reports %q, the file says %q", msg, rec.wantErr)
-				continue
-			}
-			if err != nil {
-				continue
-			}
-			if len(shards) != rec.shardCount {
-				report(t, rec, "Split returns %d shards, the file says %d", len(shards), rec.shardCount)
-				continue
-			}
-			if rec.isLayoutDigest {
-				if got := leoLayoutDigest(shards); !bytes.Equal(got, rec.layoutDigest) {
-					report(t, rec, "the layout digests to %x, the file says %x", got, rec.layoutDigest)
-				}
-				for _, shard := range shards {
-					if len(shard) != rec.shardLen {
-						report(t, rec, "Split returns a shard of %d bytes, the file says %d", len(shard), rec.shardLen)
-						break
-					}
-				}
-			} else {
-				for i, shard := range shards {
-					want := rec.layoutBytes[i*rec.shardLen : (i+1)*rec.shardLen]
-					if !bytes.Equal(want, shard) {
-						report(t, rec, "split shard %d differs from the file", i)
-					}
-				}
-			}
-
-		case leoMethJoin:
-			shards := leoShards(enc, rec)
-			buf := &leoWriteBuffer{}
-			err := enc.Join(buf, shards, rec.size)
-			if msg := leoMessage(err); msg != rec.wantErr {
-				report(t, rec, "Join reports %q, the file says %q", msg, rec.wantErr)
-				continue
-			}
-			if err != nil {
-				continue
-			}
-			if buf.buf.Len() != rec.written {
-				report(t, rec, "Join writes %d bytes, the file says %d", buf.buf.Len(), rec.written)
-				continue
-			}
-			if !rec.expects[0].matches(buf.buf.Bytes()) {
-				report(t, rec, "the bytes Join wrote differ from the file")
-			}
-
-		case leoMethEncodeIdx, leoMethDecodeIdx, leoMethUpdate:
-			shards := leoShards(enc, rec)
-			var err error
-			switch rec.method {
-			case leoMethEncodeIdx:
-				err = enc.EncodeIdx(make([]byte, 64), 0, shards[rec.data:])
-			case leoMethDecodeIdx:
-				err = enc.DecodeIdx(shards, make([]bool, len(shards)), shards)
-			default:
-				err = enc.Update(shards, shards[:rec.data])
-			}
-			if msg := leoMessage(err); msg != rec.wantErr {
-				report(t, rec, "reports %q, the file says %q", msg, rec.wantErr)
-			}
+		if msg := leoReplay(enc, rec); msg != "" {
+			fails.errorf(t, "%s %dx%d size %d case %d: %s",
+				leoMethodName[rec.method], rec.data, rec.parity, rec.size, rec.caseNo, msg)
 		}
 	}
-
-	names := make([]string, 0, len(tallies))
-	for name := range tallies {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	var lines []string
-	for _, name := range names {
-		lines = append(lines, fmt.Sprintf("%s=%d", name, tallies[name]))
-	}
-	t.Logf("replayed %d records: %s", len(v.calls), strings.Join(lines, " "))
-
-	names = names[:0]
-	for name := range shapes {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	lines = lines[:0]
-	for _, name := range names {
-		lines = append(lines, fmt.Sprintf("%s=%d", name, shapes[name]))
-	}
-	t.Logf("%d shapes: %s", len(shapes), strings.Join(lines, " "))
-
-	names = names[:0]
-	for name := range errs {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		t.Logf("error case %q: %d records", name, errs[name])
-	}
-	if failures > 20 {
-		t.Errorf("%d records differ, 20 of them reported above", failures)
-	}
+	t.Logf("%d records replayed, %d skipped", len(v.calls)-skipped, skipped)
 }
 
-// leoMessage is the message of an error, empty for no error.
-func leoMessage(err error) string {
-	if err == nil {
+// leoReplay makes the call of a record and answers how its answer differs from the record, or the empty
+// string where the two agree.
+func leoReplay(enc *leopardFF16, rec leoCall) string {
+	var (
+		shards [][]byte
+		out    bytes.Buffer
+		ok     bool
+		err    error
+	)
+	switch rec.method {
+	case leoMethodNew, leoMethodShardSizeMultiple, leoMethodSplit:
+	default:
+		shards = leoShards(enc, rec)
+	}
+
+	switch rec.method {
+	case leoMethodNew:
+		enc, err = newFF16(rec.data, rec.parity, nil, 0)
+	case leoMethodShardSizeMultiple:
+	case leoMethodEncode:
+		// The parity of an encode is what the record is about, so the call starts from empty
+		// shards rather than from the parity the input build already computed.
+		for _, shard := range shards[min(rec.data, len(shards)):] {
+			clear(shard)
+		}
+		err = enc.Encode(shards)
+	case leoMethodVerify:
+		ok, err = enc.Verify(shards)
+	case leoMethodReconstruct:
+		err = enc.Reconstruct(shards)
+	case leoMethodReconstructData:
+		err = enc.ReconstructData(shards)
+	case leoMethodReconstructSome:
+		count := rec.data
+		if rec.required == leoRequiredTotal {
+			count += rec.parity
+		}
+		err = enc.ReconstructSome(shards, allTrue(count))
+	case leoMethodSplit:
+		// The two lengths of the shard list are the length of the buffer and its capacity.
+		buf := make([]byte, rec.lengths[1])[:rec.lengths[0]]
+		leoFill(rec, 0, buf)
+		shards, err = enc.Split(buf)
+	case leoMethodJoin:
+		err = enc.Join(&out, shards, rec.size)
+	case leoMethodEncodeIdx:
+		err = enc.EncodeIdx(make([]byte, 64), 0, shards[rec.data:])
+	case leoMethodDecodeIdx:
+		err = enc.DecodeIdx(shards, make([]bool, len(shards)), shards)
+	case leoMethodUpdate:
+		err = enc.Update(shards, shards[:rec.data])
+	}
+	if msg := errMessage(err); msg != rec.wantErr {
+		return fmt.Sprintf("the call reports %q, the file says %q", msg, rec.wantErr)
+	}
+	if err != nil {
 		return ""
 	}
-	return err.Error()
+
+	switch rec.method {
+	case leoMethodNew:
+		if got := [3]int{enc.DataShards(), enc.ParityShards(), enc.TotalShards()}; got != rec.counts {
+			return fmt.Sprintf("the codec counts %v shards, the file says %v", got, rec.counts)
+		}
+	case leoMethodShardSizeMultiple:
+		if got := enc.ShardSizeMultiple(); got != rec.multiple {
+			return fmt.Sprintf("the codec reports the shard multiple %d, the file says %d", got, rec.multiple)
+		}
+	case leoMethodEncode:
+		for i, want := range rec.expects {
+			if !want.matches(shards[rec.data+i]) {
+				return fmt.Sprintf("parity shard %d differs from the file", i)
+			}
+		}
+	case leoMethodVerify:
+		if ok != rec.verified {
+			return fmt.Sprintf("Verify answers %v, the file says %v", ok, rec.verified)
+		}
+	case leoMethodReconstruct, leoMethodReconstructData, leoMethodReconstructSome:
+		for j, idx := range rec.lost {
+			if !rec.expects[j].matches(shards[idx]) {
+				return fmt.Sprintf("rebuilt shard %d differs from the file", idx)
+			}
+		}
+		if got := leoLayoutDigest(shards); !bytes.Equal(got, rec.blockDigest) {
+			return fmt.Sprintf("the rebuilt block digests to %x, the file says %x", got, rec.blockDigest)
+		}
+	case leoMethodSplit:
+		if len(shards) != rec.shardCount {
+			return fmt.Sprintf("Split returns %d shards, the file says %d", len(shards), rec.shardCount)
+		}
+		for i, shard := range shards {
+			if len(shard) != rec.shardLen {
+				return fmt.Sprintf("split shard %d holds %d bytes, the file says %d", i, len(shard), rec.shardLen)
+			}
+		}
+		got := bytes.Join(shards, nil)
+		if rec.layout.digest {
+			got = leoLayoutDigest(shards)
+		}
+		if !bytes.Equal(got, rec.layout.bytes) {
+			return "the layout differs from the file"
+		}
+	case leoMethodJoin:
+		if !rec.expects[0].matches(out.Bytes()) {
+			return fmt.Sprintf("the %d bytes Join wrote differ from the %d of the file", out.Len(), rec.expects[0].length)
+		}
+	}
+	return ""
 }
 
 // leoShards fills the shard list a record hands over.
@@ -620,28 +373,25 @@ func leoShards(enc *leopardFF16, rec leoCall) [][]byte {
 	shards := make([][]byte, len(rec.lengths))
 	if !leoIsBlock(rec) {
 		for i, length := range rec.lengths {
-			if length == 0 {
-				continue
+			if length != 0 {
+				shards[i] = make([]byte, length)
+				leoFill(rec, i, shards[i])
 			}
-			shards[i] = make([]byte, length)
-			leoFill(rec, i, shards[i])
 		}
 		return shards
 	}
 
-	total := rec.data + rec.parity
-	block := make([][]byte, total)
+	block := make([][]byte, rec.data+rec.parity)
 	for i := range block {
 		block[i] = make([]byte, rec.fillSize)
-		leoFill(rec, i, block[i])
-	}
-	for i := rec.data; i < total; i++ {
-		clear(block[i])
+		if i < rec.data {
+			leoFill(rec, i, block[i])
+		}
 	}
 	if err := enc.Encode(block); err != nil {
 		return nil
 	}
-	if rec.method == leoMethVerify && rec.caseNo == 11 {
+	if rec.method == leoMethodVerify && rec.caseNo == 11 {
 		// The record of a Verify that answers false is the block with one parity byte flipped.
 		block[rec.data][0] ^= 1
 	}
@@ -656,41 +406,11 @@ func leoShards(enc *leopardFF16, rec leoCall) [][]byte {
 // leoIsBlock reports whether the inputs of a record are the block of its shape rather than the bytes
 // the generator drew into the shards themselves.
 func leoIsBlock(rec leoCall) bool {
-	return rec.fillMethod == leoMethEncode && rec.data > 0 && rec.caseNo < 1000
+	return rec.fillMethod == leoMethodEncode && rec.data > 0 && rec.caseNo < 1000
 }
 
 // leoFill draws the bytes the generator of a record fills into one shard.
 func leoFill(rec leoCall, shardIdx int, b []byte) {
-	(&splitmix{state: leoSeed(rec.fillMethod, rec.data, rec.parity, rec.fillSize, rec.fillCase, shardIdx)}).fill(b)
-}
-
-// leoLayoutDigest is the digest of a whole shard list. The digest puts the length of every shard in
-// front of the bytes of that shard, so two layouts of the same bytes cannot share a digest.
-func leoLayoutDigest(shards [][]byte) []byte {
-	h := sha256.New()
-	var lenBuf [4]byte
-	for _, shard := range shards {
-		binary.LittleEndian.PutUint32(lenBuf[:], uint32(len(shard)))
-		h.Write(lenBuf[:])
-		h.Write(shard)
-	}
-	return h.Sum(nil)
-}
-
-// leoWriteBuffer collects what Join writes.
-type leoWriteBuffer struct{ buf bytes.Buffer }
-
-func (b *leoWriteBuffer) Write(p []byte) (int, error) { return b.buf.Write(p) }
-
-// leoSeed folds the coordinates of one shard of one record into the seed of its generator, in the
-// way the writer of the file does it.
-func leoSeed(method byte, data, parity, size, caseIdx, shardIdx int) uint64 {
-	var label [16]byte
-	label[0] = method
-	binary.LittleEndian.PutUint16(label[1:3], uint16(data))
-	binary.LittleEndian.PutUint16(label[3:5], uint16(parity))
-	binary.LittleEndian.PutUint32(label[5:9], uint32(size))
-	binary.LittleEndian.PutUint32(label[9:13], uint32(caseIdx))
-	binary.LittleEndian.PutUint16(label[13:15], uint16(shardIdx))
-	return fnv1a(string(label[:]))
+	seed := leoSeed(rec.fillMethod, rec.data, rec.parity, rec.fillSize, rec.fillCase, shardIdx)
+	(&splitmix{state: seed}).fill(b)
 }

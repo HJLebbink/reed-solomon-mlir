@@ -1,0 +1,52 @@
+# AVX2. rust/xtask/src/rows.rs explains the lines.
+#
+# 12x4 has no table row. At the rebuild of four lost shards its kernel ran 2.0 percent slower than two calls of
+# the pairs. At the same rebuild the rows of 12x1 and 12x2 ran 5.1 and 10.3 percent faster than the pairs.
+
+12x4 cbit_u4
+6x2 cbit2_u2
+7x2 cbit2_u4
+3x3 cbit2_u4
+5x3 cbit2_u1
+6x3 cbit2_u4
+# The table kernels. 6x2 and 7x2 also have a coefficient-bit row, and a rebuild brings a matrix of its own.
+2x1 u4h
+3x1 u4h
+4x1 u4h
+5x1 u4h
+6x1 u4h
+7x1 u4h
+8x1 u4h
+9x1 u4h
+10x1 u4l
+1x2 u2h
+2x2 u2h
+4x2 u1h
+5x2 u1l
+6x2 u2l
+7x2 u2l
+8x2 u2l
+1x4 u2h
+2x4 u1h
+3x4 u1l
+4x4 u1l
+5x4 u1l
+1x5 u1h
+2x5 u1l
+5x5 u1l
+1x6 u1h
+3x6 u1l
+10x2 u2l_znver4
+10x3 u2l_spr
+11x3 u2l_spr
+6x4 u1l_spr
+6x6 u1l_spr
+10x6 u1l_spr
+8x7 u1l_spr
+9x7 u1l_spr
+8x8 u1l_spr
+1x10 u1l
+12x1 u4l_znver4 xor
+12x2 u2l_znver4 xor
+# The pair of a shape without a row.
+pair 8x4 u1l_znver4

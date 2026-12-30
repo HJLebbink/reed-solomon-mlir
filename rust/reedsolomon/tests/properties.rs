@@ -322,9 +322,9 @@ fn reconstruct_data_fills_the_data_shards_only() {
     }
 }
 
-/// The layout of `split` is the layout of the Go `Split`. `split` puts the data shards one after the
-/// other. `split` moves the parity shards apart by one page plus one cache line. The function does
-/// this where the shard size is a multiple of the page size and the buffer has the room.
+/// The layout of `split` is the layout of the Go `Split` in a buffer that starts on a cache line. `split` puts the
+/// data shards one after the other. `split` moves the parity shards apart by one page plus one cache line. The
+/// function does this where the shard size is a multiple of the page size and the buffer has the room.
 #[test]
 fn split_lays_the_shards_like_the_go_package() {
     for (data, parity, block_len) in [(8, 4, 1usize << 20), (5, 3, 10_000)] {
@@ -339,28 +339,29 @@ fn split_lays_the_shards_like_the_go_package() {
     }
 }
 
-/// `split` starts every parity shard on a cache line where the shard size is large and not a multiple of
-/// the line, and where the buffer has the room.
+/// `split` starts every parity shard on a cache line where the shard size is large and the buffer has the
+/// room, wherever the buffer starts. The shard sizes are one that the line does not divide, a multiple of the
+/// page, and a multiple of the line alone.
 #[test]
 fn split_starts_the_parity_shards_on_a_cache_line() {
-    let (data, parity, block_len) = (12, 4, 1usize << 20);
-    let rs = ReedSolomon::new(data, parity).expect("the shape builds");
-    let per_shard = block_len.div_ceil(data);
-    assert_ne!(per_shard % 64, 0);
-    let mut buf = vec![0xA5; rs.split_buffer_len(block_len) + 1];
-    for offset in [0, 1] {
-        let shards = rs.split(&mut buf[offset..], block_len).expect("split");
-        assert_eq!(shards.len(), data + parity);
-        for pair in shards.windows(2) {
-            assert!(pair[0].as_ptr_range().end <= pair[1].as_ptr());
+    for (data, parity, block_len) in [(12, 4, 1usize << 20), (8, 4, 1 << 20), (8, 4, 8 * 16448)] {
+        let rs = ReedSolomon::new(data, parity).expect("the shape builds");
+        let mut buf = vec![0xA5; rs.split_buffer_len(block_len) + 64];
+        for offset in [0, 1, 16, 48, 64] {
+            let shards = rs.split(&mut buf[offset..], block_len).expect("split");
+            assert_eq!(shards.len(), data + parity);
+            for pair in shards.windows(2) {
+                assert!(pair[0].as_ptr_range().end <= pair[1].as_ptr());
+            }
+            for shard in &shards[data..] {
+                assert_eq!(shard.as_ptr() as usize % 64, 0);
+                assert!(shard.iter().all(|&byte| byte == 0));
+            }
         }
-        for shard in &shards[data..] {
-            assert_eq!(shard.as_ptr() as usize % 64, 0);
-            assert!(shard.iter().all(|&byte| byte == 0));
-        }
+        // A buffer that holds only the shards keeps them back to back.
+        let per_shard = block_len.div_ceil(data);
+        assert_split_layout(&rs, block_len, (data + parity) * per_shard, 0);
     }
-    // A buffer that holds only the shards keeps them back to back.
-    assert_split_layout(&rs, block_len, (data + parity) * per_shard, 0);
 }
 
 /// With `spaced_shards`, `split` moves every shard and keeps the bytes of the block.
@@ -371,12 +372,14 @@ fn split_moves_every_shard_apart_on_request() {
     let block_len = (1 << 20) - 5;
     let payload = Rng(7).bytes(block_len);
     let mut buf = vec![0xA5; rs.split_buffer_len(block_len)];
-    assert_eq!(buf.len(), 12 * (1 << 17) + 11 * SHARD_PAD);
+    assert_eq!(buf.len(), 12 * (1 << 17) + 11 * SHARD_PAD + 63);
     buf[..block_len].copy_from_slice(&payload);
     let shards = rs.split(&mut buf, block_len).expect("split");
-    for pair in shards.windows(2) {
+    let lead = shards[7].as_ptr_range().end.align_offset(64);
+    for (index, pair) in shards.windows(2).enumerate() {
         let distance = pair[1].as_ptr() as usize - pair[0].as_ptr() as usize;
-        assert_eq!(distance, (1 << 17) + SHARD_PAD);
+        let lead = if index == 7 { lead } else { 0 };
+        assert_eq!(distance, (1 << 17) + SHARD_PAD + lead);
     }
     assert!(shards[7][(1 << 17) - 5..].iter().all(|&byte| byte == 0));
     assert!(shards[8..].iter().all(|s| s.iter().all(|&byte| byte == 0)));
@@ -406,13 +409,12 @@ fn split_keeps_the_shards_back_to_back_without_padding() {
         assert_split_layout(&rs, block_len, buf_len, 0);
     }
 
-    // The same block with parity shards is padded in a buffer of the reported length. A buffer that
-    // is one byte shorter, or that holds only the shards, keeps them back to back.
+    // The same block with parity shards is padded in a buffer of the reported length, which has room for the way
+    // to the next cache line. A buffer that holds only the shards keeps them back to back.
     let rs = ReedSolomon::new(4, 2).expect("the shape builds");
     let padded = rs.split_buffer_len(block_len);
-    assert_eq!(padded, 6 * per_shard + 2 * SHARD_PAD);
+    assert_eq!(padded, 6 * per_shard + 2 * SHARD_PAD + 63);
     assert_split_layout(&rs, block_len, padded, SHARD_PAD);
-    assert_split_layout(&rs, block_len, padded - 1, 0);
     assert_split_layout(&rs, block_len, 6 * per_shard, 0);
 
     // A shard size that is not a multiple of the page size gets no padding, whatever the room.
@@ -422,8 +424,9 @@ fn split_keeps_the_shards_back_to_back_without_padding() {
 }
 
 /// Splits a block of `block_len` bytes inside a buffer of `buf_len` bytes, and checks where the
-/// shards are. The data shards follow each other. The first parity shard starts `gap` bytes after
-/// the last data shard, and the parity shards are `gap` bytes apart. The tail of the last data
+/// shards are. The data shards follow each other. The first parity shard starts on the first cache line
+/// `gap` bytes after the last data shard, and the parity shards are `gap` bytes apart. With a `gap` of 0
+/// every shard follows the one before it. The tail of the last data
 /// shard and every parity shard come back zeroed. No byte outside the shards changes.
 fn assert_split_layout(rs: &ReedSolomon, block_len: usize, buf_len: usize, gap: usize) {
     let (data, parity) = (rs.data_shards(), rs.parity_shards());
@@ -438,9 +441,13 @@ fn assert_split_layout(rs: &ReedSolomon, block_len: usize, buf_len: usize, gap: 
 
     let per_shard = block_len.div_ceil(data);
     let last_data = data * per_shard;
+    let lead = match gap {
+        0 => 0,
+        _ => buf[last_data..].as_ptr().align_offset(64),
+    };
     let starts: Vec<usize> = (0..data)
         .map(|index| index * per_shard)
-        .chain((0..parity).map(|index| last_data + gap + index * (per_shard + gap)))
+        .chain((0..parity).map(|index| last_data + lead + gap + index * (per_shard + gap)))
         .collect();
 
     {

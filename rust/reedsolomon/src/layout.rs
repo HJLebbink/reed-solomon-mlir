@@ -40,7 +40,7 @@ pub(crate) struct Layout {
 
 impl Layout {
     /// The layouts of a block in the order of preference. `misaligned` is the bytes from the end of the
-    /// data shards to the next cache line. With `spaced`, the data shards may move too. The last layout
+    /// data shards to the next cache line, at which every layout but the last starts the parity. With `spaced`, the data shards may move too. The last layout
     /// is the one that stores every shard back to back.
     fn choices(
         data: usize,
@@ -58,11 +58,9 @@ impl Layout {
             head: 0,
         };
         let collide = collide(data + parity, per_shard);
-        let split_lines =
-            data + parity > 1 && per_shard >= MIN_PADDED && !per_shard.is_multiple_of(CACHE_LINE);
         let padded = Self {
             parity_stride: per_shard + SHARD_PAD,
-            head: SHARD_PAD,
+            head: SHARD_PAD + misaligned,
             ..plain
         };
         let all_padded = Self {
@@ -77,7 +75,7 @@ impl Layout {
         [
             (collide && spaced).then_some(all_padded),
             (collide && parity > 0).then_some(padded),
-            (split_lines && parity > 0).then_some(lined),
+            (per_shard >= MIN_PADDED && parity > 0).then_some(lined),
             Some(plain),
         ]
         .into_iter()

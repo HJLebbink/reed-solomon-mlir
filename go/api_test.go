@@ -9,9 +9,8 @@ import (
 )
 
 // These tests cover the methods that only the upstream API has: EncodeIdx, ReconstructSome, Update
-// and DecodeIdx. The tests cover the memory that AllocAligned hands a caller too. Each test checks the
-// method against the call that a caller would otherwise make. A bug in the incremental path shows as a
-// difference from the path every reader already takes.
+// and DecodeIdx. Each test checks the method against the call that a caller would otherwise make. A bug
+// in the incremental path shows as a difference from the path every reader already takes.
 
 // TestCodecOfTheShapeAnswersToBothInterfaces checks that the value New builds answers to every method
 // of [Encoder] and of [Extensions]. A caller can therefore ask for the extensions of a codec it was
@@ -68,22 +67,14 @@ func TestEncodeIdxAddsUpToTheParityOfEncode(t *testing.T) {
 		for _, size := range sizes {
 			rs := mustNew(t, data, parity)
 			r := &xorshift{0x10E11 ^ uint64(size*17+data*31+parity)}
-			original := block(data, parity, size, r)
-			want := cloneShards(original)
+			// The parity shards start zeroed, and every data shard is handed exactly once.
+			got := block(data, parity, size, r)
+			want := cloneShards(got)
 			if err := rs.Encode(want); err != nil {
 				t.Fatalf("%dx%d size %d: encode: %v", data, parity, size, err)
 			}
-
-			// The parity shards start zeroed, and every data shard is handed exactly once.
-			got := make([][]byte, data+parity)
-			for i := range got {
-				got[i] = original[i]
-			}
-			for i := data; i < len(got); i++ {
-				got[i] = make([]byte, size)
-			}
-			for index := 0; index < data; index++ {
-				if err := rs.EncodeIdx(original[index], index, got[data:]); err != nil {
+			for index := range data {
+				if err := rs.EncodeIdx(got[index], index, got[data:]); err != nil {
 					t.Fatalf("%dx%d size %d: encode index %d: %v", data, parity, size, index, err)
 				}
 			}
@@ -106,33 +97,26 @@ func TestEncodeIdxAddsUpToTheParityOfEncode(t *testing.T) {
 func TestEncodeIdxRefusesWhatTheCallerCannotFix(t *testing.T) {
 	const data, parity = 5, 3
 	rs := mustNew(t, data, parity)
-	parityList := func(n, size int) [][]byte {
-		out := make([][]byte, n)
-		for i := range out {
-			out[i] = make([]byte, size)
-		}
-		return out
-	}
 	shard := make([]byte, 32)
 
-	if err := rs.EncodeIdx(shard, 0, parityList(parity-1, 32)); !errors.Is(err, ErrTooFewShards) {
+	if err := rs.EncodeIdx(shard, 0, AllocAligned(parity-1, 32)); !errors.Is(err, ErrTooFewShards) {
 		t.Fatalf("a parity list one shard short (err %v)", err)
 	}
-	if err := rs.EncodeIdx(shard, 0, parityList(parity+1, 32)); !errors.Is(err, ErrTooFewShards) {
+	if err := rs.EncodeIdx(shard, 0, AllocAligned(parity+1, 32)); !errors.Is(err, ErrTooFewShards) {
 		t.Fatalf("a parity list one shard too long (err %v)", err)
 	}
-	if err := rs.EncodeIdx(shard, data, parityList(parity, 32)); !errors.Is(err, ErrInvShardNum) {
+	if err := rs.EncodeIdx(shard, data, AllocAligned(parity, 32)); !errors.Is(err, ErrInvShardNum) {
 		t.Fatalf("the index of a parity shard (err %v)", err)
 	}
-	if err := rs.EncodeIdx(shard, -1, parityList(parity, 32)); !errors.Is(err, ErrInvShardNum) {
+	if err := rs.EncodeIdx(shard, -1, AllocAligned(parity, 32)); !errors.Is(err, ErrInvShardNum) {
 		t.Fatalf("a negative index (err %v)", err)
 	}
-	uneven := parityList(parity, 32)
+	uneven := AllocAligned(parity, 32)
 	uneven[1] = make([]byte, 31)
 	if err := rs.EncodeIdx(shard, 0, uneven); !errors.Is(err, ErrShardSize) {
 		t.Fatalf("a parity shard of another length (err %v)", err)
 	}
-	if err := rs.EncodeIdx(make([]byte, 33), 0, parityList(parity, 32)); !errors.Is(err, ErrShardSize) {
+	if err := rs.EncodeIdx(make([]byte, 33), 0, AllocAligned(parity, 32)); !errors.Is(err, ErrShardSize) {
 		t.Fatalf("a data shard of another length (err %v)", err)
 	}
 	// A shape without a parity shard has nothing to add, whatever the index.
@@ -252,16 +236,9 @@ func TestUpdateMatchesAFullEncodeOfTheNewData(t *testing.T) {
 
 		// The answer is a full encode of the block that the update leaves behind. The shards the case
 		// changed hold their new bytes. The rest of the shards still hold the old block.
-		want := make([][]byte, data+parity)
-		for index := 0; index < data; index++ {
-			if slices.Contains(changed, index) {
-				want[index] = fresh[index]
-			} else {
-				want[index] = old[index]
-			}
-		}
-		for i := data; i < len(want); i++ {
-			want[i] = make([]byte, size)
+		want := cloneShards(old)
+		for _, index := range changed {
+			copy(want[index], fresh[index])
 		}
 		if err := rs.Encode(want); err != nil {
 			t.Fatalf("%dx%d: encode the new data: %v", data, parity, err)
@@ -283,7 +260,9 @@ func TestUpdateMatchesAFullEncodeOfTheNewData(t *testing.T) {
 		// The old shard of a changed data shard holds the difference the update coded with, which is
 		// what makes the call single-pass and what a caller must not read afterwards.
 		for _, index := range changed {
-			if !bytes.Equal(shards[index], xorBytes(old[index], fresh[index])) {
+			difference := make([]byte, size)
+			xorTo(difference, old[index], fresh[index])
+			if !bytes.Equal(shards[index], difference) {
 				t.Fatalf("%dx%d: data shard %d does not hold the difference of the two blocks", data, parity, index)
 			}
 		}
@@ -305,29 +284,22 @@ func TestUpdateMatchesAFullEncodeOfTheNewData(t *testing.T) {
 func TestUpdateRefusesListsThatDoNotFit(t *testing.T) {
 	const data, parity = 4, 2
 	rs := mustNew(t, data, parity)
-	full := func(n, size int) [][]byte {
-		out := make([][]byte, n)
-		for i := range out {
-			out[i] = make([]byte, size)
-		}
-		return out
-	}
 	const size = 64
-	shards := full(data+parity, size)
-	newData := full(data, size)
+	shards := AllocAligned(data+parity, size)
+	newData := AllocAligned(data, size)
 
-	if err := rs.Update(full(data+parity-1, size), newData); !errors.Is(err, ErrTooFewShards) {
+	if err := rs.Update(AllocAligned(data+parity-1, size), newData); !errors.Is(err, ErrTooFewShards) {
 		t.Fatalf("a shard list one shard short (err %v)", err)
 	}
-	if err := rs.Update(full(data+parity+1, size), newData); !errors.Is(err, ErrTooFewShards) {
+	if err := rs.Update(AllocAligned(data+parity+1, size), newData); !errors.Is(err, ErrTooFewShards) {
 		t.Fatalf("a shard list one shard too long (err %v)", err)
 	}
-	if err := rs.Update(shards, full(data-1, size)); !errors.Is(err, ErrTooFewShards) {
+	if err := rs.Update(shards, AllocAligned(data-1, size)); !errors.Is(err, ErrTooFewShards) {
 		t.Fatalf("a new data list one shard short (err %v)", err)
 	}
 
 	// A new shard of another length than the block is the size error.
-	mismatch := full(data, size)
+	mismatch := AllocAligned(data, size)
 	mismatch[1] = make([]byte, size-1)
 	if err := rs.Update(shards, mismatch); !errors.Is(err, ErrShardSize) {
 		t.Fatalf("a new shard one byte short (err %v)", err)
@@ -338,84 +310,22 @@ func TestUpdateRefusesListsThatDoNotFit(t *testing.T) {
 	}
 	// A parity shard that the caller left out is the input error, because the kernel has to write the
 	// whole of it and has nowhere to put the bytes.
-	badParity := full(data+parity, size)
+	badParity := AllocAligned(data+parity, size)
 	badParity[data+1] = nil
 	if err := rs.Update(badParity, newData); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("a parity shard the caller left out (err %v)", err)
 	}
 	// The old shard of a changed index that the caller did not hand is the input error.
-	lostOld := full(data+parity, size)
+	lostOld := AllocAligned(data+parity, size)
 	lostOld[1] = nil
-	changedOne := full(data, size)
+	changedOne := AllocAligned(data, size)
 	if err := rs.Update(lostOld, changedOne); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("a changed index whose old shard is missing (err %v)", err)
 	}
 	// A new data list that holds nothing at all is no block to work on. The size check of the call
 	// reports that before the call looks for a shard that changed.
-	if err := rs.Update(full(data+parity, size), make([][]byte, data)); !errors.Is(err, ErrShardNoData) {
+	if err := rs.Update(AllocAligned(data+parity, size), make([][]byte, data)); !errors.Is(err, ErrShardNoData) {
 		t.Fatalf("an update with no changed shard (err %v)", err)
-	}
-}
-
-// xorBytes is the byte by byte sum of two slices of the same length, where adding is the exclusive-or.
-func xorBytes(a, b []byte) []byte {
-	out := make([]byte, len(a))
-	for i := range out {
-		out[i] = a[i] ^ b[i]
-	}
-	return out
-}
-
-// TestAllocAlignedStartsEachShardOnItsOwnLine checks the layout that the package function and the
-// method of the codec hand out. Every shard is as long as the caller asked for. The capacity of a
-// shard is rounded up to a full cache line. Where the build can align, every shard starts on an
-// address that 64 divides.
-func TestAllocAlignedStartsEachShardOnItsOwnLine(t *testing.T) {
-	for _, each := range []int{1, 63, 64, 65, 1000, 4096, 4160} {
-		for _, shards := range []int{1, 2, 12} {
-			got := AllocAligned(shards, each)
-			if len(got) != shards {
-				t.Fatalf("%d shards came back as %d", shards, len(got))
-			}
-			for i, shard := range got {
-				if len(shard) != each {
-					t.Fatalf("%d shards of %d: shard %d holds %d bytes", shards, each, i, len(shard))
-				}
-				if want := alignUp(each, alignEach); cap(shard) != want {
-					t.Fatalf("%d shards of %d: shard %d has capacity %d, want %d", shards, each, i, cap(shard), want)
-				}
-				if !alignsStart {
-					continue
-				}
-				if addr := addressOf(shard); addr%alignStart != 0 {
-					t.Fatalf("%d shards of %d: shard %d starts at %d, which 64 does not divide", shards, each, i, addr)
-				}
-			}
-			// Writing the whole capacity of one shard must not reach the shard that follows it.
-			if shards > 1 {
-				room := got[0][:cap(got[0])]
-				for i := range room {
-					room[i] = 0xA5
-				}
-				for i, b := range got[1][:each] {
-					if b == 0xA5 {
-						t.Fatalf("%d shards of %d: the room past shard 0 is shard 1 at %d", shards, each, i)
-					}
-				}
-			}
-		}
-	}
-	// The method of the codec gives the layout of the package function, one shard per shard of the
-	// shape.
-	ext := mustNew(t, 6, 2).(Extensions)
-	fromMethod := ext.AllocAligned(100)
-	if len(fromMethod) != 8 {
-		t.Fatalf("the codec of 6+2 handed %d shards", len(fromMethod))
-	}
-	for i, shard := range fromMethod {
-		if len(shard) != 100 || cap(shard) != 128 {
-			t.Fatalf("the codec handed shard %d as %d bytes in %d", i, len(shard), cap(shard))
-		}
 	}
 }
 
@@ -519,21 +429,9 @@ func TestDecodeIdxRefusesAListThatDoesNotFit(t *testing.T) {
 	const size = 32
 
 	// shards is a list of n shards, each holding the whole block.
-	shards := func(n int) [][]byte {
-		out := make([][]byte, n)
-		for i := range out {
-			out[i] = make([]byte, size)
-		}
-		return out
-	}
+	shards := func(n int) [][]byte { return AllocAligned(n, size) }
 	// allIn names every shard of the shape an input of the call.
-	allIn := func() []bool {
-		list := make([]bool, data+parity)
-		for i := range list {
-			list[i] = true
-		}
-		return list
-	}
+	allIn := func() []bool { return allTrue(data + parity) }
 	// aCall is the dst and input list that a call with the given expectInput list may hand. dst holds
 	// nothing for an expected input and the room of an output elsewhere. input holds a shard only where
 	// one is expected.

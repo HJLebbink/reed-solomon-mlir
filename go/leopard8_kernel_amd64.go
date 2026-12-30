@@ -42,44 +42,24 @@ type leo8MulArg = []gf256Matrix
 var (
 	// leoMatrixWords8 holds the 8x8 bit matrix of every exponent. The two butterflies of an affine set
 	// and the 1x1 table kernel of its target read that one word.
-	leoMatrixWords8 *[leo8Elements]uint64
+	leoMatrixWords8 [leo8Elements]uint64
 
 	// leoShuffleTabs8 holds the pair of nibble tables of every exponent as the four words that hold it,
 	// for the two butterflies of the set that shuffles bytes.
-	leoShuffleTabs8 *[leo8Elements][4]uint64
+	leoShuffleTabs8 [leo8Elements][4]uint64
 
-	// leoShuffleBlocks8 holds the multiplier block of every exponent as the eight words that hold it, for
-	// the 1x1 table kernel of the shuffle target.
-	leoShuffleBlocks8 *[leo8Elements][leo8MulBlock / 8]uint64
+	// leoShuffleBlocks8 holds the nibble block of every exponent as the eight words that hold it, for the
+	// 1x1 table kernel of the shuffle target.
+	leoShuffleBlocks8 [leo8Elements][2 * gf256Avx2Vector / 8]uint64
 )
 
-// buildLeo8Tabs fills the tables of the shapes the kinds name, each of them from the multiply row of
-// the same constant. The words of a nibble table stand in an array of uint64, because the kernel reads
-// a table with an alignment of eight. The words are the bytes of that table counted from its low end.
-func buildLeo8Tabs(kinds leo8Tabs) {
-	if kinds&leo8TabsMatrix != 0 {
-		words := new([leo8Elements]uint64)
-		for exponent := range words {
-			words[exponent] = gf256AffineOfRow(&leopard8Products[exponent])
-		}
-		leoMatrixWords8 = words
-	}
-	if kinds&leo8TabsNibble != 0 {
-		tabs := new([leo8Elements][4]uint64)
-		for exponent := range tabs {
-			pair := leo8NibblePair(byte(exponent))
-			leo8PutWords(tabs[exponent][:], pair[:])
-		}
-		leoShuffleTabs8 = tabs
-	}
-	if kinds&leo8TabsBlock != 0 {
-		blocks := new([leo8Elements][leo8MulBlock / 8]uint64)
-		for exponent := range blocks {
-			var block [gf256Block]byte
-			gf256NibbleBlockOfRow(&leopard8Products[exponent], gf256Avx2Vector, &block)
-			leo8PutWords(blocks[exponent][:], block[:])
-		}
-		leoShuffleBlocks8 = blocks
+// buildLeo8Tabs fills the tables above, each of them from the multiply row of the same constant.
+func buildLeo8Tabs() {
+	for exponent := range leopard8Products {
+		row := &leopard8Products[exponent]
+		leoMatrixWords8[exponent] = gf256AffineOfRow(row)
+		gf256NibbleBlock(row, leoShuffleTabs8[exponent][:])
+		gf256NibbleBlock(row, leoShuffleBlocks8[exponent][:])
 	}
 }
 
@@ -150,7 +130,6 @@ var leoKernelSets8 = [3]leoKernelSet8{
 		name:  "leoAvx2",
 		block: 2 * 32,
 		needs: isaTargetAvx2,
-		tabs:  leo8TabsNibble | leo8TabsBlock,
 		ifft:  leoAvx2_ifftDIT28_32_u1,
 		fft:   leoAvx2_fftDIT28_32_u1,
 		leoGroup4: leoGroup4[leoTab48]{
@@ -167,7 +146,6 @@ var leoKernelSets8 = [3]leoKernelSet8{
 		name:  "leoGFNI256",
 		block: 2 * 32,
 		needs: isaTargetGfni256,
-		tabs:  leo8TabsMatrix,
 		ifft:  leoGFNI256_ifftDIT28_32_u1,
 		fft:   leoGFNI256_fftDIT28_32_u1,
 		leoGroup4: leoGroup4[leoTab48]{
@@ -184,7 +162,6 @@ var leoKernelSets8 = [3]leoKernelSet8{
 		name:  "leoGFNI",
 		block: 2 * 64,
 		needs: isaTargetGfni512,
-		tabs:  leo8TabsMatrix,
 		ifft:  leoGFNI_ifftDIT28_64_u1,
 		fft:   leoGFNI_fftDIT28_64_u1,
 		leoGroup4: leoGroup4[leoTab48]{

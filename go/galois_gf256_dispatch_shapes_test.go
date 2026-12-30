@@ -5,8 +5,6 @@ package reedsolomon
 import (
 	"bytes"
 	"fmt"
-	"reflect"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -48,41 +46,34 @@ func TestGf256ForcedTablesEncodeEveryShapeWithGeneratedKernels(t *testing.T) {
 	// The shard size is not a whole count of iterations of any kernel. The bytes a group leaves below
 	// its last whole iteration therefore go through the portable kernel of the coding call.
 	const size = 1024 + 5
-	for _, tt := range gf256TestTables() {
+	forEachGf256Table(t, func(t *testing.T, tt gf256TestTable) {
 		d := tt.d
-		t.Run(d.name, func(t *testing.T) {
-			if !d.ready() {
-				t.Skipf("the CPU has no %s, so the encoder of the table cannot run here", d.name)
-			}
-			gf256Pinned = tt.pin
-			defer func() { gf256Pinned = gf256PinAuto }()
-			rnd := &xorshift{state: 0x1F123BB6749CD3A5 + uint64(tt.pin)}
-			shapes, rowed, grouped := 0, 0, 0
-			for data := 1; data <= gf256CodecMaxData; data++ {
-				for parity := 1; parity <= gf256CodecMaxParity; parity++ {
-					name := gf256CheckEncode(t, d, rnd, data, parity, size)
-					if gf256Grouped(name) {
-						grouped++
-					} else if name != "" {
-						rowed++
-					}
-					shapes++
-				}
-			}
-			for _, sp := range gf256CodecWideShapes {
-				name := gf256CheckEncode(t, d, rnd, sp[0], sp[1], size)
+		rnd := &xorshift{state: 0x1F123BB6749CD3A5 + uint64(tt.pin)}
+		shapes, rowed, grouped := 0, 0, 0
+		for data := 1; data <= gf256CodecMaxData; data++ {
+			for parity := 1; parity <= gf256CodecMaxParity; parity++ {
+				name := gf256CheckEncode(t, d, rnd, data, parity, size)
 				if gf256Grouped(name) {
 					grouped++
 				} else if name != "" {
 					rowed++
 				}
 				shapes++
-				t.Logf("%s: %dx%d runs %s with %d groups", d.name, sp[0], sp[1], name, gf256Groups(t, sp[0], sp[1]))
 			}
-			t.Logf("%s: %d shapes encoded with generated kernels, %d of them by a row of a table and %d as groups",
-				d.name, shapes, rowed, grouped)
-		})
-	}
+		}
+		for _, sp := range gf256CodecWideShapes {
+			name := gf256CheckEncode(t, d, rnd, sp[0], sp[1], size)
+			if gf256Grouped(name) {
+				grouped++
+			} else if name != "" {
+				rowed++
+			}
+			shapes++
+			t.Logf("%s: %dx%d runs %s with %d groups", d.name, sp[0], sp[1], name, gf256Groups(t, sp[0], sp[1]))
+		}
+		t.Logf("%s: %d shapes encoded with generated kernels, %d of them by a row of a table and %d as groups",
+			d.name, shapes, rowed, grouped)
+	})
 }
 
 // gf256Grouped reports whether a kernel name is that of a grouped coding.
@@ -166,7 +157,7 @@ func TestGf256SmallPairsNameTheirOwnShape(t *testing.T) {
 						s.inputs, s.outputs, d.name, s.bytes)
 				}
 				sp := [2]int{s.inputs, s.outputs}
-				overwrite := gf256KernelName(s.kernel)
+				overwrite := gf256KernelFuncName(s.kernel)
 				if other, ok := seen[sp]; ok {
 					t.Fatalf("the %s table holds two overwrite kernels of %dx%d: %s and %s", d.name, s.inputs, s.outputs, other, overwrite)
 				}
@@ -176,7 +167,7 @@ func TestGf256SmallPairsNameTheirOwnShape(t *testing.T) {
 					t.Fatalf("the overwrite kernel of %dx%d of the %s table is %s, which names another shape",
 						s.inputs, s.outputs, d.name, overwrite)
 				}
-				if add := gf256KernelName(s.addKernel); add != overwrite+"_xor" {
+				if add := gf256KernelFuncName(s.addKernel); add != overwrite+"_xor" {
 					t.Fatalf("the add kernel of %dx%d of the %s table is %s, want the build of %s that binary XORs into its outputs",
 						s.inputs, s.outputs, d.name, add, overwrite)
 				}
@@ -184,20 +175,4 @@ func TestGf256SmallPairsNameTheirOwnShape(t *testing.T) {
 			t.Logf("%s: %d kernel pairs named their own shape", d.name, len(d.small))
 		})
 	}
-}
-
-// gf256KernelName is the name of the generated function a kernel field holds. The generator builds the
-// name from the prefix of the target, the shape, and a tail that names the family and its knobs. A
-// target that asks for the width in a name puts the width of one data vector into the name too. The
-// name therefore states the shape the function was lowered for.
-func gf256KernelName(kernel func(matrix []gf256Matrix, in, out [][]byte, start, n int)) string {
-	f := runtime.FuncForPC(reflect.ValueOf(kernel).Pointer())
-	if f == nil {
-		return "<unknown>"
-	}
-	name := f.Name()
-	if i := strings.LastIndexByte(name, '.'); i >= 0 {
-		name = name[i+1:]
-	}
-	return name
 }

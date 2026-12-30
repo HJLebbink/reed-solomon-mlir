@@ -33,25 +33,24 @@ type rebuildCache struct {
 	// cond wakes the rebuilds that wait for a pattern another goroutine is inverting.
 	cond *sync.Cond
 	// byKey holds the inverse of every pattern the cache keeps.
-	byKey map[string]matrix
+	byKey map[shardPattern]matrix
 	// pending holds the patterns a goroutine has taken the inversion of, which keeps a second goroutine
 	// from inverting the same pattern while the first is at work.
-	pending map[string]struct{}
+	pending map[shardPattern]struct{}
 	// order holds the key of every entry of byKey, oldest first, which is the order the cache drops
 	// entries in when it is over one of its bounds.
-	order []string
+	order []shardPattern
 	// bytes is the coefficient bytes of the entries of byKey.
 	bytes int
-	// made counts the inversions the codec had to work out for itself, which the tests of the cache
-	// read to see whether a rebuild found its inverse already made.
+	// made counts the inversions the codec had to work out for itself. The tests of the cache read it.
 	made int
 }
 
 // newRebuildCache returns the empty cache of one codec.
 func newRebuildCache() *rebuildCache {
 	c := &rebuildCache{
-		byKey:   make(map[string]matrix),
-		pending: make(map[string]struct{}),
+		byKey:   make(map[shardPattern]matrix),
+		pending: make(map[shardPattern]struct{}),
 	}
 	c.cond = sync.NewCond(&c.mu)
 	return c
@@ -63,7 +62,7 @@ func newRebuildCache() *rebuildCache {
 // the inversion fails. Where another goroutine holds the claim, lookup waits and looks again. lookup
 // holds the lock from the read of the cache to the claim. No other goroutine can store or claim the
 // pattern in between. So the cache inverts each pattern once.
-func (c *rebuildCache) lookup(key string) (inverse matrix, claimed bool) {
+func (c *rebuildCache) lookup(key shardPattern) (inverse matrix, claimed bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for {
@@ -80,7 +79,7 @@ func (c *rebuildCache) lookup(key string) (inverse matrix, claimed bool) {
 }
 
 // release drops the claim on the pattern key and wakes the rebuilds waiting for it.
-func (c *rebuildCache) release(key string) {
+func (c *rebuildCache) release(key shardPattern) {
 	c.mu.Lock()
 	delete(c.pending, key)
 	c.mu.Unlock()
@@ -90,7 +89,7 @@ func (c *rebuildCache) release(key string) {
 // store keeps inverse as the inverse of the pattern key and drops the entries that put the cache over
 // its bounds, the oldest of them first. The caller keeps a copy of inverse for its own call. That is why
 // the cache can hand an entry to every later rebuild of the pattern without one rebuild owning it.
-func (c *rebuildCache) store(key string, inverse matrix) {
+func (c *rebuildCache) store(key shardPattern, inverse matrix) {
 	size := len(inverse) * len(inverse[0])
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -109,21 +108,14 @@ func (c *rebuildCache) store(key string, inverse matrix) {
 	}
 }
 
-// inversions is the count of matrices this cache made its codec invert, so that a test can tell a
-// rebuild that reused an inverse from one that did not.
-func (c *rebuildCache) inversions() int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.made
-}
+// shardPattern is a set of shards of one shape, one bit per shard.
+type shardPattern [maxShards / 64]uint64
 
-// patternKey is the key of the shard pattern that valid names: one bit per shard of the shape, set for
-// every shard index of valid. The rows a rebuild inverts follow from those indices alone, so two
-// rebuilds that ask for the same key always need the same inverse.
-func patternKey(totalShards int, valid []int) string {
-	var bits [(maxShards + 7) / 8]byte
+// patternKey is the set of the shards that valid names. The rows a rebuild inverts follow from those
+// indices alone, so two rebuilds that ask for the same key always need the same inverse.
+func patternKey(valid []int) (key shardPattern) {
 	for _, index := range valid {
-		bits[index/8] |= 1 << (index % 8)
+		key[index/64] |= 1 << (index % 64)
 	}
-	return string(bits[:(totalShards+7)/8])
+	return key
 }

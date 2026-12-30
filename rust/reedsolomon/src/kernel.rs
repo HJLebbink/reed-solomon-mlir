@@ -27,15 +27,16 @@ pub trait Kernel: std::fmt::Debug + Send + Sync {
     /// `coefs.len()` is `outputs.len()` times `inputs.len()`. A kernel reads the coefficients in the
     /// same order for every byte of the block, which is what lets it keep one table per coefficient.
     ///
+    /// The coefficients and the shape can differ on every call: a rebuild, an update and a partial call each
+    /// bring a matrix of their own. The shards of one call are all the same length.
+    ///
     /// With `clear`, the first input assigns to an output instead of adding into it, so an output
     /// starts empty and the caller does not have to zero it. With `clear` and no input at all an
     /// output keeps the bytes it came with, as it does in the Go package.
     ///
     /// # Panics
     ///
-    /// When `coefs` does not hold one row of `inputs.len()` coefficients per output. The encoder only
-    /// calls this with the coefficients it built in `new`, and with shards of one block, which are
-    /// all the same length.
+    /// When `coefs` does not hold one row of `inputs.len()` coefficients per output.
     fn code(&self, coefs: &[u8], inputs: &[&[u8]], outputs: &mut [&mut [u8]], clear: bool);
 }
 

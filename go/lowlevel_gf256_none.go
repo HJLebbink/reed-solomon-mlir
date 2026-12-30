@@ -2,8 +2,6 @@
 
 package reedsolomon
 
-import "sync/atomic"
-
 // The stand-in for the generated kernels of the shape 1x1 where those kernels are not built: another
 // architecture, or a build that leaves the assembly out. The low level calls of lowlevel.go run the
 // portable loops of that file on every byte of their input.
@@ -17,17 +15,6 @@ type lowLevelKernel struct{}
 // leaves the bytes of a low level call to the portable loops of lowlevel.go. The argument stands unused
 // here, because no dispatch table is built either.
 func lowLevelKernelOf(off isaMask) *lowLevelKernel {
-	return nil
-}
-
-// lowLevelKernelReady stands in for the published kernel of the shape 1x1 of the generated build.
-// Nothing ever writes it here, so every low level call reads nil and multiplies its bytes with the
-// portable loops of lowlevel.go.
-var lowLevelKernelReady atomic.Pointer[lowLevelKernel]
-
-// lowLevelKernelSlow answers nil, which is the kernel of every low level call of this build. The
-// generated kernels of the shape 1x1 are not built, so no call has an answer to publish.
-func lowLevelKernelSlow() *lowLevelKernel {
 	return nil
 }
 

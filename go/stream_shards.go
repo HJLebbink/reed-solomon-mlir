@@ -106,13 +106,21 @@ func writeShards(out []io.Writer, in [][]byte) error {
 		if out[i] == nil {
 			continue
 		}
-		taken, err := out[i].Write(in[i])
-		switch {
-		case err != nil:
-			return StreamWriteError{Err: err, Stream: i}
-		case taken != len(in[i]):
-			return StreamWriteError{Err: io.ErrShortWrite, Stream: i}
+		if err := writeShard(out[i], in[i], i); err != nil {
+			return err
 		}
+	}
+	return nil
+}
+
+// writeShard hands the shard at index to its writer.
+func writeShard(out io.Writer, shard []byte, index int) error {
+	taken, err := out.Write(shard)
+	switch {
+	case err != nil:
+		return StreamWriteError{Err: err, Stream: index}
+	case taken != len(shard):
+		return StreamWriteError{Err: io.ErrShortWrite, Stream: index}
 	}
 	return nil
 }
@@ -132,21 +140,13 @@ func writeShardsAtOnce(out []io.Writer, in [][]byte) error {
 		if out[i] == nil {
 			continue
 		}
-		wg.Go(func() {
-			taken, err := out[i].Write(in[i])
-			switch {
-			case err != nil:
-				left[i] = StreamWriteError{Err: err, Stream: i}
-			case taken != len(in[i]):
-				left[i] = StreamWriteError{Err: io.ErrShortWrite, Stream: i}
-			}
-		})
+		wg.Go(func() { left[i] = writeShard(out[i], in[i], i) })
 	}
 	wg.Wait()
 
-	for i := range out {
-		if left[i] != nil {
-			return left[i]
+	for _, err := range left {
+		if err != nil {
+			return err
 		}
 	}
 	return nil

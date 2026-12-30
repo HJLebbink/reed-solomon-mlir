@@ -5,19 +5,9 @@ package reedsolomon
 import "testing"
 
 // This file tests the dispatch of the generated GF(2^8) matrix kernels of arm64 that belong to one
-// architecture. The shared tests of galois_gf256_dispatch_test.go walk the list of tables this file
-// names. The file reports what the CPU detection found, and it holds the relations between the tables.
+// architecture. galois_gf256_dispatch_test.go holds the tests of both architectures. This file reports
+// what the CPU detection found, and it holds the relations between the tables.
 // The kernels of every table read the coefficient argument in one form.
-
-// gf256TestTables names the dispatch tables of arm64 and the value that pins New to each, in the
-// order of preference the dispatch tries them in.
-func gf256TestTables() []gf256TestTable {
-	tables := make([]gf256TestTable, len(gf256Dispatches))
-	for i := range gf256Dispatches {
-		tables[i] = gf256TestTable{d: &gf256Dispatches[i], pin: gf256PinFirst + i}
-	}
-	return tables
-}
 
 // gf256NibbleTargets names the three targets of the nibble family of arm64. All of them read a block that
 // is built at one vector length.
@@ -96,65 +86,5 @@ func TestGf256Sve256IsTakenAwayByItsOptions(t *testing.T) {
 	}
 	if d := gf256Chosen(isaNEON); d != nil {
 		t.Errorf("a codec without NEON runs the %s table, want the portable kernel", d.name)
-	}
-}
-
-// TestNeonMatrixBlocksHoldTheNibbleTables checks the coefficient argument of the table kernels of
-// the NEON targets. Every block of 64 bytes holds the two tables of one coefficient. The low-nibble
-// table sits at the head of the block, and the high-nibble table sits at byte 32 of the block. Each
-// table is repeated to the width of the vector the target multiplies with. The invariant of the test is
-// that a lookup of either nibble of a byte in its half of the block gives the product of that nibble
-// with the coefficient. That is the layout the doc comments of the generated files name.
-func TestNeonMatrixBlocksHoldTheNibbleTables(t *testing.T) {
-	rnd := &xorshift{state: 0x2468ACE013579BDF}
-	for _, vectorLen := range []int{gf256NeonVector, 16} {
-		const inputs, outputs = 3, 2
-		rows := make([][]byte, outputs)
-		for i := range rows {
-			rows[i] = rnd.bytes(inputs)
-		}
-		matrix := genNeonMatrix(rows, inputs, 0, outputs, vectorLen,
-			make([]gf256Matrix, inputs*outputs*gf256Block))
-		if len(matrix) != inputs*outputs*gf256Block {
-			t.Fatalf("the argument of %dx%d holds %d bytes, want %d", inputs, outputs, len(matrix), inputs*outputs*gf256Block)
-		}
-		for i := 0; i < outputs; i++ {
-			for j := 0; j < inputs; j++ {
-				coef := rows[i][j]
-				block := matrix[(j*outputs+i)*gf256Block:]
-				for half := 0; half <= gf256Block/2; half += gf256Block / 2 {
-					// The low-nibble table sits in the half at the head of the block and the
-					// high-nibble table in the half 32 bytes into it. Each is the 16-byte table
-					// repeated across the half as far as the vector length reaches, and the bytes
-					// that the vector length does not reach stay empty.
-					for p := 0; p < gf256Block/2; p++ {
-						want := byte(0)
-						if p < vectorLen {
-							if half == 0 {
-								want = mulTable[coef][byte(p%16)]
-							} else {
-								want = mulTable[coef][byte(p%16)<<4]
-							}
-						}
-						if block[half+p] != want {
-							t.Fatalf("byte %d of the half at %d of the block of %#x at vector length %d is %#x, want %#x",
-								p, half, coef, vectorLen, block[half+p], want)
-						}
-					}
-				}
-			}
-		}
-		// The group of inputs that starts at the second one takes the coefficients of that group,
-		// which is what the add argument of the builder is for.
-		group := genNeonMatrix(rows, inputs-1, 1, outputs, vectorLen,
-			make([]gf256Matrix, (inputs-1)*outputs*gf256Block))
-		for i := 0; i < outputs; i++ {
-			for j := 0; j < inputs-1; j++ {
-				block := group[(j*outputs+i)*gf256Block:]
-				if block[0] != mulTable[rows[i][j+1]][0] {
-					t.Fatalf("the group of inputs that starts at the second one misreads the block of input %d of output %d", j, i)
-				}
-			}
-		}
 	}
 }

@@ -1,82 +1,49 @@
-//! The work directory the files of a run are written into.
-//!
-//! A command writes the files of its steps into a subdirectory of one work directory and removes that
-//! subdirectory again, whether the run finished or failed part way. The flag `--work` names the work
-//! directory. Left alone it is the directory `target/xtask` under the workspace, which is the `rust`
-//! directory of this repository. A test takes `target/xtask-test` beside it, so that the files of a
-//! test never sit among the files of a command.
+//! The directories that a command reads and writes.
 
 use std::fs;
+use std::ops::Deref;
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::lower::tool_root;
-
-/// The directory under the workspace that holds the work directories of a command. The workspace is
-/// the `rust` directory of this repository, which is where cargo runs.
-const WORK_DIR: &str = "rust/target/xtask";
-
-/// The directory under the workspace that holds the work directories of a test.
-#[cfg(test)]
-const TEST_DIR: &str = "rust/target/xtask-test";
-
-/// The work directory of a run: the directory its subdirectories are made in.
-#[derive(Clone)]
-pub(crate) struct WorkDir {
-    root: PathBuf,
+/// The root of this repository, which cargo fixes when it builds the tool.
+pub(crate) fn repository() -> &'static Path {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2);
+    root.expect("the tool stands in rust/xtask")
 }
 
-impl WorkDir {
-    /// The work directory of a command: the directory `--work` names, or `target/xtask` under the
-    /// workspace when the flag names none. The directory is made when it is missing.
-    pub(crate) fn of(flag: &str) -> Result<Self, String> {
-        let root = if flag.is_empty() {
-            tool_root()?.join(WORK_DIR)
-        } else {
-            PathBuf::from(flag)
-        };
-        Self::made(root)
-    }
-
-    /// The work directory of a test: `target/xtask-test` under the workspace.
-    #[cfg(test)]
-    pub(crate) fn of_test() -> Self {
-        let root = tool_root()
-            .expect("a test runs in a directory under the root of the repository")
-            .join(TEST_DIR);
-        Self::made(root).expect("the work directory of a test is writable")
-    }
-
-    /// The work directory `root`, made when it is missing.
-    fn made(root: PathBuf) -> Result<Self, String> {
-        fs::create_dir_all(&root).map_err(|e| format!("{}: {e}", root.display()))?;
-        Ok(Self { root })
-    }
-
-    /// The directory of one run, named for `tag` and ready to write. It goes away with the value that
-    /// holds it, so a run leaves nothing behind of its own.
-    pub(crate) fn dir(&self, tag: &str) -> RunDir {
-        let unique = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("a clock after 1970")
-            .as_nanos();
-        let dir = self
-            .root
-            .join(format!("xtask-{tag}-{}-{unique}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display()));
-        RunDir(dir)
-    }
-
-    /// The directory itself.
-    #[cfg(test)]
-    pub(crate) fn root(&self) -> &Path {
-        &self.root
+/// The Go package that `--out` names, or the one of this repository.
+pub(crate) fn package_dir(out: Option<&Path>) -> Result<PathBuf, String> {
+    let dir = out.map_or_else(|| repository().join("go"), Path::to_path_buf);
+    let module = fs::read_to_string(dir.join("go.mod")).unwrap_or_default();
+    match module.lines().next() {
+        Some("module github.com/klauspost/reedsolomon") => Ok(dir),
+        _ => Err(format!("{} holds no go.mod of reedsolomon", dir.display())),
     }
 }
 
-/// The directory one run writes the files of its steps into.
+/// A directory of one run, which goes away with the value.
 pub(crate) struct RunDir(PathBuf);
 
-impl std::ops::Deref for RunDir {
+impl RunDir {
+    /// Makes a directory for `tag` inside `work`, which is `rust/target/xtask` when no flag names one.
+    pub(crate) fn new(work: Option<&Path>, tag: &str) -> Result<RunDir, String> {
+        let work = work.map_or_else(|| repository().join("rust/target/xtask"), Path::to_path_buf);
+        let since = SystemTime::now().duration_since(UNIX_EPOCH);
+        let nanos = since.expect("a clock after 1970").as_nanos();
+        let name = format!("{tag}-{}-{nanos}", std::process::id());
+        // The programs that write into the directory run in other directories, so its path is absolute.
+        let dir = std::path::absolute(work.join(name)).map_err(|e| e.to_string())?;
+        fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        Ok(RunDir(dir))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn of_test(tag: &str) -> RunDir {
+        RunDir::new(Some(&repository().join("rust/target/xtask-test")), tag).unwrap()
+    }
+}
+
+impl Deref for RunDir {
     type Target = Path;
 
     fn deref(&self) -> &Path {
@@ -94,52 +61,27 @@ impl Drop for RunDir {
 mod tests {
     use super::*;
 
-    /// Says that two runs of one tag get directories of their own.
-    ///
-    /// - A run removes the directory it made.
-    /// - A run of a `--work` directory writes where the flag named it.
     #[test]
-    fn a_run_gets_a_directory_of_its_own() {
-        let work = WorkDir::of("").expect("the default work directory is writable");
-        assert!(
-            work.root().ends_with(WORK_DIR),
-            "the default work directory is {} under the workspace, not {}",
-            WORK_DIR,
-            work.root().display()
+    fn a_run_gets_a_directory_of_its_own_and_removes_it() {
+        let work = RunDir::of_test("work");
+        let (one, two) = (
+            RunDir::new(Some(&work), "run").unwrap(),
+            RunDir::new(Some(&work), "run").unwrap(),
         );
-        let one = work.dir("check");
-        let two = work.dir("check");
-        assert_ne!(
-            one.to_path_buf(),
-            two.to_path_buf(),
-            "two runs share one directory"
-        );
-        let marker = one.join("kept");
-        fs::write(&marker, b"run").expect("the directory of a run is writable");
-        let first = one.to_path_buf();
+        assert_ne!(*one, *two);
+        fs::write(one.join("file"), "text").unwrap();
+        let path = one.to_path_buf();
+        assert!(path.starts_with(&*work) && path.is_absolute());
         drop(one);
-        assert!(!first.exists(), "the run left its directory behind");
-        let second = two.to_path_buf();
-        drop(two);
-        assert!(!second.exists(), "the second run left its directory behind");
+        assert!(!path.exists() && two.exists());
+    }
 
-        // A run of a command that was given --work writes where the flag named it. The directory of
-        // the flag is made of its own and goes away again with the test.
-        let named = WorkDir::of_test().root().join("named-by-the-flag");
-        let of_flag =
-            WorkDir::of(&named.to_string_lossy()).expect("the --work directory is writable");
-        assert_eq!(
-            of_flag.root(),
-            named.as_path(),
-            "the flag named the directory"
-        );
-        let run = of_flag.dir("lower");
-        assert!(
-            run.starts_with(&named),
-            "the run of a --work directory wrote outside it: {}",
-            run.display()
-        );
-        drop(run);
-        let _ = fs::remove_dir_all(&named);
+    #[test]
+    fn a_package_is_known_by_its_module() {
+        assert!(package_dir(None).is_ok());
+        let dir = RunDir::of_test("package");
+        assert!(package_dir(Some(&dir)).is_err());
+        fs::write(dir.join("go.mod"), "module example.com/other\n").unwrap();
+        assert!(package_dir(Some(&dir)).is_err());
     }
 }
