@@ -11,19 +11,19 @@
 //! two are the start offset and the byte count. The Arm procedure call standard passes them in X0 to X4.
 //! The System V convention of x86-64 passes them in RDI, RSI, RDX, RCX and R8. The module `machine` of
 //! the crate declares the types of the rows and the pairs. The module `machine` is the one place that
-//! calls a kernel of a table. The modules `machine_leo` and `machine_xor` call the other kernels.
+//! calls a kernel of a table. The module `machine_leo` calls the other kernels.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 
 use crate::gf::gf_encode_matrix;
 use crate::kernels::{
-    grid_shapes, Kernel, Target, AVX2, AVX512BW, GFNI256, GFNI512, NEON, NEON_NOSHA3, SVE256,
+    AVX2, AVX512BW, GFNI256, GFNI512, Kernel, NEON, NEON_NOSHA3, SVE256, Target, grid_shapes,
 };
-use crate::leo::{leo_forms_of, leo_kernel, LEO_FAMILIES};
-use crate::rows::{dispatch_rows, grid_pair, DispatchRow};
-use crate::xor::{xor_kernels_of, XOR_FAMILIES};
+use crate::leo::{LEO_FAMILIES, leo_forms_of, leo_kernel};
+use crate::rows::{DispatchRow, dispatch_rows, grid_pair};
+use crate::xor::{XOR_FAMILIES, xor_kernels_of};
 
 /// The directory of the crate whose kernels this module writes, under the root of the repository.
 pub(crate) const RUST_SRC_DIR: &str = "rust/reedsolomon/src";
@@ -65,6 +65,22 @@ const RUST_TABLES: [(&Target, &str); 7] = [
 const DECL: &str = "matrix: *const u8, inputs: *const SliceHeader, outputs: *mut SliceHeader, \
                     start: usize, bytes: usize";
 
+/// The parameters of a kernel that no dispatch table names, in the order of the registers of its
+/// convention. `None` stands for a kernel that the crate does not call. One entry of the list of four
+/// buffers is as wide as a slice header of Go and starts with the pointer of its buffer, the one word the
+/// kernel reads.
+fn params(k: &Kernel) -> Option<&'static str> {
+    if let Some(leo) = k.leo() {
+        return Some(if leo.form.four {
+            "buffers: *const [*mut u8; 3], constants: *const u64, bytes: usize"
+        } else {
+            "x: *mut u8, y: *mut u8, constant: *const u64, bytes: usize"
+        });
+    }
+    let xor = k.xor().expect("a kernel of the Leopard or the XOR family");
+    (xor.form.name == "into").then_some("dst: *mut u8, src: *const u8, bytes: usize")
+}
+
 /// One kernel pair of the grid of a target. The pair names the shape, the bytes of one block pass and
 /// the two kernels of that pass. Where the pair has a wider pass, the pair also names that pass and its
 /// two kernels.
@@ -80,105 +96,76 @@ struct Pair {
     wide: Option<(usize, String, String)>,
 }
 
-/// One dispatch table as the crate holds it.
-struct RustTable {
-    target: &'static Target,
-    rows: Vec<DispatchRow>,
-    pairs: Vec<Pair>,
+/// The kernels of a dispatch table, in the order its rows and then its pairs name them. A name that two of
+/// them share is listed once.
+///
+/// The coefficient-bit rows of a target that borrows them name kernels of another table. The file of that
+/// table holds their machine code, because the crate can define a symbol only once.
+fn table_symbols(target: &Target, rows: &[DispatchRow], pairs: &[Pair]) -> Vec<Symbol> {
+    let of_rows = rows.iter().flat_map(|r| {
+        let held = !(r.cbit && target.cbit_of.is_some());
+        let names = [Some(&r.kernel), r.add.as_ref(), r.tail.as_ref()];
+        names.into_iter().flatten().map(move |name| (name, held))
+    });
+    let of_pairs = pairs.iter().flat_map(|p| {
+        let wide = p.wide.iter().flat_map(|(_, wide, add)| [wide, add]);
+        let names = [&p.kernel, &p.add_kernel].into_iter().chain(wide);
+        names.map(|name| (name, true))
+    });
+    let mut symbols: Vec<Symbol> = Vec::new();
+    for (name, held) in of_rows.chain(of_pairs) {
+        if !symbols.iter().any(|s| s.name == *name) {
+            symbols.push(Symbol {
+                name: name.clone(),
+                params: DECL,
+                held,
+            });
+        }
+    }
+    symbols
 }
 
-impl RustTable {
-    fn of(target: &'static Target) -> Self {
-        Self {
-            target,
-            rows: dispatch_rows(target),
-            pairs: if target.holds_pairs() {
-                grid(target)
-            } else {
-                Vec::new()
-            },
+/// The file of a dispatch table: its kernels, the parity coefficients of its coefficient-bit rows, and its
+/// rows and pairs.
+fn table_file(
+    name: &'static str,
+    target: &Target,
+    rows: &[DispatchRow],
+    pairs: &[Pair],
+) -> Result<RustFile, String> {
+    // The parity coefficients of the default matrix of every coefficient-bit shape of the table, by the
+    // name the file gives them. Two rows of one shape share one constant.
+    let mut fixed: Vec<(i32, i32)> = Vec::new();
+    for r in rows.iter().filter(|r| r.cbit) {
+        if !fixed.contains(&(r.inputs, r.outputs)) {
+            fixed.push((r.inputs, r.outputs));
         }
     }
-
-    /// Whether the file of this table holds the kernel pairs of the grid, which is what the target holds
-    /// kernels of the table family for.
-    fn holds_pairs(&self) -> bool {
-        self.target.holds_pairs()
+    let mut tables = String::new();
+    for (inputs, outputs) in fixed {
+        tables.push_str(&format!(
+            "\n// The parity coefficients of the default matrix of {inputs}x{outputs}, held inside the\n\
+             // coefficient-bit kernel.\n\
+             #[rustfmt::skip]\n\
+             static FIXED_{inputs}X{outputs}: &[u8] = &[{}];\n",
+            hex_list(&gf_encode_matrix(inputs, outputs)?.concat())
+        ));
     }
-
-    fn x86(&self) -> bool {
-        !self.target.arm()
+    tables.push_str(&rows_of(rows));
+    let mut imports = "Row, SliceHeader";
+    if !pairs.is_empty() {
+        tables.push_str(&pairs_of(pairs));
+        imports = "Pair, Row, SliceHeader";
     }
-
-    /// Returns the kernels of the table, in the order its rows and then its pairs name them. A name that
-    /// two of them share is listed once.
-    ///
-    /// The coefficient-bit rows of a target that borrows them name kernels of another table. The file of
-    /// that table holds their machine code, because the crate can define a symbol only once.
-    fn symbols(&self) -> Vec<Symbol> {
-        let mut symbols: Vec<Symbol> = Vec::new();
-        let mut add = |name: &str, held: bool| {
-            if !symbols.iter().any(|s| s.name == name) {
-                symbols.push(Symbol {
-                    name: name.to_string(),
-                    params: DECL,
-                    held,
-                });
-            }
-        };
-        for r in &self.rows {
-            let held = !(r.cbit && self.target.cbit_of.is_some());
-            for name in [Some(&r.kernel), r.add.as_ref(), r.tail.as_ref()]
-                .into_iter()
-                .flatten()
-            {
-                add(name, held);
-            }
-        }
-        for p in &self.pairs {
-            add(&p.kernel, true);
-            add(&p.add_kernel, true);
-            if let Some((_, wide, wide_add)) = &p.wide {
-                add(wide, true);
-                add(wide_add, true);
-            }
-        }
-        symbols
-    }
-
-    /// The file of the table: its kernels, the parity coefficients of its coefficient-bit rows, and its
-    /// rows and pairs.
-    fn file(&self, name: &'static str) -> Result<RustFile, String> {
-        // The parity coefficients of the default matrix of every coefficient-bit shape of the table, by the
-        // name the file gives them. Two rows of one shape share one constant.
-        let mut fixed: Vec<(i32, i32)> = Vec::new();
-        for r in self.rows.iter().filter(|r| r.cbit) {
-            if !fixed.contains(&(r.inputs, r.outputs)) {
-                fixed.push((r.inputs, r.outputs));
-            }
-        }
-        let mut tables = String::new();
-        for (inputs, outputs) in fixed {
-            tables.push_str(&format!(
-                "\n// The parity coefficients of the default matrix of {inputs}x{outputs}, held inside the\n\
-                 // coefficient-bit kernel.\n\
-                 #[rustfmt::skip]\n\
-                 static FIXED_{inputs}X{outputs}: &[u8] = &[{}];\n",
-                hex_list(&gf_encode_matrix(inputs, outputs)?.concat())
-            ));
-        }
-        tables.push_str(&rows_of(self));
-        if self.holds_pairs() {
-            tables.push_str(&pairs_of(&self.pairs));
-        }
-        Ok(RustFile {
-            name,
-            x86: self.x86(),
-            head: head(self),
-            symbols: self.symbols(),
-            tables,
-        })
-    }
+    let x86 = !target.arm();
+    let title = format!("kernels of the `{}` dispatch table", target.go_rows);
+    Ok(RustFile {
+        name,
+        x86,
+        head: head(&title, x86) + &format!("\nuse crate::machine::{{{imports}}};\n"),
+        symbols: table_symbols(target, rows, pairs),
+        tables,
+    })
 }
 
 /// One kernel that a file of the crate declares.
@@ -210,11 +197,7 @@ impl RustFile {
     /// for `extern "C"`, so an x86 file names the System V one outright. One declaration then serves every
     /// x86-64 system.
     fn abi(&self) -> &'static str {
-        if self.x86 {
-            "sysv64"
-        } else {
-            "C"
-        }
+        if self.x86 { "sysv64" } else { "C" }
     }
 
     /// The text of the file: its head, the machine code of its kernels, their declarations and its tables.
@@ -250,7 +233,7 @@ impl RustFile {
         s.push_str(");\n");
 
         s.push_str(&format!(
-            "\n#[rustfmt::skip]\nextern \"{}\" {{\n",
+            "\n#[rustfmt::skip]\nunsafe extern \"{}\" {{\n",
             self.abi()
         ));
         for Symbol { name, params, .. } in &self.symbols {
@@ -264,99 +247,75 @@ impl RustFile {
 
 /// The generated files of the crate.
 pub(crate) fn files() -> Result<Vec<RustFile>, String> {
-    let mut files = RUST_TABLES
-        .iter()
-        .map(|(target, name)| RustTable::of(target).file(name))
-        .collect::<Result<Vec<_>, _>>()?;
+    let mut files = Vec::new();
+    for (target, name) in RUST_TABLES {
+        let pairs = match target.holds_pairs() {
+            true => grid(target),
+            false => Vec::new(),
+        };
+        files.push(table_file(name, target, &dispatch_rows(target), &pairs)?);
+    }
     files.extend(leo_files());
-    let params = |k: &Kernel| k.xor().expect("a kernel of the XOR family").form.rust;
-    let xor = XOR_FAMILIES
-        .iter()
-        .flat_map(|f| xor_kernels_of(f))
-        .filter(|k| params(k).is_some());
+    let xor = XOR_FAMILIES.iter().flat_map(|f| xor_kernels_of(f));
     files.extend(family_files(
         ["neon_xor.rs", "x86_xor.rs"],
         "binary XOR kernels",
         &xor.collect::<Vec<_>>(),
-        |k| params(k).expect("the filter kept the forms with parameters"),
     ));
     Ok(files)
 }
 
 /// The generated files of the crate that hold the Leopard kernels, which `--leo` writes alone.
-pub(crate) fn leo_files() -> [RustFile; 2] {
+pub(crate) fn leo_files() -> Vec<RustFile> {
     let kernels: Vec<Kernel> = LEO_FAMILIES
         .iter()
         .flat_map(|f| leo_forms_of(f).into_iter().map(|form| leo_kernel(f, form)))
         .collect();
-    family_files(
-        ["neon_leo.rs", "x86_leo.rs"],
-        "Leopard kernels",
-        &kernels,
-        |k| k.leo().expect("a kernel of the Leopard family").form.rust(),
-    )
+    family_files(["neon_leo.rs", "x86_leo.rs"], "Leopard kernels", &kernels)
 }
 
-/// The two files of a family that no dispatch table names: the one of arm64 and the one of amd64. `noun`
-/// names its kernels, and `params` gives the parameters a kernel is declared with.
-fn family_files(
-    names: [&'static str; 2],
-    noun: &str,
-    kernels: &[Kernel],
-    params: impl Fn(&Kernel) -> &'static str,
-) -> [RustFile; 2] {
-    let [arm, x86] = names;
-    [(arm, false), (x86, true)].map(|(name, x86)| RustFile {
-        name,
-        x86,
-        head: family_head(noun, x86),
-        symbols: kernels
-            .iter()
-            .filter(|k| k.target.arm() != x86)
-            .map(|k| Symbol {
-                name: k.name.clone(),
-                params: params(k),
-                held: true,
-            })
-            .collect(),
-        tables: String::new(),
-    })
+/// The two files of a family that no dispatch table names: the one of arm64 and the one of amd64. `title`
+/// names its kernels.
+fn family_files(names: [&'static str; 2], title: &str, kernels: &[Kernel]) -> Vec<RustFile> {
+    let files = names.into_iter().zip([false, true]);
+    files
+        .map(|(name, x86)| {
+            let kernels = kernels.iter().filter(|k| k.target.arm() != x86);
+            RustFile {
+                name,
+                x86,
+                head: head(title, x86),
+                symbols: kernels
+                    .filter_map(|k| {
+                        Some(Symbol {
+                            name: k.name.clone(),
+                            params: params(k)?,
+                            held: true,
+                        })
+                    })
+                    .collect(),
+                tables: String::new(),
+            }
+        })
+        .collect()
 }
 
-/// The head of a file of a family that no dispatch table names.
-fn family_head(noun: &str, x86: bool) -> String {
-    let (arch, convention, guard) = if x86 {
-        (
-            "amd64",
-            "System V convention",
-            "\n\
-             //! No kernel reaches deeper than the guard page of a Windows stack, which `xtask lower` checks.",
-        )
-    } else {
-        ("arm64", "Arm procedure call standard", "")
-    };
+/// The head of a generated file: the generated-by line and the doc comment. `title` names the kernels.
+fn head(title: &str, x86: bool) -> String {
+    let arch = if x86 { "amd64" } else { "arm64" };
     format!(
         "// Code generated by command: {GENERATOR}. DO NOT EDIT.\n\n\
-         //! The generated {noun} of {arch}.\n\
+         //! The generated {title} of {arch}.\n\
          //!\n\
          //! Each kernel here is the machine code that `xtask lower` took out of LLVM, the same bytes the\n\
-         //! Go assembly of the package got.\n\
-         //!\n\
-         //! The arguments come in the registers of the {convention}, in the order of the\n\
-         //! declarations. The last one is the byte count. The block loop codes the whole passes of that\n\
-         //! count, and the bytes below them stay as they were. The kernel calls nothing. The kernel opens\n\
-         //! its own frame below the pointer the kernel is entered with.{guard}\n"
+         //! Go assembly of the package got. docs/lowering.md says how a caller enters a kernel.\n"
     )
 }
 
-/// Returns the name of every kernel whose machine code `files` hold. The lowering looks each name up in
-/// the bytes the run wrote.
-pub(crate) fn wanted(files: &[RustFile]) -> HashSet<String> {
-    files
-        .iter()
-        .flat_map(|f| &f.symbols)
-        .map(|s| s.name.clone())
-        .collect()
+/// The count of kernels whose machine code `files` hold.
+pub(crate) fn held(files: &[RustFile]) -> usize {
+    let symbols = files.iter().flat_map(|f| &f.symbols);
+    symbols.filter(|s| s.held).count()
 }
 
 /// Writes `files` into `dir` and returns their names. The bytes of a kernel come from `codes`, which the
@@ -389,87 +348,9 @@ pub(crate) fn deepest_x86(files: &[RustFile], codes: &HashMap<String, Machine>) 
         .unwrap_or(0)
 }
 
-/// The head of the file of one table: the generated-by line, the doc comment about the bytes, and the
-/// import of the types its tables use. The arm64 texts and the x86 text are written out in full, because
-/// each names its own calling convention.
-fn head(t: &RustTable) -> String {
-    if t.x86() {
-        // The pairs sentence shares the paragraph of the rows sentence. rustfmt takes an empty doc line
-        // away there, and `lower --check` compares bytes.
-        let grid = if t.holds_pairs() {
-            "//! The pairs are the grid pairs of the target.\n"
-        } else {
-            "//! The file holds no grid pairs. A grouped coding of its CPU runs the pairs of the avx2 table,\n\
-             //! as the dispatch of the package does.\n"
-        };
-        return format!(
-            "// Code generated by command: {GENERATOR}. DO NOT EDIT.\n\n\
-             //! The generated kernels of the `{}` dispatch table of amd64.\n\
-             //!\n\
-             //! Each kernel here is the machine code that `xtask lower` took out of LLVM for the `{}`\n\
-             //! target, the same bytes the Go assembly of the package got. The rows come from\n\
-             //! the files of rows/.\n\
-             {grid}//!\n\
-             //! The arguments come in the registers of the System V convention. The coefficient\n\
-             //! argument is in RDI, the input slice headers in RSI and the output slice headers in RDX.\n\
-             //! The start offset is in RCX and the byte count is in R8. The block loop codes the whole\n\
-             //! iterations of that count, and the kernel calls nothing. The kernel lowers the stack\n\
-             //! pointer before any store. The caller therefore needs no frame of its own. No kernel\n\
-             //! reaches deeper than the guard page of a Windows stack. `xtask lower` checks the depth of\n\
-             //! every kernel against that guard page.\n\n\
-             use crate::machine::{{{}}};\n",
-            t.target.go_rows,
-            t.target.name,
-            if t.holds_pairs() {
-                "Pair, Row, SliceHeader"
-            } else {
-                "Row, SliceHeader"
-            }
-        );
-    }
-    if !t.holds_pairs() {
-        return format!(
-            "// Code generated by command: {GENERATOR}. DO NOT EDIT.\n\n\
-             //! The generated kernels of the `{}` dispatch table of arm64.\n\
-             //!\n\
-             //! Each kernel here is the machine code that `xtask lower` took out of LLVM for the `{}`\n\
-             //! target, the same bytes the Go assembly of the package got. The rows come from the files of\n\
-             //! rows/. The coefficient-bit rows name NEON kernels, whose machine code stands in the file\n\
-             //! of the neon table. The file holds no grid pairs. A grouped coding of its CPU runs the pairs\n\
-             //! of the neon table, as the dispatch of the package does.\n\
-             //!\n\
-             //! An SVE kernel steps {} bytes per register. On registers of another length it would code wrong\n\
-             //! bytes without a fault, so the dispatch asks for that length.\n\
-             //!\n\
-             //! The arguments come in the registers of the Arm procedure call standard, as those of the NEON\n\
-             //! kernels do. The kernel opens its own frame below the pointer the kernel is entered with.\n\
-             //! The kernel calls nothing.\n\n\
-             use crate::machine::{{Row, SliceHeader}};\n",
-            t.target.go_rows, t.target.name, t.target.width
-        );
-    }
-    format!(
-        "// Code generated by command: {GENERATOR}. DO NOT EDIT.\n\n\
-         //! The generated NEON kernels of the `{}` dispatch table of arm64.\n\
-         //!\n\
-         //! Each kernel here is the machine code that `xtask lower` took out of LLVM for the `{}` target,\n\
-         //! the same bytes the Go assembly of the package got. The rows come from the files of\n\
-         //! rows/. The pairs are the grid pairs of the target.\n\
-         //!\n\
-         //! The arguments come in the registers of the Arm procedure call standard. The coefficient\n\
-         //! argument is in X0, the input slice headers in X1 and the output slice headers in X2. The\n\
-         //! start offset is in X3 and the byte count is in X4. The block loop codes the whole iterations\n\
-         //! of that count. The kernel opens its own frame below the pointer the kernel is entered with.\n\
-         //! The kernel calls nothing.\n\n\
-         use crate::machine::{{Pair, Row, SliceHeader}};\n",
-        t.target.go_rows, t.target.name
-    )
-}
-
 /// The table of the rows of one generated file. The table holds one entry per row of the Go literal, in
 /// the order of the literal. The dispatch of the package walks that order of preference.
-fn rows_of(t: &RustTable) -> String {
-    let rows = &t.rows;
+fn rows_of(rows: &[DispatchRow]) -> String {
     let mut s = String::from(
         "\n// The rows in the order of preference a coding walks: the first row of a shape whose\n\
          // coefficients it may run.\n\
@@ -593,6 +474,7 @@ fn grid(target: &'static Target) -> Vec<Pair> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashSet;
 
     /// The text of the file of a table of `target` that holds `rows` and no pairs.
     fn table_text(
@@ -600,13 +482,7 @@ mod tests {
         rows: Vec<DispatchRow>,
         codes: &HashMap<String, Machine>,
     ) -> Result<String, String> {
-        RustTable {
-            target,
-            rows,
-            pairs: Vec::new(),
-        }
-        .file("table.rs")?
-        .text(codes)
+        table_file("table.rs", target, &rows, &[])?.text(codes)
     }
 
     fn row(kernel: &str, tail: Option<&str>) -> DispatchRow {
@@ -681,7 +557,7 @@ mod tests {
         );
         let text = table_text(&AVX2, vec![row("deep", None)], &codes)
             .expect("a kernel of the guard page depth passed the check");
-        assert!(text.contains("extern \"sysv64\""), "{text}");
+        assert!(text.contains("unsafe extern \"sysv64\""), "{text}");
         assert!(
             !text.contains("use crate::neon"),
             "an x86 file declares the types of the arm64 module"
@@ -707,7 +583,6 @@ mod tests {
             text.contains("use crate::machine::{Row, SliceHeader};"),
             "the import names the pair type of a table that holds none: {text}"
         );
-        assert!(text.contains("the pairs of the avx2 table"), "{text}");
     }
 
     /// A row that borrows a kernel of another target declares it and leaves its machine code to the file of

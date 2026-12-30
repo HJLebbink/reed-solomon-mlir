@@ -1,9 +1,8 @@
 //! The stream codec against the codec in memory, and its answers to readers and writers that fail.
 
-#[allow(dead_code)] // Every test file uses a part of the shared generator.
 mod common;
 
-use common::Rand;
+use common::{Rand, views};
 use reedsolomon::{CodecKind, Error, Options, ReedSolomon, StreamEncoder, StreamError};
 use std::io::{self, Read, Write};
 
@@ -24,12 +23,9 @@ fn each_mode() -> impl Iterator<Item = Options> {
 }
 
 fn encoded(data: usize, parity: usize, size: usize) -> Vec<Vec<u8>> {
-    let mut rand = Rand { state: size as u64 };
-    let mut shards = vec![vec![0u8; size]; data + parity];
-    shards[..data].iter_mut().for_each(|s| rand.fill(s));
+    let mut shards = Rand { state: size as u64 }.shards(data + parity, size);
     let rs = ReedSolomon::new(data, parity).unwrap();
-    let mut views: Vec<&mut [u8]> = shards.iter_mut().map(Vec::as_mut_slice).collect();
-    rs.encode(&mut views).unwrap();
+    rs.encode(&mut views(&mut shards)).unwrap();
     shards
 }
 

@@ -80,8 +80,7 @@ The crate offers the functions of the Go package in the form that Rust programs 
 | `WithAVX2(false)` and the other instruction sets    | `Options::avx2(false)` and the methods of the other names                 |
 | `WithWorkAllocator`, `WithAutoGoroutines`           | none: the crate reuses its buffers, and `max_threads(0)` counts the cores |
 
-The crate needs Rust 1.85 or later and no other crate. Run its tests with `cargo test` in `rust/`. The
-tests need Rust 1.88 or later, because the test dependency `sha2` asks for it.
+The crate needs Rust 1.100 or later and no other crate. Run its tests with `cargo test` in `rust/`.
 
 A call codes fastest where every shard starts on a cache line, which a `Vec<u8>` cannot promise.
 `ReedSolomon::alloc_aligned` hands out such shards, and `ReedSolomon::rebuild` rebuilds them in place.

@@ -2,18 +2,8 @@
 
 //! The generated kernels of the `gf256Sve256Rows` dispatch table of arm64.
 //!
-//! Each kernel here is the machine code that `xtask lower` took out of LLVM for the `sve256`
-//! target, the same bytes the Go assembly of the package got. The rows come from the files of
-//! rows/. The coefficient-bit rows name NEON kernels, whose machine code stands in the file
-//! of the neon table. The file holds no grid pairs. A grouped coding of its CPU runs the pairs
-//! of the neon table, as the dispatch of the package does.
-//!
-//! An SVE kernel steps 32 bytes per register. On registers of another length it would code wrong
-//! bytes without a fault, so the dispatch asks for that length.
-//!
-//! The arguments come in the registers of the Arm procedure call standard, as those of the NEON
-//! kernels do. The kernel opens its own frame below the pointer the kernel is entered with.
-//! The kernel calls nothing.
+//! Each kernel here is the machine code that `xtask lower` took out of LLVM, the same bytes the
+//! Go assembly of the package got. docs/lowering.md says how a caller enters a kernel.
 
 use crate::machine::{Row, SliceHeader};
 
@@ -87,7 +77,7 @@ core::arch::global_asm!(
 );
 
 #[rustfmt::skip]
-extern "C" {
+unsafe extern "C" {
     fn mulNeon_2x1_cbit2_u4(matrix: *const u8, inputs: *const SliceHeader, outputs: *mut SliceHeader, start: usize, bytes: usize);
     fn mulNeon_2x2_cbit2_u4(matrix: *const u8, inputs: *const SliceHeader, outputs: *mut SliceHeader, start: usize, bytes: usize);
     fn mulNeon_3x1_cbit2_u4(matrix: *const u8, inputs: *const SliceHeader, outputs: *mut SliceHeader, start: usize, bytes: usize);

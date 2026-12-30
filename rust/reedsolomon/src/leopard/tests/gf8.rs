@@ -1,10 +1,10 @@
-//! The replay of the records of the Go codec of GF(2^8), and the tests of the locator cache.
+//! The replay of the records of the Go codec of GF(2^8).
 
+use super::common::fnv1a;
+use super::common::records::Sample;
 use super::*;
-use crate::leopard::field::Element;
-use crate::leopard::records::{
-    self, fnv1a, go_message, without, Codec, Cursor, Expected, Rand, Sample,
-};
+use crate::leopard::gf8;
+use std::collections::HashMap;
 
 /// The record tags of `leopard8/records.bin`.
 const TAG_TABLE: u8 = 1;
@@ -33,33 +33,31 @@ fn data_shard((data, parity, size, case): Coordinates, shard: usize) -> Vec<u8> 
     label[5..9].copy_from_slice(&(size as u32).to_le_bytes());
     label[10..14].copy_from_slice(&(case as u32).to_le_bytes());
     label[14..16].copy_from_slice(&(shard as u16).to_le_bytes());
-    let mut bytes = vec![0; size];
-    Rand {
+    let mut rand = Rand {
         state: fnv1a(&label),
-    }
-    .fill(&mut bytes);
-    bytes
+    };
+    rand.bytes(size)
 }
 
 /// The codecs and the last block of a replay. One codec serves every record of its shape, so its cache
 /// holds the locators of all earlier records.
 #[derive(Default)]
 struct Replay {
-    codecs: HashMap<(usize, usize), Leopard8>,
+    codecs: HashMap<(usize, usize), ReedSolomon>,
     last: Option<(Coordinates, Vec<Vec<u8>>)>,
 }
 
 impl Replay {
     /// The codec and the block of a record.
-    fn at(&mut self, coordinates: Coordinates) -> (&Leopard8, &[Vec<u8>]) {
+    fn at(&mut self, coordinates: Coordinates) -> (&ReedSolomon, &[Vec<u8>]) {
         let (data, parity, ..) = coordinates;
         let codec = self
             .codecs
             .entry((data, parity))
-            .or_insert_with(|| Leopard8::of(data, parity));
+            .or_insert_with(|| codec(CodecKind::Leopard, data, parity));
         if self.last.as_ref().is_none_or(|last| last.0 != coordinates) {
             let shards = (0..data).map(|i| data_shard(coordinates, i)).collect();
-            self.last = Some((coordinates, codec.block(shards, parity)));
+            self.last = Some((coordinates, block_of(codec, shards)));
         }
         (codec, &self.last.as_ref().unwrap().1)
     }
@@ -87,13 +85,12 @@ fn check_table(kind: u8, want: &[u8]) {
         1 => assert_eq!(tables.log, want),
         2 => assert_eq!(tables.skew, want),
         3 => assert_eq!(tables.log_walsh, want),
-        4 => assert!(kernel::rows().concat() == want),
+        4 => assert!(gf8::rows().concat() == want),
         _ => panic!("unknown table kind {kind}"),
     }
 }
 
-/// Replays every record that reaches the codec itself. The records of `Split`, `Join` and `Verify`, and
-/// those of a list that the caller refuses, belong to the callers of this module.
+/// Replays every record of an encode, of a rebuild and of a new codec.
 #[test]
 fn records_match() {
     let Some(file) = records::read("leopard8/records.bin") else {
@@ -125,7 +122,7 @@ fn records_match() {
                 let shape = (cursor.count(), cursor.count());
                 let want = cursor.text();
                 if let (Some(data), Some(parity)) = shape {
-                    let answer = Leopard8::new(data, parity, &Options::new());
+                    let answer = Leopard::<u8>::new(data, parity, &Options::new());
                     assert_eq!(go_message(&answer), want, "{data}x{parity}");
                     replayed[usize::from(tag)] += 1;
                 }
@@ -159,7 +156,7 @@ fn records_match() {
                     continue;
                 }
                 let (codec, block) = replay.at(coordinates);
-                let rebuilt = codec.restore(block, &lost, data_only).unwrap();
+                let rebuilt = restore(codec, block, &lost, data_only).unwrap();
                 for (want, &shard) in want.iter().zip(&lost) {
                     let got = rebuilt[shard].as_deref().unwrap_or_default();
                     assert!(
@@ -180,7 +177,7 @@ fn records_match() {
                 }
                 let (codec, block) = replay.at(coordinates);
                 let lost: Vec<usize> = (1..data + parity).collect();
-                let answer = codec.restore(block, &lost, false);
+                let answer = restore(codec, block, &lost, false);
                 assert_eq!(go_message(&answer), want, "{coordinates:?}");
             }
             TAG_SPLIT => {
@@ -209,59 +206,4 @@ fn records_match() {
     if Sample::IS_WHOLE {
         assert_eq!(replayed, [0, 5, 1, 188, 2432, 10, 0, 0, 12, 0]);
     }
-}
-
-/// A locator depends on the lost parity shards too, even where the call rebuilds only data shards. A
-/// codec that keeps its locators must therefore answer like one that keeps none.
-#[test]
-fn the_cache_tells_loss_patterns_apart() {
-    let cached = Leopard8::of(8, 4);
-    let plain = Leopard8::build(8, 4, &Options::new().inversion_cache(false)).unwrap();
-    assert!(plain.locators.is_none());
-    let shards = (0..8).map(|i| data_shard((8, 4, 128, 0), i)).collect();
-    let block = cached.block(shards, 4);
-    let patterns: [&[usize]; 5] = [&[0, 8], &[0, 8, 9], &[0], &[0, 1], &[0, 1, 8]];
-    for _ in 0..2 {
-        for lost in patterns {
-            for data_only in [true, false] {
-                let kept: Vec<usize> = lost
-                    .iter()
-                    .copied()
-                    .filter(|&shard| data_only && shard >= 8)
-                    .collect();
-                for codec in [&cached, &plain] {
-                    let rebuilt = codec.restore(&block, lost, data_only).unwrap();
-                    assert!(rebuilt == without(&block, &kept), "lost {lost:?}");
-                }
-            }
-        }
-    }
-    let cache = cached.locators.as_ref().unwrap();
-    assert_eq!(cache.by_pattern().len(), patterns.len());
-}
-
-/// The cache answers a pattern that it holds without work, and never grows past its bound.
-#[test]
-fn the_cache_is_bounded() {
-    let cache = LocatorCache::default();
-    for key in 0..3 * MAX_CACHED_PATTERNS as u64 {
-        let value = key as u8;
-        cache.get(key, || [value].into());
-        assert_eq!(
-            cache.get(key, || panic!("the cache lost {key}"))[..],
-            [value]
-        );
-        assert!(cache.by_pattern().len() <= MAX_CACHED_PATTERNS);
-    }
-}
-
-/// A shape of 64 shards fills the key of the cache, and a larger shape keeps no locators.
-#[test]
-fn a_shape_past_64_shards_keeps_no_locators() {
-    assert!(Leopard8::of(48, 16).locators.is_some());
-    assert!(Leopard8::of(49, 16).locators.is_none());
-    let mut lost = [false; 64];
-    lost[0] = true;
-    lost[63] = true;
-    assert_eq!(pattern_key(&lost), 1 << 63 | 1);
 }

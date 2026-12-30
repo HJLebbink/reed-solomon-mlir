@@ -1,19 +1,20 @@
 //! The codec of one shape, which every call of a caller goes through.
 
-use crate::cache::InverseCache;
+use crate::cache::{Cache, Pattern, pattern};
 use crate::layout::{AlignedShards, Layout};
-use crate::leopard::UNIT;
-use crate::leopard16::Leopard16;
-use crate::leopard8::Leopard8;
-use crate::matrix::{coding_matrix, invert, multiply_row_with_matrix, Matrix};
-use crate::shard::{fill_lost, Shard};
-use crate::{CodecKind, Error, Kernel, Options, MAX_SHARDS};
+use crate::leopard::{Leopard, UNIT};
+use crate::matrix::{Matrix, coding_matrix, invert, multiply_row_with_matrix};
+use crate::pool::Pool;
+use crate::shard::{Shard, fill_lost};
+use crate::{CodecKind, Error, Kernel, MAX_SHARDS, Options};
 use std::sync::Arc;
 
 /// The encoder and decoder of one shape: a number of data shards and a number of parity shards.
 ///
 /// Building the value costs more than coding a small block, so build it once per shape and reuse it. It
 /// is `Send` and `Sync`, so several threads can code with one value.
+///
+/// A codec keeps the scratch memory of its finished calls for the next ones, up to 64 MiB.
 #[derive(Debug)]
 pub struct ReedSolomon {
     data_shards: usize,
@@ -21,14 +22,19 @@ pub struct ReedSolomon {
     /// Whether [`ReedSolomon::split`] may move the data shards.
     spaced_shards: bool,
     codec: Codec,
+    /// The scratch memory of finished calls.
+    pool: Pool,
 }
+
+/// The most bytes of scratch memory that a codec keeps between its calls.
+const MAX_POOL: usize = 64 << 20;
 
 /// The codec that codes the blocks of a shape.
 #[derive(Debug)]
 enum Codec {
     Matrix(MatrixCodec),
-    Leopard8(Leopard8),
-    Leopard16(Leopard16),
+    Leopard8(Leopard<u8>),
+    Leopard16(Leopard<u16>),
 }
 
 /// The codec that multiplies with a coding matrix.
@@ -40,15 +46,15 @@ struct MatrixCodec {
     matrix: Vec<u8>,
     kernel: Box<dyn Kernel>,
     /// The matrices this codec inverted, or `None` where the caller turned the cache off.
-    inverses: Option<InverseCache>,
+    inverses: Option<Cache<Pattern, Matrix>>,
     max_threads: usize,
     /// The bytes of each shard that a thread gets at least, or 0 for [`THREAD_BLOCK`].
     min_split_size: usize,
 }
 
-/// The bytes of a block that a thread codes at least. Starting a thread costs about as much as coding
-/// this many bytes.
-const THREAD_BLOCK: usize = 1 << 20;
+/// The bytes of a block that a thread codes at least. On an Intel Core i9-11900K with Linux, the start and the end of
+/// one thread take the time of coding 1.6 MiB, and the threads share the bandwidth of the memory.
+const THREAD_BLOCK: usize = 4 << 20;
 
 /// The bytes of a shard that a thread codes are a multiple of this. One pass of every kernel divides it,
 /// so only the last thread codes a rest below one pass.
@@ -80,24 +86,22 @@ impl ReedSolomon {
         options: &Options,
     ) -> Result<Self, Error> {
         let total = check_counts(data_shards, parity_shards)?;
+        let is_matrix = parity_shards == 0 || options.codec == CodecKind::Auto;
+        if is_matrix && total <= MAX_SHARDS {
+            return Self::with_kernel(data_shards, parity_shards, options, options.kernel());
+        }
         let codec = match options.codec {
-            _ if total > MAX_SHARDS && parity_shards == 0 => return Err(Error::InvalidShardCount),
-            _ if total > MAX_SHARDS => {
-                Codec::Leopard16(Leopard16::new(data_shards, parity_shards, options)?)
+            CodecKind::Leopard if total <= MAX_SHARDS => {
+                Codec::Leopard8(Leopard::new(data_shards, parity_shards, options)?)
             }
-            CodecKind::Leopard16 if parity_shards > 0 => {
-                Codec::Leopard16(Leopard16::new(data_shards, parity_shards, options)?)
-            }
-            CodecKind::Leopard if parity_shards > 0 => {
-                Codec::Leopard8(Leopard8::new(data_shards, parity_shards, options)?)
-            }
-            _ => return Self::with_kernel(data_shards, parity_shards, options, options.kernel()),
+            _ => Codec::Leopard16(Leopard::new(data_shards, parity_shards, options)?),
         };
         Ok(Self {
             data_shards,
             parity_shards,
             spaced_shards: options.spaced_shards,
             codec,
+            pool: Pool::new(MAX_POOL),
         })
     }
 
@@ -126,10 +130,11 @@ impl ReedSolomon {
                 data_shards,
                 matrix: coding_matrix(options, data_shards, total)?.concat(),
                 kernel,
-                inverses: options.inversion_cache.then(InverseCache::default),
+                inverses: options.inversion_cache.then(Cache::default),
                 max_threads: options.max_threads,
                 min_split_size: options.min_split_size,
             }),
+            pool: Pool::new(MAX_POOL),
         })
     }
 
@@ -207,14 +212,14 @@ impl ReedSolomon {
     }
 
     /// Fills `parity` from the data shards of a block that [`ReedSolomon::check_block`] accepted.
-    pub(crate) fn encode_parity(&self, data: &[&[u8]], parity: &mut [&mut [u8]]) {
+    fn encode_parity(&self, data: &[&[u8]], parity: &mut [&mut [u8]]) {
         if parity.is_empty() {
             return;
         }
         match &self.codec {
             Codec::Matrix(codec) => codec.code(codec.parity_coefs(), data, parity, true),
-            Codec::Leopard8(codec) => codec.encode(data, parity),
-            Codec::Leopard16(codec) => codec.encode(data, parity),
+            Codec::Leopard8(codec) => codec.encode(data, parity, &self.pool),
+            Codec::Leopard16(codec) => codec.encode(data, parity, &self.pool),
         }
     }
 
@@ -325,9 +330,11 @@ impl ReedSolomon {
     pub fn verify(&self, shards: &[&[u8]]) -> Result<bool, Error> {
         let size = self.check_block(shards)?;
         let (data, parity) = shards.split_at(self.data_shards);
-        let mut computed = AlignedShards::new(parity.len(), size);
+        let mut computed = self.pool.take(parity.len(), size);
         self.encode_parity(data, &mut computed.shards_mut());
-        Ok(computed.shards() == parity)
+        let is_equal = computed.shards() == parity;
+        self.pool.put(computed);
+        Ok(is_equal)
     }
 
     /// Rebuilds every shard of `shards` that is missing, which is `None` or an empty `Vec`. A
@@ -348,7 +355,7 @@ impl ReedSolomon {
     ///   [`ReedSolomon::shard_size_multiple`].
     /// - [`Error::SingularMatrix`] when the present shards cannot produce the missing ones.
     pub fn reconstruct(&self, shards: &mut [Option<Vec<u8>>]) -> Result<(), Error> {
-        self.reconstruct_where(shards, self.total_shards(), |_| true)
+        fill_lost(shards, |_| true, |list| self.rebuild(list))
     }
 
     /// Rebuilds the missing data shards of `shards` and leaves the missing parity shards empty,
@@ -358,7 +365,8 @@ impl ReedSolomon {
     ///
     /// The same errors as [`ReedSolomon::reconstruct`].
     pub fn reconstruct_data(&self, shards: &mut [Option<Vec<u8>>]) -> Result<(), Error> {
-        self.reconstruct_where(shards, self.data_shards, |_| true)
+        let is_data = |index| index < self.data_shards;
+        fill_lost(shards, is_data, |list| self.rebuild(list))
     }
 
     /// Rebuilds the missing shards of `shards` that `required` names, and leaves every other missing shard
@@ -376,30 +384,8 @@ impl ReedSolomon {
         if required.len() != self.data_shards && required.len() != self.total_shards() {
             return Err(Error::InvalidInput);
         }
-        self.reconstruct_where(shards, required.len(), |index| required[index])
-    }
-
-    /// Rebuilds the missing shards below `last` that `wanted` names.
-    fn reconstruct_where(
-        &self,
-        shards: &mut [Option<Vec<u8>>],
-        last: usize,
-        wanted: impl Fn(usize) -> bool,
-    ) -> Result<(), Error> {
-        if shards.len() != self.total_shards() {
-            return Err(Error::TooFewShards);
-        }
-        let mut lengths = shards
-            .iter()
-            .flatten()
-            .map(Vec::len)
-            .filter(|&len| len != 0);
-        let size = lengths.next().ok_or(Error::NoShardData)?;
-        if lengths.any(|len| len != size) {
-            return Err(Error::ShardSizeMismatch);
-        }
-        let wanted = |index| index < last && wanted(index);
-        fill_lost(shards, size, wanted, |shards| self.rebuild(shards))
+        let is_required = |index| required.get(index) == Some(&true);
+        fill_lost(shards, is_required, |list| self.rebuild(list))
     }
 
     /// Rebuilds the [`Shard::Wanted`] shards of a block in the buffers of the caller, from the
@@ -447,8 +433,8 @@ impl ReedSolomon {
         }
         match &self.codec {
             Codec::Matrix(codec) => codec.rebuild(shards)?,
-            Codec::Leopard8(codec) => codec.rebuild(shards, size),
-            Codec::Leopard16(codec) => codec.rebuild(shards, size),
+            Codec::Leopard8(codec) => codec.rebuild(shards, size, &self.pool),
+            Codec::Leopard16(codec) => codec.rebuild(shards, size, &self.pool),
         }
         Ok(())
     }
@@ -547,7 +533,7 @@ impl ReedSolomon {
                 (_, None) => {}
                 (None, Some(_)) => return Err(Error::InvalidInput),
                 (Some(into), Some(from)) if into.len() != from.len() => {
-                    return Err(Error::ShardSizeMismatch)
+                    return Err(Error::ShardSizeMismatch);
                 }
                 (Some(_), Some(_)) => {}
             }
@@ -698,12 +684,16 @@ impl MatrixCodec {
     fn decode_matrix(&self, valid: &[usize]) -> Result<Arc<Matrix>, Error> {
         let inverse = || {
             let rows: Vec<&[u8]> = valid.iter().map(|&index| self.row(index)).collect();
-            invert(&rows).ok_or(Error::SingularMatrix)
+            invert(&rows)
         };
-        match &self.inverses {
-            Some(cache) => cache.get(valid, inverse),
+        let decode = match &self.inverses {
+            Some(cache) => {
+                let key = pattern(valid.iter().copied());
+                cache.get(key, valid.len() * valid.len(), inverse)
+            }
             None => inverse().map(Arc::new),
-        }
+        };
+        decode.ok_or(Error::SingularMatrix)
     }
 
     /// The coefficient rows that turn the shards behind `decode` into the shards of `targets`. A data shard
@@ -722,27 +712,26 @@ impl MatrixCodec {
 
     /// Rebuilds the wanted shards of a list with at least as many present shards as the shape has data shards.
     fn rebuild(&self, shards: &mut [Shard]) -> Result<(), Error> {
-        // The first present shards, as many as there are data shards, are the inputs.
-        let indices = |kind: &dyn Fn(&Shard) -> bool| -> Vec<usize> {
-            (0..shards.len())
-                .filter(|&index| kind(&shards[index]))
-                .collect()
-        };
-        let mut present = indices(&|shard| shard.is_present());
-        present.truncate(self.data_shards);
-        let targets = indices(&|shard| shard.is_wanted());
-        let coefs = self.rebuild_coefs(&*self.decode_matrix(&present)?, &targets);
-
+        let mut present = Vec::with_capacity(shards.len());
         let mut inputs: Vec<&[u8]> = Vec::with_capacity(shards.len());
-        let mut outputs: Vec<&mut [u8]> = Vec::with_capacity(targets.len());
-        for shard in shards {
+        let mut targets = Vec::with_capacity(shards.len());
+        let mut outputs: Vec<&mut [u8]> = Vec::with_capacity(shards.len());
+        for (index, shard) in shards.iter_mut().enumerate() {
             match shard {
-                Shard::Present(bytes) => inputs.push(bytes),
-                Shard::Wanted(bytes) => outputs.push(bytes),
-                Shard::Lost => {}
+                // The first present shards, as many as there are data shards, are the inputs.
+                Shard::Present(bytes) if inputs.len() < self.data_shards => {
+                    present.push(index);
+                    inputs.push(bytes);
+                }
+                Shard::Wanted(bytes) => {
+                    targets.push(index);
+                    outputs.push(bytes);
+                }
+                Shard::Present(_) | Shard::Lost => {}
             }
         }
-        inputs.truncate(self.data_shards);
+        let decode = self.decode_matrix(&present)?;
+        let coefs = self.rebuild_coefs(&decode, &targets);
         self.code(&coefs, &inputs, &mut outputs, true);
         Ok(())
     }

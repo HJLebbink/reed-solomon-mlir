@@ -2,6 +2,9 @@
 //! the bytes are. The vectors of `vectors.rs` pin the exact bytes; these tests cover the round trips
 //! and the errors that go with them.
 
+mod common;
+
+use common::{refs, views};
 use reedsolomon::Error;
 use reedsolomon::ReedSolomon;
 use reedsolomon::{MatrixKind, Options};
@@ -60,14 +63,6 @@ fn block(data: usize, parity: usize, size: usize, rng: &mut Rng) -> Vec<Vec<u8>>
     let mut shards: Vec<Vec<u8>> = (0..data).map(|_| rng.bytes(size)).collect();
     shards.extend((0..parity).map(|_| vec![0u8; size]));
     shards
-}
-
-fn views(shards: &mut [Vec<u8>]) -> Vec<&mut [u8]> {
-    shards.iter_mut().map(|s| &mut s[..]).collect()
-}
-
-fn refs(shards: &[Vec<u8>]) -> Vec<&[u8]> {
-    shards.iter().map(|s| &s[..]).collect()
 }
 
 /// The shard list `reconstruct` takes, where a shard the caller lost is the empty `Vec` that still
@@ -643,8 +638,10 @@ fn calls_report_a_shard_list_that_does_not_fit() {
     let mut shards: Vec<Option<Vec<u8>>> = (0..6).map(|_| Some(vec![7u8; 32])).collect();
     shards[0] = None;
     shards[1] = None;
-    shards[2] = None;
+    shards[2] = Some(Vec::with_capacity(32));
+    let before = shards.clone();
     assert_eq!(rs.reconstruct(&mut shards), Err(Error::TooFewShards));
+    assert_eq!(shards, before, "a rebuild that fails leaves the list alone");
 
     // A missing shard that still has the capacity for the block is filled in that capacity.
     let mut roomy: Vec<Option<Vec<u8>>> = (0..6).map(|_| Some(vec![7u8; 32])).collect();

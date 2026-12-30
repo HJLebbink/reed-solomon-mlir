@@ -1,5 +1,7 @@
-//! The dispatch that runs the generated machine code of the dispatch tables, which `neon` and `x86`
-//! share.
+//! The kernel that runs the generated machine code of the dispatch tables.
+//!
+//! The module `arch` is `neon` on arm64 and `x86` on x86-64. It lists the kernels of its architecture, one
+//! [`KernelSet`] per target. On every other target the list is empty, and the portable kernel codes every call.
 //!
 //! A coding picks kernels the way `gf256KernelOf` of the Go package does. The tables stand in the order of
 //! preference, and a coding walks them. Within a table the first row of the shape whose coefficients the
@@ -19,17 +21,19 @@
 //! The kernels of arm64 and of x86-64 take the same five arguments and differ only in the calling
 //! convention, which [`KernelFn`] names. A build holds the tables of one architecture only.
 
-// Only this module, `machine_leo` and `machine_xor` call the generated machine code, so only they allow the
-// `unsafe` the crate denies. Every `unsafe` block names the invariant its call rests on.
+// Only this module and `machine_leo` call the generated machine code, so only they allow the `unsafe` the crate
+// denies. Every `unsafe` block names the invariant its call rests on.
 #![allow(unsafe_code)]
 
-use crate::constant::{gfni_word, nibble_words};
+use crate::Kernel;
+use crate::arch::{SETS, Table};
+use crate::cache::Cache;
+use crate::constant::Form;
 use crate::gf256::MUL_TABLE;
 use crate::kernel::TableKernel;
+use crate::machine_leo::LeopardKernels;
 use crate::options::IsaSet;
-use crate::Kernel;
-use std::collections::{HashMap, VecDeque};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 /// A grouped coding cuts a shape into groups of at most this many inputs and outputs, the width of the grid.
 const GROUP_MAX: usize = 10;
@@ -64,30 +68,33 @@ impl SliceHeader {
     }
 }
 
-/// The signature every generated kernel of the three arm64 tables is entered with, in the Arm procedure call
-/// standard. The crate tests use it, and it may change in any release.
-#[cfg(target_arch = "aarch64")]
-#[doc(hidden)]
-pub type KernelFn = unsafe extern "C" fn(
-    matrix: *const u8,
-    inputs: *const SliceHeader,
-    outputs: *mut SliceHeader,
-    start: usize,
-    bytes: usize,
-);
+/// Declares the type of a generated kernel. The kernels of x86-64 follow the System V convention and all others the
+/// standard convention of C. Rust on Windows uses another convention for `extern "C"`, so the kernels of x86-64 name
+/// theirs outright.
+macro_rules! kernel_type {
+    ($(#[$doc:meta])* $visible:vis $name:ident($($argument:ident: $type:ty),+ $(,)?)) => {
+        $(#[$doc])*
+        #[cfg(target_arch = "x86_64")]
+        $visible type $name = unsafe extern "sysv64" fn($($argument: $type),+);
+        $(#[$doc])*
+        #[cfg(not(target_arch = "x86_64"))]
+        $visible type $name = unsafe extern "C" fn($($argument: $type),+);
+    };
+}
+pub(crate) use kernel_type;
 
-/// The signature every generated kernel of the four amd64 tables is entered with, in the System V convention
-/// of x86-64. Rust on Windows uses another convention for `extern "C"`, so naming the System V convention
-/// outright lets one declaration serve both systems. The crate tests use it, and it may change in any release.
-#[cfg(target_arch = "x86_64")]
-#[doc(hidden)]
-pub type KernelFn = unsafe extern "sysv64" fn(
-    matrix: *const u8,
-    inputs: *const SliceHeader,
-    outputs: *mut SliceHeader,
-    start: usize,
-    bytes: usize,
-);
+kernel_type! {
+    /// The signature every generated kernel of a dispatch table is entered with. The crate tests use it, and it may
+    /// change in any release.
+    #[doc(hidden)]
+    pub KernelFn(
+        matrix: *const u8,
+        inputs: *const SliceHeader,
+        outputs: *mut SliceHeader,
+        start: usize,
+        bytes: usize,
+    )
+}
 
 /// One row of a dispatch table: the shape, the bytes of one block pass, the coefficients its code holds, and its
 /// builds. The crate tests use it, and it may change in any release.
@@ -126,29 +133,61 @@ pub struct Pair {
     pub wide: Option<(usize, KernelFn, KernelFn)>,
 }
 
-/// One dispatch table: its rows, the pairs of its grid, and the form of the coefficient argument.
-pub(crate) struct Kernels {
+/// The kernels of one target: its dispatch table, which is its rows and the pairs of its grid, and its kernels for
+/// the Leopard codecs.
+pub(crate) struct KernelSet {
     pub name: &'static str,
     pub rows: &'static [Row],
-    /// Empty for the one target that holds no grid.
+    /// Empty for a target that holds no grid.
     pub pairs: &'static [Pair],
-    /// The vector length, in bytes, that the kernels build nibble blocks at, or 0 where they read the GFNI word
-    /// instead.
-    pub nibble: usize,
-    /// The instruction sets the kernels are built with. A codec whose caller took one of them away skips the
-    /// table.
+    /// The form in which the rows and the pairs read a coefficient.
+    pub form: Form,
+    /// The instruction sets the kernels are built with. A codec whose caller took one of them away skips the set.
     pub needs: IsaSet,
+    /// `None` leaves the Leopard codecs to a later set.
+    pub leopard: Option<LeopardKernels>,
 }
 
-impl Kernels {
-    /// The 64-bit words the argument of one coefficient takes: the affine matrix of a GFNI kernel, or the two
-    /// nibble tables of the other family, each as long as a vector.
-    fn words(&self) -> usize {
-        match self.nibble {
-            0 => 1,
-            vector_len => 2 * vector_len / size_of::<u64>(),
-        }
+impl KernelSet {
+    /// The kernel pair of one shape, where the grid holds it.
+    fn pair(&self, inputs: usize, outputs: usize) -> Option<&'static Pair> {
+        let mut pairs = self.pairs.iter();
+        pairs.find(|pair| pair.inputs == inputs && pair.outputs == outputs)
     }
+}
+
+/// The sets that the CPU runs and that need no instruction set of `isa_off`, in the order of preference from the set
+/// at `first` on.
+pub(crate) fn sets(first: usize, isa_off: IsaSet) -> impl Iterator<Item = &'static KernelSet> {
+    let sets = Table::ALL.into_iter().zip(&SETS).skip(first);
+    sets.filter(move |(table, set)| table.ready() && !set.needs.meets(isa_off))
+        .map(|(_, set)| set)
+}
+
+/// The place of the set that `table` names, or `None` for [`Table::Auto`].
+fn place(table: Table) -> Option<usize> {
+    Table::ALL.iter().position(|&other| other == table)
+}
+
+/// The set that `table` names. [`Table::Auto`] names the first set that the CPU runs.
+fn set_of(table: Table) -> Option<&'static KernelSet> {
+    match place(table) {
+        Some(at) => SETS.get(at),
+        None => sets(0, IsaSet::default()).next(),
+    }
+}
+
+/// The rows of one table, in the order of preference. The crate tests walk them, and they may change in any
+/// release.
+#[doc(hidden)]
+pub fn rows(table: Table) -> &'static [Row] {
+    set_of(table).map_or(&[], |set| set.rows)
+}
+
+/// The kernel pairs of the grid of one table. The crate tests walk them, and they may change in any release.
+#[doc(hidden)]
+pub fn pairs(table: Table) -> &'static [Pair] {
+    set_of(table).map_or(&[], |set| set.pairs)
 }
 
 /// The bytes an SVE register of the calling thread holds, or 0 on a CPU without SVE.
@@ -239,92 +278,65 @@ struct ArgKey {
     coefs: Arc<[u8]>,
 }
 
-/// The most plans one dispatch keeps. When a new plan would pass this count, the dispatch drops the plan it has
-/// kept longest. A server that rebuilds a new pattern of lost shards in every block therefore keeps a bounded
-/// cache. The bound equals `maxCachePatterns` of `go/rebuild_cache.go`.
-const MAX_CACHE_PATTERNS: usize = 1024;
-
-/// The most coefficient bytes, 1 MiB, that one dispatch keeps in the keys of its plans. A key holds one byte per
-/// coefficient, so 16 codings of the shape 256x256 fill the bound. When a new plan would pass the bound, the
-/// dispatch drops the plans it has kept longest until the bound holds again. It never drops the plan it stored
-/// last. The bound equals `maxCacheBytes` of `go/rebuild_cache.go`.
-const MAX_CACHE_BYTES: usize = 1 << 20;
-
-/// The plans one dispatch has built, held within the two bounds above.
-#[derive(Default)]
-struct Plans {
-    /// The plan of every coding the cache keeps.
-    by_key: HashMap<ArgKey, Arc<Plan>>,
-    /// The key of every entry of `by_key`, the one kept longest first. The queue holds one entry per map entry,
-    /// in the order the entries were stored, which is the order [`Plans::keep`] drops them in.
-    order: VecDeque<ArgKey>,
-    /// The coefficient bytes of the keys of `by_key`, which is what [`MAX_CACHE_BYTES`] bounds.
-    bytes: usize,
-}
-
-impl Plans {
-    /// Keeps `plan` as the plan of `key`. Drops the plans kept longest until the cache again holds at most
-    /// [`MAX_CACHE_PATTERNS`] plans and at most [`MAX_CACHE_BYTES`] of coefficient bytes. The plan kept last
-    /// always stays, so a plan of more coefficients than [`MAX_CACHE_BYTES`] is all the cache holds. `key`
-    /// names a coding the caller looked for in the cache and did not find.
-    fn keep(&mut self, key: ArgKey, plan: Arc<Plan>) {
-        debug_assert!(
-            !self.by_key.contains_key(&key),
-            "the caller looked the coding up first"
-        );
-        self.bytes += key.coefs.len();
-        self.by_key.insert(key.clone(), plan);
-        self.order.push_back(key);
-        while self.order.len() > 1
-            && (self.order.len() > MAX_CACHE_PATTERNS || self.bytes > MAX_CACHE_BYTES)
-        {
-            let oldest = self
-                .order
-                .pop_front()
-                .expect("the queue holds the key of every entry");
-            self.bytes -= oldest.coefs.len();
-            self.by_key
-                .remove(&oldest)
-                .expect("the queue and the map hold the same keys");
-        }
-    }
-}
-
-/// The tables one kernel walks and the plans of the codings it has seen.
+/// The kernel that runs the machine code `cargo xtask lower` wrote.
 ///
-/// A storage server rebuilds the same matrix for every block of an object, so a plan is kept once its coding
-/// is seen. The Go package keeps its plans the same way.
-pub(crate) struct Dispatch {
-    /// The tables a coding walks, in the order of preference.
-    tables: Vec<&'static Kernels>,
-    /// The plans by coding: coefficients, shape and form of the outputs, within the bounds of
-    /// [`MAX_CACHE_PATTERNS`] and [`MAX_CACHE_BYTES`].
-    plans: Mutex<Plans>,
+/// A coding walks the tables that the CPU runs, in the order of the Go package. A storage server rebuilds the same
+/// matrix for every block of an object, so a plan is kept once its coding is seen, as the Go package does.
+pub struct MachineKernel {
+    /// The sets whose tables a coding walks, in the order of preference.
+    sets: Vec<&'static KernelSet>,
+    /// The plans by coding. A plan counts with the bytes of its coefficients.
+    plans: Cache<ArgKey, Plan>,
 }
 
-impl Dispatch {
-    /// The dispatch that walks `tables` in their order.
-    pub fn new(tables: Vec<&'static Kernels>) -> Self {
+impl MachineKernel {
+    /// Builds the kernel of the running CPU: the tables whose features the CPU has, in the order of preference.
+    pub fn new() -> Self {
+        Self::allowed(IsaSet::default())
+    }
+
+    /// Builds the kernel of the running CPU without the tables that need an instruction set of `isa_off`. Where
+    /// none is left, the portable kernel codes every call.
+    pub(crate) fn allowed(isa_off: IsaSet) -> Self {
+        Self::over(sets(0, isa_off).collect())
+    }
+
+    /// Builds the kernel that puts one table at the head of the order. A test uses this to run the table of an
+    /// older CPU on a CPU with newer ones. The features are read once here, so no call reads them per block.
+    ///
+    /// # Panics
+    ///
+    /// When the CPU cannot run the table, which [`Table::ready`] reports.
+    pub fn pinned(table: Table) -> Self {
+        assert!(
+            table == Table::Auto || table.ready(),
+            "the CPU cannot run the {table:?} table"
+        );
+        Self::over(sets(place(table).unwrap_or(0), IsaSet::default()).collect())
+    }
+
+    fn over(sets: Vec<&'static KernelSet>) -> Self {
         Self {
-            tables,
-            plans: Mutex::new(Plans::default()),
+            sets,
+            plans: Cache::default(),
         }
     }
 
-    /// The name of the head table, or of the portable kernel where the dispatch walks no table.
-    pub fn name(&self) -> &'static str {
-        self.tables
-            .first()
-            .map_or_else(|| TableKernel.name(), |head| head.name)
+    /// The name of the head table, which is also the name [`Kernel::name`] reports. A kernel without a table
+    /// reports the name of the portable kernel.
+    pub fn table_name(&self) -> &'static str {
+        let head = self.sets.first();
+        head.map_or_else(|| TableKernel.name(), |set| set.name)
     }
 
     /// The names of the tables a coding walks, in their order.
-    pub fn table_names(&self) -> Vec<&'static str> {
-        self.tables.iter().map(|kernels| kernels.name).collect()
+    pub(crate) fn table_names(&self) -> Vec<&'static str> {
+        self.sets.iter().map(|set| set.name).collect()
     }
 
     /// The name of the kernels a coding of these coefficients runs, or `None` where the coding runs the portable
-    /// kernel.
+    /// kernel. The crate tests use it, and it may change in any release.
+    #[doc(hidden)]
     pub fn plan_name(
         &self,
         coefs: &[u8],
@@ -336,10 +348,10 @@ impl Dispatch {
             .map(|plan| plan.name.clone())
     }
 
-    /// The plan of a coding, from the cache where one exists. A hit takes the lock once and clones one `Arc`. A
-    /// miss builds the plan and lets [`Plans::keep`] drop the plans kept longest until the cache is bounded again.
+    /// The plan of a coding, or `None` where the portable kernel codes it.
     fn plan(&self, coefs: &[u8], inputs: usize, outputs: usize, clear: bool) -> Option<Arc<Plan>> {
-        if inputs == 0 || outputs == 0 || coefs.len() != inputs * outputs {
+        let is_empty = self.sets.is_empty() || inputs == 0 || outputs == 0;
+        if is_empty || coefs.len() != inputs * outputs {
             return None;
         }
         let key = ArgKey {
@@ -348,55 +360,20 @@ impl Dispatch {
             clear,
             coefs: Arc::from(coefs),
         };
-        let mut held = self.plans.lock().expect("the plan cache is never poisoned");
-        if let Some(plan) = held.by_key.get(&key) {
-            return Some(Arc::clone(plan));
-        }
-        let plan = Arc::new(plan_of(&self.tables, coefs, inputs, outputs, clear)?);
-        held.keep(key, Arc::clone(&plan));
-        Some(plan)
+        self.plans.get(key, coefs.len(), || {
+            plan_of(&self.sets, coefs, inputs, outputs, clear)
+        })
     }
 
-    /// The count of plans the cache holds, which the crate tests read.
-    #[cfg(test)]
-    fn plan_count(&self) -> usize {
-        self.plans
-            .lock()
-            .expect("the plan cache is never poisoned")
-            .by_key
-            .len()
-    }
-
-    /// The coefficient bytes the cache holds in the keys of its plans, which the crate tests read.
-    #[cfg(test)]
-    fn plan_bytes(&self) -> usize {
-        self.plans
-            .lock()
-            .expect("the plan cache is never poisoned")
-            .bytes
-    }
-
-    /// Whether the cache holds the plan of a coding, which is how the crate tests see a plan that was dropped.
-    #[cfg(test)]
-    fn holds_plan(&self, coefs: &[u8], inputs: usize, outputs: usize, clear: bool) -> bool {
-        let key = ArgKey {
-            inputs,
-            outputs,
-            clear,
-            coefs: Arc::from(coefs),
-        };
-        self.plans
-            .lock()
-            .expect("the plan cache is never poisoned")
-            .by_key
-            .contains_key(&key)
-    }
-
-    /// Codes the whole call with one row of a table this dispatch walks.
+    /// Codes the whole call with one row, which is how a test runs a row that an earlier row of the same shape
+    /// would cover. `row` comes from [`rows`], and `coefs` holds `inputs.len()` coefficients per output. `clear`
+    /// picks the build that writes the outputs over the build that binary XORs into them. The crate tests use it,
+    /// and it may change in any release.
     ///
     /// # Panics
     ///
-    /// When `row` is not a row of such a table, or the call does not match `row`.
+    /// When `row` is not a row of a table this kernel walks, or the call does not match `row`.
+    #[doc(hidden)]
     pub fn code_row(
         &self,
         row: &Row,
@@ -405,26 +382,21 @@ impl Dispatch {
         outputs: &mut [&mut [u8]],
         clear: bool,
     ) -> Ran {
-        let kernels = self
-            .tables
-            .iter()
-            .find(|kernels| kernels.rows.iter().any(|held| std::ptr::eq(held, row)))
-            .expect("the row is not a row of a table this kernel walks");
+        let holds = |set: &&KernelSet| set.rows.iter().any(|held| std::ptr::eq(held, row));
+        let set = self.sets.iter().copied().find(holds);
+        let set = set.expect("the row is not a row of a table this kernel walks");
         check_call(row.inputs, row.outputs, coefs, inputs, outputs);
-        run_once(
-            plan_of_row(kernels, row, coefs, clear),
-            coefs,
-            inputs,
-            outputs,
-        )
+        run_once(plan_of_row(set, row, coefs, clear), coefs, inputs, outputs)
     }
 
-    /// Codes the whole call with one kernel pair of a table this dispatch walks. `coefs` holds the coefficients
-    /// of the whole shape.
+    /// Codes the whole call with one kernel pair, which is how a test runs a pair that the grouping of a shape
+    /// would pick another build for. `pair` comes from [`pairs`], and `coefs` holds the coefficients of the whole
+    /// shape. The crate tests use it, and it may change in any release.
     ///
     /// # Panics
     ///
-    /// When `pair` is not a pair of such a table, or the call does not match `pair`.
+    /// When `pair` is not a pair of a table this kernel walks, or the call does not match `pair`.
+    #[doc(hidden)]
     pub fn code_pair(
         &self,
         pair: &Pair,
@@ -433,23 +405,37 @@ impl Dispatch {
         outputs: &mut [&mut [u8]],
         clear: bool,
     ) -> Ran {
-        let kernels = self
-            .tables
-            .iter()
-            .find(|kernels| kernels.pairs.iter().any(|held| std::ptr::eq(held, pair)))
-            .expect("the pair is not a pair of a table this kernel walks");
+        let holds = |set: &&KernelSet| set.pairs.iter().any(|held| std::ptr::eq(held, pair));
+        let set = self.sets.iter().copied().find(holds);
+        let set = set.expect("the pair is not a pair of a table this kernel walks");
         check_call(pair.inputs, pair.outputs, coefs, inputs, outputs);
-        run_once(
-            Some(plan_of_pair(kernels, pair, coefs, inputs.len(), clear)),
-            coefs,
-            inputs,
-            outputs,
-        )
+        let plan = plan_of_pair(set, pair, coefs, inputs.len(), clear);
+        run_once(Some(plan), coefs, inputs, outputs)
+    }
+}
+
+impl Default for MachineKernel {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl std::fmt::Debug for MachineKernel {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MachineKernel")
+            .field("tables", &self.table_names())
+            .finish()
+    }
+}
+
+impl Kernel for MachineKernel {
+    fn name(&self) -> &'static str {
+        self.table_name()
     }
 
-    /// Codes one call as [`Kernel::code`] does. The call runs the plan of its coding. Where the shards differ
-    /// in length, or where no table serves the shape, the call runs the portable kernel.
-    pub fn code(&self, coefs: &[u8], inputs: &[&[u8]], outputs: &mut [&mut [u8]], clear: bool) {
+    /// Runs the plan of the coding. Where the shards differ in length, or where no table serves the shape, the call
+    /// runs the portable kernel.
+    fn code(&self, coefs: &[u8], inputs: &[&[u8]], outputs: &mut [&mut [u8]], clear: bool) {
         let plan = call_width(inputs, outputs).and_then(|width| {
             self.plan(coefs, inputs.len(), outputs.len(), clear)
                 .map(|plan| (plan, width))
@@ -640,30 +626,28 @@ fn headers_out(outputs: &mut [&mut [u8]]) -> Vec<SliceHeader> {
 /// the table order, whose coefficients the coding may run. Where a table holds no such row, the plan names the
 /// groups of the grid of that table, and only where the grid of that table holds pairs.
 fn plan_of(
-    tables: &[&'static Kernels],
+    sets: &[&'static KernelSet],
     coefs: &[u8],
     inputs: usize,
     outputs: usize,
     clear: bool,
 ) -> Option<Plan> {
-    for kernels in tables.iter().copied() {
-        for row in kernels.rows {
+    for set in sets.iter().copied() {
+        for row in set.rows {
             if row.inputs != inputs || row.outputs != outputs {
                 continue;
             }
-            if let Some(fixed) = row.fixed {
-                if coefs != fixed {
-                    continue;
-                }
+            if let Some(fixed) = row.fixed
+                && coefs != fixed
+            {
+                continue;
             }
-            if let Some(plan) = plan_of_row(kernels, row, coefs, clear) {
+            if let Some(plan) = plan_of_row(set, row, coefs, clear) {
                 return Some(plan);
             }
         }
-        if !kernels.pairs.is_empty() {
-            if let Some(plan) = plan_of_groups(kernels, coefs, inputs, outputs, clear) {
-                return Some(plan);
-            }
+        if let Some(plan) = plan_of_groups(set, coefs, inputs, outputs, clear) {
+            return Some(plan);
         }
     }
     None
@@ -671,7 +655,7 @@ fn plan_of(
 
 /// The plan of one call of one row, in the build that fits `clear`. Where the coding writes its outputs and the
 /// row has a masked kernel, the plan holds that kernel too. `None` lets the caller try the next row.
-fn plan_of_row(kernels: &Kernels, row: &Row, coefs: &[u8], clear: bool) -> Option<Plan> {
+fn plan_of_row(set: &KernelSet, row: &Row, coefs: &[u8], clear: bool) -> Option<Plan> {
     let (kernel, tail) = if clear {
         (row.kernel, row.tail)
     } else {
@@ -684,7 +668,7 @@ fn plan_of_row(kernels: &Kernels, row: &Row, coefs: &[u8], clear: bool) -> Optio
             // A coefficient-bit row holds the default matrix inside its own code, so its argument is empty.
             matrix: match row.fixed {
                 Some(_) => Vec::new(),
-                None => argument(kernels, coefs, row.inputs, row.inputs, 0, row.outputs, 0),
+                None => argument(set.form, coefs, row.inputs, row.inputs, 0, row.outputs, 0),
             },
             wide: None,
             in_from: 0,
@@ -711,13 +695,13 @@ fn builds(pair: &Pair, writes: bool) -> (KernelFn, Option<(KernelFn, usize)>) {
 /// The plan of one call of one kernel pair, in the build that fits `clear`. Where the pair has a wide build,
 /// the part names that build. [`run_plan`] runs the wide build over the head of the range. `inputs` is the
 /// stride of the matrix rows, so the argument of the pair covers the whole matrix.
-fn plan_of_pair(kernels: &Kernels, pair: &Pair, coefs: &[u8], inputs: usize, clear: bool) -> Plan {
+fn plan_of_pair(set: &KernelSet, pair: &Pair, coefs: &[u8], inputs: usize, clear: bool) -> Plan {
     let (kernel, wide) = builds(pair, clear);
     Plan {
         name: format!("{}x{} of the grid", pair.inputs, pair.outputs),
         parts: vec![Part {
             kernel,
-            matrix: argument(kernels, coefs, inputs, pair.inputs, 0, pair.outputs, 0),
+            matrix: argument(set.form, coefs, inputs, pair.inputs, 0, pair.outputs, 0),
             wide,
             in_from: 0,
             out_from: 0,
@@ -737,7 +721,7 @@ fn plan_of_pair(kernels: &Kernels, pair: &Pair, coefs: &[u8], inputs: usize, cle
 /// they do where the coding keeps what the outputs hold. The plan leaves out a group of only zero coefficients,
 /// so a coding of only zero coefficients runs no kernel.
 fn plan_of_groups(
-    kernels: &Kernels,
+    set: &KernelSet,
     coefs: &[u8],
     inputs: usize,
     outputs: usize,
@@ -749,10 +733,7 @@ fn plan_of_groups(
         let o = GROUP_MAX.min(outputs - out_from);
         for in_from in (0..inputs).step_by(GROUP_MAX) {
             let i = GROUP_MAX.min(inputs - in_from);
-            let pair = kernels
-                .pairs
-                .iter()
-                .find(|pair| pair.inputs == i && pair.outputs == o)?;
+            let pair = set.pair(i, o)?;
             bytes = bytes.max(pair.bytes);
             let writes = clear && in_from == 0;
             if !writes && coefs_zero(coefs, inputs, i, in_from, o, out_from) {
@@ -761,7 +742,7 @@ fn plan_of_groups(
             let (kernel, wide) = builds(pair, writes);
             parts.push(Part {
                 kernel,
-                matrix: argument(kernels, coefs, inputs, i, in_from, o, out_from),
+                matrix: argument(set.form, coefs, inputs, i, in_from, o, out_from),
                 wide,
                 in_from,
                 out_from,
@@ -795,12 +776,11 @@ fn coefs_zero(
     })
 }
 
-/// The coefficient argument a generated kernel reads, in the form the table names. The argument of
-/// `coefs[(out_from + i) * stride + in_from + j]` sits at entry `j * outputs + i`. A GFNI table keeps one word of
-/// affine matrix in that entry, and the other family keeps one nibble block of twice the vector length. `stride`
-/// is the count of inputs of the coding.
+/// The coefficient argument a generated kernel reads, in the form of its table. The argument of
+/// `coefs[(out_from + i) * stride + in_from + j]` sits at entry `j * outputs + i`. `stride` is the count of inputs of
+/// the coding.
 fn argument(
-    kernels: &Kernels,
+    form: Form,
     coefs: &[u8],
     stride: usize,
     inputs: usize,
@@ -808,237 +788,47 @@ fn argument(
     outputs: usize,
     out_from: usize,
 ) -> Vec<u64> {
-    let per_coef = kernels.words();
+    let per_coef = form.words();
     let mut matrix = vec![0u64; inputs * outputs * per_coef];
     for i in 0..outputs {
         for j in 0..inputs {
             let row = &MUL_TABLE[usize::from(coefs[(out_from + i) * stride + in_from + j])];
             let product = |byte: u8| row[usize::from(byte)];
             let at = (j * outputs + i) * per_coef;
-            match kernels.nibble {
-                0 => matrix[at] = gfni_word(product),
-                _ => nibble_words(product, &mut matrix[at..at + per_coef]),
-            }
+            form.fill(product, &mut matrix[at..at + per_coef]);
         }
     }
     matrix
 }
 
-/// Writes the products of `input` with one constant over `output`, with the kernel of the shape 1x1 of the grid
-/// of `kernels`. `constant` is the argument of the constant, in the form the table names. The call codes the whole
+/// Writes the products of `input` with one constant over `output`, or adds them where `clear` is false, with the
+/// kernel pair of the shape 1x1 of `set`. `constant` is the constant in the form of the set. The call codes the whole
 /// passes that the shorter buffer holds and answers their bytes. The caller codes the rest.
 ///
-/// The CPU must be able to run `kernels`. The sets of `machine_leo` name this call beside the check of the CPU.
+/// The CPU must be able to run `set`, which every set of [`sets`] can.
 pub(crate) fn multiply_one(
-    kernels: &Kernels,
+    set: &KernelSet,
     constant: &[u64],
     input: &[u8],
     output: &mut [u8],
+    clear: bool,
 ) -> usize {
-    let pair = kernels
-        .pairs
-        .iter()
-        .find(|pair| pair.inputs == 1 && pair.outputs == 1)
-        .expect("the grid holds the shape 1x1");
-    assert!(
-        constant.len() >= kernels.words(),
-        "the constant of another table"
+    let pair = set.pair(1, 1).expect("the grid holds the shape 1x1");
+    assert_eq!(
+        constant.len(),
+        set.form.words(),
+        "the constant of another set"
     );
     let bytes = input.len().min(output.len());
     let whole = bytes - bytes % pair.bytes;
     if whole != 0 {
+        let (kernel, _) = builds(pair, clear);
         let input = SliceHeader::input(input);
         let mut output = SliceHeader::output(output);
         // SAFETY: both buffers hold at least `whole` bytes, and the kernel touches no byte above that count. Each
         // list holds the one entry the shape asks for, and `constant` holds the argument of its one coefficient.
-        // The caller proved that the CPU runs the table. The rest is as in `run_plan`.
-        unsafe { (pair.kernel)(constant.as_ptr().cast(), &input, &mut output, 0, whole) }
+        // The caller proved that the CPU runs the set. The rest is as in `run_plan`.
+        unsafe { kernel(constant.as_ptr().cast(), &input, &mut output, 0, whole) }
     }
     whole
-}
-
-/// The tests of the plan cache: the two bounds and the rule that drops the plan kept longest. A test asks a
-/// dispatch only which plan the dispatch picks for a coding, so the fixture table holds rows that no test runs.
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    // The shape of a coding call, whose key holds 32 coefficients.
-    const INPUTS: usize = 8;
-    const OUTPUTS: usize = 4;
-
-    /// The count of inputs and of outputs of the wide fixture row. One key of that shape holds 64 KiB of
-    /// coefficients, so 16 of them fill [`MAX_CACHE_BYTES`] exactly.
-    const WIDE: usize = 256;
-
-    /// The build a fixture row names. No test runs it. A test reads the name of the plan a dispatch picks, so a
-    /// fixture row needs a function pointer and never calls that pointer. The two spellings are the two
-    /// declarations of [`KernelFn`].
-    #[cfg(target_arch = "aarch64")]
-    unsafe extern "C" fn unused_build(
-        _matrix: *const u8,
-        _inputs: *const SliceHeader,
-        _outputs: *mut SliceHeader,
-        _start: usize,
-        _bytes: usize,
-    ) {
-    }
-
-    #[cfg(target_arch = "x86_64")]
-    unsafe extern "sysv64" fn unused_build(
-        _matrix: *const u8,
-        _inputs: *const SliceHeader,
-        _outputs: *mut SliceHeader,
-        _start: usize,
-        _bytes: usize,
-    ) {
-    }
-
-    /// A table-family row of one shape. The row reads the coefficients of the coding it plans, so every coding
-    /// of that shape gets a plan of one part. The pass width of 64 bytes matters to no test, because a test
-    /// runs no part.
-    const fn table_row(name: &'static str, inputs: usize, outputs: usize) -> Row {
-        Row {
-            name,
-            inputs,
-            outputs,
-            bytes: 64,
-            fixed: None,
-            kernel: unused_build,
-            add: Some(unused_build),
-            tail: None,
-        }
-    }
-
-    /// The rows of the fixture table: the row of the coding shape, then the row of the wide shape.
-    static ROWS: [Row; 2] = [
-        table_row("mulTest_8x4_mlir", INPUTS, OUTPUTS),
-        table_row("mulTest_256x256_mlir", WIDE, WIDE),
-    ];
-
-    /// The table a cache test walks: the two fixture rows, no grid, and the coefficient argument of one word per
-    /// coefficient.
-    static TABLE: Kernels = Kernels {
-        name: "test",
-        rows: &ROWS,
-        pairs: &[],
-        nibble: 0,
-        needs: IsaSet::AVX2,
-    };
-
-    /// The dispatch of the fixture table.
-    fn dispatch() -> Dispatch {
-        Dispatch::new(vec![&TABLE])
-    }
-
-    /// `count` coefficients of a coding, drawn from `seed`. Two codings of one seed are the same coding, and two
-    /// codings of different seeds differ. The draw is the 64-bit linear congruential generator with the
-    /// constants of Knuth's MMIX. Each byte comes from bits 33 to 40 of the state, because the low bits of such
-    /// a generator repeat with a short period.
-    fn coefs(seed: u64, count: usize) -> Vec<u8> {
-        let mut state = seed;
-        (0..count)
-            .map(|_| {
-                state = state
-                    .wrapping_mul(6_364_136_223_846_793_005)
-                    .wrapping_add(1_442_695_040_888_963_407);
-                (state >> 33) as u8
-            })
-            .collect()
-    }
-
-    /// The invariant: however many codings a dispatch sees, it keeps at most [`MAX_CACHE_PATTERNS`] plans. The
-    /// 2000 codings here share one small shape. Their keys stay far below the byte bound, so the count bound is
-    /// the one that acts.
-    #[test]
-    fn the_cache_holds_no_more_than_max_cache_patterns_plans_after_2000_codings() {
-        let cache = dispatch();
-        for seed in 0..2000u64 {
-            let name = cache
-                .plan_name(&coefs(seed, INPUTS * OUTPUTS), INPUTS, OUTPUTS, true)
-                .expect("the fixture table holds a row of the coding shape");
-            assert_eq!(name, ROWS[0].name, "the coding of seed {seed}");
-        }
-        assert_eq!(
-            cache.plan_count(),
-            MAX_CACHE_PATTERNS,
-            "the cache holds the newest plans of the 2000 codings"
-        );
-        assert!(
-            cache.plan_bytes() <= MAX_CACHE_BYTES,
-            "the cache holds {} bytes of coefficients",
-            cache.plan_bytes()
-        );
-    }
-
-    /// The invariant: a coding whose plan the cache dropped gets the same kernels when the dispatch sees that
-    /// coding again. Dropping a plan costs only the work of building the plan again.
-    #[test]
-    fn a_coding_whose_plan_the_cache_dropped_gets_the_same_kernels_again() {
-        let cache = dispatch();
-        let first = coefs(1, INPUTS * OUTPUTS);
-        let before = cache
-            .plan_name(&first, INPUTS, OUTPUTS, true)
-            .expect("the fixture table holds a row of the coding shape");
-        assert!(
-            cache.holds_plan(&first, INPUTS, OUTPUTS, true),
-            "the first coding kept its plan"
-        );
-        // The churn is longer than the cache and holds the coding of `first` nowhere in it. The cache therefore
-        // drops that plan before the coding of `first` is seen again.
-        for seed in 100..1300u64 {
-            cache
-                .plan_name(&coefs(seed, INPUTS * OUTPUTS), INPUTS, OUTPUTS, true)
-                .expect("the fixture table holds a row of the coding shape");
-        }
-        assert_eq!(
-            cache.plan_count(),
-            MAX_CACHE_PATTERNS,
-            "the churn filled the cache"
-        );
-        assert!(
-            !cache.holds_plan(&first, INPUTS, OUTPUTS, true),
-            "the churn dropped the plan kept longest"
-        );
-        let again = cache
-            .plan_name(&first, INPUTS, OUTPUTS, true)
-            .expect("the fixture table holds a row of the coding shape");
-        assert_eq!(again, before, "the plan built again names the same kernels");
-        assert!(
-            cache.holds_plan(&first, INPUTS, OUTPUTS, true),
-            "the plan built again is cached again"
-        );
-    }
-
-    /// The invariant: the byte bound holds on its own, whatever a caller codes. The 20 codings here share one wide
-    /// shape. Sixteen of them fill [`MAX_CACHE_BYTES`], while the count bound stays far from full.
-    #[test]
-    fn the_byte_bound_holds_for_a_shape_with_large_keys() {
-        let cache = dispatch();
-        let wide = WIDE * WIDE;
-        for seed in 0..20u64 {
-            let name = cache
-                .plan_name(&coefs(seed, wide), WIDE, WIDE, true)
-                .expect("the fixture table holds a row of the wide shape");
-            assert_eq!(name, ROWS[1].name, "the coding of seed {seed}");
-        }
-        assert_eq!(
-            cache.plan_bytes(),
-            MAX_CACHE_BYTES,
-            "the cache holds the newest plans that fit the byte bound"
-        );
-        assert_eq!(
-            cache.plan_count(),
-            MAX_CACHE_BYTES / wide,
-            "the count bound stayed clear of the cache"
-        );
-        assert!(
-            cache.holds_plan(&coefs(19, wide), WIDE, WIDE, true),
-            "the newest plan stayed"
-        );
-        assert!(
-            !cache.holds_plan(&coefs(0, wide), WIDE, WIDE, true),
-            "the plan kept longest went first"
-        );
-    }
 }

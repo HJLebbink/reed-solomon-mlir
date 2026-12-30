@@ -40,11 +40,7 @@ impl Llvm {
             plain.clone()
         } else {
             let exe = with_exe(&plain);
-            if exe.is_file() {
-                exe
-            } else {
-                plain
-            }
+            if exe.is_file() { exe } else { plain }
         };
         cache.insert(name.to_string(), found.clone());
         found

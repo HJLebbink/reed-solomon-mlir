@@ -1,8 +1,8 @@
-//! The field GF(2^8) of the Leopard codec, and its operations in plain Rust.
+//! The field GF(2^8) of the Leopard codec.
 
-use crate::leopard::field::{nibble_products, Element, Tables};
-use crate::leopard::kernel::constants;
-use crate::machine_leo::Form;
+use super::field::{Element, Tables, nibble_products};
+use super::kernel::constants;
+use crate::constant::Form;
 use std::sync::OnceLock;
 
 /// The products of one constant with every element.
@@ -13,6 +13,7 @@ impl Element for u8 {
     const ORDER: Self = u8::MAX;
     /// x^8 + x^4 + x^3 + x^2 + 1, which is the polynomial of [`crate::gf256`] too.
     const POLYNOMIAL: usize = 0x11d;
+    const MAX_CHUNK: usize = 32 << 10;
     const BASIS: &'static [Self] = &[0x01, 0xd6, 0x98, 0x92, 0x56, 0xc8, 0x58, 0xe6];
 
     fn from_low_bits(value: usize) -> Self {
@@ -25,37 +26,19 @@ impl Element for u8 {
     }
 
     fn constants(form: Form) -> &'static [u64] {
-        static CONSTANTS: [OnceLock<Vec<u64>>; 2] = [const { OnceLock::new() }; 2];
-        CONSTANTS[form as usize].get_or_init(|| constants::<u8>(form))
-    }
-
-    fn multiply(output: &mut [u8], input: &[u8], exponent: u8) {
-        let row = row(exponent);
-        for (output, &input) in output.iter_mut().zip(input) {
-            *output = row[usize::from(input)];
-        }
+        static MATRICES: OnceLock<Vec<u64>> = OnceLock::new();
+        static NIBBLES: OnceLock<Vec<u64>> = OnceLock::new();
+        let words = match form {
+            Form::Matrix => &MATRICES,
+            Form::Nibbles(_) => &NIBBLES,
+        };
+        words.get_or_init(|| constants::<u8>(form))
     }
 
     fn multiply_add(output: &mut [u8], input: &[u8], exponent: u8) {
-        let row = row(exponent);
+        let row = &rows()[usize::from(exponent)];
         for (output, &input) in output.iter_mut().zip(input) {
             *output ^= row[usize::from(input)];
-        }
-    }
-
-    fn inverse_butterfly(x: &mut [u8], y: &mut [u8], exponent: u8) {
-        let row = row(exponent);
-        for (x, y) in x.iter_mut().zip(y) {
-            *y ^= *x;
-            *x ^= row[usize::from(*y)];
-        }
-    }
-
-    fn forward_butterfly(x: &mut [u8], y: &mut [u8], exponent: u8) {
-        let row = row(exponent);
-        for (x, y) in x.iter_mut().zip(y) {
-            *x ^= row[usize::from(*y)];
-            *y ^= *x;
         }
     }
 }
@@ -72,9 +55,4 @@ pub(super) fn rows() -> &'static [Row] {
             })
             .collect()
     })
-}
-
-/// The row of one constant.
-fn row(exponent: u8) -> &'static Row {
-    &rows()[usize::from(exponent)]
 }

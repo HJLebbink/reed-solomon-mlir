@@ -1,186 +1,188 @@
-//! The calls of the generated kernels of the two Leopard codecs.
+//! The calls of the generated kernels that only the Leopard codecs run.
 //!
-//! A [`LeoKernels`] holds the kernels of one instruction set for one field. Every call codes the whole passes
-//! that its buffers hold and answers the bytes of those passes. `leopard::kernel` codes the bytes below them.
-//!
-//! The modules `x86` and `neon` list the sets of their architecture. Every other target has none.
+//! [`LeoKernels`] holds the kernels of one set for one field. Every call codes the whole passes that its buffers
+//! hold and answers the bytes of those passes. `leopard::kernel` codes the bytes behind them.
 
 // This module calls the generated machine code, so it allows the `unsafe` the crate denies. Every `unsafe` block
 // names the invariant its call rests on.
 #![allow(unsafe_code)]
 
-use crate::constant::{gfni_word, nibble_words};
+use crate::constant::Form;
+use crate::machine::{KernelSet, kernel_type, multiply_one, sets};
 use crate::options::IsaSet;
 
-// The signatures of the kernels. Rust on Windows uses another convention for `extern "C"`, so the kernels of
-// x86-64 name the System V convention outright.
-
-/// A kernel of two buffers. A butterfly writes both, and a multiply writes `x` and only reads `y`.
-#[cfg(target_arch = "x86_64")]
-pub(crate) type PairFn =
-    unsafe extern "sysv64" fn(x: *mut u8, y: *mut u8, constant: *const u64, bytes: usize);
-#[cfg(not(target_arch = "x86_64"))]
-pub(crate) type PairFn =
-    unsafe extern "C" fn(x: *mut u8, y: *mut u8, constant: *const u64, bytes: usize);
-
-/// A butterfly of four buffers. One entry of the list is as wide as a slice header of Go and starts with the
-/// pointer of its buffer, the one word the kernel reads.
-#[cfg(target_arch = "x86_64")]
-pub(crate) type FourFn =
-    unsafe extern "sysv64" fn(buffers: *const [*mut u8; 3], constants: *const u64, bytes: usize);
-#[cfg(not(target_arch = "x86_64"))]
-pub(crate) type FourFn =
-    unsafe extern "C" fn(buffers: *const [*mut u8; 3], constants: *const u64, bytes: usize);
-
-/// The form in which the kernels of a set read the multiply of one byte into one byte.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Form {
-    /// The matrix of the affine transform of GFNI.
-    Matrix,
-    /// The two nibble tables of a byte shuffle.
-    Nibbles,
+kernel_type! {
+    /// A kernel that adds the second buffer into the first one.
+    pub(crate) AddFn(output: *mut u8, input: *const u8, bytes: usize)
+}
+kernel_type! {
+    /// A kernel of two buffers. A butterfly writes both, and a multiply writes `x` and only reads `y`.
+    pub(crate) PairFn(x: *mut u8, y: *mut u8, constant: *const u64, bytes: usize)
+}
+kernel_type! {
+    /// A butterfly of four buffers. One entry of the list is as wide as a slice header of Go and starts with the
+    /// pointer of its buffer, the one word the kernel reads.
+    pub(crate) FourFn(buffers: *const [*mut u8; 3], constants: *const u64, bytes: usize)
 }
 
-impl Form {
-    /// The 64-bit words of one such multiply.
-    pub(crate) const fn words(self) -> usize {
-        match self {
-            Form::Matrix => 1,
-            Form::Nibbles => 4,
-        }
-    }
-
-    /// Writes the multiply that `product` answers byte by byte into `words`.
-    pub(crate) fn fill(self, product: impl Fn(u8) -> u8, words: &mut [u64]) {
-        match self {
-            Form::Matrix => words[0] = gfni_word(product),
-            Form::Nibbles => nibble_words(product, words),
-        }
-    }
+/// The kernels of one target for the Leopard codecs.
+pub(crate) struct LeopardKernels {
+    /// The bytes one pass of a kernel of a field covers in each buffer.
+    pub bytes: usize,
+    /// The kernel that adds two buffers, behind the bytes of its own pass.
+    pub add: (usize, AddFn),
+    pub gf8: FieldKernels,
+    pub gf16: FieldKernels,
 }
 
-/// The butterflies of four buffers of one set. Those of the `no12` fields leave out the multiplies by the first
-/// and the second constant of a group.
+/// The kernels of one target for one field.
+pub(crate) struct FieldKernels {
+    pub ifft: PairFn,
+    pub fft: PairFn,
+    /// `None` where the butterflies of two buffers run faster on the target.
+    pub four: Option<Fours>,
+    /// The kernel that writes the products of a buffer, and the one that adds them. `None` stands for the kernel
+    /// pair 1x1 of the dispatch table, which multiplies in GF(2^8).
+    pub multiply: Option<[PairFn; 2]>,
+}
+
+/// The butterflies of four buffers. Those of the `no12` fields leave out the multiplies by the first and the second
+/// constant of a group.
 pub(crate) struct Fours {
-    pub(crate) ifft: FourFn,
-    pub(crate) ifft_no12: FourFn,
-    pub(crate) fft: FourFn,
-    pub(crate) fft_no12: FourFn,
+    pub ifft: FourFn,
+    pub ifft_no12: FourFn,
+    pub fft: FourFn,
+    pub fft_no12: FourFn,
 }
 
-/// The kernel that writes the products of one buffer over another one.
-pub(crate) enum Multiply {
-    /// A kernel of the set.
-    Own(PairFn),
-    /// The kernel of the shape 1x1 of a dispatch table of the matrix codec, for GF(2^8). The arguments are the
-    /// constant, the input and the output, and the answer is the bytes of the whole passes.
-    Table(fn(&[u64], &[u8], &mut [u8]) -> usize),
-}
-
-/// The kernels of one instruction set for one field. [`LeoKernels::allowed`] is the one way a codec gets a set, so
-/// the CPU can run every set a codec holds.
-///
-/// A constant stands in [`LeoKernels::words`] words: one multiply of [`Form`] for GF(2^8). For GF(2^16) it is four:
-/// the low and the high byte of an element into the low byte of the product, and then into the high byte.
+/// The kernels of one set for the field of one codec. [`LeoKernels::allowed`] is the one way to get a value, so the
+/// CPU can run every set that a value holds.
+#[derive(Clone, Copy)]
 pub(crate) struct LeoKernels {
-    pub(crate) name: &'static str,
-    /// The bytes one pass of a kernel covers in each buffer.
-    pub(crate) bytes: usize,
-    /// The instruction sets the kernels are built with. A codec whose caller took one of them away skips the set.
-    pub(crate) needs: IsaSet,
-    /// Whether the CPU can run the kernels.
-    pub(crate) ready: fn() -> bool,
-    pub(crate) form: Form,
-    /// The multiplies of [`Form`] that one constant consists of.
-    pub(crate) parts: usize,
-    pub(crate) ifft: PairFn,
-    pub(crate) fft: PairFn,
-    /// `None` where the butterflies of two buffers run faster on the instruction set.
-    pub(crate) four: Option<Fours>,
-    pub(crate) multiply: Multiply,
-    /// The multiply that adds into its output, which only GF(2^16) has.
-    pub(crate) multiply_add: Option<PairFn>,
+    set: &'static KernelSet,
+    leopard: &'static LeopardKernels,
+    field: &'static FieldKernels,
+    /// The 64-bit words of one constant, which consists of a multiply per pair of bytes: from each byte of an
+    /// element into each byte of the product.
+    words: usize,
 }
 
-impl std::fmt::Debug for LeoKernels {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.name)
-    }
-}
+/// The words of the widest constant: four multiplies of two nibble tables.
+const MOST_WORDS: usize = 16;
 
 impl LeoKernels {
-    /// The first of `sets` that the CPU can run and that needs no instruction set of `isa_off`.
-    pub(crate) fn allowed(sets: &'static [Self], isa_off: IsaSet) -> Option<&'static Self> {
-        sets.iter()
-            .find(|set| (set.ready)() && !set.needs.meets(isa_off))
+    /// The kernels of every set that the CPU runs and that needs no instruction set of `isa_off`, in the order of
+    /// preference. An element of the field takes `element_bytes` bytes, which is 1 or 2.
+    pub(crate) fn allowed(
+        element_bytes: usize,
+        isa_off: IsaSet,
+    ) -> impl Iterator<Item = LeoKernels> {
+        sets(0, isa_off).filter_map(move |set| {
+            let leopard = set.leopard.as_ref()?;
+            let field = match element_bytes {
+                1 => &leopard.gf8,
+                _ => &leopard.gf16,
+            };
+            let words = element_bytes * element_bytes * form(set).words();
+            Some(Self {
+                set,
+                leopard,
+                field,
+                words,
+            })
+        })
+    }
+
+    pub(crate) fn name(self) -> &'static str {
+        self.set.name
+    }
+
+    /// The bytes one pass covers in each buffer.
+    pub(crate) fn bytes(self) -> usize {
+        self.leopard.bytes
+    }
+
+    /// The form of the multiplies that one constant consists of.
+    pub(crate) fn form(self) -> Form {
+        form(self.set)
     }
 
     /// The words of one constant.
-    pub(crate) const fn words(&self) -> usize {
-        self.parts * self.form.words()
+    pub(crate) fn words(self) -> usize {
+        self.words
+    }
+
+    /// The largest multiple of `pass` that both buffers hold.
+    fn whole(pass: usize, x: &[u8], y: &[u8]) -> usize {
+        let bytes = x.len().min(y.len());
+        bytes - bytes % pass
+    }
+
+    /// Adds `input` into `output`.
+    pub(crate) fn add(self, output: &mut [u8], input: &[u8]) -> usize {
+        let (pass, kernel) = self.leopard.add;
+        let whole = Self::whole(pass, output, input);
+        if whole != 0 {
+            // SAFETY: both buffers hold at least `whole` bytes. The rest is as in `run`.
+            unsafe { kernel(output.as_mut_ptr(), input.as_ptr(), whole) }
+        }
+        whole
     }
 
     /// The butterfly of the inverse transform: `y ^= x`, then `x ^= y * constant`.
-    pub(crate) fn inverse(&self, x: &mut [u8], y: &mut [u8], constant: &[u64]) -> usize {
-        self.pair(self.ifft, x, y, constant)
+    pub(crate) fn inverse(self, x: &mut [u8], y: &mut [u8], constant: &[u64]) -> usize {
+        self.butterfly(self.field.ifft, x, y, constant)
     }
 
     /// The butterfly of the forward transform: `x ^= y * constant`, then `y ^= x`.
-    pub(crate) fn forward(&self, x: &mut [u8], y: &mut [u8], constant: &[u64]) -> usize {
-        self.pair(self.fft, x, y, constant)
+    pub(crate) fn forward(self, x: &mut [u8], y: &mut [u8], constant: &[u64]) -> usize {
+        self.butterfly(self.field.fft, x, y, constant)
     }
 
-    fn pair(&self, kernel: PairFn, x: &mut [u8], y: &mut [u8], constant: &[u64]) -> usize {
-        let bytes = x.len().min(y.len());
-        // SAFETY: both buffers are valid for reads and writes of `bytes` bytes, and they do not overlap. The
-        // kernel is a kernel of this set.
-        unsafe { self.run(kernel, x.as_mut_ptr(), y.as_mut_ptr(), constant, bytes) }
+    fn butterfly(self, kernel: PairFn, x: &mut [u8], y: &mut [u8], constant: &[u64]) -> usize {
+        let whole = Self::whole(self.bytes(), x, y);
+        // SAFETY: both buffers are valid for reads and writes of `whole` bytes, and they do not overlap. The
+        // kernel is a butterfly of this set.
+        unsafe { self.run(kernel, x.as_mut_ptr(), y.as_mut_ptr(), constant, whole) }
+        whole
     }
 
-    /// Writes the products of `input` over `output`.
-    pub(crate) fn multiply(&self, output: &mut [u8], input: &[u8], constant: &[u64]) -> usize {
-        match self.multiply {
-            Multiply::Own(kernel) => self.products(kernel, output, input, constant),
-            // Two nibble tables take four words. A kernel of the matrix codec reads each table once per 16
-            // bytes of its vector, and these vectors hold 32 bytes.
-            Multiply::Table(kernel) => match *constant {
-                [a, b, c, d] => kernel(&[a, b, a, b, c, d, c, d], input, output),
-                _ => kernel(constant, input, output),
-            },
-        }
-    }
-
-    /// Adds the products of `input` into `output`. A set without that kernel codes no byte.
-    pub(crate) fn multiply_add(&self, output: &mut [u8], input: &[u8], constant: &[u64]) -> usize {
-        self.multiply_add
-            .map_or(0, |kernel| self.products(kernel, output, input, constant))
-    }
-
-    fn products(&self, kernel: PairFn, output: &mut [u8], input: &[u8], constant: &[u64]) -> usize {
-        let bytes = output.len().min(input.len());
+    /// Writes the products of `input` over `output`, or adds them into `output` where `clear` is false.
+    pub(crate) fn multiply(
+        self,
+        output: &mut [u8],
+        input: &[u8],
+        constant: &[u64],
+        clear: bool,
+    ) -> usize {
+        let Some([write, add]) = self.field.multiply else {
+            // The kernel pair reads each nibble table twice, one copy per 16 bytes of its vector.
+            return match *constant {
+                [a, b, c, d] => {
+                    multiply_one(self.set, &[a, b, a, b, c, d, c, d], input, output, clear)
+                }
+                _ => multiply_one(self.set, constant, input, output, clear),
+            };
+        };
+        let whole = Self::whole(self.bytes(), output, input);
+        let kernel = if clear { write } else { add };
         let input = input.as_ptr().cast_mut();
-        // SAFETY: as in `pair`. A multiply only reads its second buffer.
-        unsafe { self.run(kernel, output.as_mut_ptr(), input, constant, bytes) }
+        // SAFETY: `output` is valid for reads and writes of `whole` bytes and `input` for reads, and the two do not
+        // overlap. The kernel is a multiply of this set, which only reads its second buffer.
+        unsafe { self.run(kernel, output.as_mut_ptr(), input, constant, whole) }
+        whole
     }
 
-    /// Runs a kernel of two buffers over the whole passes of `bytes` bytes.
+    /// Runs a kernel of two buffers over `whole` bytes, which are whole passes.
     ///
     /// # Safety
     ///
     /// - `kernel` is a kernel of this set.
-    /// - `x` is valid for reads and writes of `bytes` bytes. `y` is too, where the kernel is a butterfly. Where it
+    /// - `x` is valid for reads and writes of `whole` bytes. `y` is too, where the kernel is a butterfly. Where it
     ///   is a multiply, `y` is valid for reads.
     /// - The two ranges do not overlap.
-    unsafe fn run(
-        &self,
-        kernel: PairFn,
-        x: *mut u8,
-        y: *mut u8,
-        constant: &[u64],
-        bytes: usize,
-    ) -> usize {
-        assert_eq!(constant.len(), self.words(), "the constant of another set");
-        let whole = bytes - bytes % self.bytes;
+    unsafe fn run(self, kernel: PairFn, x: *mut u8, y: *mut u8, constant: &[u64], whole: usize) {
+        assert_eq!(constant.len(), self.words, "the constant of another set");
         if whole != 0 {
             // SAFETY: the caller proved the conditions on the buffers, and the kernel touches no byte at or above
             // `whole`. `allowed` gave the set, so the CPU runs its kernels. `constant` holds the words that they
@@ -188,21 +190,20 @@ impl LeoKernels {
             // which `xtask lower` checked.
             unsafe { kernel(x, y, constant.as_ptr(), whole) }
         }
-        whole
     }
 
-    /// The butterflies of a group of four buffers, two layers in one pass. The constants belong to the first pair
-    /// of buffers, to both pairs at twice the distance, and to the second pair. `None` is the element 0.
+    /// The butterflies of a group of four buffers of one length, two layers in one pass. The constants belong to the
+    /// first pair of buffers, to both pairs at twice the distance, and to the second pair. `None` is the element 0.
     ///
     /// The call codes no byte where no kernel covers the mix of constants. The skew tables of the transforms hold
     /// two mixes: all three constants, or only the last one.
     pub(crate) fn group(
-        &self,
+        self,
         buffers: &mut [&mut [u8]; 4],
         constants: [Option<&[u64]>; 3],
         inverse: bool,
     ) -> usize {
-        let Some(four) = &self.four else {
+        let Some(four) = &self.field.four else {
             return 0;
         };
         let kernel = match (constants, inverse) {
@@ -214,13 +215,13 @@ impl LeoKernels {
         };
         // The three constants stand end to end. A kernel does not multiply with the zeros of an absent one.
         let mut words = [0; 3 * MOST_WORDS];
-        for (block, constant) in words.chunks_exact_mut(self.words()).zip(constants) {
+        for (block, constant) in words.chunks_exact_mut(self.words).zip(constants) {
             if let Some(constant) = constant {
                 block.copy_from_slice(constant);
             }
         }
-        let bytes = buffers.iter().map(|buffer| buffer.len()).min().unwrap_or(0);
-        let whole = bytes - bytes % self.bytes;
+        let [a, b, c, d] = &*buffers;
+        let whole = Self::whole(self.bytes(), a, b).min(Self::whole(self.bytes(), c, d));
         if whole != 0 {
             let none = std::ptr::null_mut();
             let list = buffers
@@ -235,42 +236,11 @@ impl LeoKernels {
     }
 }
 
-/// The words of the widest constant: four multiplies of two nibble tables.
-const MOST_WORDS: usize = 16;
-
-/// The sets of this architecture for GF(2^8) and for GF(2^16), each in the order of preference.
-pub(crate) fn sets() -> [&'static [LeoKernels]; 2] {
-    #[cfg(all(
-        target_arch = "aarch64",
-        target_endian = "little",
-        target_pointer_width = "64",
-        target_os = "linux"
-    ))]
-    {
-        [&crate::neon::LEO8, &crate::neon::LEO16]
-    }
-    #[cfg(all(
-        target_arch = "x86_64",
-        target_pointer_width = "64",
-        any(target_os = "linux", target_os = "windows")
-    ))]
-    {
-        [&crate::x86::LEO8, &crate::x86::LEO16]
-    }
-    #[cfg(not(any(
-        all(
-            target_arch = "aarch64",
-            target_endian = "little",
-            target_pointer_width = "64",
-            target_os = "linux"
-        ),
-        all(
-            target_arch = "x86_64",
-            target_pointer_width = "64",
-            any(target_os = "linux", target_os = "windows")
-        ),
-    )))]
-    {
-        [&[], &[]]
+/// The form in which the Leopard kernels of a set read a multiply. The rows of the set repeat a nibble table over
+/// their vector, and these kernels read one copy of 16 bytes.
+fn form(set: &KernelSet) -> Form {
+    match set.form {
+        Form::Matrix => Form::Matrix,
+        Form::Nibbles(_) => Form::Nibbles(16),
     }
 }

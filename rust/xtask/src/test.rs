@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use crate::cli::Out;
-use crate::lower::{strip_cr, LowerCmd, Paths};
+use crate::lower::{LowerCmd, Paths, strip_cr};
 use crate::tools::split_lines;
 use crate::work::WorkDir;
 
@@ -436,7 +436,9 @@ mod tests {
         assert_eq!(test_args(true, ""), ["go", "test", "-count=1", "./..."]);
         assert_eq!(
             test_args(false, "nopshufb"),
-            ["go", "test", "-count=1", "-short", "-tags", "nopshufb", "./..."]
+            [
+                "go", "test", "-count=1", "-short", "-tags", "nopshufb", "./..."
+            ]
         );
     }
 

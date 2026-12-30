@@ -2,11 +2,10 @@
 //! the bytes that one call over the whole block gives, which `options.rs` and `vectors.rs` pin to the Go
 //! package.
 
-#[allow(dead_code)] // Every test file uses a part of the shared generator.
 mod common;
 
-use common::Rand;
-use reedsolomon::{gf256, CodecKind, Error, Options, ReedSolomon, Shard};
+use common::{Rand, refs, views, without};
+use reedsolomon::{CodecKind, Error, Options, ReedSolomon, Shard, gf256};
 
 const SHAPES: [(usize, usize); 6] = [(1, 1), (4, 2), (2, 7), (8, 4), (12, 4), (17, 3)];
 
@@ -18,20 +17,9 @@ fn encoded(rs: &ReedSolomon, size: usize) -> Vec<Vec<u8>> {
     let mut rand = Rand {
         state: (rs.data_shards() * 1000 + rs.parity_shards() * 7 + size) as u64,
     };
-    let mut shards = vec![vec![0u8; size]; rs.total_shards()];
-    for shard in &mut shards[..rs.data_shards()] {
-        rand.fill(shard);
-    }
+    let mut shards = rand.shards(rs.total_shards(), size);
     rs.encode(&mut views(&mut shards)).unwrap();
     shards
-}
-
-fn views(shards: &mut [Vec<u8>]) -> Vec<&mut [u8]> {
-    shards.iter_mut().map(Vec::as_mut_slice).collect()
-}
-
-fn refs(shards: &[Vec<u8>]) -> Vec<&[u8]> {
-    shards.iter().map(Vec::as_slice).collect()
 }
 
 /// Codes every shape at every size.
@@ -88,8 +76,7 @@ fn reconstruct_some_fills_only_what_is_required() {
             .take(rs.parity_shards())
             .collect();
         for &wanted in &lost {
-            let mut shards: Vec<Option<Vec<u8>>> = block.iter().cloned().map(Some).collect();
-            lost.iter().for_each(|&index| shards[index] = None);
+            let mut shards = without(block, &lost);
             let mut required = vec![false; rs.total_shards()];
             required[wanted] = true;
             rs.reconstruct_some(&mut shards, &required).unwrap();
@@ -192,10 +179,10 @@ fn threads_do_not_change_a_byte() {
                 let name = format!("{data}x{parity} size {size} threads {threads} least {least}");
                 assert!(encoded_from(&rs, &block) == block, "{name}");
                 assert_eq!(rs.verify(&refs(&block)), Ok(true), "{name}");
-                let mut lost: Vec<Option<Vec<u8>>> = block.iter().cloned().map(Some).collect();
-                lost[..parity.min(data)].fill(None);
-                rs.reconstruct(&mut lost).unwrap();
-                assert!(lost.iter().flatten().eq(block.iter()), "{name}");
+                let lost: Vec<usize> = (0..parity.min(data)).collect();
+                let mut shards = without(&block, &lost);
+                rs.reconstruct(&mut shards).unwrap();
+                assert!(shards.iter().flatten().eq(block.iter()), "{name}");
             }
         }
     }
@@ -215,8 +202,7 @@ fn encoded_from(rs: &ReedSolomon, block: &[Vec<u8>]) -> Vec<Vec<u8>> {
 #[test]
 fn the_kernel_multiplies_buffers_of_the_caller() {
     let kernels = [Options::new(), Options::new().avx2(false).neon(false)];
-    let mut input = vec![0u8; 1000];
-    Rand { state: 1 }.fill(&mut input);
+    let input = Rand { state: 1 }.bytes(1000);
     for options in kernels {
         let kernel = options.kernel();
         for coef in [0, 1, 2, 0x8e, 0xff] {

@@ -12,7 +12,7 @@
 //! The skew table and the logarithm table use the order as the mark of the element 0, which no power of
 //! the generator reaches.
 
-use crate::machine_leo::Form;
+use crate::constant::Form;
 use std::fmt::Debug;
 
 /// The integer type that holds one element of a field, or one exponent.
@@ -35,6 +35,8 @@ pub(crate) trait Element:
     /// The polynomial that reduces a product, with its highest bit.
     const POLYNOMIAL: usize;
 
+    /// The most bytes of a shard that one pass of a codec works on.
+    const MAX_CHUNK: usize;
     /// The Cantor basis: entry `i` is the element that coordinate `i` stands for.
     const BASIS: &'static [Self];
 
@@ -48,20 +50,8 @@ pub(crate) trait Element:
     /// builds the answer with [`constants`](super::kernel::constants).
     fn constants(form: Form) -> &'static [u64];
 
-    // The operations below are the plain Rust form of the methods of `Kernels`. The exponent never stands
-    // for the element 0 or 1 in a multiply, and never for the element 0 in a butterfly.
-
-    /// `output = input * constant`.
-    fn multiply(output: &mut [u8], input: &[u8], exponent: Self);
-
-    /// `output ^= input * constant`.
+    /// `output ^= input * constant` in plain Rust. The exponent does not stand for the element 0.
     fn multiply_add(output: &mut [u8], input: &[u8], exponent: Self);
-
-    /// `y ^= x`, then `x ^= y * constant`.
-    fn inverse_butterfly(x: &mut [u8], y: &mut [u8], exponent: Self);
-
-    /// `x ^= y * constant`, then `y ^= x`.
-    fn forward_butterfly(x: &mut [u8], y: &mut [u8], exponent: Self);
 
     /// The element, or the exponent, as an index of a table.
     fn index(self) -> usize {

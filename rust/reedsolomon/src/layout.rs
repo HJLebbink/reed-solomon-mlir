@@ -18,6 +18,11 @@ const MIN_PADDED: usize = 16 * 1024;
 /// The distance between two shards that would share their cache sets: one page, plus one cache line.
 const SHARD_PAD: usize = PAGE_SIZE + CACHE_LINE;
 
+/// Whether `count` shards of `size` bytes, each right behind the one before it, share their cache sets.
+fn collide(count: usize, size: usize) -> bool {
+    count > 1 && size >= MIN_PADDED && size.is_multiple_of(PAGE_SIZE)
+}
+
 /// Where the shards of one block start in a buffer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Layout {
@@ -34,18 +39,6 @@ pub(crate) struct Layout {
 }
 
 impl Layout {
-    /// The layout that stores every shard right behind the one before it.
-    fn back_to_back(data: usize, parity: usize, per_shard: usize) -> Self {
-        Self {
-            data,
-            parity,
-            per_shard,
-            data_stride: per_shard,
-            parity_stride: per_shard,
-            head: 0,
-        }
-    }
-
     /// The layouts of a block in the order of preference. `misaligned` is the bytes from the end of the
     /// data shards to the next cache line. With `spaced`, the data shards may move too. The last layout
     /// is the one that stores every shard back to back.
@@ -56,10 +49,17 @@ impl Layout {
         spaced: bool,
         misaligned: usize,
     ) -> impl Iterator<Item = Self> {
-        let plain = Self::back_to_back(data, parity, per_shard);
-        let several = data + parity > 1 && per_shard >= MIN_PADDED;
-        let collide = several && per_shard % PAGE_SIZE == 0;
-        let split_lines = several && per_shard % CACHE_LINE != 0;
+        let plain = Self {
+            data,
+            parity,
+            per_shard,
+            data_stride: per_shard,
+            parity_stride: per_shard,
+            head: 0,
+        };
+        let collide = collide(data + parity, per_shard);
+        let split_lines =
+            data + parity > 1 && per_shard >= MIN_PADDED && !per_shard.is_multiple_of(CACHE_LINE);
         let padded = Self {
             parity_stride: per_shard + SHARD_PAD,
             head: SHARD_PAD,
@@ -131,33 +131,26 @@ impl Layout {
     /// behind the block. [`Layout::of`] checked that the layout fits in `buf`.
     pub(crate) fn cut<'a>(&self, buf: &'a mut [u8], block_len: usize) -> Vec<&'a mut [u8]> {
         let per_shard = self.per_shard;
+        buf[block_len..self.data * per_shard].fill(0);
         if self.data_stride > per_shard {
             // The highest shard moves first, so no shard is written over before its bytes have moved.
             for index in (1..self.data).rev() {
-                let from = (index * per_shard).min(block_len);
-                let to = ((index + 1) * per_shard).min(block_len);
-                buf.copy_within(from..to, index * self.data_stride);
+                let from = index * per_shard;
+                buf.copy_within(from..from + per_shard, index * self.data_stride);
             }
         }
-        let mut shards = Vec::with_capacity(self.data + self.parity);
-        let mut rest = buf;
-        for index in 0..self.data + self.parity {
-            let gap = match index {
-                0 => 0,
-                _ if index < self.data => self.data_stride - per_shard,
-                _ if index == self.data => self.head,
-                _ => self.parity_stride - per_shard,
-            };
-            let (shard, behind) = rest[gap..].split_at_mut(per_shard);
-            rest = behind;
-            // The block fills the head of its data shards, and everything else starts as zeros.
-            let filled = if index < self.data {
-                block_len.saturating_sub(index * per_shard).min(per_shard)
-            } else {
-                0
-            };
-            shard[filled..].fill(0);
-            shards.push(shard);
+        // `end` proved that the block fits, so the end of its data shards fits a `usize`.
+        let data_end = (self.data - 1) * self.data_stride + per_shard;
+        let (data, behind) = buf.split_at_mut(data_end);
+        let data = data.chunks_mut(self.data_stride);
+        let mut shards: Vec<&mut [u8]> = data.map(|chunk| &mut chunk[..per_shard]).collect();
+        if self.parity > 0 {
+            let parity = behind[self.head..].chunks_mut(self.parity_stride);
+            for chunk in parity.take(self.parity) {
+                let shard = &mut chunk[..per_shard];
+                shard.fill(0);
+                shards.push(shard);
+            }
         }
         shards
     }
@@ -186,14 +179,29 @@ impl AlignedShards {
     ///
     /// When the shards together pass the address space.
     pub fn new(count: usize, each: usize) -> Self {
-        let room = each.next_multiple_of(CACHE_LINE);
-        let collide = count > 1 && room >= MIN_PADDED && room % PAGE_SIZE == 0;
-        let stride = room + if collide { SHARD_PAD } else { 0 };
+        Self::over(Vec::new(), count, each)
+    }
+
+    /// Lays `count` shards of `each` bytes over the memory of this block. They hold what the block held. A block
+    /// that is too small gives way to a new one.
+    pub(crate) fn reused(self, count: usize, each: usize) -> Self {
+        Self::over(self.buf, count, each)
+    }
+
+    /// Lays the shards over `buf`, or over new memory where `buf` is too small.
+    fn over(mut buf: Vec<u8>, count: usize, each: usize) -> Self {
+        // A stride is never 0, so the shards of 0 bytes can be counted too.
+        let room = each.max(1).next_multiple_of(CACHE_LINE);
+        let stride = room + if collide(count, room) { SHARD_PAD } else { 0 };
         let len = stride
             .checked_mul(count)
             .and_then(|len| len.checked_add(CACHE_LINE - 1))
             .expect("the shards pass the address space");
-        let buf = vec![0u8; len];
+        if buf.len() < len {
+            // The old memory goes back before the new memory comes.
+            drop(std::mem::take(&mut buf));
+            buf = vec![0; len];
+        }
         let start = buf.as_ptr().align_offset(CACHE_LINE);
         Self {
             buf,
@@ -205,28 +213,30 @@ impl AlignedShards {
         }
     }
 
+    /// The bytes of memory that the shards and the gaps between them take.
+    pub(crate) fn bytes(&self) -> usize {
+        self.buf.len()
+    }
+
     /// The shards.
     pub fn shards(&self) -> Vec<&[u8]> {
-        (0..self.count)
-            .map(|index| &self.buf[self.start + index * self.stride..][..self.each])
-            .collect()
+        let chunks = self.buf[self.start..].chunks_exact(self.stride);
+        let shards = chunks.take(self.count).map(|chunk| &chunk[..self.each]);
+        shards.collect()
     }
 
     /// The shards, to write into.
     pub fn shards_mut(&mut self) -> Vec<&mut [u8]> {
-        let mut shards = Vec::with_capacity(self.count);
-        let mut rest = &mut self.buf[self.start..];
-        for index in 0..self.count {
-            let gap = if index == 0 {
-                0
-            } else {
-                self.stride - self.each
-            };
-            let (shard, behind) = std::mem::take(&mut rest)[gap..].split_at_mut(self.each);
-            rest = behind;
-            shards.push(shard);
-        }
-        shards
+        self.heads_mut(self.each).collect()
+    }
+
+    /// The first `bytes` bytes of every shard, to write into.
+    pub(crate) fn heads_mut(&mut self, bytes: usize) -> impl Iterator<Item = &mut [u8]> {
+        assert!(bytes <= self.each, "a shard is shorter than its head");
+        let chunks = self.buf[self.start..].chunks_exact_mut(self.stride);
+        chunks
+            .take(self.count)
+            .map(move |chunk| &mut chunk[..bytes])
     }
 }
 

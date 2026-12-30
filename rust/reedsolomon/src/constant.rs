@@ -6,10 +6,38 @@
 
 use std::array::from_fn;
 
+/// The form in which a kernel reads the multiply of one byte into one byte.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Form {
+    /// The matrix of the affine transform of GFNI.
+    #[allow(dead_code)] // arm64 has no GFNI.
+    Matrix,
+    /// The two nibble tables of a byte shuffle, each as long as a vector of this many bytes.
+    Nibbles(usize),
+}
+
+impl Form {
+    /// The 64-bit words of one such multiply.
+    pub(crate) const fn words(self) -> usize {
+        match self {
+            Form::Matrix => 1,
+            Form::Nibbles(vector) => 2 * vector / size_of::<u64>(),
+        }
+    }
+
+    /// Writes the multiply that `product` answers byte by byte into `words`.
+    pub(crate) fn fill(self, product: impl Fn(u8) -> u8, words: &mut [u64]) {
+        match self {
+            Form::Matrix => words[0] = gfni_word(product),
+            Form::Nibbles(_) => nibble_words(product, words),
+        }
+    }
+}
+
 /// The 8x8 bit matrix of a multiply, in the form the affine transform of a GFNI kernel reads. Counted from the
 /// high byte, byte `k` holds the input bits whose product reaches output bit `k`. The word of the multiply by 1
 /// is the identity 0x0102040810204080.
-pub(crate) fn gfni_word(product: impl Fn(u8) -> u8) -> u64 {
+fn gfni_word(product: impl Fn(u8) -> u8) -> u64 {
     let mut word = 0u64;
     for bit in 0..8 {
         let image = product(1 << bit);
@@ -25,7 +53,7 @@ pub(crate) fn gfni_word(product: impl Fn(u8) -> u8) -> u64 {
 /// Fills `words` with the two nibble tables of a multiply, of 16 bytes each. Copies of the table of the low nibble
 /// fill the first half, and copies of the table of the high nibble fill the second one. A shuffle looks a nibble
 /// up in the table of its own 16-byte part of a vector, so a half is as long as the vector that loads it.
-pub(crate) fn nibble_words(product: impl Fn(u8) -> u8, words: &mut [u64]) {
+fn nibble_words(product: impl Fn(u8) -> u8, words: &mut [u64]) {
     let table = |shift: usize| -> [u64; 2] {
         from_fn(|word| {
             u64::from_le_bytes(from_fn(|byte| product(((8 * word + byte) << shift) as u8)))

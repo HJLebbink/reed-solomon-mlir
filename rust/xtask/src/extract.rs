@@ -214,11 +214,7 @@ pub(crate) fn extract(asm: &str, name: &str) -> Result<String, String> {
 
 /// Returns the suffix of a reference to a label defined at line `def` from the line at `i`.
 fn dir(def: usize, i: usize) -> &'static str {
-    if is_backward(def, i) {
-        "b"
-    } else {
-        "f"
-    }
+    if is_backward(def, i) { "b" } else { "f" }
 }
 
 /// Whether a branch of the line `i` returns to the label its line `def`: the label stands on a line the

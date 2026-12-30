@@ -72,34 +72,30 @@ normal run of a writer skips and writes nothing.
 
 ## The tests of the Rust crate
 
-`cargo test` in `rust/` runs the unit tests of `xtask` and nine test files of
+`cargo test` in `rust/` runs the unit tests of `xtask` and eight test files of
 `rust/reedsolomon/tests/`.
 
-| File             | Checks                                                                                                                        |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `vectors.rs`     | the encode and the rebuild of every case of `testdata/vectors.bin`, byte for byte up to 512 bytes and by SHA-256 digest above |
-| `properties.rs`  | the round trips of the 12 shapes of its list, the errors, the layout `split` gives, and the kernel `new` picks                |
-| `kernels.rs`     | every row and every kernel pair of both NEON dispatch tables against the portable kernel                                      |
-| `kernels_x86.rs` | every row, kernel pair and masked tail of the four amd64 tables against the portable kernel                                   |
-| `options.rs`     | every option and every partial call against `go/testdata/rs_options.bin`, which holds the answers of upstream                 |
-| `partial.rs`     | `encode_idx`, `decode_idx`, `update` and calls on several threads against one call over the whole block                       |
-| `stream.rs`      | the stream codec against the codec in memory, and its answers to readers and writers that fail                                |
-| `leopard.rs`     | which codec a shape gets, and every call of a block on the Leopard codecs                                                     |
-| `cpu.rs`         | the table that the crate picks on a CPU of amd64 against the gate of the package                                              |
+| File            | Checks                                                                                                                        |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `vectors.rs`    | the encode and the rebuild of every case of `testdata/vectors.bin`, byte for byte up to 512 bytes and by SHA-256 digest above |
+| `properties.rs` | the round trips of the 12 shapes of its list, the errors, the layout `split` gives, and the kernel `new` picks                |
+| `kernels.rs`    | every row, kernel pair and masked tail of the dispatch tables that the CPU runs against the portable kernel                   |
+| `options.rs`    | every option and every partial call against `go/testdata/rs_options.bin`, which holds the answers of upstream                 |
+| `partial.rs`    | `encode_idx`, `decode_idx`, `update` and calls on several threads against one call over the whole block                       |
+| `stream.rs`     | the stream codec against the codec in memory, and its answers to readers and writers that fail                                |
+| `leopard.rs`    | which codec a shape gets, and every call of a block on the Leopard codecs                                                     |
+| `cpu.rs`        | the table that the crate picks on a CPU of amd64 against the gate of the package                                              |
 
 The unit tests of the Leopard codecs stand beside the code. They replay the records of upstream in
 `go/testdata/`. The dev profile takes every record of a block up to 32 KiB and one in 16 of the larger
 ones. `cargo test --release` takes them all.
 
-`kernels.rs` runs on arm64 only, because the machine code it calls exists on no other target. It
-logs the rows and the pairs it checked per table, and how many of those codings reached a kernel of
-the table.
-
-`kernels_x86.rs` runs on x86-64 only, for the same reason. The file logs the same counts per table,
-and the log names the build that coded every call, one of these four:
+`kernels.rs` runs on arm64 Linux, and on x86-64 Linux and Windows, because the machine code it calls
+exists on no other target. It logs the rows and the pairs it checked per table, and how many calls each of
+these builds coded:
 
 - the block loop of the kernel alone;
-- the block loop and the masked kernel of the row;
+- the block loop and the masked kernel of the row, which only the AVX-512 tables have;
 - the masked kernel alone;
 - the portable kernel alone.
 

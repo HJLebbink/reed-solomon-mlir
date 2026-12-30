@@ -1,5 +1,6 @@
 //! The choices a caller makes for a codec, which the options of `New` are in the Go package.
 
+use crate::machine::MachineKernel;
 use crate::{Kernel, MatrixKind};
 
 /// Which codec codes the blocks of a shape.
@@ -129,7 +130,7 @@ impl Options {
     /// of 0. The default is one thread, the thread of the caller.
     ///
     /// A call starts its threads and joins them before it returns. That costs more than the coding of a
-    /// small block, so each thread gets at least 1 MiB of the block. [`Options::min_split_size`] names
+    /// small block, so each thread gets at least 4 MiB of the block. [`Options::min_split_size`] names
     /// another minimum. A caller that codes many blocks at once is faster with one thread per block.
     ///
     /// The Leopard codecs run on the thread of the caller.
@@ -154,7 +155,6 @@ impl Options {
     /// Makes a [`StreamEncoder`] read and write `bytes` bytes of every shard at a time. A count of 0
     /// asks for the default of 4 MiB.
     ///
-    ///
     /// [`StreamEncoder`]: crate::StreamEncoder
     pub fn stream_block_size(mut self, bytes: usize) -> Self {
         self.stream_block_size = bytes;
@@ -163,7 +163,6 @@ impl Options {
 
     /// Makes a [`StreamEncoder`] read the shards of a round with one thread each.
     ///
-    ///
     /// [`StreamEncoder`]: crate::StreamEncoder
     pub fn concurrent_stream_reads(mut self, enabled: bool) -> Self {
         self.concurrent_reads = enabled;
@@ -171,7 +170,6 @@ impl Options {
     }
 
     /// Makes a [`StreamEncoder`] write the shards of a round with one thread each.
-    ///
     ///
     /// [`StreamEncoder`]: crate::StreamEncoder
     pub fn concurrent_stream_writes(mut self, enabled: bool) -> Self {
@@ -226,7 +224,7 @@ impl Options {
     /// assert_eq!(product[0], gf256::multiply(7, b'b'));
     /// ```
     pub fn kernel(&self) -> Box<dyn Kernel> {
-        crate::kernel::best(self.isa_off)
+        Box::new(MachineKernel::allowed(self.isa_off))
     }
 
     fn isa(mut self, set: IsaSet, enabled: bool) -> Self {

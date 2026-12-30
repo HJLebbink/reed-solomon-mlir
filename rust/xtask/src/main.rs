@@ -42,8 +42,8 @@ use bench::BenchCmd;
 use cli::{Color, Out};
 use lower::{LowerCmd, Paths};
 use search::{
-    SearchCleanCmd, SearchGenCmd, DEFAULT_SEARCH_SHAPES, SEARCH_DEFAULT_KEEP,
-    SEARCH_DEFAULT_KEEP_TEXT,
+    DEFAULT_SEARCH_SHAPES, SEARCH_DEFAULT_KEEP, SEARCH_DEFAULT_KEEP_TEXT, SearchCleanCmd,
+    SearchGenCmd,
 };
 use searchnet::SearchNetCmd;
 use test::TestCmd;

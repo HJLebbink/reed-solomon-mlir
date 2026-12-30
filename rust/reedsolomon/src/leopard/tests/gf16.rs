@@ -1,9 +1,9 @@
 //! The replay of the records of the Go codec of GF(2^16).
 
+use super::common::fnv1a;
+use super::common::records::Sample;
 use super::*;
-use crate::leopard::records::{
-    self, fnv1a, go_message, without, Codec, Cursor, Expected, Rand, Sample, Shards,
-};
+use crate::leopard::gf16;
 use sha2::{Digest as _, Sha256};
 use std::collections::HashMap;
 
@@ -45,12 +45,10 @@ impl Fill {
         label[5..9].copy_from_slice(&(self.size as u32).to_le_bytes());
         label[9..13].copy_from_slice(&(self.case as u32).to_le_bytes());
         label[13..15].copy_from_slice(&(shard as u16).to_le_bytes());
-        let mut bytes = vec![0; length];
-        Rand {
+        let mut rand = Rand {
             state: fnv1a(&label),
-        }
-        .fill(&mut bytes);
-        bytes
+        };
+        rand.bytes(length)
     }
 }
 
@@ -72,7 +70,7 @@ fn check_multiply_table(digest: &[u8]) {
     let mut hash = Sha256::new();
     let mut bytes = Vec::new();
     for exponent in 0..=u16::MAX {
-        let row = kernel::Row::of(exponent);
+        let row = gf16::Row::of(exponent);
         bytes.clear();
         for entry in row.low.iter().chain(&row.high) {
             bytes.extend_from_slice(&entry.to_le_bytes());
@@ -108,16 +106,16 @@ type Coordinates = ((usize, usize), Fill);
 /// The codecs and the last block of a replay.
 #[derive(Default)]
 struct Replay {
-    codecs: HashMap<(usize, usize), Leopard16>,
+    codecs: HashMap<(usize, usize), ReedSolomon>,
     last: Option<(Coordinates, Vec<Vec<u8>>)>,
     sample: Sample,
 }
 
 impl Replay {
-    fn codec(&mut self, shape: (usize, usize)) -> &Leopard16 {
+    fn codec(&mut self, shape: (usize, usize)) -> &ReedSolomon {
         self.codecs
             .entry(shape)
-            .or_insert_with(|| Leopard16::of(shape.0, shape.1))
+            .or_insert_with(|| codec(CodecKind::Leopard16, shape.0, shape.1))
     }
 
     /// The block whose data shards a generator draws.
@@ -130,15 +128,14 @@ impl Replay {
             let shards = (0..shape.0)
                 .map(|i| fill.shard(shape, i, fill.size))
                 .collect();
-            let block = self.codec(shape).block(shards, shape.1);
+            let block = block_of(self.codec(shape), shards);
             self.last = Some(((shape, fill), block));
         }
         &self.last.as_ref().unwrap().1
     }
 
-    /// Replays one call record, and answers whether the record reaches the codec itself. The records of
-    /// `Verify`, `Split` and `Join`, and those of a list that the caller refuses, belong to the callers of
-    /// this module.
+    /// Replays one call record, and answers whether it is one of an encode, of a rebuild or of a new codec that a
+    /// Leopard codec answers itself.
     fn call(&mut self, cursor: &mut Cursor, method: u8) -> bool {
         let shape = (cursor.count(), cursor.count());
         cursor.u32(); // The shard size, which the lengths below repeat.
@@ -169,7 +166,7 @@ impl Replay {
                 false
             }
             NEW => {
-                let answer = Leopard16::new(data, parity, &Options::new());
+                let answer = Leopard::<u16>::new(data, parity, &Options::new());
                 assert_eq!(go_message(&answer), error, "{data}x{parity}");
                 if is_answered {
                     let counts = (cursor.u32(), cursor.u32(), cursor.u32());
@@ -203,8 +200,7 @@ impl Replay {
                     let draw = |(i, &length)| (length > 0).then(|| fill.shard(shape, i, length));
                     lengths.iter().enumerate().map(draw).collect()
                 };
-                let size = lengths.iter().copied().max().unwrap_or(0);
-                let answer = self.codec(shape).reconstruct(&mut shards, size, data_only);
+                let answer = rebuild(self.codec(shape), &mut shards, data_only);
                 assert_eq!(go_message(&answer), error, "{data}x{parity} case {case}");
                 if !is_answered {
                     return true;
@@ -312,11 +308,11 @@ fn records_match() {
 #[test]
 #[should_panic(expected = "the slices differ in length")]
 fn slices_of_two_lengths_are_refused() {
-    multiply_slice_add(3, &[0; 128], &mut [0; 64]);
+    gf65536::multiply_slice_add(3, &[0; 128], &mut [0; 64]);
 }
 
 #[test]
 #[should_panic(expected = "whole count of 64 bytes")]
 fn slices_below_a_unit_are_refused() {
-    multiply_slice_add(3, &[0; 63], &mut [0; 63]);
+    gf65536::multiply_slice_add(3, &[0; 63], &mut [0; 63]);
 }

@@ -15,8 +15,8 @@ When a caller passes both Leopard options, the one it passes last decides. A sha
 Without it, a codec reuses the buffers of its finished calls.
 
 `xtask lower` writes the generated kernels of both fields into `go/`, and the same machine code into
-the Rust crate. In the crate, `rust/reedsolomon/src/machine_leo.rs` holds the calls of the kernels, and
-`x86.rs` and `neon.rs` list the sets. `Options::codec` picks a Leopard codec there, by the same rules.
+the Rust crate. In the crate, `rust/reedsolomon/src/leopard.rs` holds the codec for both fields,
+`machine_leo.rs` holds the calls of the kernels, and `x86.rs` and `neon.rs` list the kernels of each target. `Options::codec` picks a Leopard codec there, by the same rules.
 The rest of this document describes the Go package.
 
 A file that installs a set of those kernels into a codec is what decides whether the codec reaches

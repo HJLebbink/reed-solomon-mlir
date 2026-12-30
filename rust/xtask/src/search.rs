@@ -37,20 +37,20 @@ use std::sync::OnceLock;
 use regex::Regex;
 
 use crate::bench::{
-    bench_stats, parse_bench_output, plural, print_rows, stat_cells, BenchRun, BenchStat,
+    BenchRun, BenchStat, bench_stats, parse_bench_output, plural, print_rows, stat_cells,
 };
-use crate::cbit::{cbit_kernel, cbit_kernel_names, cbit_search_net, CbitNet, CBIT_FAMILIES};
+use crate::cbit::{CBIT_FAMILIES, CbitNet, cbit_kernel, cbit_kernel_names, cbit_search_net};
 use crate::cli::Out;
 use crate::extract::{is_backward, label_definition, listing_function, trim_left, trim_right};
 use crate::kernels::{
-    knob_h, ranked_knobs, table_kernels, Hoist, Kernel, Knob, Target, CORTEX_A725, KERNEL_TARGETS,
-    ZNVER4,
+    CORTEX_A725, Hoist, KERNEL_TARGETS, Kernel, Knob, Target, ZNVER4, knob_h, ranked_knobs,
+    table_kernels,
 };
 use crate::lower::{
-    default_root, file_head, par_each, Lowering, Paths, ASM_HEAD, BUILD_LINE, GO_HEAD,
+    ASM_HEAD, BUILD_LINE, GO_HEAD, Lowering, Paths, default_root, file_head, par_each,
 };
 use crate::netfile::parse_shape_name;
-use crate::tools::{split_lines, Llvm};
+use crate::tools::{Llvm, split_lines};
 use crate::work::WorkDir;
 
 /// The build tag of every generated search file: a normal build of the package never sees them.
@@ -1143,8 +1143,8 @@ fn lower_and_model_one(
     let k =
         v.k.as_ref()
             .expect("an enumerated variant names its kernel");
-    let gen = d.gen(k)?;
-    let (loop_text, insns) = block_loop(&gen.listing, &k.name)?;
+    let made = d.generate(k)?;
+    let (loop_text, insns) = block_loop(&made.listing, &k.name)?;
     if v.cbit && spills_to_stack(&loop_text, k.target.intel) {
         return Err(format!(
             "the block loop reaches the stack of the call, so the {} data vectors of the setting do \
@@ -1154,8 +1154,8 @@ fn lower_and_model_one(
     }
     let cycles = mca_cycles(llvm, k.target, &loop_text, mca_cpu, SEARCH_ITERATIONS)?;
     Ok(Modeled {
-        s: gen.s,
-        decl: gen.decl,
+        s: made.s,
+        decl: made.decl,
         insns,
         cycles: cycles * MEASURE_BYTES / k.bytes() as f64,
     })
@@ -1619,7 +1619,7 @@ impl SearchCleanCmd {
 mod tests {
     use super::*;
     use crate::cbit::cheapest_beta;
-    use crate::kernels::{knob, search_knobs, Knob, GFNI512, NEON, NEON_NOSHA3};
+    use crate::kernels::{GFNI512, Knob, NEON, NEON_NOSHA3, knob, search_knobs};
 
     /// The two shapes gen searches when `--shapes` names none: the 8 drive layout and the 16 drive
     /// layout of a store.

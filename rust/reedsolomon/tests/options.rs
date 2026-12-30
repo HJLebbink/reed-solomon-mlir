@@ -6,9 +6,9 @@
 
 mod common;
 
-use common::Rand;
+use common::records::{self, Cursor, Expected};
+use common::{Rand, refs, views, without};
 use reedsolomon::{Error, MatrixKind, Options, ReedSolomon};
-use sha2::{Digest as _, Sha256};
 
 /// The methods a record names.
 const NEW: u8 = 1;
@@ -58,44 +58,21 @@ enum Want<'a> {
     Empty,
     /// The record pins only the length of the shard.
     Length(usize),
-    Bytes(&'a [u8]),
-    Digest(&'a [u8]),
+    Pinned(Expected<'a>),
 }
 
-/// Reads the fields of the record file from its head.
-struct Reader<'a>(&'a [u8]);
-
-impl<'a> Reader<'a> {
-    fn take(&mut self, count: usize) -> &'a [u8] {
-        let (head, rest) = self.0.split_at(count);
-        self.0 = rest;
-        head
+/// Reads one shard of a record, whose bytes the record pins where the call succeeded.
+fn read_shard<'a>(cursor: &mut Cursor<'a>, is_pinned: bool) -> Want<'a> {
+    if cursor.u8() == 0 {
+        return Want::Empty;
     }
-
-    fn u8(&mut self) -> u8 {
-        self.take(1)[0]
-    }
-
-    fn u16(&mut self) -> usize {
-        usize::from(u16::from_le_bytes(self.take(2).try_into().unwrap()))
-    }
-
-    fn i32(&mut self) -> i32 {
-        i32::from_le_bytes(self.take(4).try_into().unwrap())
-    }
-
-    fn shard(&mut self, pinned: bool) -> Want<'a> {
-        if self.u8() == 0 {
-            return Want::Empty;
-        }
-        let flags = self.u8();
-        let len = self.i32() as usize;
-        match flags {
-            1 => Want::Bytes(self.take(len)),
-            _ if len == 0 => Want::Empty,
-            _ if pinned => Want::Digest(self.take(32)),
-            _ => Want::Length(len),
-        }
+    let is_whole = cursor.u8() == 1;
+    let length = cursor.u32();
+    match is_whole {
+        true => Want::Pinned(Expected::Bytes(cursor.take(length))),
+        false if length == 0 => Want::Empty,
+        false if is_pinned => Want::Pinned(Expected::Digest(cursor.take(32))),
+        false => Want::Length(length),
     }
 }
 
@@ -106,9 +83,7 @@ fn seed(parts: &[u64]) -> u64 {
 }
 
 fn drawn(seed: u64, len: usize) -> Vec<u8> {
-    let mut bytes = vec![0u8; len];
-    Rand { state: seed }.fill(&mut bytes);
-    bytes
+    Rand { state: seed }.bytes(len)
 }
 
 /// The rows of a hand-written matrix. `kind` 0 holds rows of ones, 3 one row too few and 4 rows that are
@@ -208,14 +183,12 @@ impl Case {
             _ => 0,
         };
         let [set, method, data, parity, size, defect] = self.parts();
-        let mut state = seed(&[set, method, data, parity, defect, size, 3]);
+        let mut rand = Rand {
+            state: seed(&[set, method, data, parity, defect, size, 3]),
+        };
         let mut lost = Vec::new();
         while lost.len() < count {
-            let mut word = [0u8; 8];
-            let mut rand = Rand { state };
-            rand.fill(&mut word);
-            state = rand.state;
-            let candidate = (u64::from_le_bytes(word) % total as u64) as usize;
+            let candidate = (rand.next_u64() % total as u64) as usize;
             if !lost.contains(&candidate) {
                 lost.push(candidate);
             }
@@ -252,8 +225,7 @@ impl Case {
                 if self.defect == FLIPPED && self.parity > 0 {
                     list[self.data][0] ^= 0x20;
                 }
-                let shards: Vec<&[u8]> = list.iter().map(Vec::as_slice).collect();
-                (codec.verify(&shards), list)
+                (codec.verify(&refs(&list)), list)
             }
             ENCODE_IDX => {
                 let len = if self.defect == NO_PARITY { 0 } else { size };
@@ -272,8 +244,7 @@ impl Case {
                 let mut new_data: Vec<&[u8]> = vec![&[]; self.data];
                 new_data[changed] = &new;
                 let (old, parity) = list.split_at_mut(self.data);
-                let old: Vec<&[u8]> = old.iter().map(Vec::as_slice).collect();
-                let answer = codec.update(&old, &new_data, &mut views(parity));
+                let answer = codec.update(&refs(old), &new_data, &mut views(parity));
                 if answer.is_ok() && self.parity > 0 {
                     // The Go call leaves the difference of the two versions in the old shard.
                     let old = &mut list[changed];
@@ -284,11 +255,7 @@ impl Case {
                 (answer.map(|()| false), list)
             }
             RECONSTRUCT | RECONSTRUCT_DATA | RECONSTRUCT_SOME => {
-                let mut list: Vec<Option<Vec<u8>>> =
-                    self.block(&codec).into_iter().map(Some).collect();
-                for index in self.lost() {
-                    list[index] = None;
-                }
+                let mut list = without(&self.block(&codec), &self.lost());
                 let answer = match self.method {
                     RECONSTRUCT => codec.reconstruct(&mut list),
                     RECONSTRUCT_DATA => codec.reconstruct_data(&mut list),
@@ -309,10 +276,6 @@ impl Case {
     }
 }
 
-fn views(shards: &mut [Vec<u8>]) -> Vec<&mut [u8]> {
-    shards.iter_mut().map(Vec::as_mut_slice).collect()
-}
-
 /// The number that a record holds for an error.
 fn code(error: Error) -> u8 {
     match error {
@@ -331,20 +294,13 @@ fn code(error: Error) -> u8 {
 /// rebuilt shards.
 #[test]
 fn every_option_answers_like_the_go_package() {
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../go/testdata/rs_options.bin"
-    );
-    let Ok(file) = std::fs::read(path) else {
-        println!(
-            "{path} is not beside this copy of the crate, so the replay has nothing to compare"
-        );
+    let Some(file) = records::read("rs_options.bin") else {
         return;
     };
-    let mut reader = Reader(&file);
+    let mut reader = Cursor(&file);
     assert_eq!(reader.take(8), b"RSOPT001");
     let mut records = 0;
-    while !reader.0.is_empty() {
+    while !reader.is_done() {
         let case = Case {
             method: reader.u8(),
             set: reader.u8(),
@@ -356,7 +312,9 @@ fn every_option_answers_like_the_go_package() {
         let want_error = reader.u8();
         let want_ok = reader.u8() != 0;
         let count = reader.u16();
-        let want: Vec<Want> = (0..count).map(|_| reader.shard(want_error == 0)).collect();
+        let want: Vec<Want> = (0..count)
+            .map(|_| read_shard(&mut reader, want_error == 0))
+            .collect();
 
         let (answer, shards) = case.run();
         // Two errors name a custom matrix that is too small, one per direction.
@@ -369,8 +327,7 @@ fn every_option_answers_like_the_go_package() {
             let equal = match want {
                 Want::Empty => shard.is_empty(),
                 Want::Length(len) => shard.len() == *len,
-                Want::Bytes(bytes) => shard == bytes,
-                Want::Digest(digest) => Sha256::digest(shard).as_slice() == *digest,
+                Want::Pinned(expected) => expected.matches(shard),
             };
             assert!(equal, "{case:?}: shard {index} is not {want:?}");
         }

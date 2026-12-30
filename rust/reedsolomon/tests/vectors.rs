@@ -11,7 +11,7 @@ mod common;
 
 use std::fmt::Write as _;
 
-use common::{fnv1a, Rand};
+use common::{Rand, fnv1a};
 use reedsolomon::ReedSolomon;
 use reedsolomon::TableKernel;
 use reedsolomon::{MatrixKind, Options};
@@ -234,7 +234,7 @@ fn parse(data: &[u8]) -> Result<Vectors, String> {
                 return Err(format!(
                     "offset {}: unknown record tag {other}",
                     cur.pos - 1
-                ))
+                ));
             }
         }
     }

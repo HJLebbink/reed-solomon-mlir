@@ -3,8 +3,8 @@
 //! A call moves the shards of a block through memory in rounds of one buffer per shard. The buffers of a
 //! round hold [`Options::stream_block_size`] bytes each, so the shards themselves can be of any length.
 
-use crate::layout::AlignedShards;
-use crate::{Error, Options, ReedSolomon, Shard, MAX_SHARDS};
+use crate::pool::Pool;
+use crate::{Error, MAX_SHARDS, Options, ReedSolomon, Shard};
 use std::io::{self, Read, Write};
 
 /// The bytes of every shard in one round where the options name no other count.
@@ -63,6 +63,9 @@ impl From<Error> for StreamError {
 /// Use it when the shards of a block do not fit in memory together. [`ReedSolomon`] is faster where they
 /// do. The Leopard codecs have no stream form.
 ///
+/// An encoder keeps the buffers of one round between its calls, which is [`Options::stream_block_size`] bytes per
+/// shard.
+///
 /// ```
 /// use reedsolomon::{Options, StreamEncoder};
 ///
@@ -83,6 +86,8 @@ pub struct StreamEncoder {
     block_size: usize,
     concurrent_reads: bool,
     concurrent_writes: bool,
+    /// The buffers of one round, which a finished call keeps for the next one.
+    buffers: Pool,
 }
 
 impl StreamEncoder {
@@ -101,14 +106,18 @@ impl StreamEncoder {
         if codec.matrix_row(0).is_none() {
             return Err(Error::NotSupported);
         }
+        let block_size = match options.stream_block_size {
+            0 => DEFAULT_BLOCK_SIZE,
+            bytes => bytes,
+        };
+        // The bound has room for the shards of one round and the gaps between them, and not for a second round.
+        let round = codec.total_shards().saturating_mul(block_size);
         Ok(Self {
             codec,
-            block_size: match options.stream_block_size {
-                0 => DEFAULT_BLOCK_SIZE,
-                bytes => bytes,
-            },
+            block_size,
             concurrent_reads: options.concurrent_reads,
             concurrent_writes: options.concurrent_writes,
+            buffers: Pool::new(round.saturating_mul(2)),
         })
     }
 
@@ -133,12 +142,9 @@ impl StreamEncoder {
         }
         let mut sources: Vec<Source> = data.iter_mut().map(|r| Some(r as _)).collect();
         let mut sinks: Vec<Sink> = parity.iter_mut().map(|w| Some(w as _)).collect();
-        self.rounds(&mut sources, |shards, size| {
-            let (data, parity) = shards.split_at_mut(data_shards);
-            let data: Vec<&[u8]> = data.iter().map(|shard| &shard[..size]).collect();
-            let mut parity: Vec<&mut [u8]> = parity.iter_mut().map(|s| &mut s[..size]).collect();
-            self.codec.encode_parity(&data, &mut parity);
-            self.write(&mut sinks, &parity)?;
+        self.rounds(&mut sources, |shards| {
+            self.codec.encode(shards)?;
+            self.write(&mut sinks, &shards[data_shards..])?;
             Ok(true)
         })?;
         Ok(())
@@ -156,8 +162,8 @@ impl StreamEncoder {
             return Err(Error::TooFewShards.into());
         }
         let mut sources: Vec<Source> = shards.iter_mut().map(|r| Some(r as _)).collect();
-        self.rounds(&mut sources, |shards, size| {
-            let shards: Vec<&[u8]> = shards.iter().map(|shard| &shard[..size]).collect();
+        self.rounds(&mut sources, |shards| {
+            let shards: Vec<&[u8]> = shards.iter().map(|shard| &**shard).collect();
             Ok(self.codec.verify(&shards)?)
         })
     }
@@ -196,21 +202,19 @@ impl StreamEncoder {
         for writer in fill.iter_mut() {
             sinks.push(writer.as_mut().map(|writer| writer as _));
         }
-        self.rounds(&mut sources, |shards, size| {
+        self.rounds(&mut sources, |shards| {
             let mut list: Vec<Shard> = Vec::with_capacity(total);
             for (index, shard) in shards.iter_mut().enumerate() {
                 list.push(if is_present[index] {
-                    Shard::Present(&shard[..size])
+                    Shard::Present(shard)
                 } else if is_wanted[index] {
-                    Shard::Wanted(&mut shard[..size])
+                    Shard::Wanted(shard)
                 } else {
                     Shard::Lost
                 });
             }
             self.codec.rebuild(&mut list)?;
-            let shards: Vec<&mut [u8]> =
-                shards.iter_mut().map(|shard| &mut shard[..size]).collect();
-            self.write(&mut sinks, &shards)?;
+            self.write(&mut sinks, shards)?;
             Ok(true)
         })?;
         Ok(())
@@ -276,10 +280,8 @@ impl StreamEncoder {
         for (shard, reader) in shards[..data_shards].iter_mut().enumerate() {
             while left > 0 {
                 let part = &mut buf[..self.copy_size(left)];
-                let (count, end) = read_full(reader, part);
-                if let Some(source) = end {
-                    return Err(StreamError::Read { shard, source });
-                }
+                let count = read_full(reader, part)
+                    .map_err(|source| StreamError::Read { shard, source })?;
                 dst.write_all(&part[..count]).map_err(StreamError::Object)?;
                 left -= count as u64;
                 if count < part.len() {
@@ -299,30 +301,27 @@ impl StreamEncoder {
     }
 
     /// Fills the buffers of one round after the other from `sources` and hands each round to `code`, with
-    /// one buffer per shard of the shape and the count of bytes the readers gave. The sources stand for
-    /// the first shards of the shape. The call ends with the readers, or when `code` answers `false`, and
-    /// returns the last answer of `code`.
+    /// one shard of the bytes that the readers gave per shard of the shape. The sources stand for the first
+    /// shards of the shape. The call ends with the readers, or when `code` answers `false`, and returns the
+    /// last answer of `code`.
     fn rounds(
         &self,
         sources: &mut [Source],
-        mut code: impl FnMut(&mut [&mut [u8]], usize) -> Result<bool, StreamError>,
+        mut code: impl FnMut(&mut [&mut [u8]]) -> Result<bool, StreamError>,
     ) -> Result<bool, StreamError> {
-        let mut buffers = AlignedShards::new(self.codec.total_shards(), self.block_size);
-        let mut shards = buffers.shards_mut();
-        let mut coded = false;
-        loop {
-            let size = self.read(sources, &mut shards)?;
+        let total = self.codec.total_shards();
+        let mut buffers = self.buffers.take(total, self.block_size);
+        let mut answer = None;
+        while answer != Some(false) {
+            let size = self.read(sources, &mut buffers.shards_mut())?;
             if size == 0 {
-                return match coded {
-                    true => Ok(true),
-                    false => Err(Error::NoShardData.into()),
-                };
+                break;
             }
-            if !code(&mut shards, size)? {
-                return Ok(false);
-            }
-            coded = true;
+            let mut shards: Vec<&mut [u8]> = buffers.heads_mut(size).collect();
+            answer = Some(code(&mut shards)?);
         }
+        self.buffers.put(buffers);
+        answer.ok_or(Error::NoShardData.into())
     }
 
     /// Fills one buffer per source and returns the count of bytes that every source gave, which is 0 at
@@ -334,17 +333,15 @@ impl StreamEncoder {
         let pairs = sources.iter_mut().zip(shards).enumerate();
         let pairs = pairs.filter_map(|(shard, (source, buf))| Some((shard, source.as_mut()?, buf)));
         let mut size = None;
-        let mut check = |shard: usize, (count, end): (usize, Option<io::Error>)| {
-            if let Some(source) = end {
-                return Err(StreamError::Read { shard, source });
-            }
+        let mut check = |shard: usize, answer: io::Result<usize>| -> Result<(), StreamError> {
+            let count = answer.map_err(|source| StreamError::Read { shard, source })?;
             if *size.get_or_insert(count) != count {
                 return Err(Error::ShardSizeMismatch.into());
             }
             Ok(())
         };
         if self.concurrent_reads {
-            let answers: Vec<(usize, (usize, Option<io::Error>))> = std::thread::scope(|scope| {
+            let answers: Vec<(usize, io::Result<usize>)> = std::thread::scope(|scope| {
                 let threads: Vec<_> = pairs
                     .map(|(shard, source, buf)| {
                         (shard, scope.spawn(move || read_full(source, buf)))
@@ -357,7 +354,7 @@ impl StreamEncoder {
             });
             // A reader that failed is the answer of the round, before a count that does not match.
             let (failed, ended): (Vec<_>, Vec<_>) =
-                answers.into_iter().partition(|(_, (_, end))| end.is_some());
+                answers.into_iter().partition(|(_, answer)| answer.is_err());
             for (shard, answer) in failed.into_iter().chain(ended) {
                 check(shard, answer)?;
             }
@@ -402,17 +399,16 @@ fn joined<T>(thread: std::thread::ScopedJoinHandle<'_, T>) -> T {
         .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
 }
 
-/// Reads until `buf` is full or the reader ends or fails. It returns the count of bytes and the error of
-/// a reader that failed.
-fn read_full(reader: &mut (impl Read + ?Sized), buf: &mut [u8]) -> (usize, Option<io::Error>) {
+/// Reads until `buf` is full or the reader ends, and returns the count of bytes.
+fn read_full(reader: &mut (impl Read + ?Sized), buf: &mut [u8]) -> io::Result<usize> {
     let mut count = 0;
     while count < buf.len() {
         match reader.read(&mut buf[count..]) {
             Ok(0) => break,
             Ok(read) => count += read,
             Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-            Err(error) => return (count, Some(error)),
+            Err(error) => return Err(error),
         }
     }
-    (count, None)
+    Ok(count)
 }

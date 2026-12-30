@@ -2,19 +2,8 @@
 
 //! The generated kernels of the `gf256Avx512BWRows` dispatch table of amd64.
 //!
-//! Each kernel here is the machine code that `xtask lower` took out of LLVM for the `avx512bw`
-//! target, the same bytes the Go assembly of the package got. The rows come from
-//! the files of rows/.
-//! The file holds no grid pairs. A grouped coding of its CPU runs the pairs of the avx2 table,
-//! as the dispatch of the package does.
-//!
-//! The arguments come in the registers of the System V convention. The coefficient
-//! argument is in RDI, the input slice headers in RSI and the output slice headers in RDX.
-//! The start offset is in RCX and the byte count is in R8. The block loop codes the whole
-//! iterations of that count, and the kernel calls nothing. The kernel lowers the stack
-//! pointer before any store. The caller therefore needs no frame of its own. No kernel
-//! reaches deeper than the guard page of a Windows stack. `xtask lower` checks the depth of
-//! every kernel against that guard page.
+//! Each kernel here is the machine code that `xtask lower` took out of LLVM, the same bytes the
+//! Go assembly of the package got. docs/lowering.md says how a caller enters a kernel.
 
 use crate::machine::{Row, SliceHeader};
 
@@ -128,7 +117,7 @@ core::arch::global_asm!(
 );
 
 #[rustfmt::skip]
-extern "sysv64" {
+unsafe extern "sysv64" {
     fn mulAvx512BW_12x4_cbit_u2(matrix: *const u8, inputs: *const SliceHeader, outputs: *mut SliceHeader, start: usize, bytes: usize);
     fn mulAvx512BW_12x4_cbit_tail(matrix: *const u8, inputs: *const SliceHeader, outputs: *mut SliceHeader, start: usize, bytes: usize);
     fn mulAvx512BW_8x1_mlir_u2l_spr(matrix: *const u8, inputs: *const SliceHeader, outputs: *mut SliceHeader, start: usize, bytes: usize);

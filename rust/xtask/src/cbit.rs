@@ -39,7 +39,7 @@ use std::rc::Rc;
 use crate::bench::plural;
 use crate::gf::{cbit_coords, gf_affine, gf_encode_matrix};
 use crate::kernels::{Kernel, Model, Target};
-use crate::rows::{rows_of, Setting};
+use crate::rows::{Setting, rows_of};
 
 /// The value of a row that holds no input at all, the constant zero. The signals at or above it number
 /// the inputs of the shape and then the operations of the network.
@@ -523,8 +523,7 @@ pub(crate) static CBIT_FAMILIES: &[&CbitFamily] = &[
         mul2: "@mul2",
         mul_arg: "",
         phrase: "with an add, a mask of the sign bits and a masked XOR",
-        step:
-            "a vpaddb of the vector with itself, a vpmovb2m of its sign bits into a mask register \
+        step: "a vpaddb of the vector with itself, a vpmovb2m of its sign bits into a mask register \
                and a masked XOR with the reduction",
         mul_noun: "multiplies by 2",
         table_noun: "pairs of vpshufb lookups",
@@ -872,11 +871,7 @@ impl CbitNet {
 
     /// The word a signal holds in the table of `eval_word`.
     pub(crate) fn value_at(&self, val: &[u64], s: i32) -> u64 {
-        if s == ZERO_SIGNAL {
-            0
-        } else {
-            val[s as usize]
-        }
+        if s == ZERO_SIGNAL { 0 } else { val[s as usize] }
     }
 }
 
@@ -970,7 +965,7 @@ fn paar(n: &mut CbitNet, rows: &mut [Vec<i32>]) {
         }
         let best = count
             .iter()
-            .filter(|(_, &c)| c >= 2)
+            .filter(|&(_, &c)| c >= 2)
             .map(|(&p, &c)| (c, p))
             .max_by(|(c1, p1), (c2, p2)| c1.cmp(c2).then_with(|| p2.cmp(p1)));
         let Some((_, best)) = best else {

@@ -4,7 +4,7 @@
 //! blocks of `4d` and read three skew entries per block. A size that is not a power of four leaves one
 //! layer of its own: the widest one of the inverse transform, and the stride 1 of the forward one.
 //!
-//! `window` is the index where the skew entries of a transform start.
+//! `window` is the index where the skew entries of a transform start. Every forward transform starts at 0.
 
 use super::field::Element;
 use super::kernel::Kernels;
@@ -36,16 +36,11 @@ pub(crate) fn inverse<E: Element>(
 
 /// Runs the forward transform. Only the buffers below `limit` hold their result afterwards, because the
 /// transform skips the blocks that start behind them.
-pub(crate) fn forward<E: Element>(
-    kernels: &Kernels<E>,
-    buffers: &mut [&mut [u8]],
-    limit: usize,
-    window: usize,
-) {
+pub(crate) fn forward<E: Element>(kernels: &Kernels<E>, buffers: &mut [&mut [u8]], limit: usize) {
     let size = buffers.len();
     let mut stride = size / 4;
     while stride >= 1 {
-        for_each_group(buffers, stride, limit, window, |group, exponents| {
+        for_each_group(buffers, stride, limit, 0, |group, exponents| {
             kernels.forward_group(group, exponents);
         });
         stride /= 4;
@@ -53,11 +48,9 @@ pub(crate) fn forward<E: Element>(
     let is_power_of_four = size.trailing_zeros() % 2 == 0;
     if !is_power_of_four {
         let skew = &E::tables().skew;
-        let pairs = buffers.chunks_exact_mut(2).take(limit.div_ceil(2));
-        for (index, pair) in pairs.enumerate() {
-            if let [x, y] = pair {
-                kernels.forward_butterfly(x, y, skew[window + 2 * index]);
-            }
+        let (pairs, _) = buffers.as_chunks_mut::<2>();
+        for (index, [x, y]) in pairs.iter_mut().take(limit.div_ceil(2)).enumerate() {
+            kernels.forward_butterfly(x, y, skew[2 * index]);
         }
     }
 }

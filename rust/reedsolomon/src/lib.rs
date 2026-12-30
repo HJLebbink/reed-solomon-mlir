@@ -28,9 +28,26 @@
 //! assert!(rs.verify(&shards.iter().map(|s| &s[..]).collect::<Vec<_>>()).unwrap());
 //! ```
 
-// The machine code of the generated kernels is called through `unsafe`, which the three modules `machine`,
-// `machine_leo` and `machine_xor` allow themselves. Everywhere else the crate holds no `unsafe`.
+// The machine code of the generated kernels is called through `unsafe`, which the modules `machine` and
+// `machine_leo` allow themselves. Everywhere else the crate holds no `unsafe`.
 #![deny(unsafe_code)]
+// The list of kernels of a target without machine code is empty, so nothing there uses what reads the list.
+#![cfg_attr(
+    not(any(
+        all(
+            target_arch = "aarch64",
+            target_endian = "little",
+            target_pointer_width = "64",
+            target_os = "linux"
+        ),
+        all(
+            target_arch = "x86_64",
+            target_pointer_width = "64",
+            any(target_os = "linux", target_os = "windows")
+        ),
+    )),
+    allow(dead_code)
+)]
 
 mod cache;
 mod codec;
@@ -42,14 +59,44 @@ pub mod gf65536;
 mod kernel;
 mod layout;
 mod leopard;
-mod leopard16;
-mod leopard8;
 mod matrix;
 mod options;
+mod pool;
 mod shard;
 mod stream;
 
-#[cfg(any(
+mod machine;
+mod machine_leo;
+
+// `arch` lists the generated kernels of the target. A Mach-O object names its symbols with a leading underscore,
+// which the generated labels lack, so macOS has none. The kernels read lists of 64-bit pointers.
+#[cfg(all(
+    target_arch = "aarch64",
+    target_endian = "little",
+    target_pointer_width = "64",
+    target_os = "linux"
+))]
+pub mod neon;
+#[cfg(all(
+    target_arch = "aarch64",
+    target_endian = "little",
+    target_pointer_width = "64",
+    target_os = "linux"
+))]
+use neon as arch;
+#[cfg(all(
+    target_arch = "x86_64",
+    target_pointer_width = "64",
+    any(target_os = "linux", target_os = "windows")
+))]
+pub mod x86;
+#[cfg(all(
+    target_arch = "x86_64",
+    target_pointer_width = "64",
+    any(target_os = "linux", target_os = "windows")
+))]
+use x86 as arch;
+#[cfg(not(any(
     all(
         target_arch = "aarch64",
         target_endian = "little",
@@ -61,25 +108,9 @@ mod stream;
         target_pointer_width = "64",
         any(target_os = "linux", target_os = "windows")
     ),
-))]
-mod machine;
-#[allow(dead_code)]
-// The sets of one architecture need not use every form, and some targets have no set.
-mod machine_leo;
-mod machine_xor;
-#[cfg(all(
-    target_arch = "aarch64",
-    target_endian = "little",
-    target_pointer_width = "64",
-    target_os = "linux"
-))]
-pub mod neon;
-#[cfg(all(
-    target_arch = "x86_64",
-    target_pointer_width = "64",
-    any(target_os = "linux", target_os = "windows")
-))]
-pub mod x86;
+)))]
+#[path = "portable.rs"]
+mod arch;
 
 pub use codec::ReedSolomon;
 pub use error::Error;

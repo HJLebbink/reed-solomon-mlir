@@ -3,12 +3,7 @@
 //! The generated binary XOR kernels of arm64.
 //!
 //! Each kernel here is the machine code that `xtask lower` took out of LLVM, the same bytes the
-//! Go assembly of the package got.
-//!
-//! The arguments come in the registers of the Arm procedure call standard, in the order of the
-//! declarations. The last one is the byte count. The block loop codes the whole passes of that
-//! count, and the bytes below them stay as they were. The kernel calls nothing. The kernel opens
-//! its own frame below the pointer the kernel is entered with.
+//! Go assembly of the package got. docs/lowering.md says how a caller enters a kernel.
 
 // The machine code of every kernel of the file, one operand per kernel.
 #[rustfmt::skip]
@@ -17,6 +12,6 @@ core::arch::global_asm!(
 );
 
 #[rustfmt::skip]
-extern "C" {
+unsafe extern "C" {
     pub(super) fn xorNeon_into_16_u4(dst: *mut u8, src: *const u8, bytes: usize);
 }

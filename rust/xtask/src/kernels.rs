@@ -2,7 +2,7 @@
 //! `galois_gf256_amd64.s` is written for, and the shapes and knob settings each target holds. The
 //! module also holds the text of the assembly and of the glue of one kernel.
 
-use crate::rows::{grid_pair, rows_of, table_kernel, Setting};
+use crate::rows::{Setting, grid_pair, rows_of, table_kernel};
 
 /// Where the block loop of a kernel reads the coefficients of its shape: the H knob of a kernel name.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -20,11 +20,7 @@ impl From<bool> for Hoist {
     /// The setting of the two settings the kernel table pins, which name the place a coefficient is
     /// read and nothing else.
     fn from(flag: bool) -> Hoist {
-        if flag {
-            Hoist::All
-        } else {
-            Hoist::None
-        }
+        if flag { Hoist::All } else { Hoist::None }
     }
 }
 
@@ -361,8 +357,7 @@ pub(crate) static AVX512BW: Target = Target {
     goarch: "amd64",
     width: 64,
     phrase: "with the vpshufb lookups of both nibbles",
-    matrix:
-        "matrix holds the two 64-byte nibble table vectors of input j by output i in the block \
+    matrix: "matrix holds the two 64-byte nibble table vectors of input j by output i in the block \
              of 128 bytes that begins at word 16*(j*{o}+i). The low-nibble table of a coefficient \
              stands at the head of the block, and the high-nibble table stands 64 bytes into the \
              block. genCodeGenMatrix fills the block for the vector length of 64.",
@@ -474,8 +469,7 @@ const NEON_PINS: NeonPins = NeonPins {
     models: true,
     go_rows: "gf256NeonRows",
     small: "gf256NeonSmall",
-    small_doc:
-        "are the kernel pairs of the grid of the table of a CPU with SHA3. The rows stand in the order \
+    small_doc: "are the kernel pairs of the grid of the table of a CPU with SHA3. The rows stand in the order \
                 of the count of outputs and then of the count of inputs.",
 };
 
@@ -486,8 +480,7 @@ const NEON_NOSHA3_PINS: NeonPins = NeonPins {
     models: false,
     go_rows: "gf256NeonNoSHA3Rows",
     small: "gf256NeonNoSHA3Small",
-    small_doc:
-        "are the kernel pairs of the grid of the table of a core without the ternary XOR of \
+    small_doc: "are the kernel pairs of the grid of the table of a core without the ternary XOR of \
                 SHA3. The rows stand in the order of the count of outputs and then of the count of \
                 inputs. Row for row the shape, the bytes and the knobs match gf256NeonSmall.",
 };
@@ -1089,20 +1082,19 @@ pub(crate) const TAIL_BYTES_TEXT: &str =
     "the bytes a call leaves below one whole iteration of the kernel of the shape";
 
 /// Says what a masked kernel leaves alone.
-pub(crate) const MASKED_LEFT_TEXT: &str =
-    "The kernel loads and stores every data vector through a mask built from n. The kernel reads and \
+pub(crate) const MASKED_LEFT_TEXT: &str = "The kernel loads and stores every data vector through a mask built from n. The kernel reads and \
      writes no byte below start and no byte at or above start+n.";
 
 /// Says where the block loop of the kernel reads the coefficients of the shape, in sentences of their own.
 fn coef_text(k: &Kernel) -> String {
     let count = k.inputs * k.outputs;
     match k.hoist {
-        Hoist::All => format!(
-            "The kernel reads the {count} coefficients of the shape before the block loop."
-        ),
-        Hoist::None => format!(
-            "The kernel reads the {count} coefficients of the shape inside the block loop."
-        ),
+        Hoist::All => {
+            format!("The kernel reads the {count} coefficients of the shape before the block loop.")
+        }
+        Hoist::None => {
+            format!("The kernel reads the {count} coefficients of the shape inside the block loop.")
+        }
         Hoist::Fit => format!(
             "The kernel reads the {count} coefficients of the shape in two places. It reads {held} of \
              them before the block loop, the ones the vector registers of the target reach. The kernel \
@@ -1745,7 +1737,9 @@ mod tests {
         // is neither none of the tables nor all of them.
         assert_eq!(
             setting_names(&ranked_knobs(&NEON, 10, 2)),
-            ["u1h", "u1p", "u1l", "u2h", "u2p", "u2l", "u4h", "u4p", "u4l"],
+            [
+                "u1h", "u1p", "u1l", "u2h", "u2p", "u2l", "u4h", "u4p", "u4l"
+            ],
         );
         assert_eq!(
             setting_names(&ranked_knobs(&NEON, 2, 2)),
@@ -1809,7 +1803,11 @@ mod tests {
             crate::asm::max_stack_amd64(SPILL_KERNEL).expect("the spill kernel failed the follow");
         let (_, spare) = frame_plan(&GFNI512, depth);
         let deepest = spare - (FRAME_UNIT - 1) - 8 - depth;
-        assert!(deepest >= 0, "a kernel of {depth} bytes reaches {} bytes below the bottom of the frame: the glue calls it with {spare} bytes of spare", -deepest);
+        assert!(
+            deepest >= 0,
+            "a kernel of {depth} bytes reaches {} bytes below the bottom of the frame: the glue calls it with {spare} bytes of spare",
+            -deepest
+        );
     }
 
     /// Checks the order of the glue body:
@@ -1861,7 +1859,10 @@ mod tests {
         let save = body
             .find(&format!("\tMOVQ\tSP, {SP_SAVE}\n"))
             .expect("the glue is missing a step");
-        assert!(add < and && and < call && call < back, "the glue must move the pointer up, align it, call and put the pointer back, in that order:\n{body}");
+        assert!(
+            add < and && and < call && call < back,
+            "the glue must move the pointer up, align it, call and put the pointer back, in that order:\n{body}"
+        );
         assert!(
             save < add,
             "the glue must save the pointer before it moves the pointer:\n{body}"

@@ -3,13 +3,7 @@
 //! The generated Leopard kernels of amd64.
 //!
 //! Each kernel here is the machine code that `xtask lower` took out of LLVM, the same bytes the
-//! Go assembly of the package got.
-//!
-//! The arguments come in the registers of the System V convention, in the order of the
-//! declarations. The last one is the byte count. The block loop codes the whole passes of that
-//! count, and the bytes below them stay as they were. The kernel calls nothing. The kernel opens
-//! its own frame below the pointer the kernel is entered with.
-//! No kernel reaches deeper than the guard page of a Windows stack, which `xtask lower` checks.
+//! Go assembly of the package got. docs/lowering.md says how a caller enters a kernel.
 
 // The machine code of every kernel of the file, one operand per kernel.
 #[rustfmt::skip]
@@ -51,7 +45,7 @@ core::arch::global_asm!(
 );
 
 #[rustfmt::skip]
-extern "sysv64" {
+unsafe extern "sysv64" {
     pub(super) fn leoGFNI256_fftDIT2_32_u1(x: *mut u8, y: *mut u8, constant: *const u64, bytes: usize);
     pub(super) fn leoGFNI256_ifftDIT2_32_u1(x: *mut u8, y: *mut u8, constant: *const u64, bytes: usize);
     pub(super) fn leoGFNI256_mulgf16Xor_32_u1(x: *mut u8, y: *mut u8, constant: *const u64, bytes: usize);

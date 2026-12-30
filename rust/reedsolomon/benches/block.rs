@@ -23,8 +23,8 @@ mod common;
 
 use std::hint::black_box;
 
-use common::{fnv1a, Rand};
-use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion, Throughput};
+use common::{Rand, fnv1a};
+use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use reedsolomon::{Options, ReedSolomon, TableKernel};
 
 /// The size of one block of an object, in bytes.
@@ -121,7 +121,7 @@ fn criterion_benchmark(c: &mut Criterion) {
     let (data, parity) = REBUILD_SHAPE;
     let shard_size = BLOCK.div_ceil(data);
     group.throughput(Throughput::Bytes((shard_size * (data + parity)) as u64));
-    let mut gen = Rand {
+    let mut random = Rand {
         state: fnv1a(b"minio-rebuild-benchmark"),
     };
     for case in CASES {
@@ -135,7 +135,7 @@ fn criterion_benchmark(c: &mut Criterion) {
             let mut block: Vec<Vec<u8>> = (0..data)
                 .map(|_| {
                     let mut shard = vec![0u8; shard_size];
-                    gen.fill(&mut shard);
+                    random.fill(&mut shard);
                     shard
                 })
                 .collect();
@@ -177,10 +177,10 @@ fn criterion_benchmark(c: &mut Criterion) {
 /// the same block, and the bytes below the block are those of the block before it.
 fn filled_buffer() -> Vec<u8> {
     let mut buf = vec![0u8; BUFFER];
-    let mut gen = Rand {
+    let mut random = Rand {
         state: fnv1a(b"minio-block-benchmark"),
     };
-    gen.fill(&mut buf[..BLOCK]);
+    random.fill(&mut buf[..BLOCK]);
     buf
 }
 

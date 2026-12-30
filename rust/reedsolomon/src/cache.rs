@@ -1,121 +1,140 @@
-//! The cache of the inverted matrices a rebuild needs.
+//! The cache of what a codec works out for a pattern, so that the next call of that pattern skips the work.
 //!
-//! Two blocks of one shape that lost the same shards need the same inverse, and a storage server
-//! rebuilds that pattern for every block of an object. A cache belongs to one codec, because its entries
-//! are inverses of the matrix of that codec.
+//! Two blocks of one shape that lost the same shards need the same inverse, the same error locator and the same
+//! kernels. A storage server rebuilds that pattern for every block of an object.
 
-use crate::matrix::Matrix;
-use crate::{Error, MAX_SHARDS};
+use crate::MAX_SHARDS;
 use std::collections::{HashMap, VecDeque};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::hash::Hash;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-/// The largest number of patterns one cache holds.
-const MAX_PATTERNS: usize = 1024;
+/// The largest number of values one cache holds.
+const MAX_VALUES: usize = 1024;
 
-/// The largest number of coefficient bytes one cache holds. The bound leaves room for 16 inverses of the
-/// widest shape and for many thousands of the shapes a storage server uses.
+/// The largest number of bytes one cache holds. The bound leaves room for 16 inverses of the widest shape and
+/// for many thousands of the shapes a storage server uses.
 const MAX_BYTES: usize = 1 << 20;
 
-/// The shards a rebuild reads, one bit per shard of the shape.
-type Pattern = [u64; MAX_SHARDS / 64];
+/// A set of shards of one shape, one bit per shard.
+pub(crate) type Pattern = [u64; MAX_SHARDS / 64];
 
-/// The inverted matrices of one codec by pattern. An entry that would pass a bound drops the entries
-/// stored longest ago.
-#[derive(Debug, Default)]
-pub(crate) struct InverseCache {
-    state: Mutex<State>,
+/// The set of the shards that `shards` names, all of them below [`MAX_SHARDS`].
+pub(crate) fn pattern(shards: impl IntoIterator<Item = usize>) -> Pattern {
+    let mut pattern = Pattern::default();
+    for index in shards {
+        pattern[index / 64] |= 1 << (index % 64);
+    }
+    pattern
 }
 
-#[derive(Debug, Default)]
-struct State {
-    inverses: HashMap<Pattern, Arc<Matrix>>,
-    /// The key of every entry, oldest first.
-    order: VecDeque<Pattern>,
+/// The values worked out so far, by key. A value that would pass a bound drops the values stored longest ago.
+#[derive(Debug)]
+pub(crate) struct Cache<K, V> {
+    state: Mutex<State<K, V>>,
+}
+
+#[derive(Debug)]
+struct State<K, V> {
+    values: HashMap<K, Arc<V>>,
+    /// The key and the bytes of every value, oldest first.
+    order: VecDeque<(K, usize)>,
     bytes: usize,
 }
 
-impl InverseCache {
-    /// The inverse for the shards of `valid`, from the cache or from `invert`. The lock is free while
-    /// `invert` runs, so two threads can compute one inverse at the same time. Both results are equal.
-    pub(crate) fn get(
-        &self,
-        valid: &[usize],
-        invert: impl FnOnce() -> Result<Matrix, Error>,
-    ) -> Result<Arc<Matrix>, Error> {
-        let mut key: Pattern = [0; MAX_SHARDS / 64];
-        for &index in valid {
-            key[index / 64] |= 1 << (index % 64);
+impl<K, V> Default for Cache<K, V> {
+    fn default() -> Self {
+        Self {
+            state: Mutex::new(State {
+                values: HashMap::new(),
+                order: VecDeque::new(),
+                bytes: 0,
+            }),
         }
-        if let Some(inverse) = self.lock().inverses.get(&key) {
-            return Ok(Arc::clone(inverse));
-        }
-        let inverse = Arc::new(invert()?);
-        let mut state = self.lock();
-        if state.inverses.insert(key, Arc::clone(&inverse)).is_none() {
-            state.order.push_back(key);
-            state.bytes += matrix_bytes(&inverse);
-            while state.order.len() > 1
-                && (state.order.len() > MAX_PATTERNS || state.bytes > MAX_BYTES)
-            {
-                let oldest = state.order.pop_front();
-                let dropped = oldest.and_then(|key| state.inverses.remove(&key));
-                state.bytes -= dropped.map_or(0, |inverse| matrix_bytes(&inverse));
-            }
-        }
-        Ok(inverse)
-    }
-
-    /// The state. No caller code runs under the lock, so a poisoned lock still guards a whole state.
-    fn lock(&self) -> std::sync::MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
-/// The coefficient bytes of a square matrix.
-fn matrix_bytes(inverse: &Matrix) -> usize {
-    inverse.len() * inverse.len()
+impl<K: Clone + Eq + Hash, V> Cache<K, V> {
+    /// The value of `key`, from the cache or from `build`. A new value counts as `bytes` bytes. A `build` that
+    /// answers `None` leaves nothing in the cache.
+    ///
+    /// The lock is free while `build` runs, so two threads can work out one value at the same time. Both values
+    /// are equal.
+    pub(crate) fn get(
+        &self,
+        key: K,
+        bytes: usize,
+        build: impl FnOnce() -> Option<V>,
+    ) -> Option<Arc<V>> {
+        if let Some(value) = self.lock().values.get(&key) {
+            return Some(Arc::clone(value));
+        }
+        let value = Arc::new(build()?);
+        let mut state = self.lock();
+        if state
+            .values
+            .insert(key.clone(), Arc::clone(&value))
+            .is_none()
+        {
+            state.order.push_back((key, bytes));
+            state.bytes += bytes;
+            // The value stored last always stays.
+            while state.order.len() > 1
+                && (state.order.len() > MAX_VALUES || state.bytes > MAX_BYTES)
+            {
+                if let Some((oldest, bytes)) = state.order.pop_front() {
+                    state.values.remove(&oldest);
+                    state.bytes -= bytes;
+                }
+            }
+        }
+        Some(value)
+    }
+
+    /// The state. No caller code runs under the lock, so a poisoned lock still guards a whole state.
+    fn lock(&self) -> MutexGuard<'_, State<K, V>> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// A cache computes an inverse once per pattern and stays inside both of its bounds.
+    /// A cache works a value out once per key and stays inside both of its bounds. It drops the oldest value
+    /// first and never the newest one, however large that one is.
     #[test]
-    fn a_cache_reuses_an_inverse_and_keeps_its_bounds() {
-        let cache = InverseCache::default();
-        let width = 64;
-        for round in 0..2 {
-            for first in 0..100 {
-                let valid: Vec<usize> = (first..first + width).collect();
-                let mut computed = false;
-                let inverse = cache.get(&valid, || {
-                    computed = true;
-                    Ok(vec![vec![first as u8; width]; width])
-                });
-                assert_eq!(inverse.unwrap()[0][0], first as u8);
-                assert_eq!(computed, round == 0, "round {round}, pattern {first}");
+    fn a_cache_reuses_a_value_and_keeps_its_bounds() {
+        for (bytes, held) in [
+            (1, MAX_VALUES),
+            (MAX_BYTES / 16, 16),
+            (MAX_BYTES, 1),
+            (2 * MAX_BYTES, 1),
+        ] {
+            let cache = Cache::default();
+            for key in 0..3 * held {
+                assert_eq!(cache.get(key, bytes, || Some(key)).as_deref(), Some(&key));
+                let again = cache.get(key, bytes, || panic!("the cache lost {key}"));
+                assert_eq!(again.as_deref(), Some(&key));
             }
+            let state = cache.lock();
+            assert_eq!(state.values.len(), held);
+            assert_eq!(state.order.len(), held);
+            assert_eq!(state.bytes, held * bytes);
+            assert!((2 * held..3 * held).all(|key| state.values.contains_key(&key)));
         }
-        for first in 0..190 {
-            for last in 200..256 {
-                cache
-                    .get(&[first, last], || Ok(vec![vec![0; width]; width]))
-                    .unwrap();
-            }
-        }
-        let state = cache.lock();
-        assert!(state.order.len() <= MAX_PATTERNS && state.bytes <= MAX_BYTES);
-        assert_eq!(state.order.len(), state.inverses.len());
-        assert_eq!(state.bytes, state.order.len() * width * width);
     }
 
-    /// A pattern that cannot be inverted leaves no entry behind.
+    /// A key without a value leaves no entry behind.
     #[test]
-    fn a_failed_inversion_is_not_kept() {
-        let cache = InverseCache::default();
-        let failed = cache.get(&[1, 2], || Err(Error::SingularMatrix));
-        assert_eq!(failed.err(), Some(Error::SingularMatrix));
-        assert!(cache.get(&[1, 2], || Ok(vec![vec![1]])).is_ok());
+    fn a_failed_build_is_not_kept() {
+        let cache = Cache::default();
+        assert_eq!(cache.get(1, 1, || None), None);
+        assert_eq!(cache.get(1, 1, || Some(2)).as_deref(), Some(&2));
+    }
+
+    /// Every shard has a bit of its own.
+    #[test]
+    fn a_pattern_tells_shards_apart() {
+        assert_eq!(pattern([0, 63, 64, 255]), [1 << 63 | 1, 1, 0, 1 << 63]);
     }
 }

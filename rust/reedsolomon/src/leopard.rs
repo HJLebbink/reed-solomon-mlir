@@ -1,4 +1,4 @@
-//! The codec that both Leopard codecs are made of, for a field of any width.
+//! The Leopard codecs, one for each field of [`field::Element`].
 //!
 //! A Leopard codec codes a block with a fast Fourier transform instead of a coding matrix. The codec
 //! of a shape with `k` data shards and `p` parity shards works with two transform sizes:
@@ -17,22 +17,21 @@
 //!
 //! The bytes of one unit of [`UNIT`] bytes depend only on the same unit of the other shards. A call
 //! therefore walks the shards in chunks of whole units, so that its buffers stay in the cache.
-//!
-//! [`crate::leopard8`] and [`crate::leopard16`] add what only one of the two codecs has.
 
 pub(crate) mod field;
+mod gf16;
+mod gf8;
 pub(crate) mod kernel;
-#[cfg(test)]
-pub(crate) mod records;
-mod scratch;
 #[cfg(test)]
 mod tests;
 mod transform;
 
-use crate::{Error, Shard};
+use crate::cache::{Cache, Pattern, pattern};
+use crate::pool::Pool;
+use crate::{Error, MAX_SHARDS, Options, Shard};
 use field::Element;
 use kernel::Kernels;
-use scratch::ScratchPool;
+use std::sync::Arc;
 
 /// The bytes that a shard length is a multiple of, and the smallest range that a transform works on.
 pub(crate) const UNIT: usize = 64;
@@ -46,26 +45,26 @@ const MIN_CHUNK: usize = 1 << 12;
 /// The bytes that the buffers of one pass should stay within, so that they fit in the cache.
 const WORKING_SET: usize = 32 << 20;
 
-/// The Leopard codec of one shape over the field whose elements are the values of `E`.
+/// The Leopard codec of one shape over the field whose elements are the values of `E`. One value serves any number of
+/// threads.
 #[derive(Debug)]
 pub(crate) struct Leopard<E: Element> {
-    pub(crate) data_shards: usize,
+    data_shards: usize,
     parity_shards: usize,
     /// The transform size of an encode, `m` in the module documentation.
     group_size: usize,
     /// The transform size of a rebuild, `n` in the module documentation.
     rebuild_size: usize,
-    /// The largest number of bytes of one shard that a pass works on.
-    max_chunk: usize,
     kernels: Kernels<E>,
     /// The table that [`field::error_locator`] needs for the rebuild size.
     folded_walsh: Vec<E>,
-    scratch: ScratchPool,
+    /// The error locators of earlier rebuilds by their lost shards, or `None` where the caller turned the cache off
+    /// or a [`Pattern`] does not hold the shards of the shape.
+    locators: Option<Cache<Pattern, Vec<E>>>,
 }
 
 impl<E: Element> Leopard<E> {
-    /// Builds the codec of a shape. Its calls multiply with `kernels` and work on at most `max_chunk`
-    /// bytes of a shard at a time, which is a multiple of [`UNIT`].
+    /// Builds the codec of a shape.
     ///
     /// # Errors
     ///
@@ -76,13 +75,12 @@ impl<E: Element> Leopard<E> {
     pub(crate) fn new(
         data_shards: usize,
         parity_shards: usize,
-        max_chunk: usize,
-        kernels: Kernels<E>,
+        options: &Options,
     ) -> Result<Self, Error> {
         if data_shards == 0 || parity_shards == 0 {
             return Err(Error::InvalidShardCount);
         }
-        data_shards
+        let total = data_shards
             .checked_add(parity_shards)
             .filter(|&total| total <= MAX_TOTAL)
             .ok_or(Error::TooManyShards)?;
@@ -96,21 +94,15 @@ impl<E: Element> Leopard<E> {
             parity_shards,
             group_size,
             rebuild_size,
-            max_chunk,
-            kernels,
+            kernels: Kernels::allowed(options.isa_off),
             folded_walsh: field::fold_walsh(rebuild_size),
-            scratch: ScratchPool::default(),
+            locators: (options.inversion_cache && total <= MAX_SHARDS).then(Cache::default),
         })
     }
 
-    /// The number of data and parity shards together.
-    pub(crate) fn total_shards(&self) -> usize {
-        self.data_shards + self.parity_shards
-    }
-
     /// Fills `parity` from `data`. Every shard has the same length, which is a multiple of [`UNIT`] and
-    /// not 0.
-    pub(crate) fn encode(&self, data: &[&[u8]], parity: &mut [&mut [u8]]) {
+    /// not 0. The call takes its scratch memory from `pool`.
+    pub(crate) fn encode(&self, data: &[&[u8]], parity: &mut [&mut [u8]], pool: &Pool) {
         debug_assert_eq!(data.len(), self.data_shards);
         debug_assert_eq!(parity.len(), self.parity_shards);
         let size = data[0].len();
@@ -120,10 +112,10 @@ impl<E: Element> Leopard<E> {
         let padding = m - self.parity_shards;
         let group_buffers = if self.data_shards > m { m } else { 0 };
         let chunk = self.chunk(size, 2 * m);
-        let mut scratch = self.scratch.take(padding + group_buffers, chunk);
+        let mut scratch = pool.take(padding + group_buffers, chunk);
         for start in (0..size).step_by(chunk) {
             let range = start..size.min(start + chunk);
-            let mut spare = scratch.buffers(range.len());
+            let mut spare = scratch.heads_mut(range.len());
             let mut sum: Vec<&mut [u8]> = parity
                 .iter_mut()
                 .map(|shard| &mut shard[range.clone()])
@@ -146,28 +138,36 @@ impl<E: Element> Leopard<E> {
                     }
                 }
             }
-            transform::forward(&self.kernels, &mut sum, self.parity_shards, 0);
+            transform::forward(&self.kernels, &mut sum, self.parity_shards);
         }
-        self.scratch.put(scratch);
+        pool.put(scratch);
     }
 
-    /// The error locator of a loss pattern, which `lost` names by shard: the exponent of the factor of
-    /// every position of a rebuild.
-    pub(crate) fn locator(&self, lost: &[bool]) -> Vec<E> {
-        // The padding behind the parity shards counts as lost. The positions behind the data shards hold
-        // zeros that the codec knows, so they count as present.
-        let last = self.group_size + self.data_shards;
-        let missing = (0..self.rebuild_size).map(|position| {
-            position < last && self.shard_at(position).is_none_or(|shard| lost[shard])
+    /// The error locator of a rebuild without the shards that `is_lost` names: the exponent of the factor of every
+    /// position. The factors depend on the lost shards that the caller does not want too.
+    fn locator(&self, is_lost: impl Fn(usize) -> bool) -> Arc<Vec<E>> {
+        let build = || {
+            // The padding behind the parity shards counts as lost. The positions behind the data shards hold
+            // zeros that the codec knows, so they count as present.
+            let last = self.group_size + self.data_shards;
+            let missing = (0..self.rebuild_size)
+                .map(|position| position < last && self.shard_at(position).is_none_or(&is_lost));
+            field::error_locator(missing, &self.folded_walsh)
+        };
+        let cached = self.locators.as_ref().and_then(|cache| {
+            let total = self.data_shards + self.parity_shards;
+            let lost = pattern((0..total).filter(|&shard| is_lost(shard)));
+            cache.get(lost, self.rebuild_size * E::BYTES, || Some(build()))
         });
-        field::error_locator(missing, &self.folded_walsh)
+        cached.unwrap_or_else(|| Arc::new(build()))
     }
 
     /// Rebuilds the wanted shards of `shards`, which holds at least as many present shards as the shape has data
-    /// shards. Every buffer holds `size` bytes, which is a multiple of [`UNIT`]. `locator` is the answer of
-    /// [`Leopard::locator`] for the shards that are not present.
-    pub(crate) fn rebuild(&self, shards: &mut [Shard], locator: &[E], size: usize) {
-        debug_assert_eq!(shards.len(), self.total_shards());
+    /// shards. Every buffer holds `size` bytes, which is a multiple of [`UNIT`]. The call takes its scratch memory
+    /// from `pool`.
+    pub(crate) fn rebuild(&self, shards: &mut [Shard], size: usize, pool: &Pool) {
+        debug_assert_eq!(shards.len(), self.data_shards + self.parity_shards);
+        let locator = self.locator(|shard| !shards[shard].is_present());
         // The shard whose bytes enter the transform at each position, and the wanted shards by position.
         let mut inputs: Vec<Option<&[u8]>> = vec![None; self.rebuild_size];
         let mut outputs: Vec<(usize, &mut [u8])> = Vec::new();
@@ -184,14 +184,18 @@ impl<E: Element> Leopard<E> {
             .iter()
             .rposition(Option::is_some)
             .map_or(0, |last| last + 1);
-        let output_limit = self.group_size + self.data_shards;
+        let output_limit = outputs
+            .iter()
+            .map(|&(position, _)| position + 1)
+            .max()
+            .unwrap_or(0);
 
         let chunk = self.chunk(size, self.rebuild_size);
-        let mut scratch = self.scratch.take(self.rebuild_size, chunk);
+        let mut scratch = pool.take(self.rebuild_size, chunk);
         for start in (0..size).step_by(chunk) {
             let range = start..size.min(start + chunk);
-            let mut buffers: Vec<&mut [u8]> = scratch.buffers(range.len()).collect();
-            for ((buffer, input), &factor) in buffers.iter_mut().zip(&inputs).zip(locator) {
+            let mut buffers: Vec<&mut [u8]> = scratch.heads_mut(range.len()).collect();
+            for ((buffer, input), &factor) in buffers.iter_mut().zip(&inputs).zip(&*locator) {
                 match input {
                     Some(shard) => self.kernels.multiply(buffer, &shard[range.clone()], factor),
                     None => buffer.fill(0),
@@ -199,7 +203,7 @@ impl<E: Element> Leopard<E> {
             }
             transform::inverse(&self.kernels, &mut buffers, input_limit, 0);
             transform::derivative(&self.kernels, &mut buffers);
-            transform::forward(&self.kernels, &mut buffers, output_limit, 0);
+            transform::forward(&self.kernels, &mut buffers, output_limit);
             for (position, output) in &mut outputs {
                 let inverse_factor = field::inverse_exponent(locator[*position]);
                 let output = &mut output[range.clone()];
@@ -207,7 +211,7 @@ impl<E: Element> Leopard<E> {
                     .multiply(output, buffers[*position], inverse_factor);
             }
         }
-        self.scratch.put(scratch);
+        pool.put(scratch);
     }
 
     /// The shard that stands at a position of a rebuild. The padding behind the parity shards and the
@@ -231,7 +235,7 @@ impl<E: Element> Leopard<E> {
     /// whole count of units. The chunk shrinks while the buffers of a pass are larger than
     /// [`WORKING_SET`], but not below [`MIN_CHUNK`].
     fn chunk(&self, size: usize, buffers: usize) -> usize {
-        let mut chunk = size.min(self.max_chunk);
+        let mut chunk = size.min(E::MAX_CHUNK);
         while chunk > MIN_CHUNK && chunk > WORKING_SET / buffers {
             chunk = chunk / 2 / UNIT * UNIT;
         }

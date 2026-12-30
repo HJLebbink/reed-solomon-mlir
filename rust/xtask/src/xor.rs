@@ -22,7 +22,7 @@
 //! the two hooks that the body names, so the loads and the stores of a data vector are written
 //! there. No family of this one therefore needs a hook file of its own.
 
-use crate::kernels::{Kernel, KernelFamily, Target, AVX2, AVX512BW, NEON};
+use crate::kernels::{AVX2, AVX512BW, Kernel, KernelFamily, NEON, Target};
 use crate::lower::replace_after;
 
 /// The start of the names of the generated files of the XOR family, one pair per architecture.
@@ -59,8 +59,6 @@ const XOR_ARGS_INTO: &[(&str, i32)] = &[("dst_base", 0), ("src_base", 24), ("dst
 /// - The two pointers of the body that the loads of the form read.
 /// - The parameters those pointers give the kernel function.
 /// - The arguments the glue loads.
-/// - The parameters of the Rust declaration, in the order of the registers, or `None` for a form that the
-///   Rust crate does not call.
 /// - The two sentences of the comment that say what the form writes.
 pub(crate) struct XorForm {
     pub name: &'static str,
@@ -68,7 +66,6 @@ pub(crate) struct XorForm {
     pub params: &'static str,
     pub decl: &'static str,
     pub args: &'static [(&'static str, i32)],
-    pub rust: Option<&'static str>,
     /// The size of the argument frame Go builds for the declaration. The `TEXT` line of the glue has
     /// to repeat that size: 24 bytes for every slice, whether or not the glue reads the word of the
     /// capacity of that slice.
@@ -88,7 +85,6 @@ static XOR_FORMS: &[&XorForm] = &[
         params: "%x: !p, %y: !p, %z: !p, %n: index",
         decl: "(dst []byte, left []byte, right []byte)",
         args: XOR_ARGS_TO,
-        rust: None,
         frame: 3 * 24,
         lead: "writes the binary XOR of the two buffers it is given second and third over the bytes of \
                the buffer it is given first",
@@ -100,7 +96,6 @@ static XOR_FORMS: &[&XorForm] = &[
         params: "%x: !p, %y: !p, %n: index",
         decl: "(dst []byte, src []byte)",
         args: XOR_ARGS_INTO,
-        rust: Some("dst: *mut u8, src: *const u8, bytes: usize"),
         frame: 2 * 24,
         lead: "adds the buffer it is given second into the buffer it is given first, which is one of \
                the two buffers its loads read",
@@ -306,7 +301,7 @@ fn replace_operand(line: &str, anchor: &str, name: &str) -> Result<String, Strin
 mod tests {
     use super::*;
     use crate::kernels::{arg_size, glue};
-    use crate::lower::{substitute, tool_dir, Lowering};
+    use crate::lower::{Lowering, substitute, tool_dir};
     use std::path::Path;
 
     /// Checks the name, the declaration and the bytes of a group of every kernel the family writes,

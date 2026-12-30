@@ -25,7 +25,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::cbit::{
-    build_cbit_net, CbitGroup, CbitNet, CbitShape, CbitXor, CBIT_SHAPES, ZERO_SIGNAL,
+    CBIT_SHAPES, CbitGroup, CbitNet, CbitShape, CbitXor, ZERO_SIGNAL, build_cbit_net,
 };
 use crate::cli::Out;
 use crate::gf::cbit_coords;
@@ -1079,14 +1079,14 @@ pub(crate) fn cbit_shapes_named<S: AsRef<str>>(
             0 => {
                 return Err(format!(
                     "no shape {w} of the coefficient-bit family is generated"
-                ))
+                ));
             }
             1 => out.push(hit[0]),
             n => {
                 return Err(format!(
                     "{w} is {n} shapes of the family, name their beta as {w}/{}",
                     hit[0].betas[0]
-                ))
+                ));
             }
         }
     }

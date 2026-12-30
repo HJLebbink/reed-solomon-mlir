@@ -34,46 +34,43 @@ impl Shard<'_> {
     }
 }
 
-/// Whether a shard of a list holds bytes. `None` and an empty shard both mean a shard the caller lost.
-pub(crate) fn holds_bytes(shard: &Option<Vec<u8>>) -> bool {
-    shard.as_ref().is_some_and(|bytes| !bytes.is_empty())
-}
-
-/// Gives every lost shard that `wanted` names `size` bytes of memory, and hands the list to `rebuild`. A lost
-/// shard keeps the memory of an empty `Vec` that has the room.
+/// Gives every lost shard that `wanted` names the memory for its bytes, and hands the list to `rebuild`. `None` and
+/// an empty shard both mean a lost shard. A lost shard keeps the memory of an empty `Vec` that has the room.
 ///
-/// A `rebuild` that fails leaves the lost shards lost.
+/// The first shard with bytes gives the size. `rebuild` checks the list, and a `rebuild` that fails leaves the lost
+/// shards lost.
 pub(crate) fn fill_lost(
     shards: &mut [Option<Vec<u8>>],
-    size: usize,
     wanted: impl Fn(usize) -> bool,
     rebuild: impl FnOnce(&mut [Shard]) -> Result<(), Error>,
 ) -> Result<(), Error> {
+    let mut lengths = shards.iter().flatten().map(Vec::len);
+    let size = lengths.find(|&length| length != 0).unwrap_or(0);
     let mut filled = Vec::new();
     let mut list: Vec<Shard> = Vec::with_capacity(shards.len());
     for (index, slot) in shards.iter_mut().enumerate() {
-        if holds_bytes(slot) {
-            list.push(Shard::Present(slot.as_deref().unwrap_or_default()));
-            continue;
-        }
-        if !wanted(index) {
-            list.push(Shard::Lost);
-            continue;
-        }
-        filled.push((index, slot.is_none()));
-        let bytes = slot.get_or_insert_default();
-        if bytes.capacity() < size {
-            *bytes = Vec::with_capacity(size);
-        }
-        bytes.resize(size, 0);
-        list.push(Shard::Wanted(bytes));
+        let is_lost = slot.as_ref().is_none_or(Vec::is_empty);
+        list.push(if !is_lost {
+            Shard::Present(slot.as_deref().unwrap_or_default())
+        } else if !wanted(index) {
+            Shard::Lost
+        } else {
+            filled.push((index, slot.is_none()));
+            let bytes = slot.get_or_insert_default();
+            if bytes.capacity() < size {
+                *bytes = vec![0; size];
+            } else {
+                bytes.resize(size, 0);
+            }
+            Shard::Wanted(bytes)
+        });
     }
     let answer = rebuild(&mut list);
     if answer.is_err() {
         for (index, was_none) in filled {
-            shards[index] = shards[index].take().filter(|_| !was_none);
-            if let Some(bytes) = &mut shards[index] {
-                bytes.clear();
+            match &mut shards[index] {
+                Some(bytes) if !was_none => bytes.clear(),
+                slot => *slot = None,
             }
         }
     }

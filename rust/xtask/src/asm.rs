@@ -791,12 +791,12 @@ fn asm_lines(code: &str) -> Vec<AsmLine> {
         if l.is_empty() || l.starts_with("//") || l.starts_with('#') || l.starts_with('.') {
             continue;
         }
-        if let Some(i) = l.find(':') {
-            if !l[..i].contains([' ', '\t']) {
-                l = l[i + 1..].trim();
-                if l.is_empty() {
-                    continue;
-                }
+        if let Some(i) = l.find(':')
+            && !l[..i].contains([' ', '\t'])
+        {
+            l = l[i + 1..].trim();
+            if l.is_empty() {
+                continue;
             }
         }
         lines.push(AsmLine {
@@ -1064,7 +1064,11 @@ mod tests {
             ("writes g", "\tadd\tx28, x0, #1\n\tret\n", "x28"),
             // The platform register of the ABI, which the allocator is told away from but which the
             // kernel may still reach for.
-            ("writes the platform register", "\tmov\tx18, x0\n\tret\n", "x18"),
+            (
+                "writes the platform register",
+                "\tmov\tx18, x0\n\tret\n",
+                "x18",
+            ),
             // R27 and R26 belong to the Go runtime.
             (
                 "writes a register of the runtime",
@@ -1072,7 +1076,11 @@ mod tests {
                 "x27",
             ),
             // A callee-saved register of the convention, with no store and no load of it.
-            ("writes a callee-saved register", "\tmov\tx19, x0\n\tret\n", "x19"),
+            (
+                "writes a callee-saved register",
+                "\tmov\tx19, x0\n\tret\n",
+                "x19",
+            ),
             // The frame record of the call of the glue, saved by the prologue and put back by the
             // epilogue, is the restore the check asks for.
             (

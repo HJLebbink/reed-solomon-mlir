@@ -42,7 +42,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use crate::cbit::{build_cbit_net, CbitGroup, CbitNet, CbitShape, CbitXor, ZERO_SIGNAL};
+use crate::cbit::{CbitGroup, CbitNet, CbitShape, CbitXor, ZERO_SIGNAL, build_cbit_net};
 use crate::gf::naive_word;
 use crate::tools::split_lines;
 
@@ -262,12 +262,12 @@ pub(crate) fn parse_cbit_net_text(name: &str, text: &str) -> Result<CbitNetFile,
             if operand == "zero" || defined.contains_key(operand.as_str()) {
                 continue;
             }
-            if let Some(num) = operand.strip_prefix("in") {
-                if let Ok(input) = num.parse::<i32>() {
-                    if input >= 0 && input < nf.inputs {
-                        continue;
-                    }
-                }
+            if let Some(num) = operand.strip_prefix("in")
+                && let Ok(input) = num.parse::<i32>()
+                && input >= 0
+                && input < nf.inputs
+            {
+                continue;
             }
             bad.push(format!(
                 "{name}:{no}: {operand:?} of {:?} names no signal that an earlier line defined",
@@ -367,7 +367,7 @@ pub(crate) fn cbit_net_from_file(
                     return Err(format!(
                         "line {}: {:?} is no multiply: the name of one is m<i>_<k>",
                         e.line, e.name
-                    ))
+                    ));
                 }
             };
             if !(1..=7).contains(&k) {
@@ -397,16 +397,13 @@ pub(crate) fn cbit_net_from_file(
             if k < 7 {
                 // A file leaves the name of a multiply out when the value it multiplies is the constant
                 // zero, which is the only case that asks for no instruction.
-                if let Some(&s) = sig.get(&format!("m{i}_{}", k + 1)) {
-                    if s != ZERO_SIGNAL {
-                        if s < n.inputs || !n.ops[(s - n.inputs) as usize].mul {
-                            return Err(format!(
-                                "m{i}_{} names a signal that is no multiply",
-                                k + 1
-                            ));
-                        }
-                        dbl = s;
+                if let Some(&s) = sig.get(&format!("m{i}_{}", k + 1))
+                    && s != ZERO_SIGNAL
+                {
+                    if s < n.inputs || !n.ops[(s - n.inputs) as usize].mul {
+                        return Err(format!("m{i}_{} names a signal that is no multiply", k + 1));
                     }
+                    dbl = s;
                 }
             }
             let g = match here.get(&(h, dbl)) {

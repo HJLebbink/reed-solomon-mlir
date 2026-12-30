@@ -1,11 +1,10 @@
 //! The Leopard codecs behind [`ReedSolomon`]: which codec a shape gets, and the calls of a block. The unit
 //! tests of the crate compare the bytes of these codecs with the records of the Go package.
 
-#[allow(dead_code)] // Every test file uses a part of the shared generator.
 mod common;
 
-use common::Rand;
-use reedsolomon::{gf65536, CodecKind, Error, Options, ReedSolomon};
+use common::{Rand, refs, views, without};
+use reedsolomon::{CodecKind, Error, Options, ReedSolomon, gf65536};
 
 fn codec(data: usize, parity: usize, kind: CodecKind) -> Result<ReedSolomon, Error> {
     ReedSolomon::with_options(data, parity, &Options::new().codec(kind))
@@ -50,28 +49,24 @@ fn a_block_survives_the_loss_of_its_shards() {
         (257, 31, CodecKind::Auto),
     ] {
         let rs = codec(data, parity, kind).unwrap();
-        let mut object = vec![0u8; data * 200 + 1];
-        Rand { state: 5 }.fill(&mut object);
+        let object = Rand { state: 5 }.bytes(data * 200 + 1);
         let mut buf = vec![0xA5; rs.split_buffer_len(object.len())];
         buf[..object.len()].copy_from_slice(&object);
         let mut shards = rs.split(&mut buf, object.len()).unwrap();
         assert!(shards.iter().all(|shard| shard.len() == 256));
         rs.encode(&mut shards).unwrap();
         let block: Vec<Vec<u8>> = shards.iter().map(|shard| shard.to_vec()).collect();
-        let refs: Vec<&[u8]> = block.iter().map(Vec::as_slice).collect();
-        assert_eq!(rs.verify(&refs), Ok(true));
+        assert_eq!(rs.verify(&refs(&block)), Ok(true));
         let mut broken = block.clone();
         broken[data + parity - 1][255] ^= 1;
-        let broken: Vec<&[u8]> = broken.iter().map(Vec::as_slice).collect();
-        assert_eq!(rs.verify(&broken), Ok(false));
+        assert_eq!(rs.verify(&refs(&broken)), Ok(false));
 
         // One data shard and as many shards from the end as the shape still can lose.
         let total = data + parity;
         let lost: Vec<usize> = std::iter::once(0)
             .chain(total - (parity - 1)..total)
             .collect();
-        let mut missing: Vec<Option<Vec<u8>>> = block.iter().cloned().map(Some).collect();
-        lost.iter().for_each(|&index| missing[index] = None);
+        let mut missing = without(&block, &lost);
         let mut data_only = missing.clone();
         rs.reconstruct_data(&mut data_only).unwrap();
         assert!(data_only[..data].iter().flatten().eq(&block[..data]));
@@ -83,7 +78,7 @@ fn a_block_survives_the_loss_of_its_shards() {
         assert!(missing.iter().flatten().eq(&block));
 
         let mut joined = vec![0u8; object.len()];
-        rs.join(&mut joined, &refs, object.len()).unwrap();
+        rs.join(&mut joined, &refs(&block), object.len()).unwrap();
         assert!(joined == object);
     }
 }
@@ -93,13 +88,11 @@ fn a_block_survives_the_loss_of_its_shards() {
 fn a_leopard_codec_names_what_it_cannot_do() {
     let rs = codec(4, 2, CodecKind::Leopard).unwrap();
     let block = vec![vec![1u8; 65]; 6];
-    let refs: Vec<&[u8]> = block.iter().map(Vec::as_slice).collect();
-    assert_eq!(rs.verify(&refs), Err(Error::InvalidShardSize));
-    let mut missing: Vec<Option<Vec<u8>>> = block.iter().cloned().map(Some).collect();
-    missing[0] = None;
+    assert_eq!(rs.verify(&refs(&block)), Err(Error::InvalidShardSize));
+    let mut missing = without(&block, &[0]);
     assert_eq!(rs.reconstruct(&mut missing), Err(Error::InvalidShardSize));
     let mut parity = vec![vec![0u8; 64]; 2];
-    let mut parity: Vec<&mut [u8]> = parity.iter_mut().map(Vec::as_mut_slice).collect();
+    let mut parity = views(&mut parity);
     assert_eq!(
         rs.encode_idx(&[1; 64], 0, &mut parity),
         Err(Error::NotSupported)
@@ -112,8 +105,7 @@ fn a_leopard_codec_names_what_it_cannot_do() {
 /// The slice multiply of GF(2^16) gives the product of every element.
 #[test]
 fn the_slice_multiply_agrees_with_the_multiply_of_elements() {
-    let mut input = [0u8; 192];
-    Rand { state: 3 }.fill(&mut input);
+    let input = Rand { state: 3 }.bytes(192);
     let element = |bytes: &[u8], unit: usize, i: usize| {
         u16::from_le_bytes([bytes[unit * 64 + i], bytes[unit * 64 + 32 + i]])
     };

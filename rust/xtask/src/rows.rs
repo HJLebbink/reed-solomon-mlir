@@ -21,8 +21,8 @@ use std::sync::LazyLock;
 
 use crate::cbit::cbit_kernel_name;
 use crate::kernels::{
-    knob, knob_h, search_knobs, shape, Kernel, Knob, Model, Shape, Target, CORTEX_A725, GRID_BLOCK,
-    KERNEL_TARGETS, SPR, ZNVER4,
+    CORTEX_A725, GRID_BLOCK, KERNEL_TARGETS, Kernel, Knob, Model, SPR, Shape, Target, ZNVER4, knob,
+    knob_h, search_knobs, shape,
 };
 
 /// The scheduling models a line may name.
@@ -277,7 +277,7 @@ pub(crate) fn go_tables(goarch: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernels::{Hoist, AVX2, GFNI512, NEON, NEON_NOSHA3, SVE256};
+    use crate::kernels::{AVX2, GFNI512, Hoist, NEON, NEON_NOSHA3, SVE256};
 
     #[test]
     fn a_line_gives_its_shape_setting_model_and_flags() {

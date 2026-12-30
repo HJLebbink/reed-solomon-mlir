@@ -22,7 +22,7 @@
 //! beside that assembly. The command writes the kernels of the two NEON targets into
 //! `galois_leo_arm64.s` and the Go file beside that assembly.
 
-use crate::kernels::{Kernel, KernelFamily, Target, AVX2, GFNI256, GFNI512, NEON, NEON_NOSHA3};
+use crate::kernels::{AVX2, GFNI256, GFNI512, Kernel, KernelFamily, NEON, NEON_NOSHA3, Target};
 use crate::lower::{replace_after, replace_name};
 
 /// The start of the names of the generated files of the Leopard family, one pair per architecture.
@@ -72,28 +72,22 @@ const LEO_TABLE_TYPE_AMD64: &str = "[]uint64";
 /// of a kernel fills `{arg}` in with the name of that argument, or with a phrase naming one block of
 /// that argument for the butterfly of four buffers. The x86 form of the text names the width of the
 /// block, because the type of the argument names no width of its own.
-const LEO_NIBBLES_TEXT16: &str =
-    "{arg} holds the eight 16-byte nibble tables of one field constant. The four tables at the head \
+const LEO_NIBBLES_TEXT16: &str = "{arg} holds the eight 16-byte nibble tables of one field constant. The four tables at the head \
     of the block write the low byte of a product, and the four tables above those write the high byte \
     of the product. The eight tables stand in the order of the four nibbles of the element.";
-const LEO_NIBBLES_TEXT16_WORDS: &str =
-    "{arg} holds the sixteen 64-bit words that hold the eight 16-byte nibble tables of one field \
+const LEO_NIBBLES_TEXT16_WORDS: &str = "{arg} holds the sixteen 64-bit words that hold the eight 16-byte nibble tables of one field \
     constant. The four tables at the head of the block write the low byte of a product, and the four \
     tables above those write the high byte of the product. The eight tables stand in the order of the \
     four nibbles of the element.";
-const LEO_TABLE_TEXT8: &str =
-    "{arg} holds the two 16-byte nibble tables of one field constant. The low-nibble table stands at \
+const LEO_TABLE_TEXT8: &str = "{arg} holds the two 16-byte nibble tables of one field constant. The low-nibble table stands at \
     the head of the block, and the high-nibble table stands 16 bytes into the block.";
-const LEO_TABLE_TEXT8_WORDS: &str =
-    "{arg} holds the four 64-bit words that hold the two 16-byte nibble tables of one field constant. \
+const LEO_TABLE_TEXT8_WORDS: &str = "{arg} holds the four 64-bit words that hold the two 16-byte nibble tables of one field constant. \
     The low-nibble table stands at the head of the block, and the high-nibble table stands 16 bytes \
     into the block.";
-const LEO_TABLE_TEXT16_WORDS: &str =
-    "{arg} holds the four 64-bit words that hold the four 8x8 bit matrices of one field constant. \
+const LEO_TABLE_TEXT16_WORDS: &str = "{arg} holds the four 64-bit words that hold the four 8x8 bit matrices of one field constant. \
     gf2p811dMulMatrices16 fills the four words: A and B write the low byte of a product, and C and D \
     write the high byte of the product.";
-const LEO_TABLE_TEXT8_AFFINE: &str =
-    "{arg} holds the one 8x8 bit matrix of the multiply by one field constant. That matrix is the one \
+const LEO_TABLE_TEXT8_AFFINE: &str = "{arg} holds the one 8x8 bit matrix of the multiply by one field constant. That matrix is the one \
     word of the block, and the multiply row of the constant gives it to the affine transform.";
 
 /// The three field constants of a group of the four-buffer butterfly, in the order the block of consts
@@ -125,9 +119,6 @@ const LEO_HALF_BLOCK: i32 = 32;
 /// shards and no start offset.
 const LEO_ARGS: &[(&str, i32)] = &[("x_base", 0), ("y_base", 24), ("table", 48), ("x_len", 8)];
 
-/// The parameters of the Rust declaration of the same kernels, in the same order of the registers.
-const LEO_RUST: &str = "x: *mut u8, y: *mut u8, constant: *const u64, bytes: usize";
-
 /// The Go arguments of a kernel of the four-buffer butterfly, in the order of the registers of the
 /// target. The four buffers of a group reach the kernel as the slice headers of one Go `[][]byte`,
 /// and `@slice` of `common.mlir` reads those headers. The kernels of the matrix family take their
@@ -136,10 +127,6 @@ const LEO_RUST: &str = "x: *mut u8, y: *mut u8, constant: *const u64, bytes: usi
 /// count of arguments inside the five registers the calling convention of either target hands over.
 /// Four buffer pointers, the constants and the length would be six arguments.
 const LEO4_ARGS: &[(&str, i32)] = &[("shards_base", 0), ("consts", 32), ("n", 24)];
-
-/// The parameters of the Rust declaration of the same kernels. One entry of the list is as wide as a
-/// slice header of Go and starts with the pointer of its buffer, the one word the kernel reads.
-const LEO4_RUST: &str = "buffers: *const [*mut u8; 3], constants: *const u64, bytes: usize";
 
 /// The type of the constant argument of a kernel of the four-buffer butterfly: the blocks of the
 /// three field constants of a group laid end to end. The count of words is the widest block of one
@@ -177,17 +164,6 @@ pub(crate) struct LeoForm {
     pub four: bool,
     pub writes_x: &'static str,
     pub writes_y: &'static str,
-}
-
-impl LeoForm {
-    /// The parameters the Rust crate declares a kernel of the form with.
-    pub(crate) fn rust(&self) -> &'static str {
-        if self.four {
-            LEO4_RUST
-        } else {
-            LEO_RUST
-        }
-    }
 }
 
 /// The forms of the family, in the order of the avo kernels they match. The X knob of the body picks
@@ -703,7 +679,11 @@ fn leo_doc_text4(k: &Kernel) -> String {
          whole blocks of {} bytes, so the bytes a call leaves below one block, from n>>{}<<{} on, are \
          left as they were. {}",
         k.name,
-        if leo.form.x == 1 { "inverse" } else { "forward" },
+        if leo.form.x == 1 {
+            "inverse"
+        } else {
+            "forward"
+        },
         f.field(),
         k.bytes(),
         f.phrase,
@@ -816,7 +796,7 @@ pub(crate) fn leo_marked(k: &Kernel, code: &str, mark: &str) -> Result<String, S
 mod tests {
     use super::*;
     use crate::kernels::{arg_size, glue};
-    use crate::lower::{substitute, tool_dir, Lowering};
+    use crate::lower::{Lowering, substitute, tool_dir};
     use std::collections::BTreeMap;
     use std::path::Path;
 
