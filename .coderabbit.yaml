@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+
+tone_instructions: >-
+  Write plain English: short sentences, one idea each, active voice. For each finding, name the
+  input that goes wrong, the wrong result, and the fix.
+
+reviews:
+  # These files are generated or binary. `cargo xtask lower --check` compares the generated code with its
+  # sources.
+  path_filters:
+    - "!go/galois_gf256*_amd64.*"
+    - "!go/galois_gf256*_arm64.*"
+    - "!go/galois_leo_*"
+    - "!go/galois_xor_*"
+    - "!go/testdata/**/*.bin"
+    - "!go/testdata/**/*.sum"
+    - "!rust/reedsolomon/src/neon_*.rs"
+    - "!rust/reedsolomon/src/x86_*.rs"
+    - "!rust/Cargo.lock"
+
+knowledge_base:
+  code_guidelines:
+    filePatterns:
+      - docs/code-style.md
