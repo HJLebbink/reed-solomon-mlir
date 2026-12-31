@@ -24,13 +24,13 @@ const GROUP_MAX: usize = 10;
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub(crate) struct SliceHeader {
-    base: *mut u8,
-    len: usize,
+    pub(crate) base: *mut u8,
+    pub(crate) len: usize,
     cap: usize,
 }
 
 impl SliceHeader {
-    fn input(shard: &[u8]) -> Self {
+    pub(crate) fn input(shard: &[u8]) -> Self {
         Self {
             base: shard.as_ptr() as *mut u8,
             len: shard.len(),
@@ -38,7 +38,7 @@ impl SliceHeader {
         }
     }
 
-    fn output(shard: &mut [u8]) -> Self {
+    pub(crate) fn output(shard: &mut [u8]) -> Self {
         Self {
             base: shard.as_mut_ptr(),
             len: shard.len(),

@@ -85,26 +85,26 @@ fn kernel(k: &Kernel, code: &Code) -> String {
     s + &format!("TEXT ·{name}(SB), ${frame}-{}\n", k.frame) + &glue(k, spare)
 }
 
-/// Bytes as data lines, each as wide as the architecture allows. `text` becomes the comment of the first line.
+/// Bytes as data directives, each as wide as the architecture allows. An instruction, whose text becomes the comment, is
+/// one line. Without a text, every directive is a line.
 fn data(t: &Target, mut bytes: &[u8], text: &str) -> String {
     let widths: &[(usize, &str)] = match t.arm() {
         true => &[(4, "WORD"), (1, "BYTE")],
         false => &[(8, "QUAD"), (4, "LONG"), (2, "WORD"), (1, "BYTE")],
     };
-    let mut s = String::new();
+    let mut directives = Vec::new();
     while !bytes.is_empty() {
         let widest = widths.iter().find(|(width, _)| *width <= bytes.len());
         let (width, line) = widest.expect("a line for one byte");
         let (now, rest) = bytes.split_at(*width);
         let hex: String = now.iter().rev().map(|b| format!("{b:02x}")).collect();
-        let comment = match s.is_empty() && !text.is_empty() {
-            true => format!("\t// {text}"),
-            false => String::new(),
-        };
-        s += &format!("\t{line}\t$0x{hex}{comment}\n");
+        directives.push(format!("{line}\t$0x{hex}"));
         bytes = rest;
     }
-    s
+    if text.is_empty() {
+        return directives.iter().map(|d| format!("\t{d}\n")).collect();
+    }
+    format!("\t{}\t// {text}\n", directives.join("; "))
 }
 
 /// The bytes of a frame beyond the stack of the call and of the kernel.
@@ -272,9 +272,7 @@ fn dispatches(arch: &Arch) -> String {
         let mut multiply = Vec::new();
         if let Some(pair) = dispatch_pairs(t).first() {
             let (bytes, over, add) = pair.kernels(t, pair.slim);
-            multiply = [&over, &add]
-                .map(|k| format!("leoPairOf({k}_slice)"))
-                .to_vec();
+            multiply = [&over, &add].map(|k| format!("{k}_slice")).to_vec();
             fields.push(("small", format!("gf256{}Small", t.go_name)));
             fields.push((
                 "one",
@@ -291,33 +289,23 @@ fn dispatches(arch: &Arch) -> String {
             ));
         }
         for (field, bits) in [("leo8", 8), ("leo16", 16)] {
-            let set = leo_set(t, bits);
-            let Some((_, first)) = set.first() else {
+            let [layers, zero, mut mul] = leo_set(t, bits).map(|list| {
+                let names = list.into_iter().map(|k| k.name);
+                names.collect::<Vec<_>>()
+            });
+            if layers.is_empty() {
                 continue;
-            };
-            // The kernels of an array of `leoKernels` in the order of the operations of `leopard_kernel.go`.
-            let list = |forms: &[&str]| -> Vec<String> {
-                let named = |form: &&str| set.iter().find(|(of, _)| of == form);
-                forms
-                    .iter()
-                    .filter_map(named)
-                    .map(|(_, k)| k.name.clone())
-                    .collect()
-            };
-            let mut pair = list(&["ifft", "fft", "mul", "mulXor"]);
+            }
             if bits == 8 {
-                pair.append(&mut multiply);
+                mul = multiply.clone();
             }
-            let mut value = format!(
-                "&leoKernels{{block: {}, pair: [4]leoPairFunc{{{}}}",
-                first.bytes,
-                pair.join(", ")
+            let value = format!(
+                "&leoKernels{{layers: [5]leoLayersFunc{{{}}}, zero: [2]leoLayersFunc{{{}}}, mul: [2]gf256SliceFunc{{{}}}}}",
+                layers.join(", "),
+                zero.join(", "),
+                mul.join(", ")
             );
-            let four = list(&["ifft4", "fft4", "ifft4No12", "fft4No12"]);
-            if !four.is_empty() {
-                value += &format!(", four: [4]leoFourFunc{{{}}}", four.join(", "));
-            }
-            fields.push((field, value + "}"));
+            fields.push((field, value));
         }
         s += "\t{\n";
         for (field, value) in fields {
@@ -438,11 +426,11 @@ mod tests {
     }
 
     #[test]
-    fn bytes_become_the_widest_data_lines() {
+    fn an_instruction_is_one_line_of_the_widest_directives() {
         let bytes: Vec<u8> = (0..7).collect();
         assert_eq!(
             data(&GFNI512, &bytes, "insn"),
-            "\tLONG\t$0x03020100\t// insn\n\tWORD\t$0x0504\n\tBYTE\t$0x06\n"
+            "\tLONG\t$0x03020100; WORD\t$0x0504; BYTE\t$0x06\t// insn\n"
         );
         assert_eq!(data(&NEON, &bytes[..4], ""), "\tWORD\t$0x03020100\n");
     }

@@ -5,103 +5,121 @@
 package reedsolomon
 
 //go:noescape
-func leoGFNI256_fftDIT2_32_u1(x []byte, y []byte, table []uint64)
+func leo16Gfni512_ifft4(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoGFNI256_ifftDIT2_32_u1(x []byte, y []byte, table []uint64)
+func leo16Gfni512_fft4(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoGFNI256_mulgf16Xor_32_u1(x []byte, y []byte, table []uint64)
+func leo16Gfni512_ifft4Add(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoGFNI256_mulgf16_32_u1(x []byte, y []byte, table []uint64)
+func leo16Gfni512_ifft2(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoGFNI_fftDIT2_64_u1(x []byte, y []byte, table []uint64)
+func leo16Gfni512_fft2(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoGFNI_ifftDIT2_64_u1(x []byte, y []byte, table []uint64)
+func leo16Gfni512_mul(matrix []uint64, in []byte, out []byte, n int)
 
 //go:noescape
-func leoGFNI_mulgf16Xor_64_u1(x []byte, y []byte, table []uint64)
+func leo16Gfni512_mulAdd(matrix []uint64, in []byte, out []byte, n int)
 
 //go:noescape
-func leoGFNI_mulgf16_64_u1(x []byte, y []byte, table []uint64)
+func leo8Gfni512_ifft4(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoGFNI_ifftDIT4_64_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
+func leo8Gfni512_fft4(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoGFNI_ifftDIT4No12_64_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
+func leo8Gfni512_ifft4Add(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoGFNI_fftDIT4_64_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
+func leo8Gfni512_ifft2(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoGFNI_fftDIT4No12_64_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
+func leo8Gfni512_fft2(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoAvx2_fftDIT2_32_u1(x []byte, y []byte, table []uint64)
+func leo16Gfni256_ifft4(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoAvx2_ifftDIT2_32_u1(x []byte, y []byte, table []uint64)
+func leo16Gfni256_fft4(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoAvx2_mulgf16Xor_32_u1(x []byte, y []byte, table []uint64)
+func leo16Gfni256_ifft4Add(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoAvx2_mulgf16_32_u1(x []byte, y []byte, table []uint64)
+func leo16Gfni256_ifft2(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoGFNI256_fftDIT28_32_u1(x []byte, y []byte, table []uint64)
+func leo16Gfni256_fft2(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoGFNI256_ifftDIT28_32_u1(x []byte, y []byte, table []uint64)
+func leo16Gfni256_mul(matrix []uint64, in []byte, out []byte, n int)
 
 //go:noescape
-func leoGFNI256_ifftDIT48_32_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
+func leo16Gfni256_mulAdd(matrix []uint64, in []byte, out []byte, n int)
 
 //go:noescape
-func leoGFNI256_ifftDIT48No12_32_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
+func leo8Gfni256_ifft4(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoGFNI256_fftDIT48_32_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
+func leo8Gfni256_fft4(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoGFNI256_fftDIT48No12_32_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
+func leo8Gfni256_ifft4Add(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoGFNI_fftDIT28_64_u1(x []byte, y []byte, table []uint64)
+func leo8Gfni256_ifft2(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoGFNI_ifftDIT28_64_u1(x []byte, y []byte, table []uint64)
+func leo8Gfni256_fft2(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoGFNI_ifftDIT48_64_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
+func leo16Avx2_ifft4(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoGFNI_ifftDIT48No12_64_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
+func leo16Avx2_fft4(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoGFNI_fftDIT48_64_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
+func leo16Avx2_ifft4Add(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoGFNI_fftDIT48No12_64_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
+func leo16Avx2_ifft2(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoAvx2_fftDIT28_32_u1(x []byte, y []byte, table []uint64)
+func leo16Avx2_fft2(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoAvx2_ifftDIT28_32_u1(x []byte, y []byte, table []uint64)
+func leo16Avx2_ifft4Zero(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoAvx2_ifftDIT48_32_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
+func leo16Avx2_fft4Zero(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoAvx2_ifftDIT48No12_32_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
+func leo16Avx2_mul(matrix []uint64, in []byte, out []byte, n int)
 
 //go:noescape
-func leoAvx2_fftDIT48_32_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
+func leo16Avx2_mulAdd(matrix []uint64, in []byte, out []byte, n int)
 
 //go:noescape
-func leoAvx2_fftDIT48No12_32_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
+func leo8Avx2_ifft4(dst, src [][]byte, stride, n int, consts []uint64)
+
+//go:noescape
+func leo8Avx2_fft4(dst, src [][]byte, stride, n int, consts []uint64)
+
+//go:noescape
+func leo8Avx2_ifft4Add(dst, src [][]byte, stride, n int, consts []uint64)
+
+//go:noescape
+func leo8Avx2_ifft2(dst, src [][]byte, stride, n int, consts []uint64)
+
+//go:noescape
+func leo8Avx2_fft2(dst, src [][]byte, stride, n int, consts []uint64)
+
+//go:noescape
+func leo8Avx2_ifft4Zero(dst, src [][]byte, stride, n int, consts []uint64)
+
+//go:noescape
+func leo8Avx2_fft4Zero(dst, src [][]byte, stride, n int, consts []uint64)

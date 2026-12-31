@@ -13,7 +13,6 @@ impl Element for u8 {
     const ORDER: Self = u8::MAX;
     /// x^8 + x^4 + x^3 + x^2 + 1, as in [`crate::gf256`].
     const POLYNOMIAL: usize = 0x11d;
-    const MAX_CHUNK: usize = 32 << 10;
     const BASIS: &'static [Self] = &[0x01, 0xd6, 0x98, 0x92, 0x56, 0xc8, 0x58, 0xe6];
 
     fn from_low_bits(value: usize) -> Self {

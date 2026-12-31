@@ -384,8 +384,6 @@ var gf256Dispatches = []gf256Dispatch{
 		small:  gf256NeonSmall,
 		one:    &gf256One{bytes: 32, kernel: mulNeon_1x1_mlir_u2h_slice, addKernel: mulNeon_1x1_mlir_u2h_xor_slice},
 		xor:    &xorKernel{group: 64, into: xorNeon_into_16_u4},
-		leo8:   &leoKernels{block: 64, pair: [4]leoPairFunc{leoNeon_ifftDIT28_16_u2, leoNeon_fftDIT28_16_u2, leoPairOf(mulNeon_1x1_mlir_u2h_slice), leoPairOf(mulNeon_1x1_mlir_u2h_xor_slice)}, four: [4]leoFourFunc{leoNeon_ifftDIT48_16_u2, leoNeon_fftDIT48_16_u2, leoNeon_ifftDIT48No12_16_u2, leoNeon_fftDIT48No12_16_u2}},
-		leo16:  &leoKernels{block: 64, pair: [4]leoPairFunc{leoNeon_ifftDIT2_16_u2, leoNeon_fftDIT2_16_u2, leoNeon_mulgf16_16_u2, leoNeon_mulgf16Xor_16_u2}},
 	},
 	{
 		name:   "nosha3",
@@ -395,7 +393,7 @@ var gf256Dispatches = []gf256Dispatch{
 		small:  gf256NeonNoSHA3Small,
 		one:    &gf256One{bytes: 32, kernel: mulNeonNoSHA3_1x1_mlir_u2h_slice, addKernel: mulNeonNoSHA3_1x1_mlir_u2h_xor_slice},
 		xor:    &xorKernel{group: 64, into: xorNeon_into_16_u4},
-		leo8:   &leoKernels{block: 64, pair: [4]leoPairFunc{leoNeonNoSHA3_ifftDIT28_16_u2, leoNeonNoSHA3_fftDIT28_16_u2, leoPairOf(mulNeonNoSHA3_1x1_mlir_u2h_slice), leoPairOf(mulNeonNoSHA3_1x1_mlir_u2h_xor_slice)}, four: [4]leoFourFunc{leoNeonNoSHA3_ifftDIT48_16_u2, leoNeonNoSHA3_fftDIT48_16_u2, leoNeonNoSHA3_ifftDIT48No12_16_u2, leoNeonNoSHA3_fftDIT48No12_16_u2}},
-		leo16:  &leoKernels{block: 64, pair: [4]leoPairFunc{leoNeonNoSHA3_ifftDIT2_16_u2, leoNeonNoSHA3_fftDIT2_16_u2, leoNeonNoSHA3_mulgf16_16_u2, leoNeonNoSHA3_mulgf16Xor_16_u2}},
+		leo8:   &leoKernels{layers: [5]leoLayersFunc{leo8NeonNoSHA3_ifft4, leo8NeonNoSHA3_fft4, leo8NeonNoSHA3_ifft4Add, leo8NeonNoSHA3_ifft2, leo8NeonNoSHA3_fft2}, zero: [2]leoLayersFunc{leo8NeonNoSHA3_ifft4Zero, leo8NeonNoSHA3_fft4Zero}, mul: [2]gf256SliceFunc{mulNeonNoSHA3_1x1_mlir_u2h_slice, mulNeonNoSHA3_1x1_mlir_u2h_xor_slice}},
+		leo16:  &leoKernels{layers: [5]leoLayersFunc{leo16NeonNoSHA3_ifft4, leo16NeonNoSHA3_fft4, leo16NeonNoSHA3_ifft4Add, leo16NeonNoSHA3_ifft2, leo16NeonNoSHA3_fft2}, zero: [2]leoLayersFunc{leo16NeonNoSHA3_ifft4Zero, leo16NeonNoSHA3_fft4Zero}, mul: [2]gf256SliceFunc{leo16NeonNoSHA3_mul, leo16NeonNoSHA3_mulAdd}},
 	},
 }

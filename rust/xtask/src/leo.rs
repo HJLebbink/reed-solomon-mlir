@@ -1,186 +1,132 @@
-//! The Leopard kernels: the butterflies and the multiplies of the radix-4 FFT of a Leopard codec.
+//! The Leopard kernels: the layers of the transforms of a Leopard codec, and its multiplies.
 //!
-//! A family is a target and a field. The files of `kernels/mlir/` that start with `leo-` hold the kernels: one body
-//! for two buffers, one for four, and one small file per form. `leo-shard.mlir` explains how a shard of each field
-//! holds its elements.
+//! The files of `kernels/mlir/` that start with `leo-` hold them. `leo-unit.mlir` explains how a shard of each field holds
+//! its elements.
 
-use crate::kernels::{AVX2, GFNI256, GFNI512, Kernel, NEON, NEON_NOSHA3, Target, bound, index};
+use crate::kernels::{AVX2, GFNI256, GFNI512, Kernel, NEON_NOSHA3, Target, bound, index};
 
-/// One form of the family.
-struct LeoForm {
-    /// The part of the names of its kernels that names the form.
-    name: &'static str,
-    /// The operation that the kernel does. The lists of both libraries are built by it.
-    field: &'static str,
-    /// The bits of an element of the field.
-    bits: i32,
-    /// The file that codes one step of the form.
-    file: &'static str,
-}
+/// The bytes of a shard that a pass codes.
+const UNIT: i32 = 64;
 
-const fn form(name: &'static str, field: &'static str, bits: i32, file: &'static str) -> LeoForm {
-    LeoForm {
-        name,
-        field,
-        bits,
-        file,
-    }
-}
-
-impl LeoForm {
-    /// Whether the form codes two layers of a transform on four buffers.
-    fn four(&self) -> bool {
-        self.file.contains("fft4")
-    }
-}
-
-static LEO_FORMS: [LeoForm; 14] = [
-    form("fftDIT2", "fft", 16, "leo-fft2.mlir"),
-    form("ifftDIT2", "ifft", 16, "leo-ifft2.mlir"),
-    form("mulgf16Xor", "mulXor", 16, "leo-muladd.mlir"),
-    form("mulgf16", "mul", 16, "leo-mul.mlir"),
-    form("fftDIT28", "fft", 8, "leo-fft2.mlir"),
-    form("ifftDIT28", "ifft", 8, "leo-ifft2.mlir"),
-    form("ifftDIT4", "ifft4", 16, "leo-ifft4.mlir"),
-    form("ifftDIT4No12", "ifft4No12", 16, "leo-ifft4-no12.mlir"),
-    form("fftDIT4", "fft4", 16, "leo-fft4.mlir"),
-    form("fftDIT4No12", "fft4No12", 16, "leo-fft4-no12.mlir"),
-    form("ifftDIT48", "ifft4", 8, "leo-ifft4.mlir"),
-    form("ifftDIT48No12", "ifft4No12", 8, "leo-ifft4-no12.mlir"),
-    form("fftDIT48", "fft4", 8, "leo-fft4.mlir"),
-    form("fftDIT48No12", "fft4No12", 8, "leo-fft4-no12.mlir"),
-];
-
-/// The bytes of one side of a block of a GF(2^16) shard: the low or the high bytes of 32 elements.
-const SIDE: i32 = 32;
-
-/// The targets with Leopard kernels.
-const LEO_TARGETS: [&Target; 5] = [&GFNI256, &GFNI512, &AVX2, &NEON, &NEON_NOSHA3];
+/// The targets with Leopard kernels. The other targets of a CPU leave this work to them.
+const LEO_TARGETS: [&Target; 4] = [&GFNI512, &GFNI256, &AVX2, &NEON_NOSHA3];
 
 /// The Leopard kernels of every target.
 pub(crate) fn leo_kernels() -> Vec<Kernel> {
-    let mut all = Vec::new();
-    for bits in [16, 8] {
-        for t in LEO_TARGETS {
-            all.extend(leo_set(t, bits).into_iter().map(|(_, kernel)| kernel));
-        }
-    }
-    all
+    let sets = LEO_TARGETS.map(|t| [16, 8].map(|bits| leo_set(t, bits)));
+    sets.into_iter().flatten().flatten().flatten().collect()
 }
 
-/// The kernels of the target `t` for the field of `bits` bits, each behind its operation.
-///
-/// On GF(2^16), only the 512-bit target has the butterflies of four buffers. On 256-bit registers and on NEON, they
-/// were 6 to 13% slower than those of two buffers on shards of 4096 bytes, on an Intel Core i9-11900K and on an NVIDIA
-/// GB10.
-pub(crate) fn leo_set(t: &Target, bits: i32) -> Vec<(&'static str, Kernel)> {
+/// The kernels of the target `t` for the field of `bits` bits, as the lists of `leoKernels` in `leopard_kernel.go`: the
+/// layers of a transform, the layers for a block with zeros, and the multiplies. A list without kernels is empty.
+pub(crate) fn leo_set(t: &Target, bits: i32) -> [Vec<Kernel>; 3] {
     let Some(t) = LEO_TARGETS.into_iter().find(|of| of.name == t.name) else {
-        return Vec::new();
+        return Default::default();
     };
-    let forms = LEO_FORMS.iter().filter(|f| f.bits == bits);
-    let runs = |f: &&LeoForm| !f.four() || bits == 8 || t.name == GFNI512.name;
-    forms
-        .filter(runs)
-        .map(|f| (f.field, leo_kernel(t, f)))
-        .collect()
+    let layers = [
+        ("ifft4", 4, &["leo-ifft.mlir", "leo-ifft4.mlir"]),
+        ("fft4", 4, &["leo-fft.mlir", "leo-fft4.mlir"]),
+        ("ifft4Add", 4, &["leo-ifft.mlir", "leo-ifft4.mlir"]),
+        ("ifft2", 2, &["leo-ifft.mlir", "leo-one.mlir"]),
+        ("fft2", 2, &["leo-fft.mlir", "leo-one.mlir"]),
+    ];
+    let zeros = [
+        ("ifft4Zero", 4, &["leo-ifft.mlir", "leo-ifft4.mlir"]),
+        ("fft4Zero", 4, &["leo-fft.mlir", "leo-fft4.mlir"]),
+    ];
+    let layer = |(form, group, files): (&str, i32, &[&'static str; 2])| {
+        let mut k = leo_kernel(t, bits, form);
+        k.aliases += &(format!("!group = vector<{group} x {UNIT} x i8>\n") + &bound("G", group));
+        k.files.extend(files);
+        k.files.push("leo-layers.mlir");
+        k.params = "(dst, src [][]byte, stride, n int, consts []uint64)".to_string();
+        // The buffers are lists of slice headers, so the arguments fit the registers of both conventions.
+        k.args = &[
+            ("dst_base", 0),
+            ("src_base", 24),
+            ("stride", 48),
+            ("n", 56),
+            ("consts_base", 64),
+        ];
+        k.frame = 88;
+        k.rust = Some(
+            "to: *const crate::machine::SliceHeader, from: *const crate::machine::SliceHeader, stride: usize, \
+             bytes: usize, constants: *const u64",
+        );
+        k
+    };
+    let multiply = |form| {
+        let mut k = leo_kernel(t, bits, form);
+        k.files.push("leo-mul.mlir");
+        k.params = "(matrix []uint64, in []byte, out []byte, n int)".to_string();
+        k.args = &[
+            ("matrix_base", 0),
+            ("in_base", 24),
+            ("out_base", 48),
+            ("n", 72),
+        ];
+        k.frame = 80;
+        k.rust = Some("constant: *const u64, input: *const u8, output: *mut u8, bytes: usize");
+        k
+    };
+    [
+        layers.map(layer).into(),
+        // With GFNI, a multiply costs too little for a kernel that saves some.
+        if t.affine() {
+            Vec::new()
+        } else {
+            zeros.map(layer).into()
+        },
+        // In GF(2^8), the 1x1 kernels of the matrix codec multiply.
+        if bits == 8 {
+            Vec::new()
+        } else {
+            ["mul", "mulAdd"].map(multiply).into()
+        },
+    ]
 }
 
-/// The kernel of the form `f` on the target `t`.
-fn leo_kernel(t: &'static Target, f: &'static LeoForm) -> Kernel {
+/// The kernel of a form without its body and its arguments.
+fn leo_kernel(t: &'static Target, bits: i32, form: &str) -> Kernel {
     let width = t.width;
-    // A pass codes at least one block of 64 bytes of a shard. One step of the loop over U reads two data vectors.
-    let steps = (SIDE / width).max(1);
-    let name = format!(
-        "leo{}_{}_{width}_u{steps}",
-        t.prefix.trim_start_matches("mul"),
-        f.name
-    );
-    let mut k = Kernel::new(t, name, 2 * steps * width);
+    let mut k = Kernel::new(t, format!("leo{bits}{}_{form}", t.go_name), UNIT);
 
-    // The layout of a shard, as leo-shard.mlir explains it.
-    let split = f.bits == 16;
-    let side = if split { width.min(SIDE) } else { width };
-    let gap = if split { SIDE } else { width };
-    let stride = if split && width < SIDE {
-        width
-    } else {
-        2 * width
-    };
-    let sides = width / side;
-    let tables = tables(t, f.bits);
+    // A constant has one part for each pair of a byte of the input and a byte of the output. A part is one bit matrix, or
+    // two tables of 16 products. A constant of GF(2^8) holds each table twice, because the 1x1 kernels of the matrix codec
+    // read it that way.
+    let parts = (bits / 8) * (bits / 8);
+    let tables = if t.affine() { parts } else { 2 * parts };
+    let step = if bits == 8 { 32 } else { 16 };
+    let words = if t.affine() { parts } else { tables * step / 8 };
+    let rows = UNIT / width;
     k.aliases += &format!(
-        "!side = vector<{side} x i8>\n!sides = vector<{sides} x {side} x i8>\n\
-         !coef = vector<{tables} x {width} x i8>\n!pairs = vector<{} x 2 x {width} x i8>\n",
-        (tables / 2).max(1)
+        "!unit = vector<{UNIT} x i8>\n!rows = vector<{rows} x {width} x i8>\n\
+         !coef = vector<{tables} x {width} x i8>\n!pairs = vector<{parts} x 2 x {width} x i8>\n\
+         #add = {}\n#first = {}\n",
+        form.ends_with("Add"),
+        !form.ends_with("Zero"),
     );
-    k.aliases += &index("gap", gap);
-    k.aliases += &index("stride", stride);
-    k.aliases += &index("words", words(t, f.bits));
-    for (name, value) in [("S", sides), ("T", tables), ("U", steps)] {
+    for (name, value) in [
+        ("halfrows", rows / 2),
+        ("words", words),
+        ("tablestep", step),
+    ] {
+        k.aliases += &index(name, value);
+    }
+    for (name, value) in [("T", tables), ("P", rows), ("H", rows / 2)] {
         k.aliases += &bound(name, value);
     }
 
-    k.files = vec!["access.mlir", "leo-shard.mlir"];
+    k.files = vec!["leo-unit.mlir"];
     k.files.extend(t.multiply_files());
-    k.files.extend(match (t.affine(), split) {
-        (true, true) => ["leo-gfni.mlir", "leo-gfni16.mlir"],
-        (true, false) => ["leo-gfni.mlir", "leo-gfni8.mlir"],
-        (false, true) => ["leo-nibble.mlir", "leo-nibble16.mlir"],
-        (false, false) => ["leo-nibble.mlir", "leo-nibble8.mlir"],
+    k.files.extend(match (width == UNIT, t.affine(), bits) {
+        (true, _, 16) => &["leo-gfni.mlir", "leo-gfni16-wide.mlir"],
+        (_, true, 16) => &["leo-gfni.mlir", "leo-gf16.mlir"],
+        (_, true, _) => &["leo-gfni.mlir", "leo-gf8.mlir"],
+        (_, _, 16) => &["leo-nibble.mlir", "leo-gf16.mlir"],
+        _ => &["leo-nibble.mlir", "leo-gf8.mlir"],
     });
-    if f.four() {
-        k.files.push("leo-body4.mlir");
-        // One Go type serves every target, so it holds the widest constants: eight tables of 16 bytes each.
-        k.params = "(shards [][]byte, n int, consts *[3 * 16]uint64)".to_string();
-        // The four buffers are a list of slice headers, so the arguments fit the registers of both conventions.
-        k.args = &[("shards_base", 0), ("consts", 32), ("n", 24)];
-        k.frame = 40;
-        k.rust = Some("buffers: *const [*mut u8; 3], constants: *const u64, bytes: usize");
-    } else {
-        k.files.push("leo-body.mlir");
-        k.params = "(x []byte, y []byte, table []uint64)".to_string();
-        k.args = &[("x_base", 0), ("y_base", 24), ("table", 48), ("x_len", 8)];
-        k.frame = 72;
-        k.rust = Some("x: *mut u8, y: *mut u8, constant: *const u64, bytes: usize");
-    }
-    k.files.push(f.file);
+    // With -O3, LLVM repeats the loop over the groups for every case of the byte count.
+    k.opt = &["-O2", "-unroll-runtime=false"];
     k
-}
-
-/// The count of data vectors that hold the tables of one constant.
-fn tables(t: &Target, bits: i32) -> i32 {
-    match (t.affine(), bits) {
-        (true, 16) => 4,
-        (true, _) => 1,
-        (false, 16) => 8,
-        (false, _) => 2,
-    }
-}
-
-/// The 64-bit words of the tables of one constant in memory. A table of 16 products is two words.
-fn words(t: &Target, bits: i32) -> i32 {
-    tables(t, bits) * if t.affine() { 1 } else { 2 }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Only the AVX-512 set of GF(2^16) runs the forms of four buffers. Every set of GF(2^8) runs them.
-    #[test]
-    fn every_target_has_the_forms_that_the_package_runs() {
-        let names: Vec<String> = leo_kernels().into_iter().map(|k| k.name).collect();
-        for (start, count) in [
-            ("leoGFNI_", 14),
-            ("leoGFNI256_", 10),
-            ("leoAvx2_", 10),
-            ("leoNeon_", 10),
-            ("leoNeonNoSHA3_", 10),
-        ] {
-            let of_target = names.iter().filter(|n| n.starts_with(start));
-            assert_eq!(of_target.count(), count, "{start}");
-        }
-        assert!(names.contains(&"leoGFNI_fftDIT4No12_64_u1".to_string()));
-        assert!(!names.contains(&"leoAvx2_fftDIT4_32_u1".to_string()));
-    }
 }

@@ -33,9 +33,6 @@ pub(crate) trait Element:
 
     /// Reduces a product. It includes its highest bit.
     const POLYNOMIAL: usize;
-
-    /// The most bytes of a shard that one pass codes.
-    const MAX_CHUNK: usize;
     /// Entry `i` is the element that coordinate `i` stands for. Another basis would give other parity bytes.
     const BASIS: &'static [Self];
 

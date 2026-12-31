@@ -1,6 +1,9 @@
 package reedsolomon
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 // TestVerifyReusesItsScratch checks a block of 1 MiB. In some shapes, the parity takes a little more than 1 MiB after
 // rounding. The race detector empties the pool, so the test skips it.
@@ -26,10 +29,11 @@ func TestVerifyReusesItsScratch(t *testing.T) {
 // in the scratch memory, which must not count.
 func TestVerifyChecksEveryRange(t *testing.T) {
 	const data, parity = 2, 4
+	leoRange := leoChunk(math.MaxInt, 2*parity)
 	for _, c := range []struct {
 		opt  Option
 		each int
-	}{{WithLeopardGF(false), verifyRange(parity)}, {WithLeopardGF(true), leoChunk8}, {WithLeopardGF16(true), leoChunkMax}} {
+	}{{WithLeopardGF(false), verifyRange(parity)}, {WithLeopardGF(true), leoRange}, {WithLeopardGF16(true), leoRange}} {
 		size := 2*c.each + 64
 		rs := mustNew(t, data, parity, c.opt)
 		shards := codedBlock(t, rs, data, parity, size, 0x7A6E)

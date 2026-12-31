@@ -408,6 +408,8 @@ pub(crate) struct Kernel {
     pub model: Option<&'static Model>,
     /// Whether `llc` lowers the kernel without the `llc` flags of its target.
     pub plain: bool,
+    /// The flags with which `opt` optimizes the kernel.
+    pub opt: &'static [&'static str],
     /// The bytes that one pass of the block loop codes.
     pub bytes: i32,
     /// The values of the kernel, which stand in front of its MLIR files.
@@ -452,6 +454,7 @@ impl Kernel {
             target,
             model: None,
             plain: false,
+            opt: &["-O3"],
             bytes,
             aliases: target.aliases() + &index("pass", bytes),
             files: Vec::new(),

@@ -20,9 +20,9 @@ func AllocAligned(shards, each int) [][]byte {
 	return res
 }
 
-// alignedHead is the count of bytes from data[at] to the next cache line. at may be len(data).
+// alignedHead is the count of bytes from data[at] to the next cache line. data is not empty, and at may be len(data).
 func alignedHead(data []byte, at int) int {
-	return int(-(reflect.ValueOf(data).Pointer() + uintptr(at)) % cacheLine)
+	return int(-(reflect.ValueOf(&data[0]).Pointer() + uintptr(at)) % cacheLine)
 }
 
 // alignUp rounds n up to a multiple of align, a power of two.

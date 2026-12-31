@@ -245,8 +245,8 @@ var gf256Dispatches = []gf256Dispatch{
 		rows:   gf256Gfni512Rows,
 		small:  gf256Gfni512Small,
 		one:    &gf256One{bytes: 64, kernel: mulGFNI_1x1_64_mlir_u1h_slice, addKernel: mulGFNI_1x1_64_mlir_u1h_xor_slice},
-		leo8:   &leoKernels{block: 128, pair: [4]leoPairFunc{leoGFNI_ifftDIT28_64_u1, leoGFNI_fftDIT28_64_u1, leoPairOf(mulGFNI_1x1_64_mlir_u1h_slice), leoPairOf(mulGFNI_1x1_64_mlir_u1h_xor_slice)}, four: [4]leoFourFunc{leoGFNI_ifftDIT48_64_u1, leoGFNI_fftDIT48_64_u1, leoGFNI_ifftDIT48No12_64_u1, leoGFNI_fftDIT48No12_64_u1}},
-		leo16:  &leoKernels{block: 128, pair: [4]leoPairFunc{leoGFNI_ifftDIT2_64_u1, leoGFNI_fftDIT2_64_u1, leoGFNI_mulgf16_64_u1, leoGFNI_mulgf16Xor_64_u1}, four: [4]leoFourFunc{leoGFNI_ifftDIT4_64_u1, leoGFNI_fftDIT4_64_u1, leoGFNI_ifftDIT4No12_64_u1, leoGFNI_fftDIT4No12_64_u1}},
+		leo8:   &leoKernels{layers: [5]leoLayersFunc{leo8Gfni512_ifft4, leo8Gfni512_fft4, leo8Gfni512_ifft4Add, leo8Gfni512_ifft2, leo8Gfni512_fft2}, zero: [2]leoLayersFunc{}, mul: [2]gf256SliceFunc{mulGFNI_1x1_64_mlir_u1h_slice, mulGFNI_1x1_64_mlir_u1h_xor_slice}},
+		leo16:  &leoKernels{layers: [5]leoLayersFunc{leo16Gfni512_ifft4, leo16Gfni512_fft4, leo16Gfni512_ifft4Add, leo16Gfni512_ifft2, leo16Gfni512_fft2}, zero: [2]leoLayersFunc{}, mul: [2]gf256SliceFunc{leo16Gfni512_mul, leo16Gfni512_mulAdd}},
 	},
 	{
 		name:   "gfni256",
@@ -255,8 +255,8 @@ var gf256Dispatches = []gf256Dispatch{
 		rows:   gf256Gfni256Rows,
 		small:  gf256Gfni256Small,
 		one:    &gf256One{bytes: 32, kernel: mulGFNI256_1x1_32_mlir_u1h_slice, addKernel: mulGFNI256_1x1_32_mlir_u1h_xor_slice},
-		leo8:   &leoKernels{block: 64, pair: [4]leoPairFunc{leoGFNI256_ifftDIT28_32_u1, leoGFNI256_fftDIT28_32_u1, leoPairOf(mulGFNI256_1x1_32_mlir_u1h_slice), leoPairOf(mulGFNI256_1x1_32_mlir_u1h_xor_slice)}, four: [4]leoFourFunc{leoGFNI256_ifftDIT48_32_u1, leoGFNI256_fftDIT48_32_u1, leoGFNI256_ifftDIT48No12_32_u1, leoGFNI256_fftDIT48No12_32_u1}},
-		leo16:  &leoKernels{block: 64, pair: [4]leoPairFunc{leoGFNI256_ifftDIT2_32_u1, leoGFNI256_fftDIT2_32_u1, leoGFNI256_mulgf16_32_u1, leoGFNI256_mulgf16Xor_32_u1}},
+		leo8:   &leoKernels{layers: [5]leoLayersFunc{leo8Gfni256_ifft4, leo8Gfni256_fft4, leo8Gfni256_ifft4Add, leo8Gfni256_ifft2, leo8Gfni256_fft2}, zero: [2]leoLayersFunc{}, mul: [2]gf256SliceFunc{mulGFNI256_1x1_32_mlir_u1h_slice, mulGFNI256_1x1_32_mlir_u1h_xor_slice}},
+		leo16:  &leoKernels{layers: [5]leoLayersFunc{leo16Gfni256_ifft4, leo16Gfni256_fft4, leo16Gfni256_ifft4Add, leo16Gfni256_ifft2, leo16Gfni256_fft2}, zero: [2]leoLayersFunc{}, mul: [2]gf256SliceFunc{leo16Gfni256_mul, leo16Gfni256_mulAdd}},
 	},
 	{
 		name:   "avx512bw",
@@ -273,7 +273,7 @@ var gf256Dispatches = []gf256Dispatch{
 		small:  gf256Avx2Small,
 		one:    &gf256One{bytes: 32, kernel: mulAvx2_1x1_mlir_u1h_slice, addKernel: mulAvx2_1x1_mlir_u1h_xor_slice},
 		xor:    &xorKernel{group: 128, into: xorAvx2_into_32_u4},
-		leo8:   &leoKernels{block: 64, pair: [4]leoPairFunc{leoAvx2_ifftDIT28_32_u1, leoAvx2_fftDIT28_32_u1, leoPairOf(mulAvx2_1x1_mlir_u1h_slice), leoPairOf(mulAvx2_1x1_mlir_u1h_xor_slice)}, four: [4]leoFourFunc{leoAvx2_ifftDIT48_32_u1, leoAvx2_fftDIT48_32_u1, leoAvx2_ifftDIT48No12_32_u1, leoAvx2_fftDIT48No12_32_u1}},
-		leo16:  &leoKernels{block: 64, pair: [4]leoPairFunc{leoAvx2_ifftDIT2_32_u1, leoAvx2_fftDIT2_32_u1, leoAvx2_mulgf16_32_u1, leoAvx2_mulgf16Xor_32_u1}},
+		leo8:   &leoKernels{layers: [5]leoLayersFunc{leo8Avx2_ifft4, leo8Avx2_fft4, leo8Avx2_ifft4Add, leo8Avx2_ifft2, leo8Avx2_fft2}, zero: [2]leoLayersFunc{leo8Avx2_ifft4Zero, leo8Avx2_fft4Zero}, mul: [2]gf256SliceFunc{mulAvx2_1x1_mlir_u1h_slice, mulAvx2_1x1_mlir_u1h_xor_slice}},
+		leo16:  &leoKernels{layers: [5]leoLayersFunc{leo16Avx2_ifft4, leo16Avx2_fft4, leo16Avx2_ifft4Add, leo16Avx2_ifft2, leo16Avx2_fft2}, zero: [2]leoLayersFunc{leo16Avx2_ifft4Zero, leo16Avx2_fft4Zero}, mul: [2]gf256SliceFunc{leo16Avx2_mul, leo16Avx2_mulAdd}},
 	},
 }

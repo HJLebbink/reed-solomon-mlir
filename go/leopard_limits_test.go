@@ -3,6 +3,7 @@ package reedsolomon
 import (
 	"bytes"
 	"errors"
+	"math"
 	"math/bits"
 	"slices"
 	"testing"
@@ -12,7 +13,7 @@ import (
 // unit, a kernel would write behind it.
 func TestLeoChunkIsAWholeCountOfUnits(t *testing.T) {
 	for buffers := 2; buffers <= 1<<17; buffers *= 2 {
-		for size := leoUnit; size <= leoChunkMax+2*leoUnit; size += leoUnit {
+		for size := leoUnit; size <= leoNear/4+2*leoUnit; size += leoUnit {
 			chunk := leoChunk(size, buffers)
 			if chunk <= 0 || chunk > size || chunk%leoUnit != 0 {
 				t.Fatalf("a shard of %d bytes with %d buffers is coded %d bytes at a time", size, buffers, chunk)
@@ -50,7 +51,7 @@ func TestLeopard16CodesAPrefixOfAShard(t *testing.T) {
 }
 
 type failingAllocator struct {
-	defaultWorkAllocator
+	countingAllocator
 	fail bool
 }
 
@@ -58,7 +59,7 @@ func (a *failingAllocator) Get(n, size int) [][]byte {
 	if a.fail {
 		return nil
 	}
-	return a.defaultWorkAllocator.Get(n, size)
+	return a.countingAllocator.Get(n, size)
 }
 
 // TestLeopardFailedRebuildLeavesTheListAlone makes the allocator fail. If the missing shard then came back as zeros,
@@ -133,9 +134,10 @@ func testLeoLocators[E leoElement](t *testing.T, field Option) {
 // that Verify finds a wrong byte in every chunk.
 func TestLeopardWalksEveryChunk(t *testing.T) {
 	const data, parity = 9, 3
+	chunk := leoChunk(math.MaxInt, 2*ceilPow2(parity))
 	for name, opt := range map[string]Option{"leopard 8": WithLeopardGF(true), "leopard 16": WithLeopardGF16(true)} {
 		enc := mustNew(t, data, parity, opt)
-		for _, size := range []int{leoChunk8 + leoUnit, 2 * leoChunkMax, 3*leoChunkMax + 5*leoUnit} {
+		for _, size := range []int{chunk + leoUnit, 2 * chunk, 3*chunk + 5*leoUnit} {
 			shards := codedBlock(t, enc, data, parity, size, 1)
 			want := cloneShards(shards)
 			for _, shard := range shards[data:] {
@@ -144,7 +146,7 @@ func TestLeopardWalksEveryChunk(t *testing.T) {
 			if err := enc.Encode(shards); err != nil || !slices.EqualFunc(shards, want, bytes.Equal) {
 				t.Fatalf("%s, %d bytes: an encode into used parity shards answers %v or writes other bytes", name, size, err)
 			}
-			for _, at := range []int{-1, 0, leoChunk8, size - 1} {
+			for _, at := range []int{-1, 0, chunk, size - 1} {
 				if at >= 0 {
 					shards[data+parity-1][at] ^= 1
 				}

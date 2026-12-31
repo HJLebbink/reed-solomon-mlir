@@ -8,7 +8,7 @@
 use super::{leo, xor};
 use crate::constant::Form;
 use crate::machine::{KernelSet, Pair, Row, SliceHeader};
-use crate::machine_leo::{FieldKernels, Fours, LeopardKernels};
+use crate::machine_leo::{FieldKernels, LeopardKernels};
 use crate::options::IsaSet;
 
 #[rustfmt::skip]
@@ -1580,9 +1580,8 @@ pub(crate) static SET: KernelSet = KernelSet {
     form: Form::Nibbles(32),
     needs: IsaSet::AVX2,
     leopard: Some(LeopardKernels {
-        bytes: 64,
         add: (128, xor::xorAvx2_into_32_u4),
-        gf8: FieldKernels { ifft: leo::leoAvx2_ifftDIT28_32_u1, fft: leo::leoAvx2_fftDIT28_32_u1, four: Some(Fours { ifft: leo::leoAvx2_ifftDIT48_32_u1, ifft_no12: leo::leoAvx2_ifftDIT48No12_32_u1, fft: leo::leoAvx2_fftDIT48_32_u1, fft_no12: leo::leoAvx2_fftDIT48No12_32_u1 }), multiply: None },
-        gf16: FieldKernels { ifft: leo::leoAvx2_ifftDIT2_32_u1, fft: leo::leoAvx2_fftDIT2_32_u1, four: None, multiply: Some([leo::leoAvx2_mulgf16_32_u1, leo::leoAvx2_mulgf16Xor_32_u1]) },
+        gf8: FieldKernels { layers: [leo::leo8Avx2_ifft4, leo::leo8Avx2_fft4, leo::leo8Avx2_ifft4Add, leo::leo8Avx2_ifft2, leo::leo8Avx2_fft2], zero: Some([leo::leo8Avx2_ifft4Zero, leo::leo8Avx2_fft4Zero]), multiply: None },
+        gf16: FieldKernels { layers: [leo::leo16Avx2_ifft4, leo::leo16Avx2_fft4, leo::leo16Avx2_ifft4Add, leo::leo16Avx2_ifft2, leo::leo16Avx2_fft2], zero: Some([leo::leo16Avx2_ifft4Zero, leo::leo16Avx2_fft4Zero]), multiply: Some([leo::leo16Avx2_mul, leo::leo16Avx2_mulAdd]) },
     }),
 };

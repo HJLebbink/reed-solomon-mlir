@@ -196,7 +196,11 @@ impl Lowering {
                 .collect();
             self.llvm.tool(tool, &args, input)
         };
-        let ir = run("opt", &["-O3", "-force-attribute=noredzone"], &ir)?;
+        let ir = run(
+            "opt",
+            &[k.opt, &["-force-attribute=noredzone"]].concat(),
+            &ir,
+        )?;
         let usage = self.work.join(&k.name).with_extension("su");
         let report = format!("--stack-usage-file={}", usage.display());
         let mut own = vec!["-O3", "-asm-verbose=false", &report];

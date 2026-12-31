@@ -53,10 +53,10 @@ choose a kernel in a different way. The MLIR set adds a second method: the coeff
 - **Size.** The avo assembly of upstream v1.15.0 has 148,985 lines in `galois_gen_amd64.s` and
   72,599 lines in `galois_gen_nopshufb_amd64.s`, the file a build with the `nopshufb` tag uses. On
   arm64 it has 109,362 lines in `galois_gen_arm64.s`. The MLIR assembly of `go/` holds about
-  364,000 lines in `galois_gf256_amd64.s` and about 7,900 lines in `galois_gf256cbit_amd64.s`. On
+  204,000 lines in `galois_gf256_amd64.s` and about 4,700 lines in `galois_gf256cbit_amd64.s`. On
   arm64 it holds about 132,000 lines in `galois_gf256_arm64.s` and about 5,800 lines in
   `galois_gf256cbit_arm64.s`. The two Leopard files of `go/`, `galois_leo_amd64.s` and
-  `galois_leo_arm64.s`, add about 4,800 lines and about 1,800 lines.
+  `galois_leo_arm64.s`, add about 4,500 lines and about 2,600 lines.
 - **Size of a program.** A small Linux program that calls `New` and `Encode`, without debug information,
   has 3.3 MB with upstream and 4.3 MB with `go/` on amd64. On arm64 it has 2.7 MB and 3.0 MB.
 

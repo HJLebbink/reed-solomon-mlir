@@ -5,61 +5,49 @@
 package reedsolomon
 
 //go:noescape
-func leoNeon_fftDIT2_16_u2(x []byte, y []byte, table []uint64)
+func leo16NeonNoSHA3_ifft4(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoNeon_ifftDIT2_16_u2(x []byte, y []byte, table []uint64)
+func leo16NeonNoSHA3_fft4(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoNeon_mulgf16Xor_16_u2(x []byte, y []byte, table []uint64)
+func leo16NeonNoSHA3_ifft4Add(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoNeon_mulgf16_16_u2(x []byte, y []byte, table []uint64)
+func leo16NeonNoSHA3_ifft2(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoNeonNoSHA3_fftDIT2_16_u2(x []byte, y []byte, table []uint64)
+func leo16NeonNoSHA3_fft2(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoNeonNoSHA3_ifftDIT2_16_u2(x []byte, y []byte, table []uint64)
+func leo16NeonNoSHA3_ifft4Zero(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoNeonNoSHA3_mulgf16Xor_16_u2(x []byte, y []byte, table []uint64)
+func leo16NeonNoSHA3_fft4Zero(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoNeonNoSHA3_mulgf16_16_u2(x []byte, y []byte, table []uint64)
+func leo16NeonNoSHA3_mul(matrix []uint64, in []byte, out []byte, n int)
 
 //go:noescape
-func leoNeon_fftDIT28_16_u2(x []byte, y []byte, table []uint64)
+func leo16NeonNoSHA3_mulAdd(matrix []uint64, in []byte, out []byte, n int)
 
 //go:noescape
-func leoNeon_ifftDIT28_16_u2(x []byte, y []byte, table []uint64)
+func leo8NeonNoSHA3_ifft4(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoNeon_ifftDIT48_16_u2(shards [][]byte, n int, consts *[3 * 16]uint64)
+func leo8NeonNoSHA3_fft4(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoNeon_ifftDIT48No12_16_u2(shards [][]byte, n int, consts *[3 * 16]uint64)
+func leo8NeonNoSHA3_ifft4Add(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoNeon_fftDIT48_16_u2(shards [][]byte, n int, consts *[3 * 16]uint64)
+func leo8NeonNoSHA3_ifft2(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoNeon_fftDIT48No12_16_u2(shards [][]byte, n int, consts *[3 * 16]uint64)
+func leo8NeonNoSHA3_fft2(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoNeonNoSHA3_fftDIT28_16_u2(x []byte, y []byte, table []uint64)
+func leo8NeonNoSHA3_ifft4Zero(dst, src [][]byte, stride, n int, consts []uint64)
 
 //go:noescape
-func leoNeonNoSHA3_ifftDIT28_16_u2(x []byte, y []byte, table []uint64)
-
-//go:noescape
-func leoNeonNoSHA3_ifftDIT48_16_u2(shards [][]byte, n int, consts *[3 * 16]uint64)
-
-//go:noescape
-func leoNeonNoSHA3_ifftDIT48No12_16_u2(shards [][]byte, n int, consts *[3 * 16]uint64)
-
-//go:noescape
-func leoNeonNoSHA3_fftDIT48_16_u2(shards [][]byte, n int, consts *[3 * 16]uint64)
-
-//go:noescape
-func leoNeonNoSHA3_fftDIT48No12_16_u2(shards [][]byte, n int, consts *[3 * 16]uint64)
+func leo8NeonNoSHA3_fft4Zero(dst, src [][]byte, stride, n int, consts []uint64)

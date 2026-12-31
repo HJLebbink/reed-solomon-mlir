@@ -8,7 +8,7 @@
 use super::{leo, xor};
 use crate::constant::Form;
 use crate::machine::{KernelSet, Pair, Row, SliceHeader};
-use crate::machine_leo::{FieldKernels, Fours, LeopardKernels};
+use crate::machine_leo::{FieldKernels, LeopardKernels};
 use crate::options::IsaSet;
 
 #[rustfmt::skip]
@@ -1437,9 +1437,8 @@ pub(crate) static SET: KernelSet = KernelSet {
     form: Form::Matrix,
     needs: IsaSet::GFNI256.with(IsaSet::AVX2),
     leopard: Some(LeopardKernels {
-        bytes: 64,
         add: (128, xor::xorAvx2_into_32_u4),
-        gf8: FieldKernels { ifft: leo::leoGFNI256_ifftDIT28_32_u1, fft: leo::leoGFNI256_fftDIT28_32_u1, four: Some(Fours { ifft: leo::leoGFNI256_ifftDIT48_32_u1, ifft_no12: leo::leoGFNI256_ifftDIT48No12_32_u1, fft: leo::leoGFNI256_fftDIT48_32_u1, fft_no12: leo::leoGFNI256_fftDIT48No12_32_u1 }), multiply: None },
-        gf16: FieldKernels { ifft: leo::leoGFNI256_ifftDIT2_32_u1, fft: leo::leoGFNI256_fftDIT2_32_u1, four: None, multiply: Some([leo::leoGFNI256_mulgf16_32_u1, leo::leoGFNI256_mulgf16Xor_32_u1]) },
+        gf8: FieldKernels { layers: [leo::leo8Gfni256_ifft4, leo::leo8Gfni256_fft4, leo::leo8Gfni256_ifft4Add, leo::leo8Gfni256_ifft2, leo::leo8Gfni256_fft2], zero: None, multiply: None },
+        gf16: FieldKernels { layers: [leo::leo16Gfni256_ifft4, leo::leo16Gfni256_fft4, leo::leo16Gfni256_ifft4Add, leo::leo16Gfni256_ifft2, leo::leo16Gfni256_fft2], zero: None, multiply: Some([leo::leo16Gfni256_mul, leo::leo16Gfni256_mulAdd]) },
     }),
 };

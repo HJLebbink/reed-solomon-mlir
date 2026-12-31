@@ -1,8 +1,8 @@
-//! The operations of a Leopard codec on buffers. Machine code does the whole passes, and Rust does the rest.
+//! The operations of a Leopard codec on buffers. Machine code does the work, and plain Rust where no set fits the CPU.
 
 use super::field::Element;
 use crate::constant::Form;
-use crate::machine_leo::LeoKernels;
+use crate::machine_leo::{Block, Buffers, Butterfly, LeoKernels, Source};
 use crate::options::IsaSet;
 use std::marker::PhantomData;
 
@@ -11,60 +11,50 @@ use std::marker::PhantomData;
 /// An exponent names a constant. The order of the field stands for 0 in a butterfly, and for 1 in a multiply.
 #[derive(Clone, Copy)]
 pub(crate) struct Kernels<E> {
-    /// The fastest set, and one with a shorter pass for the rest. Both read constants in the same form.
-    machine: [Option<LeoKernels>; 2],
-    /// All constants by exponent, as the sets read them.
+    machine: Option<LeoKernels>,
+    /// All constants by exponent, as the set reads them.
     constants: &'static [u64],
     field: PhantomData<E>,
 }
 
 impl<E> std::fmt::Debug for Kernels<E> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let names = self.machine.map(|set| set.map(LeoKernels::name));
-        f.debug_tuple("Kernels").field(&names).finish()
+        let name = self.machine.map(LeoKernels::name);
+        f.debug_tuple("Kernels").field(&name).finish()
     }
 }
 
 impl<E: Element> Kernels<E> {
     /// The fastest code for this CPU without the instruction sets `isa_off`.
     pub(crate) fn allowed(isa_off: IsaSet) -> Self {
-        let mut sets = LeoKernels::allowed(E::BYTES, isa_off);
-        let first = sets.next();
-        let rest = first.and_then(|first| {
-            sets.find(|set| set.form() == first.form() && set.bytes() < first.bytes())
-        });
-        Self::over([first, rest])
+        Self::over(LeoKernels::allowed(E::BYTES, isa_off).next())
     }
 
-    fn over(machine: [Option<LeoKernels>; 2]) -> Self {
+    fn over(machine: Option<LeoKernels>) -> Self {
         Self {
             machine,
-            constants: machine[0].map_or(&[], |set| E::constants(set.form())),
+            constants: machine.map_or(&[], |set| E::constants(set.form())),
             field: PhantomData,
         }
     }
 
-    /// Lets one set after the other continue where the last one stopped, and returns how far they came. `code` runs a
-    /// set from an offset on and returns the count of bytes it coded.
-    fn run(&self, bytes: usize, mut code: impl FnMut(LeoKernels, usize) -> usize) -> usize {
-        let mut done = 0;
-        for set in self.machine.into_iter().flatten() {
-            if done < bytes {
-                done += code(set, done);
-            }
-        }
-        done
+    /// Whether a step can add its result to a sum.
+    pub(crate) fn can_add(&self) -> bool {
+        self.machine.is_some()
     }
 
     fn constant(&self, set: LeoKernels, exponent: E) -> &'static [u64] {
         &self.constants[exponent.index() * set.words()..][..set.words()]
     }
 
+    /// The constant of a butterfly, or `None` for 0.
+    fn factor(&self, set: LeoKernels, exponent: E) -> Option<&'static [u64]> {
+        (exponent != E::ORDER).then(|| self.constant(set, exponent))
+    }
+
     /// Adds `input` to `output`.
     pub(crate) fn add(&self, output: &mut [u8], input: &[u8]) {
-        let done = self.run(output.len(), |set, from| {
-            set.add(&mut output[from..], &input[from..])
-        });
+        let done = self.machine.map_or(0, |set| set.add(output, input));
         for (output, input) in output[done..].iter_mut().zip(&input[done..]) {
             *output ^= input;
         }
@@ -76,12 +66,13 @@ impl<E: Element> Kernels<E> {
             output.copy_from_slice(input);
             return;
         }
-        let done = self.run(output.len(), |set, from| {
-            let constant = self.constant(set, exponent);
-            set.multiply(&mut output[from..], &input[from..], constant, true)
-        });
-        output[done..].fill(0);
-        multiply_add_plain(&mut output[done..], &input[done..], exponent);
+        match self.machine {
+            Some(set) => set.multiply(output, input, self.constant(set, exponent), true),
+            None => {
+                output.fill(0);
+                E::multiply_add(output, input, exponent);
+            }
+        }
     }
 
     /// Adds `input` times a constant to `output`.
@@ -90,89 +81,77 @@ impl<E: Element> Kernels<E> {
             self.add(output, input);
             return;
         }
-        let done = self.run(output.len(), |set, from| {
-            let constant = self.constant(set, exponent);
-            set.multiply(&mut output[from..], &input[from..], constant, false)
-        });
-        multiply_add_plain(&mut output[done..], &input[done..], exponent);
-    }
-
-    /// A butterfly of the inverse transform: `y ^= x`, then `x ^= y * constant`.
-    pub(crate) fn inverse_butterfly(&self, x: &mut [u8], y: &mut [u8], exponent: E) {
-        if exponent == E::ORDER {
-            self.add(y, x);
-            return;
-        }
-        let done = self.run(x.len(), |set, from| {
-            let constant = self.constant(set, exponent);
-            set.inverse(&mut x[from..], &mut y[from..], constant)
-        });
-        let (x, y) = (&mut x[done..], &mut y[done..]);
-        self.add(y, x);
-        multiply_add_plain(x, y, exponent);
-    }
-
-    /// A butterfly of the forward transform: `x ^= y * constant`, then `y ^= x`.
-    pub(crate) fn forward_butterfly(&self, x: &mut [u8], y: &mut [u8], exponent: E) {
-        if exponent == E::ORDER {
-            self.add(y, x);
-            return;
-        }
-        let done = self.run(x.len(), |set, from| {
-            let constant = self.constant(set, exponent);
-            set.forward(&mut x[from..], &mut y[from..], constant)
-        });
-        let (x, y) = (&mut x[done..], &mut y[done..]);
-        multiply_add_plain(x, y, exponent);
-        self.add(y, x);
-    }
-
-    /// Runs two layers of the inverse transform over four buffers. The exponents belong to the first pair, to both
-    /// pairs at twice the distance, and to the second pair.
-    pub(crate) fn inverse_group(&self, buffers: [&mut [u8]; 4], exponents: [E; 3]) {
-        let [a, b, c, d] = self.group(buffers, exponents, true);
-        let [first, both, second] = exponents;
-        if !a.is_empty() {
-            self.inverse_butterfly(a, b, first);
-            self.inverse_butterfly(c, d, second);
-            self.inverse_butterfly(a, c, both);
-            self.inverse_butterfly(b, d, both);
+        match self.machine {
+            Some(set) => set.multiply(output, input, self.constant(set, exponent), false),
+            None => E::multiply_add(output, input, exponent),
         }
     }
 
-    /// The same for the forward transform.
-    pub(crate) fn forward_group(&self, buffers: [&mut [u8]; 4], exponents: [E; 3]) {
-        let [a, b, c, d] = self.group(buffers, exponents, false);
-        let [first, both, second] = exponents;
-        if !a.is_empty() {
-            self.forward_butterfly(a, c, both);
-            self.forward_butterfly(b, d, both);
-            self.forward_butterfly(a, b, first);
-            self.forward_butterfly(c, d, second);
-        }
-    }
-
-    /// Runs the machine code and returns what it left of the buffers.
-    fn group<'a>(
+    /// Runs one layer of a transform. The call reads `from`, or `to` itself without it.
+    pub(crate) fn layer(
         &self,
-        mut buffers: [&'a mut [u8]; 4],
-        exponents: [E; 3],
-        inverse: bool,
-    ) -> [&'a mut [u8]; 4] {
-        let done = self.run(buffers[0].len(), |set, from| {
-            let constants = exponents
-                .map(|exponent| (exponent != E::ORDER).then(|| self.constant(set, exponent)));
-            let mut rest = buffers.each_mut().map(|buffer| &mut buffer[from..]);
-            set.group(&mut rest, constants, inverse)
-        });
-        buffers.map(|buffer| &mut buffer[done..])
+        butterfly: Butterfly,
+        to: &mut Buffers,
+        from: Option<Source>,
+        block: Block,
+        exponent: E,
+    ) {
+        if let Some(set) = self.machine {
+            set.layers(butterfly, to, from, block, [self.factor(set, exponent)]);
+            return;
+        }
+        assert_ne!(butterfly, Butterfly::InverseAdd);
+        for x in block.first..block.first + block.stride {
+            let y = x + block.stride;
+            if let Some(from) = from {
+                to.get_mut(x).copy_from_slice(from.get(x));
+                to.get_mut(y).copy_from_slice(from.get(y));
+            }
+            let [x, y] = to.pair_mut(x, y);
+            if butterfly == Butterfly::Inverse {
+                self.add(y, x);
+            }
+            if exponent != E::ORDER {
+                E::multiply_add(x, y, exponent);
+            }
+            if butterfly == Butterfly::Forward {
+                self.add(y, x);
+            }
+        }
     }
-}
 
-/// Rust for the bytes that the machine code left, which mostly are none.
-fn multiply_add_plain<E: Element>(output: &mut [u8], input: &[u8], exponent: E) {
-    if !output.is_empty() {
-        E::multiply_add(output, input, exponent);
+    /// Runs two layers of a transform over the block of four strides that starts at the buffer `first`. The exponents
+    /// belong to the pairs of the first half, to the pairs across the halves, and to those of the second half.
+    pub(crate) fn layers(
+        &self,
+        butterfly: Butterfly,
+        to: &mut Buffers,
+        from: Option<Source>,
+        block: Block,
+        exponents: [E; 3],
+    ) {
+        if let Some(set) = self.machine {
+            let constants = exponents.map(|exponent| self.factor(set, exponent));
+            set.layers(butterfly, to, from, block, constants);
+            return;
+        }
+        let Block { first, stride } = block;
+        let halves = [first, first + 2 * stride].map(|first| Block { first, stride });
+        let across = Block {
+            first,
+            stride: 2 * stride,
+        };
+        let [low, both, high] = exponents;
+        let forward = butterfly == Butterfly::Forward;
+        if forward {
+            self.layer(butterfly, to, from, across, both);
+        }
+        for (half, exponent) in halves.into_iter().zip([low, high]) {
+            self.layer(butterfly, to, from.filter(|_| !forward), half, exponent);
+        }
+        if !forward {
+            self.layer(butterfly, to, None, across, both);
+        }
     }
 }
 
@@ -204,63 +183,107 @@ mod tests {
     use super::*;
     use crate::leopard::UNIT;
     use crate::leopard::tests::common::Rand;
+    use crate::machine_leo::Inputs;
+    use Butterfly::{Forward, Inverse, InverseAdd};
 
     /// The bytes on either side of a buffer that no call may change.
     const GUARD: usize = 64;
 
-    /// The operations of [`Kernels`] by the count of their buffers.
-    const PAIRS: [&str; 5] = ["add", "multiply", "multiply_add", "inverse", "forward"];
-    const GROUPS: [&str; 2] = ["inverse_group", "forward_group"];
+    /// Four groups of two buffers are two groups of four.
+    const BUFFERS: usize = 8;
 
-    fn run<E: Element>(kernels: &Kernels<E>, name: &str, x: [&mut [u8]; 4], exponents: [E; 3]) {
-        let exponent = exponents[2];
-        match (name, x) {
-            ("add", [a, b, ..]) => kernels.add(a, b),
-            ("multiply", [a, b, ..]) => kernels.multiply(a, b, exponent),
-            ("multiply_add", [a, b, ..]) => kernels.multiply_add(a, b, exponent),
-            ("inverse", [a, b, ..]) => kernels.inverse_butterfly(a, b, exponent),
-            ("forward", [a, b, ..]) => kernels.forward_butterfly(a, b, exponent),
-            ("inverse_group", x) => kernels.inverse_group(x, exponents),
-            ("forward_group", x) => kernels.forward_group(x, exponents),
-            _ => unreachable!("{name} is no operation"),
+    #[derive(Clone, Copy, Debug)]
+    enum Op {
+        Add,
+        Multiply,
+        MultiplyAdd,
+        /// One layer over the pairs of buffers that are 4 apart.
+        Layer(Butterfly),
+        /// Two layers over the block of all buffers.
+        Layers(Butterfly),
+    }
+
+    /// Runs `op`. A layer reads `from`, and without it the buffers that it writes.
+    fn run<E: Element>(
+        kernels: &Kernels<E>,
+        op: Op,
+        mut to: Buffers,
+        from: Option<&Inputs>,
+        exponents: [E; 3],
+    ) {
+        let from = from.map(Inputs::as_source);
+        let last = exponents[2];
+        let block = |stride| Block { first: 0, stride };
+        match op {
+            Op::Layer(butterfly) => kernels.layer(butterfly, &mut to, from, block(4), last),
+            Op::Layers(butterfly) => kernels.layers(butterfly, &mut to, from, block(2), exponents),
+            _ => {
+                let [output, input] = to.pair_mut(0, 1);
+                match op {
+                    Op::Add => kernels.add(output, input),
+                    Op::Multiply => kernels.multiply(output, input, last),
+                    _ => kernels.multiply_add(output, input, last),
+                }
+            }
         }
     }
 
-    /// The operation on one element of each buffer, from its definition.
-    fn define<E: Element>(name: &str, x: &mut [E; 4], [first, both, second]: [E; 3]) {
+    fn sum<E: Element>(a: E, b: E) -> E {
+        E::from_low_bits(a.index() ^ b.index())
+    }
+
+    /// The operation on one element of each buffer, from its definition. `from` holds what a layer reads.
+    fn define<E: Element>(op: Op, to: &mut [E; BUFFERS], from: [E; BUFFERS], exponents: [E; 3]) {
         let tables = E::tables();
-        let sum = |a: E, b: E| E::from_low_bits(a.index() ^ b.index());
+        let [first, both, second] = exponents;
         let times = |a, exponent| match exponent == E::ORDER {
             true => E::default(),
             false => tables.product(a, exponent),
         };
-        let inverse = |x: &mut [E; 4], a: usize, b: usize, exponent| {
+        let inverse = |x: &mut [E; BUFFERS], a: usize, b: usize, exponent| {
             x[b] = sum(x[b], x[a]);
             x[a] = sum(x[a], times(x[b], exponent));
         };
-        let forward = |x: &mut [E; 4], a: usize, b: usize, exponent| {
+        let forward = |x: &mut [E; BUFFERS], a: usize, b: usize, exponent| {
             x[a] = sum(x[a], times(x[b], exponent));
             x[b] = sum(x[b], x[a]);
         };
-        match name {
-            "add" => x[0] = sum(x[0], x[1]),
-            "multiply" => x[0] = tables.product(x[1], second),
-            "multiply_add" => x[0] = sum(x[0], tables.product(x[1], second)),
-            "inverse" => inverse(x, 0, 1, second),
-            "forward" => forward(x, 0, 1, second),
-            "inverse_group" => {
-                inverse(x, 0, 1, first);
-                inverse(x, 2, 3, second);
-                inverse(x, 0, 2, both);
-                inverse(x, 1, 3, both);
+        let mut x = from;
+        let butterfly = match op {
+            Op::Add => return to[0] = sum(to[0], to[1]),
+            Op::Multiply => return to[0] = tables.product(to[1], second),
+            Op::MultiplyAdd => return to[0] = sum(to[0], tables.product(to[1], second)),
+            Op::Layer(Forward) => {
+                (0..4).for_each(|i| forward(&mut x, i, i + 4, second));
+                Forward
             }
-            "forward_group" => {
-                forward(x, 0, 2, both);
-                forward(x, 1, 3, both);
-                forward(x, 0, 1, first);
-                forward(x, 2, 3, second);
+            Op::Layer(butterfly) => {
+                (0..4).for_each(|i| inverse(&mut x, i, i + 4, second));
+                butterfly
             }
-            _ => unreachable!("{name} is no operation"),
+            Op::Layers(Forward) => {
+                (0..4).for_each(|i| forward(&mut x, i, i + 4, both));
+                for i in 0..2 {
+                    forward(&mut x, i, i + 2, first);
+                    forward(&mut x, i + 4, i + 6, second);
+                }
+                Forward
+            }
+            Op::Layers(butterfly) => {
+                for i in 0..2 {
+                    inverse(&mut x, i, i + 2, first);
+                    inverse(&mut x, i + 4, i + 6, second);
+                }
+                (0..4).for_each(|i| inverse(&mut x, i, i + 4, both));
+                butterfly
+            }
+        };
+        for (to, x) in to.iter_mut().zip(x) {
+            *to = if butterfly == InverseAdd {
+                sum(*to, x)
+            } else {
+                x
+            };
         }
     }
 
@@ -281,32 +304,44 @@ mod tests {
 
     /// Runs one operation on random buffers that start at odd addresses, and compares every element with the
     /// definition and every byte beside the buffers with what it was.
-    fn check<E: Element>(kernels: &Kernels<E>, name: &str, bytes: usize, exponents: [E; 3]) {
-        let at = format!("{kernels:?} {name} of {bytes} bytes with {exponents:?}");
+    fn check<E: Element>(
+        kernels: &Kernels<E>,
+        op: Op,
+        apart: bool,
+        bytes: usize,
+        exponents: [E; 3],
+    ) {
+        let at = format!("{kernels:?} {op:?} of {bytes} bytes with {exponents:?}, apart {apart}");
         let mut rand = Rand {
             state: bytes as u64,
         };
-        let old: [Vec<u8>; 4] = std::array::from_fn(|_| rand.bytes(bytes + 3 * GUARD));
+        let old: [Vec<u8>; BUFFERS] = std::array::from_fn(|_| rand.bytes(bytes + 3 * GUARD));
+        let other: [Vec<u8>; BUFFERS] = std::array::from_fn(|_| rand.bytes(bytes + 3 * GUARD));
         let range = |index: usize| {
             let start = GUARD + 1 + 2 * ((7 * index + bytes / UNIT) % 32);
             start..start + bytes
         };
         let mut new = old.clone();
-        let mut index = 0;
-        let buffers = new.each_mut().map(|buffer| {
-            index += 1;
-            &mut buffer[range(index - 1)]
-        });
-        run(kernels, name, buffers, exponents);
+        let buffers = new.iter_mut().enumerate();
+        let to = Buffers::new(buffers.map(|(i, buffer)| &mut buffer[range(i)]), bytes);
+        let inputs = other.iter().enumerate();
+        let from = Inputs::new(
+            Vec::new(),
+            inputs.map(|(i, buffer)| &buffer[range(i)]),
+            bytes,
+        );
+        run(kernels, op, to, apart.then_some(&from), exponents);
 
-        let read = |buffers: &[Vec<u8>; 4]| -> [Vec<E>; 4] {
+        let read = |buffers: &[Vec<u8>; BUFFERS]| -> [Vec<E>; BUFFERS] {
             std::array::from_fn(|index| elements(&buffers[index][range(index)]))
         };
         let (before, after) = (read(&old), read(&new));
+        let source = if apart { read(&other) } else { before.clone() };
         for i in 0..before[0].len() {
-            let mut want: [E; 4] = std::array::from_fn(|index| before[index][i]);
-            define(name, &mut want, exponents);
-            let got: [E; 4] = std::array::from_fn(|index| after[index][i]);
+            let mut want = std::array::from_fn(|index| before[index][i]);
+            let source = std::array::from_fn(|index| source[index][i]);
+            define(op, &mut want, source, exponents);
+            let got: [E; BUFFERS] = std::array::from_fn(|index| after[index][i]);
             assert_eq!(got, want, "{at}: element {i}");
         }
         for (index, (old, new)) in old.iter().zip(&new).enumerate() {
@@ -319,29 +354,31 @@ mod tests {
         }
     }
 
-    /// Every set that the CPU runs, alone and as the codec picks it, and the plain Rust follow the definition of each
-    /// operation, at lengths around the passes of the machine code.
+    /// Every set that the CPU runs and the plain Rust follow the definition of each operation.
     fn check_field<E: Element>() {
-        let alone = LeoKernels::allowed(E::BYTES, IsaSet::default());
-        let alone = alone.map(|set| Kernels::over([Some(set), None]));
-        let picked = [
-            Kernels::over([None; 2]),
-            Kernels::allowed(IsaSet::default()),
-        ];
-        for kernels in alone.chain(picked) {
+        let sets = LeoKernels::allowed(E::BYTES, IsaSet::default()).map(Some);
+        for kernels in sets.chain([None]).map(Kernels::<E>::over) {
             let last = E::ORDER.index();
-            for units in [0, 1, 2, 3, 4, 5, 7, 65] {
+            for units in [1, 2, 3, 4, 5, 7, 65] {
+                let check = |op, apart, exponents| {
+                    check(&kernels, op, apart, units * UNIT, exponents);
+                };
                 for exponent in [0, 1, 2, 77, last - 1, last] {
                     let near = |step| E::from_low_bits((exponent + step) % last);
-                    let exponents = [near(5), near(9), E::from_low_bits(exponent)];
-                    for name in PAIRS.into_iter().chain(GROUPS) {
-                        check(&kernels, name, units * UNIT, exponents);
+                    let own = E::from_low_bits(exponent);
+                    let exponents = [near(5), near(9), near(3)];
+                    for op in [Op::Add, Op::Multiply, Op::MultiplyAdd] {
+                        check(op, false, [own; 3]);
                     }
-                    let no12 = [E::ORDER, E::ORDER, near(3)];
-                    let mixed = [near(5), E::ORDER, near(3)];
-                    for name in GROUPS {
-                        check(&kernels, name, units * UNIT, no12);
-                        check(&kernels, name, units * UNIT, mixed);
+                    for apart in [false, true] {
+                        for butterfly in [Inverse, Forward] {
+                            check(Op::Layer(butterfly), apart, [own; 3]);
+                            check(Op::Layers(butterfly), apart, exponents);
+                            check(Op::Layers(butterfly), apart, [E::ORDER, E::ORDER, near(3)]);
+                        }
+                    }
+                    if kernels.can_add() {
+                        check(Op::Layers(InverseAdd), true, exponents);
                     }
                 }
             }
@@ -358,16 +395,7 @@ mod tests {
     #[test]
     fn a_set_that_needs_a_set_taken_away_is_skipped() {
         let none = IsaSet::AVX2.with(IsaSet::NEON);
-        assert!(Kernels::<u8>::allowed(none).machine[0].is_none());
-        assert!(Kernels::<u16>::allowed(none).machine[0].is_none());
-    }
-
-    /// Machine code leaves no unit of 64 bytes to the plain Rust, which is many times slower.
-    #[test]
-    fn machine_code_covers_every_unit() {
-        let machine = Kernels::<u16>::allowed(IsaSet::default()).machine;
-        if let Some(last) = machine.into_iter().flatten().last() {
-            assert_eq!(last.bytes(), UNIT);
-        }
+        assert!(!Kernels::<u8>::allowed(none).can_add());
+        assert!(!Kernels::<u16>::allowed(none).can_add());
     }
 }

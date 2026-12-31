@@ -27,6 +27,7 @@ pub(crate) mod tests;
 mod transform;
 
 use crate::cache::{Cache, Pattern, pattern};
+use crate::machine_leo::{Buffers, Inputs};
 use crate::pool::Pool;
 use crate::{Error, MAX_SHARDS, Options, Shard};
 use field::Element;
@@ -39,11 +40,17 @@ pub(crate) const UNIT: usize = 64;
 /// The count of elements of the larger field.
 const MAX_TOTAL: usize = 1 << 16;
 
-/// The least chunk, in bytes.
-const MIN_CHUNK: usize = 1 << 12;
+/// The bounds of a chunk, in bytes.
+const MIN_CHUNK: usize = 1 << 10;
+const MAX_CHUNK: usize = 1 << 16;
 
-/// The size that all buffers of a pass together should not exceed.
-const WORKING_SET: usize = 32 << 20;
+/// The size of all buffers together that keeps them in the caches of a core. A shape with too many shards for that gets
+/// longer chunks, up to `FAR` for all buffers, because the chunks would leave those caches anyway.
+const NEAR: usize = 256 << 10;
+const FAR: usize = 4 << 20;
+
+/// Stands for the data shards that a group lacks.
+static ZEROS: [u8; MAX_CHUNK] = [0; MAX_CHUNK];
 
 /// Codes blocks of one shape in the field of `E`.
 #[derive(Debug)]
@@ -108,34 +115,38 @@ impl<E: Element> Leopard<E> {
         // The transform runs in the parity shards themselves, which saves a copy. `pool` provides the other buffers.
         let padding = m - self.parity_shards;
         let group_buffers = if self.data_shards > m { m } else { 0 };
-        let chunk = self.chunk(size, 2 * m);
+        let chunk = chunk(size, 2 * m);
+        let wanted: Vec<usize> = (0..self.parity_shards).collect();
         let mut scratch = pool.take(padding + group_buffers, chunk);
+        let mut list = Vec::new();
         for start in (0..size).step_by(chunk) {
             let range = start..size.min(start + chunk);
-            let mut spare = scratch.heads_mut(range.len());
-            let mut sum: Vec<&mut [u8]> = parity
-                .iter_mut()
-                .map(|shard| &mut shard[range.clone()])
-                .chain(spare.by_ref().take(padding))
-                .collect();
-            let mut group: Vec<&mut [u8]> = spare.collect();
+            let bytes = range.len();
+            let mut spare = scratch.heads_mut(bytes);
+            let shards = parity.iter_mut().map(|shard| &mut shard[range.clone()]);
+            let mut sum = Buffers::new(shards.chain(spare.by_ref().take(padding)), bytes);
+            let mut group = Buffers::new(spare, bytes);
             for (index, shards) in data.chunks(m).enumerate() {
-                let buffers = if index == 0 { &mut sum } else { &mut group };
-                for (position, buffer) in buffers.iter_mut().enumerate() {
-                    match shards.get(position) {
-                        Some(shard) => buffer.copy_from_slice(&shard[range.clone()]),
-                        None => buffer.fill(0),
-                    }
+                // The first step of a transform reads its inputs in blocks of at most four.
+                let zeros = shards.len().next_multiple_of(m.min(4)) - shards.len();
+                let zeros = std::iter::repeat_n(&ZEROS[..bytes], zeros);
+                let present = shards.iter().map(|shard| &shard[range.clone()]);
+                let inputs = Inputs::new(list, present.chain(zeros), bytes);
+                // The first group goes straight into the sum.
+                let (buffers, sum) = match index {
+                    0 => (&mut sum, None),
+                    _ => (&mut group, Some(&mut sum)),
+                };
+                let limit = shards.len();
+                for position in limit..m {
+                    buffers.get_mut(position).fill(0);
                 }
                 // The window gives each group its own part of the skew table.
-                transform::inverse(&self.kernels, buffers, shards.len(), (index + 1) * m);
-                if index > 0 {
-                    for (total, buffer) in sum.iter_mut().zip(&group) {
-                        self.kernels.add(total, buffer);
-                    }
-                }
+                let (from, window) = (Some(inputs.as_source()), (index + 1) * m);
+                transform::inverse(&self.kernels, buffers, from, limit, window, sum);
+                list = inputs.into_list();
             }
-            transform::forward(&self.kernels, &mut sum, self.parity_shards);
+            transform::forward(&self.kernels, &mut sum, &wanted);
         }
         pool.put(scratch);
     }
@@ -175,36 +186,31 @@ impl<E: Element> Leopard<E> {
                 Shard::Lost => {}
             }
         }
-        // The buffers from here on hold zeros, and the inverse transform keeps them.
-        let input_limit = inputs
-            .iter()
-            .rposition(Option::is_some)
-            .map_or(0, |last| last + 1);
-        let output_limit = outputs
-            .iter()
-            .map(|&(position, _)| position + 1)
-            .max()
-            .unwrap_or(0);
+        outputs.sort_unstable_by_key(|&(position, _)| position);
+        let wanted: Vec<usize> = outputs.iter().map(|&(position, _)| position).collect();
 
-        let chunk = self.chunk(size, self.rebuild_size);
+        let chunk = chunk(size, self.rebuild_size);
         let mut scratch = pool.take(self.rebuild_size, chunk);
         for start in (0..size).step_by(chunk) {
             let range = start..size.min(start + chunk);
-            let mut buffers: Vec<&mut [u8]> = scratch.heads_mut(range.len()).collect();
-            for ((buffer, input), &factor) in buffers.iter_mut().zip(&inputs).zip(&*locator) {
+            let mut buffers = Buffers::new(scratch.heads_mut(range.len()), range.len());
+            for (position, (input, &factor)) in inputs.iter().zip(&*locator).enumerate() {
+                let buffer = buffers.get_mut(position);
                 match input {
                     Some(shard) => self.kernels.multiply(buffer, &shard[range.clone()], factor),
                     None => buffer.fill(0),
                 }
             }
-            transform::inverse(&self.kernels, &mut buffers, input_limit, 0);
+            // The buffers behind the data shards hold zeros, and the inverse transform keeps them.
+            let limit = self.group_size + self.data_shards;
+            transform::inverse(&self.kernels, &mut buffers, None, limit, 0, None);
             transform::derivative(&self.kernels, &mut buffers);
-            transform::forward(&self.kernels, &mut buffers, output_limit);
+            transform::forward(&self.kernels, &mut buffers, &wanted);
             for (position, output) in &mut outputs {
                 let inverse_factor = field::inverse_exponent(locator[*position]);
                 let output = &mut output[range.clone()];
                 self.kernels
-                    .multiply(output, buffers[*position], inverse_factor);
+                    .multiply(output, buffers.as_source().get(*position), inverse_factor);
             }
         }
         pool.put(scratch);
@@ -224,14 +230,13 @@ impl<E: Element> Leopard<E> {
             None => self.group_size + shard,
         }
     }
+}
 
-    /// The bytes per shard of one pass over `buffers` buffers. The chunk shrinks until the buffers fit [`WORKING_SET`],
-    /// down to [`MIN_CHUNK`].
-    fn chunk(&self, size: usize, buffers: usize) -> usize {
-        let mut chunk = size.min(E::MAX_CHUNK);
-        while chunk > MIN_CHUNK && chunk > WORKING_SET / buffers {
-            chunk = chunk / 2 / UNIT * UNIT;
-        }
-        chunk
-    }
+/// The bytes per shard that a call codes at a time. `buffers` is a power of two, so the chunk is a whole count of units.
+fn chunk(size: usize, buffers: usize) -> usize {
+    let chunk = match buffers * MIN_CHUNK <= NEAR {
+        true => NEAR / 2 / buffers,
+        false => FAR / buffers,
+    };
+    chunk.max(MIN_CHUNK).min(size)
 }

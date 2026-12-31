@@ -6,7 +6,7 @@ mod gf16;
 mod gf8;
 
 use super::field::{self, Element};
-use super::{Leopard, MIN_CHUNK, UNIT, WORKING_SET};
+use super::{FAR, Leopard, MAX_CHUNK, MIN_CHUNK, UNIT, chunk};
 use crate::{CodecKind, Error, Options, ReedSolomon, gf65536};
 use common::records::{self, Cursor, Expected};
 use common::{Rand, refs, views, without};
@@ -173,7 +173,9 @@ fn wide_shapes_round_trip() {
 #[test]
 fn long_shards_code_like_their_parts() {
     let mut draw = Draw::new(7);
-    for (kind, chunk) in KINDS.into_iter().zip([u8::MAX_CHUNK, u16::MAX_CHUNK]) {
+    // The transforms of 3 parity shards take 8 buffers.
+    let chunk = chunk(usize::MAX, 8);
+    for kind in KINDS {
         let codec = codec(kind, 5, 3);
         let long = block_of(&codec, draw.shards(5, 2 * chunk + 3 * UNIT));
         let part = |shard: &Vec<u8>| shard[..2 * chunk + 2 * UNIT].to_vec();
@@ -259,12 +261,11 @@ fn oversized_shapes_are_refused() {
 /// A chunk is a multiple of a unit, and the buffers stay within the limit until the chunk has its least length.
 #[test]
 fn a_chunk_is_a_whole_count_of_units() {
-    let codec = Leopard::<u16>::new(1, 1, &Options::new()).unwrap();
     for buffers in (1..=17).map(|bits| 1 << bits) {
-        for size in (UNIT..u16::MAX_CHUNK + 3 * UNIT).step_by(UNIT) {
-            let chunk = codec.chunk(size, buffers);
+        for size in (UNIT..MAX_CHUNK + 3 * UNIT).step_by(UNIT) {
+            let chunk = chunk(size, buffers);
             assert!(chunk > 0 && chunk <= size && chunk.is_multiple_of(UNIT));
-            assert!(chunk <= MIN_CHUNK || chunk * buffers <= WORKING_SET);
+            assert!(chunk <= MIN_CHUNK || chunk * buffers <= FAR);
         }
     }
 }

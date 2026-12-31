@@ -11,25 +11,17 @@
 // 226 bytes of code of the target avx512bw, 0 bytes of constants, 0 bytes of stack.
 TEXT ·xorAvx512_into_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
-	WORD	$0x8949	// mov r8, rdx
-	BYTE	$0xd0
+	WORD	$0x8949; BYTE	$0xd0	// mov r8, rdx
 	LONG	$0x06e8c149	// shr r8, 0x6
-	LONG	$0x00d1840f	// je 0xde <.text+0xde>
-	WORD	$0x0000
-	WORD	$0x8944	// mov eax, r8d
-	BYTE	$0xc0
-	WORD	$0xe083	// and eax, 0x3
-	BYTE	$0x03
-	LONG	$0x00fa8148	// cmp rdx, 0x100
-	WORD	$0x0001
-	BYTE	$0x00
+	LONG	$0x00d1840f; WORD	$0x0000	// je 0xde <.text+0xde>
+	WORD	$0x8944; BYTE	$0xc0	// mov eax, r8d
+	WORD	$0xe083; BYTE	$0x03	// and eax, 0x3
+	LONG	$0x00fa8148; WORD	$0x0001; BYTE	$0x00	// cmp rdx, 0x100
 	WORD	$0x0773	// jae 0x23 <.text+0x23>
 	WORD	$0xc931	// xor ecx, ecx
-	LONG	$0x00007fe9	// jmp 0xa2 <.text+0xa2>
-	BYTE	$0x00
+	LONG	$0x00007fe9; BYTE	$0x00	// jmp 0xa2 <.text+0xa2>
 	LONG	$0xfce08349	// and r8, -0x4
-	LONG	$0x0000c0ba	// mov edx, 0xc0
-	BYTE	$0x00
+	LONG	$0x0000c0ba; BYTE	$0x00	// mov edx, 0xc0
 	WORD	$0xc931	// xor ecx, ecx
 	WORD	$0x9066	// nop
 	QUAD	$0xfd16446f48fef162	// vmovdqu64 zmm0, zmmword ptr [rsi + rdx - 0xc0]
@@ -41,52 +33,28 @@ TEXT ·xorAvx512_into_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	QUAD	$0xff16446f48fef162	// vmovdqu64 zmm0, zmmword ptr [rsi + rdx - 0x40]
 	QUAD	$0xff1744ef48fdf162	// vpxorq zmm0, zmm0, zmmword ptr [rdi + rdx - 0x40]
 	QUAD	$0xff17447f48fef162	// vmovdqu64 zmmword ptr [rdi + rdx - 0x40], zmm0
-	LONG	$0x48fef162	// vmovdqu64 zmm0, zmmword ptr [rsi + rdx]
-	WORD	$0x046f
-	BYTE	$0x16
-	LONG	$0x48fdf162	// vpxorq zmm0, zmm0, zmmword ptr [rdi + rdx]
-	WORD	$0x04ef
-	BYTE	$0x17
-	LONG	$0x48fef162	// vmovdqu64 zmmword ptr [rdi + rdx], zmm0
-	WORD	$0x047f
-	BYTE	$0x17
+	LONG	$0x48fef162; WORD	$0x046f; BYTE	$0x16	// vmovdqu64 zmm0, zmmword ptr [rsi + rdx]
+	LONG	$0x48fdf162; WORD	$0x04ef; BYTE	$0x17	// vpxorq zmm0, zmm0, zmmword ptr [rdi + rdx]
+	LONG	$0x48fef162; WORD	$0x047f; BYTE	$0x17	// vmovdqu64 zmmword ptr [rdi + rdx], zmm0
 	LONG	$0x04c18348	// add rcx, 0x4
-	LONG	$0x00c28148	// add rdx, 0x100
-	WORD	$0x0001
-	BYTE	$0x00
-	WORD	$0x3949	// cmp r8, rcx
-	BYTE	$0xc8
+	LONG	$0x00c28148; WORD	$0x0001; BYTE	$0x00	// add rdx, 0x100
+	WORD	$0x3949; BYTE	$0xc8	// cmp r8, rcx
 	WORD	$0x9375	// jne 0x30 <.text+0x30>
-	WORD	$0x8548	// test rax, rax
-	BYTE	$0xc0
+	WORD	$0x8548; BYTE	$0xc0	// test rax, rax
 	WORD	$0x3c74	// je 0xde <.text+0xde>
 	LONG	$0x06e1c148	// shl rcx, 0x6
-	WORD	$0x0148	// add rsi, rcx
-	BYTE	$0xce
-	WORD	$0x0148	// add rdi, rcx
-	BYTE	$0xcf
-	WORD	$0xe0c1	// shl eax, 0x6
-	BYTE	$0x06
+	WORD	$0x0148; BYTE	$0xce	// add rsi, rcx
+	WORD	$0x0148; BYTE	$0xcf	// add rdi, rcx
+	WORD	$0xe0c1; BYTE	$0x06	// shl eax, 0x6
 	WORD	$0xc931	// xor ecx, ecx
-	QUAD	$0x0f2e666666666666	// nop word ptr cs:[rax + rax]
-	LONG	$0x0000841f
-	WORD	$0x0000
-	BYTE	$0x00
-	LONG	$0x48fef162	// vmovdqu64 zmm0, zmmword ptr [rsi + rcx]
-	WORD	$0x046f
-	BYTE	$0x0e
-	LONG	$0x48fdf162	// vpxorq zmm0, zmm0, zmmword ptr [rdi + rcx]
-	WORD	$0x04ef
-	BYTE	$0x0f
-	LONG	$0x48fef162	// vmovdqu64 zmmword ptr [rdi + rcx], zmm0
-	WORD	$0x047f
-	BYTE	$0x0f
+	QUAD	$0x0f2e666666666666; LONG	$0x0000841f; WORD	$0x0000; BYTE	$0x00	// nop word ptr cs:[rax + rax]
+	LONG	$0x48fef162; WORD	$0x046f; BYTE	$0x0e	// vmovdqu64 zmm0, zmmword ptr [rsi + rcx]
+	LONG	$0x48fdf162; WORD	$0x04ef; BYTE	$0x0f	// vpxorq zmm0, zmm0, zmmword ptr [rdi + rcx]
+	LONG	$0x48fef162; WORD	$0x047f; BYTE	$0x0f	// vmovdqu64 zmmword ptr [rdi + rcx], zmm0
 	LONG	$0x40c18348	// add rcx, 0x40
-	WORD	$0x3948	// cmp rax, rcx
-	BYTE	$0xc8
+	WORD	$0x3948; BYTE	$0xc8	// cmp rax, rcx
 	WORD	$0xe275	// jne 0xc0 <.text+0xc0>
-	WORD	$0xf8c5	// vzeroupper
-	BYTE	$0x77
+	WORD	$0xf8c5; BYTE	$0x77	// vzeroupper
 	BYTE	$0xc3	// ret
 
 // func xorAvx512_into_64_u1(dst []byte, src []byte)
@@ -105,40 +73,24 @@ TEXT ·xorAvx2_into_32_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	LONG	$0x07eac148	// shr rdx, 0x7
 	WORD	$0x5874	// je 0x5e <.text+0x5e>
-	LONG	$0x000060b8	// mov eax, 0x60
-	BYTE	$0x00
-	LONG	$0x00441f0f	// nop dword ptr [rax + rax]
-	BYTE	$0x00
-	LONG	$0x4410fcc5	// vmovups ymm0, ymmword ptr [rsi + rax - 0x60]
-	WORD	$0xa006
-	LONG	$0x4457fcc5	// vxorps ymm0, ymm0, ymmword ptr [rdi + rax - 0x60]
-	WORD	$0xa007
-	LONG	$0x4411fcc5	// vmovups ymmword ptr [rdi + rax - 0x60], ymm0
-	WORD	$0xa007
-	LONG	$0x4410fcc5	// vmovups ymm0, ymmword ptr [rsi + rax - 0x40]
-	WORD	$0xc006
-	LONG	$0x4457fcc5	// vxorps ymm0, ymm0, ymmword ptr [rdi + rax - 0x40]
-	WORD	$0xc007
-	LONG	$0x4411fcc5	// vmovups ymmword ptr [rdi + rax - 0x40], ymm0
-	WORD	$0xc007
-	LONG	$0x4410fcc5	// vmovups ymm0, ymmword ptr [rsi + rax - 0x20]
-	WORD	$0xe006
-	LONG	$0x4457fcc5	// vxorps ymm0, ymm0, ymmword ptr [rdi + rax - 0x20]
-	WORD	$0xe007
-	LONG	$0x4411fcc5	// vmovups ymmword ptr [rdi + rax - 0x20], ymm0
-	WORD	$0xe007
-	LONG	$0x0410fcc5	// vmovups ymm0, ymmword ptr [rsi + rax]
-	BYTE	$0x06
-	LONG	$0x0457fcc5	// vxorps ymm0, ymm0, ymmword ptr [rdi + rax]
-	BYTE	$0x07
-	LONG	$0x0411fcc5	// vmovups ymmword ptr [rdi + rax], ymm0
-	BYTE	$0x07
+	LONG	$0x000060b8; BYTE	$0x00	// mov eax, 0x60
+	LONG	$0x00441f0f; BYTE	$0x00	// nop dword ptr [rax + rax]
+	LONG	$0x4410fcc5; WORD	$0xa006	// vmovups ymm0, ymmword ptr [rsi + rax - 0x60]
+	LONG	$0x4457fcc5; WORD	$0xa007	// vxorps ymm0, ymm0, ymmword ptr [rdi + rax - 0x60]
+	LONG	$0x4411fcc5; WORD	$0xa007	// vmovups ymmword ptr [rdi + rax - 0x60], ymm0
+	LONG	$0x4410fcc5; WORD	$0xc006	// vmovups ymm0, ymmword ptr [rsi + rax - 0x40]
+	LONG	$0x4457fcc5; WORD	$0xc007	// vxorps ymm0, ymm0, ymmword ptr [rdi + rax - 0x40]
+	LONG	$0x4411fcc5; WORD	$0xc007	// vmovups ymmword ptr [rdi + rax - 0x40], ymm0
+	LONG	$0x4410fcc5; WORD	$0xe006	// vmovups ymm0, ymmword ptr [rsi + rax - 0x20]
+	LONG	$0x4457fcc5; WORD	$0xe007	// vxorps ymm0, ymm0, ymmword ptr [rdi + rax - 0x20]
+	LONG	$0x4411fcc5; WORD	$0xe007	// vmovups ymmword ptr [rdi + rax - 0x20], ymm0
+	LONG	$0x0410fcc5; BYTE	$0x06	// vmovups ymm0, ymmword ptr [rsi + rax]
+	LONG	$0x0457fcc5; BYTE	$0x07	// vxorps ymm0, ymm0, ymmword ptr [rdi + rax]
+	LONG	$0x0411fcc5; BYTE	$0x07	// vmovups ymmword ptr [rdi + rax], ymm0
 	LONG	$0x80e88348	// sub rax, -0x80
-	WORD	$0xff48	// dec rdx
-	BYTE	$0xca
+	WORD	$0xff48; BYTE	$0xca	// dec rdx
 	WORD	$0xb275	// jne 0x10 <.text+0x10>
-	WORD	$0xf8c5	// vzeroupper
-	BYTE	$0x77
+	WORD	$0xf8c5; BYTE	$0x77	// vzeroupper
 	BYTE	$0xc3	// ret
 
 // func xorAvx2_into_32_u4(dst []byte, src []byte)

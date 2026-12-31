@@ -120,7 +120,7 @@ fn table_file(t: &'static Target, kernels: &Kernels) -> Result<String, String> {
     }
     s += &format!("use crate::constant::Form;\nuse crate::machine::{{{imports}}};\n");
     if leopard != "None" {
-        s += "use crate::machine_leo::{FieldKernels, Fours, LeopardKernels};\n";
+        s += "use crate::machine_leo::{FieldKernels, LeopardKernels};\n";
     }
     s += "use crate::options::IsaSet;\n";
     if let Some(lender) = t.cbit_of {
@@ -176,38 +176,24 @@ fn leopard(t: &'static Target) -> String {
     let Some(add) = xor_kernel_of(t) else {
         return "None".into();
     };
-    let field = |bits| {
-        let set = leo_set(t, bits);
-        let name = |field| {
-            let kernel = set.iter().find(|(of, _)| *of == field);
-            kernel.map(|(_, k)| format!("leo::{}", k.name))
-        };
-        let of = |field| name(field).unwrap_or_default();
-        let four = name("ifft4").map(|ifft4| {
-            format!(
-                "Fours {{ ifft: {ifft4}, ifft_no12: {}, fft: {}, fft_no12: {} }}",
-                of("ifft4No12"),
-                of("fft4"),
-                of("fft4No12")
-            )
+    let [gf8, gf16] = [8, 16].map(|bits| {
+        let [layers, zero, multiply] = leo_set(t, bits).map(|list| {
+            let names: Vec<_> = list.iter().map(|k| format!("leo::{}", k.name)).collect();
+            (!names.is_empty()).then(|| format!("[{}]", names.join(", ")))
         });
-        let multiply = name("mul").map(|mul| format!("[{mul}, {}]", of("mulXor")));
-        let bytes = set.first().map(|(_, k)| k.bytes);
-        let text = format!(
-            "FieldKernels {{ ifft: {}, fft: {}, four: {}, multiply: {} }}",
-            of("ifft"),
-            of("fft"),
-            option(four.as_ref()),
-            option(multiply.as_ref()),
-        );
-        bytes.map(|bytes| (bytes, text))
-    };
-    let (Some((bytes, gf8)), Some((_, gf16))) = (field(8), field(16)) else {
+        layers.map(|layers| {
+            format!(
+                "FieldKernels {{ layers: {layers}, zero: {}, multiply: {} }}",
+                option(zero.as_ref()),
+                option(multiply.as_ref())
+            )
+        })
+    });
+    let (Some(gf8), Some(gf16)) = (gf8, gf16) else {
         return "None".into();
     };
     format!(
-        "Some(LeopardKernels {{\n        bytes: {bytes},\n        add: ({}, xor::{}),\n        gf8: {gf8},\n        \
-         gf16: {gf16},\n    }})",
+        "Some(LeopardKernels {{\n        add: ({}, xor::{}),\n        gf8: {gf8},\n        gf16: {gf16},\n    }})",
         add.bytes, add.name
     )
 }

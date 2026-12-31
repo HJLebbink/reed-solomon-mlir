@@ -5,10 +5,8 @@
 //! Each kernel here is the machine code that `xtask lower` took out of LLVM, the same bytes the
 //! Go assembly of the package got. docs/lowering.md says how a caller enters a kernel.
 
-use super::{leo, xor};
 use crate::constant::Form;
 use crate::machine::{KernelSet, Pair, Row, SliceHeader};
-use crate::machine_leo::{FieldKernels, Fours, LeopardKernels};
 use crate::options::IsaSet;
 
 #[rustfmt::skip]
@@ -1796,10 +1794,5 @@ pub(crate) static SET: KernelSet = KernelSet {
     pairs: &PAIRS,
     form: Form::Nibbles(32),
     needs: IsaSet::NEON.with(IsaSet::SHA3),
-    leopard: Some(LeopardKernels {
-        bytes: 64,
-        add: (64, xor::xorNeon_into_16_u4),
-        gf8: FieldKernels { ifft: leo::leoNeon_ifftDIT28_16_u2, fft: leo::leoNeon_fftDIT28_16_u2, four: Some(Fours { ifft: leo::leoNeon_ifftDIT48_16_u2, ifft_no12: leo::leoNeon_ifftDIT48No12_16_u2, fft: leo::leoNeon_fftDIT48_16_u2, fft_no12: leo::leoNeon_fftDIT48No12_16_u2 }), multiply: None },
-        gf16: FieldKernels { ifft: leo::leoNeon_ifftDIT2_16_u2, fft: leo::leoNeon_fftDIT2_16_u2, four: None, multiply: Some([leo::leoNeon_mulgf16_16_u2, leo::leoNeon_mulgf16Xor_16_u2]) },
-    }),
+    leopard: None,
 };

@@ -32,7 +32,7 @@ func (l LowLevel) GF16MulSliceXor(scalar uint16, in []byte, out []byte) {
 		panic(fmt.Sprintf("reedsolomon: GF16MulSliceXor: len(out)=%d, expected %d", len(out), len(in)))
 	}
 	code := leoCodeOf(&leo16, 0)
-	code.pair(leoMulAdd, out, in, leo16.log[scalar])
+	code.mul(out, in, leo16.log[scalar], true)
 }
 
 // GF16MulSliceXor8 does eight calls of [LowLevel.GF16MulSliceXor] with the same input: it adds scalars[k] * in to
@@ -53,7 +53,7 @@ func (l LowLevel) GF16MulSliceXor8(scalars *[8]uint16, in []byte, outs *[8][]byt
 	code := leoCodeOf(&leo16, 0)
 	for k, scalar := range *scalars {
 		if scalar != 0 {
-			code.pair(leoMulAdd, outs[k], in, leo16.log[scalar])
+			code.mul(outs[k], in, leo16.log[scalar], true)
 		}
 	}
 }

@@ -1,10 +1,6 @@
 package reedsolomon
 
-import (
-	"fmt"
-	"slices"
-	"sync"
-)
+import "fmt"
 
 // WorkAllocator provides the scratch memory of the Leopard codecs. Its methods must be safe for concurrent use.
 type WorkAllocator interface {
@@ -16,8 +12,8 @@ type WorkAllocator interface {
 	Put(work [][]byte)
 }
 
-// WithWorkAllocator makes a Leopard codec take its scratch memory from alloc. By default each codec has a pool of its
-// own, so a shared allocator saves memory in a program with many codecs. The matrix codec ignores the option.
+// WithWorkAllocator makes a Leopard codec take its scratch memory from alloc. By default all codecs share one pool. The
+// matrix codec ignores the option.
 func WithWorkAllocator(alloc WorkAllocator) Option {
 	return func(c *config) {
 		c.workAlloc = alloc
@@ -50,25 +46,4 @@ func workFault(work [][]byte, n, size int) error {
 		}
 	}
 	return nil
-}
-
-// defaultWorkAllocator keeps the buffers of finished calls. A buffer that is too short for the next call grows.
-type defaultWorkAllocator struct {
-	pool sync.Pool
-}
-
-func (a *defaultWorkAllocator) Get(n, size int) [][]byte {
-	work, _ := a.pool.Get().([][]byte)
-	if cap(work) < n {
-		work = make([][]byte, n)
-	}
-	work = work[:n]
-	for i, buf := range work {
-		work[i] = slices.Grow(buf[:0], size)[:size]
-	}
-	return work
-}
-
-func (a *defaultWorkAllocator) Put(work [][]byte) {
-	a.pool.Put(work)
 }

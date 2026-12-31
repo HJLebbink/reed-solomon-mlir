@@ -8,7 +8,7 @@
 use super::{leo, xor};
 use crate::constant::Form;
 use crate::machine::{KernelSet, Pair, Row, SliceHeader};
-use crate::machine_leo::{FieldKernels, Fours, LeopardKernels};
+use crate::machine_leo::{FieldKernels, LeopardKernels};
 use crate::options::IsaSet;
 
 #[rustfmt::skip]
@@ -1797,9 +1797,8 @@ pub(crate) static SET: KernelSet = KernelSet {
     form: Form::Nibbles(32),
     needs: IsaSet::NEON,
     leopard: Some(LeopardKernels {
-        bytes: 64,
         add: (64, xor::xorNeon_into_16_u4),
-        gf8: FieldKernels { ifft: leo::leoNeonNoSHA3_ifftDIT28_16_u2, fft: leo::leoNeonNoSHA3_fftDIT28_16_u2, four: Some(Fours { ifft: leo::leoNeonNoSHA3_ifftDIT48_16_u2, ifft_no12: leo::leoNeonNoSHA3_ifftDIT48No12_16_u2, fft: leo::leoNeonNoSHA3_fftDIT48_16_u2, fft_no12: leo::leoNeonNoSHA3_fftDIT48No12_16_u2 }), multiply: None },
-        gf16: FieldKernels { ifft: leo::leoNeonNoSHA3_ifftDIT2_16_u2, fft: leo::leoNeonNoSHA3_fftDIT2_16_u2, four: None, multiply: Some([leo::leoNeonNoSHA3_mulgf16_16_u2, leo::leoNeonNoSHA3_mulgf16Xor_16_u2]) },
+        gf8: FieldKernels { layers: [leo::leo8NeonNoSHA3_ifft4, leo::leo8NeonNoSHA3_fft4, leo::leo8NeonNoSHA3_ifft4Add, leo::leo8NeonNoSHA3_ifft2, leo::leo8NeonNoSHA3_fft2], zero: Some([leo::leo8NeonNoSHA3_ifft4Zero, leo::leo8NeonNoSHA3_fft4Zero]), multiply: None },
+        gf16: FieldKernels { layers: [leo::leo16NeonNoSHA3_ifft4, leo::leo16NeonNoSHA3_fft4, leo::leo16NeonNoSHA3_ifft4Add, leo::leo16NeonNoSHA3_ifft2, leo::leo16NeonNoSHA3_fft2], zero: Some([leo::leo16NeonNoSHA3_ifft4Zero, leo::leo16NeonNoSHA3_fft4Zero]), multiply: Some([leo::leo16NeonNoSHA3_mul, leo::leo16NeonNoSHA3_mulAdd]) },
     }),
 };

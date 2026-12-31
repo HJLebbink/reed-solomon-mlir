@@ -36,14 +36,13 @@ func leo16MulRow(exponent int) (row [512]uint16) {
 	return row
 }
 
-// leoCodes returns the Go code, each set of kernels alone, and the combination that a codec uses.
+// leoCodes returns the Go code and every set of kernels of the CPU.
 func leoCodes[E leoElement](field *leoField[E]) []leoCode[E] {
-	picked := leoCodeOf(field, 0)
-	codes := []leoCode[E]{{leoField: field}, picked}
+	codes := []leoCode[E]{{leoField: field}}
 	for _, d := range tablesWith(func(d *gf256Dispatch) bool { return field.kernelsOf(d) != nil }) {
 		set := field.kernelsOf(d)
 		field.buildConstants(set, d.nibble != 0)
-		codes = append(codes, leoCode[E]{leoField: field, kernels: [2]*leoKernels{set}, xors: picked.xors})
+		codes = append(codes, leoCode[E]{leoField: field, kernels: set, xors: xorKernelOf(0)})
 	}
 	return codes
 }
@@ -51,6 +50,12 @@ func leoCodes[E leoElement](field *leoField[E]) []leoCode[E] {
 func tablesWith(has func(d *gf256Dispatch) bool) []*gf256Dispatch {
 	return slices.DeleteFunc(gf256Tables(cpuISA), func(d *gf256Dispatch) bool { return !has(d) })
 }
+
+// The multiplies of [define], behind its butterflies leoIfft and leoFft.
+const (
+	leoMul    = leoFft + 1 + iota // x = c*y
+	leoMulAdd                     // x ^= c*y
+)
 
 // define computes op element by element, without the code under test.
 func define[E leoElement](field *leoField[E], op int, x, y []byte, exponent E) {
@@ -120,9 +125,9 @@ func testLeoCodes[E leoElement](t *testing.T, field *leoField[E], exponents []E)
 		}
 		for _, size := range []int{leoUnit, 2 * leoUnit, 3 * leoUnit, 7 * leoUnit} {
 			for i, exponent := range exponents {
-				for op := range 4 {
+				for _, op := range []int{leoMul, leoMulAdd} {
 					check(fmt.Sprintf("operation %d by %d", op, exponent), 2, size,
-						func(bufs [][]byte) { code.pair(op, bufs[0], bufs[1], exponent) },
+						func(bufs [][]byte) { code.mul(bufs[0], bufs[1], exponent, op == leoMulAdd) },
 						func(bufs [][]byte) { define(field, op, bufs[0], bufs[1], exponent) })
 				}
 				across, second := exponents[(i+1)%len(exponents)], exponents[(i+3)%len(exponents)]
@@ -130,26 +135,59 @@ func testLeoCodes[E leoElement](t *testing.T, field *leoField[E], exponents []E)
 					// The only case with zeros that a transform has.
 					exponent, across, second = field.order, field.order, 3
 				}
+				call := new(leoCall)
 				for _, op := range []int{leoIfft, leoFft} {
-					check(fmt.Sprintf("the layers %d by %d, %d and %d", op, exponent, across, second), 8, size,
-						func(bufs [][]byte) { code.layers(op, bufs, []E{0, exponent, 0, across, 0, second}) },
-						func(bufs [][]byte) {
-							for i := range 2 {
-								w, x, y, z := bufs[i], bufs[i+2], bufs[i+4], bufs[i+6]
-								first := func() {
-									define(field, op, w, x, exponent)
-									define(field, op, y, z, second)
-								}
-								if op == leoIfft {
-									first()
-								}
-								define(field, op, w, y, across)
-								define(field, op, x, z, across)
-								if op == leoFft {
-									first()
-								}
+					// The first half of the buffers is the target. The second half is the source, or stays unused.
+					for _, apart := range []bool{false, true} {
+						lists := func(bufs [][]byte) (dst, src [][]byte) {
+							half := len(bufs) / 2
+							if apart {
+								return bufs[:half], bufs[half:]
 							}
-						})
+							return bufs[:half], bufs[:half]
+						}
+						target := func(bufs [][]byte) [][]byte {
+							dst, src := lists(bufs)
+							for i := range dst {
+								copy(dst[i], src[i])
+							}
+							return dst
+						}
+						check(fmt.Sprintf("the layer %d by %d, apart %t", op, exponent, apart), 12, size,
+							func(bufs [][]byte) {
+								dst, src := lists(bufs)
+								code.layer(call, op, dst, src, exponent)
+							},
+							func(bufs [][]byte) {
+								dst := target(bufs)
+								for i := range 3 {
+									define(field, op, dst[i], dst[i+3], exponent)
+								}
+							})
+						check(fmt.Sprintf("the layers %d by %d, %d and %d, apart %t", op, exponent, across, second, apart), 16, size,
+							func(bufs [][]byte) {
+								dst, src := lists(bufs)
+								code.layers(call, op, dst, src, []E{0, exponent, 0, across, 0, second})
+							},
+							func(bufs [][]byte) {
+								dst := target(bufs)
+								for i := range 2 {
+									w, x, y, z := dst[i], dst[i+2], dst[i+4], dst[i+6]
+									first := func() {
+										define(field, op, w, x, exponent)
+										define(field, op, y, z, second)
+									}
+									if op == leoIfft {
+										first()
+									}
+									define(field, op, w, y, across)
+									define(field, op, x, z, across)
+									if op == leoFft {
+										first()
+									}
+								}
+							})
+					}
 				}
 			}
 		}
@@ -163,7 +201,7 @@ func TestLeopardCodesFollowTheDefinition(t *testing.T) {
 	testLeoCodes(t, &leo16, append(slices.Clone(leo16.log[:64]), 0, 1, leo16.order-1, leo16.order))
 }
 
-// TestLeopardLayersMeetTwoMixesOfTheElementZero checks what the kernels of four buffers rely on: the first two
+// TestLeopardLayersMeetTwoMixesOfTheElementZero checks what the kernels of two layers rely on: the first two
 // constants of a block are both 0 or both not, and the third never is.
 func TestLeopardLayersMeetTwoMixesOfTheElementZero(t *testing.T) {
 	leo8.build()
@@ -221,9 +259,9 @@ func testLeoOptions[E leoElement](t *testing.T, field *leoField[E], codec Option
 				allowed = append(allowed, field.kernelsOf(d))
 			}
 		}
-		// nil ends the list of a codec.
+		// A codec without a set holds nil.
 		allowed = append(allowed, nil)
-		if got := enc.(*leopard[E]).kernels; got[0] != allowed[0] || !slices.Contains(allowed, got[1]) {
+		if enc.(*leopard[E]).kernels != allowed[0] {
 			t.Errorf("GF(2^%d) without %#x: the codec runs a set that its options do not leave", field.bits, off)
 		}
 		coded := codedBlock(t, enc, data, parity, size, 1)

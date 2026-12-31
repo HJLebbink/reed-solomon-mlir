@@ -9,18 +9,19 @@ steps, the checks and the generated files.
 A kernel is a run of files from `kernels/mlir/`. The first is `common.mlir`, and the last one holds
 the function of the kernel.
 
-| Files                                              | Hold                                                                   |
-| -------------------------------------------------- | ---------------------------------------------------------------------- |
-| `common.mlir`                                      | the pointer type and the address helpers                               |
-| `access.mlir`, `masked.mlir`                       | the reads and writes of whole passes, and those of a masked kernel     |
-| `gfni.mlir`, `nibble.mlir`                         | the multiply by a coefficient, with GFNI and without                   |
-| `lookup.mlir`, `lookup-sve.mlir`                   | the table lookup that `nibble.mlir` calls, on x86 and NEON, and on SVE |
-| `body.mlir`                                        | the table kernels                                                      |
-| `xor.mlir`                                         | the kernels that XOR a buffer into another one                         |
-| `leo-body.mlir`, `leo-body4.mlir`                  | the Leopard kernels of two and of four buffers                         |
-| `leo-shard.mlir`                                   | how a Leopard kernel reads and writes a shard                          |
-| `leo-gfni*.mlir`, `leo-nibble*.mlir`               | the tables of a Leopard constant, and the multiply of each field       |
-| `leo-fft*.mlir`, `leo-ifft*.mlir`, `leo-mul*.mlir` | one step of each Leopard form                                          |
+| Files                                             | Hold                                                                   |
+| ------------------------------------------------- | ---------------------------------------------------------------------- |
+| `common.mlir`                                     | the pointer type and the address helpers                               |
+| `access.mlir`, `masked.mlir`                      | the reads and writes of whole passes, and those of a masked kernel     |
+| `gfni.mlir`, `nibble.mlir`                        | the multiply by a coefficient, with GFNI and without                   |
+| `lookup.mlir`, `lookup-sve.mlir`                  | the table lookup that `nibble.mlir` calls, on x86 and NEON, and on SVE |
+| `body.mlir`                                       | the table kernels                                                      |
+| `xor.mlir`                                        | the kernels that XOR a buffer into another one                         |
+| `leo-mul.mlir`, `leo-layers.mlir`                 | the loops of a Leopard multiply and of the layers of a transform       |
+| `leo-fft*.mlir`, `leo-ifft*.mlir`, `leo-one.mlir` | the butterflies of a transform, and the steps of one and of two layers |
+| `leo-unit.mlir`                                   | how a Leopard kernel reads and writes a shard                          |
+| `leo-gfni.mlir`, `leo-nibble.mlir`                | the tables of a Leopard constant                                       |
+| `leo-gf*.mlir`                                    | the multiply of each field                                             |
 
 The generator writes the body of a coefficient-bit kernel itself, from its network.
 
@@ -34,17 +35,19 @@ them, and the tool changes no line of a file:
 #lookup = "llvm.x86.avx2.pshuf.b" // read as: llvm.call_intrinsic #lookup(...)
 ```
 
-| Alias                                            | Holds                                                               |
-| ------------------------------------------------ | ------------------------------------------------------------------- |
-| `!vec`, `#width`                                 | one data vector of the target                                       |
-| `!words`, `#affine`                              | the matrix operand and the intrinsic of the affine transform        |
-| `!pair`, `!lanes`, `#half`, `#block`             | the two tables of a coefficient, in registers and in memory         |
-| `#lookup`                                        | the intrinsic of the table lookup                                   |
-| `#pass`, `#U`                                    | the bytes and the data vectors per input of one pass                |
-| `#I`, `#O`, `#outputs`                           | the shape of a table kernel                                         |
-| `#K`, `#held`, `#add`                            | the coefficients read before the block loop, and the `_xor` form    |
-| `!coef`, `!coefs`, `!data`, `!acc`               | the coefficients, the inputs and the accumulators of a table kernel |
-| `!side`, `#S`, `#T`, `#gap`, `#stride`, `#words` | the layout of a Leopard shard and of its constants                  |
+| Alias                                     | Holds                                                               |
+| ----------------------------------------- | ------------------------------------------------------------------- |
+| `!vec`, `#width`                          | one data vector of the target                                       |
+| `!words`, `#affine`                       | the matrix operand and the intrinsic of the affine transform        |
+| `!pair`, `!lanes`, `#half`, `#block`      | the two tables of a coefficient, in registers and in memory         |
+| `#lookup`                                 | the intrinsic of the table lookup                                   |
+| `#pass`, `#U`                             | the bytes and the data vectors per input of one pass                |
+| `#I`, `#O`, `#outputs`                    | the shape of a table kernel                                         |
+| `#K`, `#held`, `#add`                     | the coefficients read before the block loop, and the `_xor` form    |
+| `!coef`, `!coefs`, `!data`, `!acc`        | the coefficients, the inputs and the accumulators of a table kernel |
+| `!unit`, `!rows`, `#P`, `#H`, `#halfrows` | the unit of a Leopard shard and its data vectors                    |
+| `!pairs`, `#T`, `#words`, `#tablestep`    | the layout of a Leopard constant                                    |
+| `!group`, `#G`, `#add`, `#first`          | the buffers and the variant of a Leopard form                       |
 
 ## The steps
 
@@ -108,8 +111,8 @@ imports them from `neon_sha3.rs`.
 
 ## The Go function of a kernel
 
-A kernel becomes two assembly functions. The first holds the machine code as data lines, with each
-instruction as a comment. It starts on a cache line, so the speed of its loops does not depend on the
+A kernel becomes two assembly functions. The first holds the machine code as data, one line for
+each instruction with its text as a comment. It starts on a cache line, so the speed of its loops does not depend on the
 kernels before it.
 
 The second is the glue. It loads the Go arguments into the registers of the C calling convention and
@@ -141,12 +144,12 @@ the registers that the convention asks it to keep.
 
 The arguments stand in the registers in this order:
 
-| Kernel                | Arguments                                                                                                 |
-| --------------------- | --------------------------------------------------------------------------------------------------------- |
-| of a dispatch table   | the coefficients, the headers of the inputs, the headers of the outputs, the start offset, the byte count |
-| XOR                   | the buffers, the byte count                                                                               |
-| Leopard, two buffers  | the buffers, the tables of the constant, the byte count                                                   |
-| Leopard, four buffers | the list of the buffers, the tables of the three constants, the byte count                                |
+| Kernel                     | Arguments                                                                                                 |
+| -------------------------- | --------------------------------------------------------------------------------------------------------- |
+| of a dispatch table        | the coefficients, the headers of the inputs, the headers of the outputs, the start offset, the byte count |
+| XOR                        | the buffers, the byte count                                                                               |
+| Leopard, multiply          | the constant, the buffers to read and to write, the byte count                                            |
+| Leopard, one or two layers | the lists of the buffers to write and to read, the stride, the byte count, the constants                  |
 
 On Windows, `extern "C"` passes arguments in other registers. The x86-64 kernels are declared
 `extern "sysv64"`, so a Windows build calls them correctly too.

@@ -24,7 +24,6 @@ impl Element for u16 {
     const ORDER: Self = u16::MAX;
     /// x^16 + x^5 + x^3 + x^2 + 1.
     const POLYNOMIAL: usize = 0x1002d;
-    const MAX_CHUNK: usize = 64 << 10;
     const BASIS: &'static [Self] = &[
         0x0001, 0xacca, 0x3c0e, 0x163e, 0xc582, 0xed2e, 0x914c, 0x4012, 0x6c98, 0x10d8, 0x6a72,
         0xb900, 0xfdb8, 0xfb34, 0xff38, 0x991e,

@@ -44,33 +44,44 @@ A MinIO object has at most 16 shards, so the matrix codec serves every MinIO cal
 ## What the kernels compute
 
 The FFT needs two operations: a butterfly, which combines two buffers with one constant of the field,
-and a multiply of a buffer by one constant. `xtask lower` writes these forms of them:
+and a multiply of a buffer by one constant. `xtask lower` writes these forms of them for each set of
+instructions and each field. The name of a kernel is `leo`, the bits of the field, the set and the form,
+such as `leo16Avx2_ifft4`.
 
-| Form of GF(2^16) | Form of GF(2^8) | Operation                                       |
-| ---------------- | --------------- | ----------------------------------------------- |
-| `fftDIT2`        | `fftDIT28`      | butterfly of the forward FFT                    |
-| `ifftDIT2`       | `ifftDIT28`     | butterfly of the inverse FFT                    |
-| `fftDIT4`        | `fftDIT48`      | four-buffer butterfly of the forward FFT        |
-| `fftDIT4No12`    | `fftDIT48No12`  | the same, without the first and second multiply |
-| `ifftDIT4`       | `ifftDIT48`     | four-buffer butterfly of the inverse FFT        |
-| `ifftDIT4No12`   | `ifftDIT48No12` | the same, without the first and second multiply |
-| `mulgf16`        | none            | multiply, overwriting the output                |
-| `mulgf16Xor`     | none            | multiply, XORed into the output                 |
+| Form                    | Operation                                              | Exists for        |
+| ----------------------- | ------------------------------------------------------ | ----------------- |
+| `ifft4`, `fft4`         | two layers of the inverse and of the forward FFT       | every set         |
+| `ifft4Add`              | two layers of the inverse FFT, added to the output     | every set         |
+| `ifft2`, `fft2`         | one layer of the inverse and of the forward FFT        | every set         |
+| `ifft4Zero`, `fft4Zero` | two layers for a block whose first two constants are 0 | sets without GFNI |
+| `mul`, `mulAdd`         | multiply, overwriting the output or adding to it       | GF(2^16)          |
 
 The codec of GF(2^8) multiplies a buffer with the 1x1 kernel pair of the matrix codec. A multiply by
 one constant is linear over the bits of an element, so a kernel that reads tables or a bit matrix
 serves any field.
 
-`kernels/mlir/leo-body.mlir` holds the loop over two buffers and `leo-body4.mlir` the loop over four. A
-small file per form, such as `leo-fft2.mlir`, holds one step. `leo-shard.mlir` explains how a shard
-holds its elements, and one file per field and family of targets holds the multiply.
+A kernel codes 64 bytes of each buffer at a time, which is one unit. `kernels/mlir/leo-unit.mlir` explains
+how a unit holds its elements. `leo-layers.mlir` holds the loop of a transform, `leo-mul.mlir` that of a
+multiply, and `leo-ifft.mlir` and `leo-fft.mlir` hold the two butterflies. `leo-gf8.mlir`, `leo-gf16.mlir`
+and `leo-gfni16-wide.mlir` multiply a unit.
 
-**The butterfly of four buffers.** A transform runs its layers in pairs, and the two layers of a pair
-read the same three skew entries. This butterfly runs both layers in one pass, which reads and writes
-each buffer once instead of twice. A skew entry can name the zero element, whose multiply a butterfly
-leaves out. The skew table holds the zero element only at the positions `2^c-1`. In every
-block of a transform, the first two entries therefore are both zero or neither is, and the third never
-is. The two variants serve these two cases.
+**One call per block.** A transform cuts its buffers into blocks, and all butterflies of a block share
+their constants. A kernel takes the list of the buffers and runs a whole block. With 64 bytes per shard,
+a call per butterfly took most of the time.
+
+**Two layers at once.** A transform runs its layers in pairs, and the two layers of a pair read the same
+three skew entries. A kernel for both reads and writes each buffer once instead of twice. When the count of
+layers is odd, the pairs of neighbors get a layer of their own. The inverse transform starts with it, so that
+its last step always is a pair, which can add.
+
+**A block with zeros.** The skew table holds the zero element only at the positions `2^c-1`. In every block
+of a transform, the first two entries therefore are both zero or neither is, and the third never is. With
+AVX2, the `Zero` forms make a rebuild 10% to 20% faster. With GFNI, a multiply costs so little that the general
+form does this block as well.
+
+**Two lists.** A kernel reads one list of buffers and writes another. The first step of an encode reads
+the data shards themselves, and its last step adds straight into the sum of the groups. That saves a copy
+and a pass of XORs.
 
 ## The constants that a kernel reads
 
@@ -84,32 +95,44 @@ is. The two variants serve these two cases.
 - **The layout of a GF(2^16) shard.** A unit of 64 bytes holds 32 elements: their low bytes, and then
   their high bytes. Each byte of a product depends on both bytes of an element. That gives the four
   matrices and the eight tables.
+- **A unit in one register.** On AVX-512 a register holds a whole unit. A kernel multiplies it twice: as it
+  stands, and with its halves swapped. One register holds two of the four matrices.
 - **No `vgf2p8mulb`.** That instruction reduces by the polynomial 0x11B. The polynomial of
   GF(2^16) is 0x1002D here, and that of GF(2^8) is 0x11D.
-- **SHA3 on arm64.** The NEON kernels exist twice: with `eor3`, which XORs three registers, and with
-  plain XORs for a core without SHA3.
+- **No SHA3 on arm64.** That extension has `eor3`, which XORs three registers. `llvm-mca` gives the kernels
+  with it fewer cycles on a Neoverse N2 and an Apple M1, but more on a Neoverse V1 and V2. One set
+  without it serves every core.
 
 ## Which kernels each codec runs
 
 Each dispatch table of [dispatch.md](dispatch.md) can hold one set for each field. A codec takes the
 first set whose instruction sets the CPU has and the options left. Without a set it runs the Go loops.
-The first column gives the start of the names of the kernels:
 
-| Set             | Bytes per pass | Needs                  | Four-buffer kernels of GF(2^16) |
-| --------------- | -------------: | ---------------------- | ------------------------------- |
-| `leoGFNI`       |            128 | GFNI, AVX-512 and AVX2 | yes                             |
-| `leoGFNI256`    |             64 | GFNI and AVX2          | no                              |
-| `leoAvx2`       |             64 | AVX2                   | no                              |
-| `leoNeon`       |             64 | NEON and SHA3          | no                              |
-| `leoNeonNoSHA3` |             64 | NEON                   | no                              |
+| Set          | Needs                  |
+| ------------ | ---------------------- |
+| `Gfni512`    | GFNI, AVX-512 and AVX2 |
+| `Gfni256`    | GFNI and AVX2          |
+| `Avx2`       | AVX2                   |
+| `NeonNoSHA3` | NEON                   |
 
-- A shard can leave 64 bytes behind the last pass of `leoGFNI`. The set `leoGFNI256` codes them, because
-  both sets read the same constants.
-- Every set of GF(2^8) runs the kernels of four buffers. On GF(2^16) they were slower for some sizes:
-  9 to 12 percent on 4096-byte shards with the two narrower sets of an Intel Core i9-11900K, and 13
-  percent on a Cortex-X925. The generator writes them for AVX-512 only.
+- Every kernel takes any multiple of 64 bytes.
 - The options of an instruction set, such as `WithAVX2(false)`, take sets away. `WithNEON(false)`
   leaves no set on arm64.
+
+## How a call walks a block
+
+A call cuts the shards into chunks and codes one chunk of all shards at a time. The size of a chunk
+decides which cache holds the buffers of the transform:
+
+- With at most 256 buffers, they take 128 to 256 KiB together, which fits the second level cache of a core.
+- With more buffers, no chunk would keep them there. They then take up to 4 MiB together, which needs fewer
+  calls.
+
+A rebuild transforms the whole block, but its last transform computes only the lost shards. It leaves out
+every block of buffers that holds none of them.
+
+The times that chose these numbers come from one core of an Intel Core i9-11900K. The NEON kernels were not
+timed.
 
 ## Tests
 
