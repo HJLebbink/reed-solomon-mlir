@@ -14,7 +14,7 @@ use std::hint::black_box;
 
 use common::{Rand, fnv1a};
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
-use reedsolomon::{Options, ReedSolomon, TableKernel};
+use reed_solomon_mlir::{Options, ReedSolomon, TableKernel};
 
 const BLOCK: usize = 1 << 20;
 

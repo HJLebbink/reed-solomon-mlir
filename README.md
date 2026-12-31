@@ -58,7 +58,7 @@ It also has every name that v1.15.0 exports, except the Cheetah codec (`WithChee
 
 Add the crate to the `Cargo.toml` of your program:
 
-    reedsolomon = { git = "https://github.com/HJLebbink/reed-solomon-mlir", tag = "go/v1.0.0" }
+    reed-solomon-mlir = "0.1"
 
 The crate offers the functions of the Go package in the form that Rust programs use:
 

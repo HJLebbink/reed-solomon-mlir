@@ -4,7 +4,7 @@
 mod common;
 
 use common::{Rand, refs, views, without};
-use reedsolomon::{CodecKind, Error, Options, ReedSolomon, Shard, gf256};
+use reed_solomon_mlir::{CodecKind, Error, Options, ReedSolomon, Shard, gf256};
 
 const SHAPES: [(usize, usize); 6] = [(1, 1), (4, 2), (2, 7), (8, 4), (12, 11), (17, 3)];
 

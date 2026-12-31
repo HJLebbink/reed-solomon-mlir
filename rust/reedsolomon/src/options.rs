@@ -22,7 +22,7 @@ pub enum CodecKind {
 /// Options for [`ReedSolomon::with_options`] and [`StreamEncoder::new`]. Every method replaces one choice.
 ///
 /// ```
-/// use reedsolomon::{MatrixKind, Options};
+/// use reed_solomon_mlir::{MatrixKind, Options};
 ///
 /// let options = Options::new().matrix(MatrixKind::Cauchy).max_threads(4);
 /// ```
@@ -210,7 +210,7 @@ impl Options {
     /// The kernel that a codec with these options runs, for a caller that multiplies buffers of its own.
     ///
     /// ```
-    /// use reedsolomon::{gf256, Options};
+    /// use reed_solomon_mlir::{gf256, Options};
     ///
     /// let kernel = Options::new().kernel();
     /// let mut product = [0u8; 5];

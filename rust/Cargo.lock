@@ -318,7 +318,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "reedsolomon"
+name = "reed-solomon-mlir"
 version = "0.1.0"
 dependencies = [
  "criterion",

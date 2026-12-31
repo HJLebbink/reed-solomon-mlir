@@ -1,13 +1,16 @@
 [package]
-name = "reedsolomon"
+name = "reed-solomon-mlir"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 description.workspace = true
-# Another project holds the name `reedsolomon` on crates.io.
-publish = false
+readme = "README.md"
+keywords = ["reed-solomon", "erasure-coding", "simd", "gfni", "neon"]
+categories = ["algorithms", "encoding"]
+# The tests read the records in go/testdata, which no package holds.
+exclude = ["tests", "benches"]
 
 [lints]
 workspace = true

@@ -3,7 +3,7 @@
 mod common;
 
 use common::{Rand, refs, views};
-use reedsolomon::{CodecKind, Error, MatrixKind, Options, ReedSolomon};
+use reed_solomon_mlir::{CodecKind, Error, MatrixKind, Options, ReedSolomon, TableKernel};
 
 /// The rule for the gaps, written down a second time, so that a mistake in the crate does not hide itself.
 const PAGE: usize = 4096;
@@ -328,8 +328,7 @@ fn new_refuses_the_shapes_the_field_cannot_hold() {
         Some(Error::InvalidShardCount)
     );
     assert_eq!(
-        ReedSolomon::with_kernel(200, 57, &Options::new(), Box::new(reedsolomon::TableKernel))
-            .err(),
+        ReedSolomon::with_kernel(200, 57, &Options::new(), Box::new(TableKernel)).err(),
         Some(Error::TooManyShards)
     );
     // These sums do not fit a `usize`.

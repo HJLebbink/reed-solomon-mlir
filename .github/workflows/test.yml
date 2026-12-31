@@ -29,4 +29,4 @@ jobs:
         run: go test -short -tags noasm .
       - name: Rust crate
         working-directory: rust
-        run: rustup update stable && cargo +stable test --locked --release -p reedsolomon
+        run: rustup update stable && cargo +stable test --locked --release -p reed-solomon-mlir

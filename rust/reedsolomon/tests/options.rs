@@ -6,7 +6,7 @@ mod common;
 
 use common::records::{self, Cursor, Expected};
 use common::{Rand, refs, views, without};
-use reedsolomon::{Error, MatrixKind, Options, ReedSolomon};
+use reed_solomon_mlir::{Error, MatrixKind, Options, ReedSolomon};
 
 /// The methods, numbered as in the record.
 const NEW: u8 = 1;

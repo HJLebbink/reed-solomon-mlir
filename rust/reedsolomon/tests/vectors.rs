@@ -5,7 +5,7 @@ mod common;
 
 use common::records::{Cursor, Expected};
 use common::{Rand, fnv1a, refs, views, without};
-use reedsolomon::{MatrixKind, Options, ReedSolomon, TableKernel, gf256};
+use reed_solomon_mlir::{MatrixKind, Options, ReedSolomon, TableKernel, gf256};
 
 static FILE: &[u8] = include_bytes!("../../../go/testdata/vectors.bin");
 

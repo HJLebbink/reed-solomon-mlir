@@ -379,7 +379,7 @@ impl ReedSolomon {
     /// do.
     ///
     /// ```
-    /// use reedsolomon::{ReedSolomon, Shard};
+    /// use reed_solomon_mlir::{ReedSolomon, Shard};
     ///
     /// let rs = ReedSolomon::new(2, 1).unwrap();
     /// let (mut first, second, mut parity) = (*b"some", *b"data", [0; 4]);

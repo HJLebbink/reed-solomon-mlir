@@ -3,7 +3,7 @@
 mod common;
 
 use common::{Rand, views};
-use reedsolomon::{CodecKind, Error, Options, ReedSolomon, StreamEncoder, StreamError};
+use reed_solomon_mlir::{CodecKind, Error, Options, ReedSolomon, StreamEncoder, StreamError};
 use std::io::{self, Read, Write};
 
 const BLOCK: usize = 1000;

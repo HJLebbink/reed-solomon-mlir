@@ -70,7 +70,7 @@ impl From<Error> for StreamError {
 /// fits in memory. There is no Leopard codec for streams.
 ///
 /// ```
-/// use reedsolomon::{Options, StreamEncoder};
+/// use reed_solomon_mlir::{Options, StreamEncoder};
 ///
 /// let codec = StreamEncoder::new(2, 1, &Options::new()).unwrap();
 /// let mut data = [&b"some"[..], &b"data"[..]];

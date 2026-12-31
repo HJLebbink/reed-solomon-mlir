@@ -4,7 +4,7 @@
 mod common;
 
 use common::{Rand, refs, views, without};
-use reedsolomon::{CodecKind, Error, Options, ReedSolomon, gf65536};
+use reed_solomon_mlir::{CodecKind, Error, Options, ReedSolomon, gf65536};
 
 fn codec(data: usize, parity: usize, kind: CodecKind) -> Result<ReedSolomon, Error> {
     ReedSolomon::with_options(data, parity, &Options::new().codec(kind))
