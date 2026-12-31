@@ -98,7 +98,7 @@ fn every_row_and_pair_codes_like_the_portable_kernel() {
 
 /// The SVE table goes first, with the coefficient-bit kernels of NEON among its rows. A shape without a row there runs
 /// the NEON table.
-#[cfg(target_arch = "aarch64")]
+#[cfg(all(target_arch = "aarch64", target_os = "linux"))]
 #[test]
 fn a_shape_without_an_sve_row_runs_the_neon_table() {
     if MachineKernel::new().table_name() != "sve256" {
@@ -171,10 +171,12 @@ fn a_coding_runs_the_kernels_of_its_plan() {
         wide: None,
     };
     let set = KernelSet {
+        name: "counting",
         rows: &[],
         pairs: Box::leak(Box::new([pair])),
+        form: Form::Nibbles(16),
+        needs: IsaSet::default(),
         leopard: None,
-        ..*SETS[0]
     };
     let kernel = MachineKernel::over(vec![Box::leak(Box::new(set))]);
     let (input, mut output) = ([0; 128], [0; 128]);
