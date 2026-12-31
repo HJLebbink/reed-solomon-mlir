@@ -1,11 +1,11 @@
-//! The replay of the records of the Go codec of GF(2^8).
+//! Compares the codec of GF(2^8) with the record `leopard8/records.bin`.
 
 use super::common::fnv1a;
 use super::*;
 use crate::leopard::gf8;
 use std::collections::HashMap;
 
-/// The record tags of `leopard8/records.bin`.
+/// The tags of the records.
 const TAG_TABLE: u8 = 1;
 const TAG_DIGEST: u8 = 2;
 const TAG_ENCODE: u8 = 3;
@@ -16,14 +16,13 @@ const TAG_JOIN: u8 = 7;
 const TAG_NEW: u8 = 8;
 const TAG_UNSUPPORTED: u8 = 9;
 
-/// The call of an answer record that rebuilds a block of which only shard 0 is left. The other calls of
-/// these records test what the caller of this codec checks.
+/// A rebuild with too few shards. The other calls of this record concern the checks of [`ReedSolomon`].
 const ANSWER_REBUILD_TOO_FEW: u8 = 3;
 
-/// The coordinates of the block of a record: data shards, parity shards, shard size and case number.
+/// The data shards, the parity shards, the length of a shard and the number of the case. They fix the random bytes of a
+/// block.
 type Coordinates = (usize, usize, usize, usize);
 
-/// The bytes of a data shard of a block.
 fn data_shard((data, parity, size, case): Coordinates, shard: usize) -> Vec<u8> {
     let mut label = [0; 16];
     label[0] = TAG_ENCODE;
@@ -38,8 +37,7 @@ fn data_shard((data, parity, size, case): Coordinates, shard: usize) -> Vec<u8> 
     rand.bytes(size)
 }
 
-/// The codecs and the last block of a replay. One codec serves every record of its shape, so its cache
-/// holds the locators of all earlier records.
+/// One codec serves all records of its shape, so that the later ones find locators in its cache.
 #[derive(Default)]
 struct Replay {
     codecs: HashMap<(usize, usize), ReedSolomon>,
@@ -47,7 +45,6 @@ struct Replay {
 }
 
 impl Replay {
-    /// The codec and the block of a record.
     fn at(&mut self, coordinates: Coordinates) -> (&ReedSolomon, &[Vec<u8>]) {
         let (data, parity, ..) = coordinates;
         let codec = self
@@ -89,7 +86,6 @@ fn check_table(kind: u8, want: &[u8]) {
     }
 }
 
-/// Replays every record of an encode, of a rebuild and of a new codec.
 #[test]
 fn records_match() {
     let Some(file) = records::read("leopard8/records.bin") else {
@@ -140,12 +136,12 @@ fn records_match() {
                 }
             }
             TAG_REBUILD => {
-                // The odd calls rebuild only the data shards.
+                // An odd number means a rebuild of the data only.
                 let data_only = cursor.u8() % 2 == 1;
-                cursor.u8(); // The number of the pass over the same losses.
+                cursor.u8(); // whether the codec saw this loss before
                 let lost: Vec<usize> = (0..cursor.u16()).map(|_| cursor.u16()).collect();
                 let want = read_shards(&mut cursor);
-                cursor.take(32); // The digest of the shards that the call keeps.
+                cursor.take(32); // a digest of the other shards
                 let (codec, block) = replay.at(coordinates);
                 let rebuilt = restore(codec, block, &lost, data_only).unwrap();
                 for (want, &shard) in want.iter().zip(&lost) {
@@ -161,7 +157,7 @@ fn records_match() {
             }
             TAG_ANSWER => {
                 let call = cursor.u8();
-                cursor.u8(); // The answer of `Verify`.
+                cursor.u8(); // the answer of `Verify`
                 let want = cursor.text();
                 if call != ANSWER_REBUILD_TOO_FEW {
                     continue;

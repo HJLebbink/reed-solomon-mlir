@@ -11,7 +11,7 @@ type Row = [u8; 256];
 impl Element for u8 {
     const BITS: u32 = 8;
     const ORDER: Self = u8::MAX;
-    /// x^8 + x^4 + x^3 + x^2 + 1, which is the polynomial of [`crate::gf256`] too.
+    /// x^8 + x^4 + x^3 + x^2 + 1, as in [`crate::gf256`].
     const POLYNOMIAL: usize = 0x11d;
     const MAX_CHUNK: usize = 32 << 10;
     const BASIS: &'static [Self] = &[0x01, 0xd6, 0x98, 0x92, 0x56, 0xc8, 0x58, 0xe6];
@@ -43,8 +43,7 @@ impl Element for u8 {
     }
 }
 
-/// The multiply table of the field: one row per exponent. The rows of 0 and of 255 hold the products of
-/// the element 1.
+/// The products of every constant, one row per exponent. Exponent 255 is the element 1, as 0 is.
 pub(super) fn rows() -> &'static [Row] {
     static ROWS: OnceLock<Vec<Row>> = OnceLock::new();
     ROWS.get_or_init(|| {

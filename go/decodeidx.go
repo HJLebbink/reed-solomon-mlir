@@ -35,8 +35,6 @@ func (rs *reedSolomon) DecodeIdx(dst [][]byte, expectInput []bool, input [][]byt
 	scratch := gf256ScratchTake(rs.totalShards, rs.totalShards*rs.dataShards)
 	defer scratch.put()
 
-	// The first dataShards of the expected shards determine the block, and the decoder inverts their
-	// rows. The shards behind them add nothing, so the coding leaves them out.
 	valid := scratch.valid
 	for i, expected := range expectInput {
 		if expected {
@@ -48,7 +46,7 @@ func (rs *reedSolomon) DecodeIdx(dst [][]byte, expectInput []bool, input [][]byt
 			len(valid), rs.dataShards))
 	}
 	if rs.parityShards == 0 {
-		// Every shard is a data shard that the caller has, and the codec has no matrix.
+		// All shards are data shards, and the caller has them all.
 		return nil
 	}
 	valid = valid[:rs.dataShards]
@@ -57,8 +55,7 @@ func (rs *reedSolomon) DecodeIdx(dst [][]byte, expectInput []bool, input [][]byt
 		return err
 	}
 
-	// The length of the block is the length of an input, tracked apart from the length itself. An input
-	// cut to zero length is then a shard of zero length, not a shard that is missing.
+	// known is apart from size, because an input can have a length of 0.
 	size := 0
 	known := false
 	for i, shard := range input {
@@ -81,7 +78,7 @@ func (rs *reedSolomon) DecodeIdx(dst [][]byte, expectInput []bool, input [][]byt
 		}
 	}
 
-	// Only the shards this call carries are inputs. One call can then add one shard of the block.
+	// A shard that comes in another call adds its part there.
 	inputs := scratch.inputs
 	for _, index := range valid {
 		if carried := input[index]; carried != nil {
@@ -92,8 +89,8 @@ func (rs *reedSolomon) DecodeIdx(dst [][]byte, expectInput []bool, input [][]byt
 		return nil
 	}
 
-	// The coefficients of the coding are one row per shard dst wants to hold, one row behind the other. Each
-	// row is written at its full width, and then keeps the columns of the inputs this call carries.
+	// rebuildRow writes a coefficient for each of the valid shards. The loop below it keeps those of the shards that
+	// this call has.
 	coefs, outputs := scratch.coefs, scratch.outputs
 	for i, shard := range dst {
 		if shard == nil {
@@ -116,10 +113,8 @@ func (rs *reedSolomon) DecodeIdx(dst [][]byte, expectInput []bool, input [][]byt
 	return nil
 }
 
-// mergeDecoded adds the shard pairs of dst and input together, which joins two partial decodings
-// that each carry some of the shards of a block. The caller gives the very slices of dst in input,
-// and the two slices of a pair have the same length. A call that reports an error changes no shard,
-// because a second merge of a pair would take the first one out again.
+// mergeDecoded adds input to dst. It checks every pair first, because the caller could not repeat a call that stopped
+// in the middle: adding a shard twice removes it again.
 func (rs *reedSolomon) mergeDecoded(dst, input [][]byte) error {
 	if len(dst) != len(input) {
 		return errors.Join(ErrInvalidInput, errors.New("dst and input must have same length for merging"))

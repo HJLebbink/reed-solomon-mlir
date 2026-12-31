@@ -1,14 +1,14 @@
-//! The arithmetic of GF(2^16), the field of the Leopard codec for more than 256 shards.
+//! The arithmetic of GF(2^16), in the representation of the Leopard codec.
 //!
-//! A buffer holds its elements in units of 64 bytes, as a shard of that codec does. The first 32 bytes of
-//! a unit are the low bytes of 32 elements, and the next 32 bytes are their high bytes.
+//! A buffer holds the elements as a shard of that codec does: units of 64 bytes, first the low bytes of 32 elements and
+//! then their high bytes.
 
 use crate::leopard::UNIT;
 use crate::leopard::field::Element;
 use crate::leopard::kernel::Kernels;
 use crate::options::IsaSet;
 
-/// The product of two elements of the field.
+/// Returns the product of `a` and `b`.
 pub fn multiply(a: u16, b: u16) -> u16 {
     let tables = u16::tables();
     if b == 0 {
@@ -17,8 +17,7 @@ pub fn multiply(a: u16, b: u16) -> u16 {
     tables.product(a, tables.log[usize::from(b)])
 }
 
-/// Adds the product of every element of `input` with `scalar` into `output`, with the fastest kernel of
-/// the running CPU.
+/// Adds `scalar` times `input` to `output`, with the fastest kernel of the CPU.
 ///
 /// # Panics
 ///

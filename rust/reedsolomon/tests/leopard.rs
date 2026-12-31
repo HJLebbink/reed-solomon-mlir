@@ -1,5 +1,5 @@
-//! The Leopard codecs behind [`ReedSolomon`]: which codec a shape gets, and the calls of a block. The unit
-//! tests of the crate compare the bytes of these codecs with the records of the Go package.
+//! Which codec a shape gets, and the public calls on a Leopard codec. The unit tests of the crate compare the bytes of
+//! these codecs with those of the Go package.
 
 mod common;
 
@@ -10,8 +10,8 @@ fn codec(data: usize, parity: usize, kind: CodecKind) -> Result<ReedSolomon, Err
     ReedSolomon::with_options(data, parity, &Options::new().codec(kind))
 }
 
-/// A shape of more than 256 shards gets the codec of GF(2^16), and a smaller one gets the codec that the
-/// options name. A shape without parity shards keeps the matrix codec.
+/// Above 256 shards the codec is that of GF(2^16). Below, the options decide. Without parity it is always the matrix
+/// codec.
 #[test]
 fn the_shape_and_the_options_choose_the_codec() {
     use CodecKind::{Auto, Leopard, Leopard16};
@@ -31,7 +31,7 @@ fn the_shape_and_the_options_choose_the_codec() {
         assert_eq!(rs.shard_size_multiple(), 1);
         assert_eq!(rs.matrix_row(0).unwrap().len(), 12);
     }
-    // The parity shards count as the next power of two, which passes the 256 elements of the field.
+    // 50 parity shards count as 64, and 200 + 64 is more than the 256 elements of the field.
     assert_eq!(codec(200, 50, Leopard).err(), Some(Error::UnsupportedShape));
     assert_eq!(
         codec(40_000, 30_000, Auto).err(),
@@ -39,7 +39,7 @@ fn the_shape_and_the_options_choose_the_codec() {
     );
 }
 
-/// A block goes through every call: split, encode, verify, the three rebuilds and join.
+/// A block goes through split, encode, verify, three rebuilds and join.
 #[test]
 fn a_block_survives_the_loss_of_its_shards() {
     for (data, parity, kind) in [
@@ -61,7 +61,7 @@ fn a_block_survives_the_loss_of_its_shards() {
         broken[data + parity - 1][255] ^= 1;
         assert_eq!(rs.verify(&refs(&broken)), Ok(false));
 
-        // One data shard and as many shards from the end as the shape still can lose.
+        // A data shard, and as many shards from the end as the shape can still lose.
         let total = data + parity;
         let lost: Vec<usize> = std::iter::once(0)
             .chain(total - (parity - 1)..total)
@@ -83,7 +83,7 @@ fn a_block_survives_the_loss_of_its_shards() {
     }
 }
 
-/// A Leopard codec refuses a shard size that is no multiple of 64, and the calls that need a matrix.
+/// Shards whose length is no multiple of 64 and the calls for single shards are errors.
 #[test]
 fn a_leopard_codec_names_what_it_cannot_do() {
     let rs = codec(4, 2, CodecKind::Leopard).unwrap();
@@ -102,7 +102,7 @@ fn a_leopard_codec_names_what_it_cannot_do() {
     assert_eq!(rs.merge_decoded(&mut [], &[]), Err(Error::NotSupported));
 }
 
-/// The slice multiply of GF(2^16) gives the product of every element.
+/// The product of a slice is the product of each of its elements.
 #[test]
 fn the_slice_multiply_agrees_with_the_multiply_of_elements() {
     let input = Rand { state: 3 }.bytes(192);

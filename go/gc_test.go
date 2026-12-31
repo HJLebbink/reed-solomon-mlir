@@ -2,5 +2,6 @@ package reedsolomon
 
 import "runtime/debug"
 
-// The tests hold few bytes at a time and allocate many, so a small heap would be collected all the time.
+// These tests allocate much and keep little. With the default setting, they would spend most of their time in the
+// garbage collector.
 func init() { debug.SetGCPercent(800) }

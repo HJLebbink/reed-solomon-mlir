@@ -2,8 +2,7 @@
 
 package reedsolomon
 
-// The generated kernels are not built on an architecture that this package holds no kernels for, or in a build that
-// turns the assembly off. The list of the tables is then empty, so every call runs the Go loops.
+// An empty list of tables sends every call to the Go code.
 var (
 	cpuISA          isaMask
 	gf256Dispatches []gf256Dispatch

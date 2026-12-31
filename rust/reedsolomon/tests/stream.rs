@@ -1,4 +1,4 @@
-//! The stream codec against the codec in memory, and its answers to readers and writers that fail.
+//! Compares the stream codec with the codec in memory, and checks readers and writers that fail.
 
 mod common;
 
@@ -6,13 +6,12 @@ use common::{Rand, views};
 use reedsolomon::{CodecKind, Error, Options, ReedSolomon, StreamEncoder, StreamError};
 use std::io::{self, Read, Write};
 
-/// The bytes of a round in these tests.
 const BLOCK: usize = 1000;
 
-/// Shard sizes below, at and above one round, and one of several rounds.
+/// Around one round, and several rounds.
 const SIZES: [usize; 6] = [1, 999, 1000, 1001, 2000, 5003];
 
-/// The options of a stream codec with small rounds, with and without a thread per shard.
+/// Small rounds, with and without threads.
 fn each_mode() -> impl Iterator<Item = Options> {
     (0..4).map(|mode| {
         Options::new()
@@ -29,8 +28,7 @@ fn encoded(data: usize, parity: usize, size: usize) -> Vec<Vec<u8>> {
     shards
 }
 
-/// A reader that gives at most seven bytes at a time, reports an interrupt now and then, and fails with an
-/// error at byte `fail_at`.
+/// A reader as slow as a network: at most seven bytes at a time, with interrupts. It fails at byte `fail_at`.
 struct Trickle<'a> {
     bytes: &'a [u8],
     calls: usize,
@@ -76,7 +74,7 @@ impl Write for Full {
     }
 }
 
-/// The streams give the parity, the verdict and the rebuilt shards of the codec in memory.
+/// The parity, the answer of `verify` and the rebuilt shards are those of the codec in memory.
 #[test]
 fn streams_code_like_the_codec_in_memory() {
     for (data, parity) in [(1, 1), (4, 2), (12, 4), (3, 0)] {
@@ -101,7 +99,7 @@ fn streams_code_like_the_codec_in_memory() {
                     assert!(!codec.verify(&mut sources).unwrap(), "{name}");
                 }
 
-                // Every second shard is lost, and the caller wants all of them but the last one.
+                // Every second shard is lost, and nobody wants the last of them.
                 let lost: Vec<usize> = (0..data + parity).step_by(2).take(parity).collect();
                 let wanted = &lost[..lost.len().saturating_sub(1).max(lost.len().min(1))];
                 let mut valid: Vec<_> = readers().map(Some).collect();
@@ -119,7 +117,7 @@ fn streams_code_like_the_codec_in_memory() {
     }
 }
 
-/// `split` cuts an object into padded shards, and `join` gives the object back.
+/// `split` pads the last shard, and `join` gives the object back.
 #[test]
 fn split_and_join_are_inverse() {
     let options = Options::new().stream_block_size(BLOCK);
@@ -128,7 +126,7 @@ fn split_and_join_are_inverse() {
         let mut object = vec![0u8; size];
         Rand { state: 9 }.fill(&mut object);
         let mut shards = vec![Vec::new(); 4];
-        // The bytes of the reader behind the object belong to the caller.
+        // `split` must not read behind the object, because those bytes belong to the caller.
         let mut source = object.clone();
         source.extend([0xff; 50]);
         codec
@@ -148,7 +146,7 @@ fn split_and_join_are_inverse() {
     }
 }
 
-/// A call names the shard whose reader or writer failed.
+/// An error names the shard whose reader or writer failed.
 #[test]
 fn a_failure_names_its_shard() {
     let block = encoded(4, 2, 2500);
@@ -187,7 +185,6 @@ fn a_failure_names_its_shard() {
     }
 }
 
-/// The error of the codec that a stream call answered.
 fn refusal<T: std::fmt::Debug>(answer: Result<T, StreamError>) -> Error {
     match answer {
         Err(StreamError::Codec(error)) => error,
@@ -195,7 +192,7 @@ fn refusal<T: std::fmt::Debug>(answer: Result<T, StreamError>) -> Error {
     }
 }
 
-/// A call refuses lists that do not fit the shape, and shards of different lengths.
+/// Lists that do not fit the shape and shards of different lengths are errors.
 #[test]
 fn streams_report_shards_that_do_not_fit() {
     let block = encoded(4, 2, 2000);
@@ -208,7 +205,7 @@ fn streams_report_shards_that_do_not_fit() {
         );
         let mut empty: Vec<&[u8]> = vec![&[]; 6];
         assert_eq!(refusal(codec.verify(&mut empty)), Error::NoShardData);
-        // One reader ends inside a round, and one ends where a round does.
+        // The short reader ends inside a round, at the end of one, or at once.
         for len in [1999, 1000, 0] {
             for index in [0, 2, 5] {
                 let mut sources = sources();
@@ -236,7 +233,7 @@ fn streams_report_shards_that_do_not_fit() {
             Error::ReconstructMismatch
         );
         assert_eq!(refusal(rebuild(&[1, 2, 3], 0)), Error::TooFewShards);
-        // Also a call that finds no reader, or that asks for no shard.
+        // That also holds without any reader.
         assert_eq!(refusal(rebuild(&[], 0)), Error::TooFewShards);
         assert_eq!(refusal(rebuild(&[1], 6)), Error::TooFewShards);
     }

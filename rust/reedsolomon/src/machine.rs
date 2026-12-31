@@ -1,32 +1,14 @@
-//! The kernel that runs the generated machine code of the dispatch tables.
+//! Runs the generated kernels of the matrix codec.
 //!
-//! The module `arch` is `neon` on arm64 and `x86` on x86-64. It lists the kernels of its architecture, one
-//! [`KernelSet`] per target. On every other target the list is empty, and the portable kernel codes every call.
-//!
-//! A coding picks kernels the way `gf256KernelOf` of the Go package does. The tables stand in the order of
-//! preference, and a coding walks them. Within a table the first row of the shape whose coefficients the
-//! coding may run wins. Where the table holds no such row the shape goes to the kernel pairs of the grid of
-//! that table, in groups of at most ten inputs and ten outputs. A table whose own grid holds no pair is
-//! skipped, so a grouped coding of the AVX-512BW table reaches the pairs of the AVX2 table.
-//!
-//! The two families differ in the coefficient argument. A GFNI kernel reads one 8-byte affine matrix word per
-//! coefficient. A kernel without GFNI reads the two nibble tables of a coefficient as one block of twice the
-//! vector length of its target. The table names which of the two its kernels read, so a plan never hands the
-//! argument of one family to the other.
-//!
-//! The rows of the two AVX-512 tables also have a masked build of their shape, the masked tail. It codes the
-//! bytes a block loop leaves below its last whole pass and touches no byte above the count it is given. Where
-//! a plan has no masked tail, the portable kernel codes those bytes.
-//!
-//! The kernels of arm64 and of x86-64 take the same five arguments and differ only in the calling
-//! convention, which [`KernelFn`] names. A build holds the tables of one architecture only.
+//! The module `arch` is `x86` or `neon`. It lists one [`KernelSet`] per set of instruction sets, the fastest first. On
+//! other targets the list is empty, and [`TableKernel`] does all the work. docs/dispatch.md describes how a shape finds
+//! its kernel. The Go package chooses in the same way.
 
-// Only this module and `machine_leo` call the generated machine code, so only they allow the `unsafe` the crate
-// denies. Every `unsafe` block names the invariant its call rests on.
+// Only this module and `machine_leo` call machine code. Every `unsafe` block says why its call is sound.
 #![allow(unsafe_code)]
 
 use crate::Kernel;
-use crate::arch::{SETS, Table, cpu};
+use crate::arch::{SETS, cpu};
 use crate::cache::Cache;
 use crate::constant::Form;
 use crate::gf256::MUL_TABLE;
@@ -35,10 +17,10 @@ use crate::machine_leo::LeopardKernels;
 use crate::options::IsaSet;
 use std::sync::{Arc, OnceLock};
 
-/// A grouped coding cuts a shape into groups of at most this many inputs and outputs, the width of the grid.
+/// The most inputs, and the most outputs, of a kernel pair. A wider shape takes several calls.
 const GROUP_MAX: usize = 10;
 
-/// One shard entry of a kernel call. The crate tests use it, and it may change in any release.
+/// A Go slice, which is how the kernels expect a shard. They read only `base`.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub(crate) struct SliceHeader {
@@ -48,7 +30,6 @@ pub(crate) struct SliceHeader {
 }
 
 impl SliceHeader {
-    /// The entry of a shard that the kernel only reads.
     fn input(shard: &[u8]) -> Self {
         Self {
             base: shard.as_ptr() as *mut u8,
@@ -57,7 +38,6 @@ impl SliceHeader {
         }
     }
 
-    /// The entry of a shard that the kernel writes.
     fn output(shard: &mut [u8]) -> Self {
         Self {
             base: shard.as_mut_ptr(),
@@ -67,9 +47,8 @@ impl SliceHeader {
     }
 }
 
-/// Declares the type of a generated kernel. The kernels of x86-64 follow the System V convention and all others the
-/// standard convention of C. Rust on Windows uses another convention for `extern "C"`, so the kernels of x86-64 name
-/// theirs outright.
+/// Declares the type of a generated kernel. The kernels for x86-64 use the System V convention on every system. On
+/// Windows, `extern "C"` would be another one.
 macro_rules! kernel_type {
     ($(#[$doc:meta])* $visible:vis $name:ident($($argument:ident: $type:ty),+ $(,)?)) => {
         $(#[$doc])*
@@ -83,7 +62,8 @@ macro_rules! kernel_type {
 pub(crate) use kernel_type;
 
 kernel_type! {
-    /// The signature every generated kernel of a dispatch table is entered with.
+    /// Codes the bytes from `start` to `start + bytes` of every shard. `bytes` is a multiple of the pass, which is the
+    /// count of bytes per shard that one iteration of the loop codes. A masked kernel takes any count below that.
     pub(crate) KernelFn(
         matrix: *const u8,
         inputs: *const SliceHeader,
@@ -93,85 +73,65 @@ kernel_type! {
     )
 }
 
-/// One row of a dispatch table: the shape, the bytes of one block pass, the coefficients its code holds, and its
-/// builds.
+/// A kernel for one shape. `bytes` is its pass.
 #[derive(Clone, Copy)]
 pub(crate) struct Row {
     pub inputs: usize,
     pub outputs: usize,
     pub bytes: usize,
-    /// The parity coefficients the code holds inside itself. `None` for a table-family row.
+    /// The matrix that is built into the kernel, or `None` for a kernel that takes any matrix.
     pub fixed: Option<&'static [u8]>,
-    /// The build that writes its outputs.
+    /// Overwrites the outputs.
     pub kernel: KernelFn,
-    /// The build that binary XORs into its outputs.
+    /// Adds to the outputs.
     pub add: Option<KernelFn>,
-    /// The masked build, for the bytes the block loop of `kernel` leaves.
+    /// Codes fewer bytes than a pass, with masked loads and stores.
     pub tail: Option<KernelFn>,
 }
 
-/// One kernel pair of the grid: the shape, the bytes of one block pass, and the two builds. A pair whose setting
-/// covers more bytes per pass holds that wider pass and its own two builds.
+/// Two kernels for one shape. `bytes` is their pass.
 #[derive(Clone, Copy)]
 pub(crate) struct Pair {
     pub inputs: usize,
     pub outputs: usize,
     pub bytes: usize,
-    /// The build that writes its outputs.
+    /// Overwrites the outputs.
     pub kernel: KernelFn,
-    /// The build that binary XORs into its outputs, which lets a shape of the grid keep what its outputs hold.
+    /// Adds to the outputs.
     pub add: KernelFn,
-    /// The wide builds: the bytes one pass of their block loop covers, the build that writes the outputs and
-    /// the build that binary XORs into them.
+    /// The same two kernels with a longer pass, which stands first.
     pub wide: Option<(usize, KernelFn, KernelFn)>,
 }
 
-/// The kernels of one target: its dispatch table, which is its rows and the pairs of its grid, and its kernels for
-/// the Leopard codecs.
+/// The kernels for one set of instruction sets.
 pub(crate) struct KernelSet {
     pub name: &'static str,
     pub rows: &'static [Row],
-    /// Empty for a target that holds no grid.
+    /// One pair for each shape up to [`GROUP_MAX`] inputs and outputs, or none at all.
     pub pairs: &'static [Pair],
-    /// The form in which the rows and the pairs read a coefficient.
+    /// How a coefficient is written in the argument of the kernels.
     pub form: Form,
-    /// The instruction sets that a CPU needs for the set. A codec whose caller took one of them away skips the set.
+    /// What a CPU needs for these kernels.
     pub needs: IsaSet,
-    /// `None` leaves the Leopard codecs to a later set.
+    /// `None` where a later set has the kernels for the Leopard codecs.
     pub leopard: Option<LeopardKernels>,
 }
 
 impl KernelSet {
-    /// The kernel pair of one shape, where the grid holds it.
     fn pair(&self, inputs: usize, outputs: usize) -> Option<&'static Pair> {
         let mut pairs = self.pairs.iter();
         pairs.find(|pair| pair.inputs == inputs && pair.outputs == outputs)
     }
 }
 
-/// The sets that the CPU runs and that need no instruction set of `isa_off`, in the order of preference from the set
-/// at `first` on.
-pub(crate) fn sets(first: usize, isa_off: IsaSet) -> impl Iterator<Item = &'static KernelSet> {
+/// The sets for this CPU without those that `isa_off` forbids, the fastest first.
+pub(crate) fn sets(isa_off: IsaSet) -> impl Iterator<Item = &'static KernelSet> {
     let isa = cpu().without(isa_off);
-    let sets = SETS.into_iter().skip(first);
-    sets.filter(move |set| isa.holds(set.needs))
+    SETS.into_iter().filter(move |set| isa.holds(set.needs))
 }
 
-/// Whether the CPU runs the set of `table`, which [`Table::Auto`] does not have.
-#[allow(dead_code)] // A target without generated machine code has no table to ask for.
-pub(crate) fn ready(table: Table) -> bool {
-    place(table).is_some_and(|at| cpu().holds(SETS[at].needs))
-}
-
-/// The place of the set that `table` names, or `None` for [`Table::Auto`].
-fn place(table: Table) -> Option<usize> {
-    Table::ALL.iter().position(|&other| other == table)
-}
-
-/// The bytes an SVE register of the calling thread holds, or 0 on a CPU without SVE.
-///
-/// Linux keeps the length per thread, and a new thread takes the length of the thread that started it. One
-/// answer therefore holds for every thread of a program that never sets the length itself.
+/// The length of an SVE register, or 0 without SVE. Linux keeps it per thread and new threads inherit it, so one answer
+/// holds for a program that does not change it.
 #[cfg(target_arch = "aarch64")]
 pub(crate) fn sve_bytes() -> usize {
     /// # Safety
@@ -180,8 +140,7 @@ pub(crate) fn sve_bytes() -> usize {
     #[target_feature(enable = "sve")]
     unsafe fn count_bytes() -> usize {
         let bytes: usize;
-        // SAFETY: the caller proved that the CPU has SVE. CNTB writes the register length into the one register
-        // it names, and it touches no memory, no stack and no flag.
+        // SAFETY: the caller proved that the CPU has SVE. CNTB only writes the register that it names.
         unsafe {
             std::arch::asm!("cntb {}", out(reg) bytes, options(pure, nomem, nostack, preserves_flags));
         }
@@ -194,53 +153,45 @@ pub(crate) fn sve_bytes() -> usize {
     unsafe { count_bytes() }
 }
 
-/// One generated kernel call of a plan: the kernel, the argument it reads, and the corner it codes.
+/// One kernel call of a plan. It covers a part of the matrix: some of the inputs and some of the outputs.
 struct Part {
     kernel: KernelFn,
-    /// Empty where the code of the kernel holds its own coefficients.
+    /// The argument of the kernel. It is empty when the matrix is built into the kernel.
     matrix: Vec<u64>,
-    /// The wide build of `kernel` and the bytes one pass of its block loop covers, where the pair of the corner
-    /// holds one.
+    /// The same kernel with a longer pass, and that pass.
     wide: Option<(KernelFn, usize)>,
-    /// The corner of the call the part codes, and the counts of the kernel, which its machine code already
-    /// holds.
     in_from: usize,
     out_from: usize,
     inputs: usize,
     outputs: usize,
 }
 
-/// The coding of one matrix by the generated kernels of its shape. A plan holds nothing a call changes, so one
-/// plan serves every call of that coding from any thread.
+/// A coding turned into kernel calls. It does not change after it is built.
 struct Plan {
-    /// The kernel calls, in order.
     parts: Vec<Part>,
-    /// The bytes one pass of the widest block loop covers.
+    /// The longest pass of the parts.
     bytes: usize,
-    /// Whether the plan writes its outputs, the form the portable kernel codes the leftovers in.
+    /// Whether the plan overwrites its outputs or adds to them.
     clear: bool,
-    /// The masked kernel for the bytes the block loops leave, which only the plan of one writing row has. It
-    /// reads the argument of the single part.
+    /// Codes a rest that is shorter than a pass. Only a plan of one part has it.
     tail: Option<KernelFn>,
 }
 
 impl Plan {
-    /// The bytes of the kernel arguments, which are most of the memory of a plan.
+    /// The size of the arguments, which are most of a plan.
     fn bytes_held(&self) -> usize {
         let of_part = |part: &Part| size_of::<Part>() + size_of_val(&part.matrix[..]);
         self.parts.iter().map(of_part).sum()
     }
 }
 
-/// The key of the plan cache: one coding, named by its coefficients, its shape and the form of its outputs.
+/// A coding, as the key of its plan.
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct ArgKey {
     inputs: usize,
     outputs: usize,
-    /// Whether the coding writes its outputs instead of adding to what they hold.
     clear: bool,
-    /// The coefficients of the coding, one byte each. The cache holds each key twice: once in the map and once
-    /// in the drop order. The `Arc` lets both share one copy of these bytes.
+    /// The cache holds a key twice, in its map and in its order. The `Arc` lets both share the bytes.
     coefs: Arc<[u8]>,
 }
 
@@ -256,43 +207,25 @@ impl ArgKey {
     }
 }
 
-/// The kernel that runs the machine code `cargo xtask lower` wrote.
-///
-/// A coding walks the tables that the CPU runs, in the order of the Go package. A storage server rebuilds the same
-/// matrix for every block of an object, so a plan is kept once its coding is seen, as the Go package does.
+/// The kernel that runs machine code. It keeps the plan of every coding, because a server that lost a drive codes with
+/// the same matrix for every block.
 pub struct MachineKernel {
-    /// The sets whose tables a coding walks, in the order of preference.
+    /// The fastest first.
     sets: Vec<&'static KernelSet>,
-    /// The first coding and its plan, which is the encode of most codecs. A call of it takes no lock.
+    /// The first coding, which is the encode of most codecs. Finding it takes no lock.
     first: OnceLock<(ArgKey, Option<Plan>)>,
-    /// The plans of the other codings. A plan counts with the bytes of its coefficients.
     plans: Cache<ArgKey, Plan>,
 }
 
 impl MachineKernel {
-    /// Builds the kernel of the running CPU: the tables whose features the CPU has, in the order of preference.
+    /// The kernel for this CPU.
     pub fn new() -> Self {
         Self::allowed(IsaSet::default())
     }
 
-    /// Builds the kernel of the running CPU without the tables that need an instruction set of `isa_off`. Where
-    /// none is left, the portable kernel codes every call.
+    /// The kernel for this CPU without the instruction sets `isa_off`.
     pub(crate) fn allowed(isa_off: IsaSet) -> Self {
-        Self::over(sets(0, isa_off).collect())
-    }
-
-    /// Builds the kernel that puts one table at the head of the order. A test uses this to run the table of an
-    /// older CPU on a CPU with newer ones. The features are read once here, so no call reads them per block.
-    ///
-    /// # Panics
-    ///
-    /// When the CPU cannot run the table, which [`Table::ready`] reports.
-    pub fn pinned(table: Table) -> Self {
-        assert!(
-            table == Table::Auto || table.ready(),
-            "the CPU cannot run the {table:?} table"
-        );
-        Self::over(sets(place(table).unwrap_or(0), IsaSet::default()).collect())
+        Self::over(sets(isa_off).collect())
     }
 
     fn over(sets: Vec<&'static KernelSet>) -> Self {
@@ -303,19 +236,17 @@ impl MachineKernel {
         }
     }
 
-    /// The name of the head table, which is also the name [`Kernel::name`] reports. A kernel without a table
-    /// reports the name of the portable kernel.
+    /// The name of the first set, or that of [`TableKernel`] without a set.
     pub fn table_name(&self) -> &'static str {
         let head = self.sets.first();
         head.map_or_else(|| TableKernel.name(), |set| set.name)
     }
 
-    /// The names of the tables a coding walks, in their order.
     pub(crate) fn table_names(&self) -> Vec<&'static str> {
         self.sets.iter().map(|set| set.name).collect()
     }
 
-    /// The plan of a coding, or `None` where the portable kernel codes it.
+    /// The plan of a coding, or `None` when no set has kernels for it.
     fn plan(&self, coefs: &[u8], inputs: usize, outputs: usize, clear: bool) -> Option<Arc<Plan>> {
         let key = ArgKey::new(coefs, inputs, outputs, clear);
         let size = |plan: &Plan| coefs.len() + plan.bytes_held();
@@ -344,8 +275,7 @@ impl Kernel for MachineKernel {
         self.table_name()
     }
 
-    /// Runs the plan of the coding. Where the shards differ in length, or where no table serves the shape, the call
-    /// runs the portable kernel.
+    /// Shards of different lengths go to [`TableKernel`], which stops at the shorter one of a pair.
     fn code(&self, coefs: &[u8], inputs: &[&[u8]], outputs: &mut [&mut [u8]], clear: bool) {
         let shape = (inputs.len(), outputs.len(), clear);
         let (key, first) = self.first.get_or_init(|| {
@@ -370,17 +300,14 @@ impl Kernel for MachineKernel {
     }
 }
 
-/// Runs the parts of a plan over one call, whose shards all hold `width` bytes. Each part runs its kernel over
-/// the bytes one pass of the widest block loop covers. A part with a wide build runs that build over the head of
-/// that range and its narrow build over the rest. What the passes leave goes to the masked kernel of the plan. Where
-/// the plan has none, a plan that writes its outputs runs one more pass over the end of the call. The portable kernel
-/// codes what is left otherwise.
+/// Runs a plan over shards of `width` bytes. The parts code the whole passes. The masked kernel codes the rest. Without
+/// one, a plan that overwrites its outputs runs the last whole pass of the shards again, which overlaps the pass before
+/// it and writes the same bytes. [`TableKernel`] does what is left.
 fn run_plan(plan: &Plan, coefs: &[u8], inputs: &[&[u8]], outputs: &mut [&mut [u8]], width: usize) {
     debug_assert!(
         plan.tail.is_none() || plan.parts.len() == 1,
         "only the plan of one row has a masked kernel"
     );
-    // The bytes of the call rounded down to one pass of the widest block loop.
     let whole = width & !(plan.bytes - 1);
     let tail = plan.tail.filter(|_| whole != width);
     if whole == 0 && tail.is_none() {
@@ -388,22 +315,16 @@ fn run_plan(plan: &Plan, coefs: &[u8], inputs: &[&[u8]], outputs: &mut [&mut [u8
     }
     let in_headers = headers_in(inputs);
     let out_headers = headers_out(outputs);
-    // Runs one build of one part over `n` bytes that start at `start` in every shard of the call.
     let run = |part: &Part, kernel: KernelFn, start: usize, n: usize| {
         debug_assert!(part.in_from + part.inputs <= in_headers.len());
         debug_assert!(part.out_from + part.outputs <= out_headers.len());
         debug_assert!(n != 0);
-        // SAFETY: `call_width` proved that every input and every output reaches `start + n` bytes, so the
-        // kernel touches only bytes of a live slice. Each header list holds one 24-byte entry per shard. The
-        // part indexes from its own corner, and the counts of that corner are those of the kernel. The kernel
-        // loads only the base pointer of an entry, one word at 8-byte alignment. The argument holds the
-        // affine matrix word or the nibble block of every coefficient of the part, which is what the kernel
-        // was built to read. Where the code of the kernel holds the default matrix inside itself, the argument
-        // is empty. The kernel is entered at its start, aligned to 64 bytes. Its five arguments sit in the
-        // registers of its convention: X0 to X4 on arm64, RDI, RSI, RDX, RCX and R8 on x86-64. The kernel
-        // moves the stack pointer before it stores anything, and it calls nothing. It keeps every register its
-        // convention makes it keep, which `xtask lower` checked in the object file. No x86-64 kernel reaches
-        // deeper than the guard page of a Windows stack.
+        // SAFETY: `call_width` proved that every shard holds at least `start + n` bytes, and the kernel touches no byte
+        // beyond them. The lists hold one header per shard. The part indexes from its own corner, whose counts are
+        // those of the kernel. The argument holds every coefficient of the part in the form of the set, or it is empty
+        // when the matrix is built into the kernel. `sets` returned only sets that the CPU can run. The type of the
+        // kernel names its calling convention, and `xtask lower` checked in the object file that the kernel keeps to
+        // it, calls nothing and uses little stack.
         unsafe {
             (kernel)(
                 part.matrix.as_ptr().cast(),
@@ -414,9 +335,7 @@ fn run_plan(plan: &Plan, coefs: &[u8], inputs: &[&[u8]], outputs: &mut [&mut [u8
             )
         }
     };
-    // Runs every part over `n` bytes that start at `start`, which are whole passes of the plan. The wide build of a
-    // part covers the head of the range, over the largest multiple of its pass that the range holds. The narrow
-    // build covers what the wide build leaves, which is a multiple of the narrow pass.
+    // Codes `n` bytes, a multiple of every pass. A wide kernel takes as much as it can.
     let run_parts = |start: usize, n: usize| {
         for part in &plan.parts {
             let head = part.wide.map_or(0, |(_, bytes)| n & !(bytes - 1));
@@ -432,10 +351,8 @@ fn run_plan(plan: &Plan, coefs: &[u8], inputs: &[&[u8]], outputs: &mut [&mut [u8
         run_parts(0, whole);
     }
     match tail {
-        // The masked kernel reads and writes no byte at or above `width`, which is where the count it is given
-        // stops. The masked kernel reads the argument of the single part.
+        // The masked kernel stops at the count that it is given, which is the end of the shards.
         Some(tail) => run(&plan.parts[0], tail, whole, width - whole),
-        // Writing a byte twice leaves the same byte, so the last whole pass of the call covers the rest.
         None if plan.clear && whole != 0 && whole != width => {
             run_parts(width - plan.bytes, plan.bytes);
         }
@@ -443,8 +360,7 @@ fn run_plan(plan: &Plan, coefs: &[u8], inputs: &[&[u8]], outputs: &mut [&mut [u8
     }
 }
 
-/// Codes the bytes from `whole` to the end of every shard with the portable kernel, in the form of the plan,
-/// which the plan is keyed on.
+/// Codes from `whole` to the end of the shards in Rust.
 fn run_portable(
     plan: &Plan,
     coefs: &[u8],
@@ -462,10 +378,7 @@ fn run_portable(
     }
 }
 
-/// The bytes one call codes, which every shard of the call has to hold.
-///
-/// A generated kernel reads and writes one range of every shard, where the portable kernel stops at the shorter
-/// of two shards.
+/// The length that all shards have, or `None` when they differ.
 fn call_width(inputs: &[&[u8]], outputs: &[&mut [u8]]) -> Option<usize> {
     let first = inputs.first()?.len();
     if inputs.iter().any(|shard| shard.len() != first) {
@@ -477,7 +390,6 @@ fn call_width(inputs: &[&[u8]], outputs: &[&mut [u8]]) -> Option<usize> {
     Some(first)
 }
 
-/// The shard headers of the inputs of a call.
 fn headers_in(inputs: &[&[u8]]) -> Vec<SliceHeader> {
     inputs
         .iter()
@@ -485,7 +397,6 @@ fn headers_in(inputs: &[&[u8]]) -> Vec<SliceHeader> {
         .collect()
 }
 
-/// The shard headers of the outputs of a call.
 fn headers_out(outputs: &mut [&mut [u8]]) -> Vec<SliceHeader> {
     outputs
         .iter_mut()
@@ -493,10 +404,8 @@ fn headers_out(outputs: &mut [&mut [u8]]) -> Vec<SliceHeader> {
         .collect()
 }
 
-/// The plan of `coefs` for the shape of `inputs` by `outputs`. The plan names the first row of that shape, in
-/// the table order, whose coefficients the coding may run. Where a table holds no such row, the plan names the
-/// groups of the grid of that table, and only where the grid of that table holds pairs. A coding without shards,
-/// or with another count of coefficients than its shape has, has no plan.
+/// Builds the plan of a coding from the first set that has kernels for its shape. `None` also answers a call without
+/// shards, or with the wrong count of coefficients.
 fn plan_of(
     sets: &[&'static KernelSet],
     coefs: &[u8],
@@ -528,8 +437,7 @@ fn plan_of(
     None
 }
 
-/// The plan of one call of one row, in the build that fits `clear`. Where the coding writes its outputs and the
-/// row has a masked kernel, the plan holds that kernel too. `None` lets the caller try the next row.
+/// The plan that runs `row`, or `None` when the row cannot do this coding.
 fn plan_of_row(set: &KernelSet, row: &Row, coefs: &[u8], clear: bool) -> Option<Plan> {
     let (kernel, tail) = if clear {
         (row.kernel, row.tail)
@@ -539,7 +447,6 @@ fn plan_of_row(set: &KernelSet, row: &Row, coefs: &[u8], clear: bool) -> Option<
     Some(Plan {
         parts: vec![Part {
             kernel,
-            // A coefficient-bit row holds the default matrix inside its own code, so its argument is empty.
             matrix: match row.fixed {
                 Some(_) => Vec::new(),
                 None => argument(set.form, coefs, row.inputs, row.inputs, 0, row.outputs, 0),
@@ -556,8 +463,7 @@ fn plan_of_row(set: &KernelSet, row: &Row, coefs: &[u8], clear: bool) -> Option<
     })
 }
 
-/// The build of `pair` for a part, with the wide build of that form and its pass. The `writes` argument says
-/// whether the part writes its outputs or binary XORs into them.
+/// The kernels of `pair` that overwrite the outputs, or those that add to them.
 fn builds(pair: &Pair, writes: bool) -> (KernelFn, Option<(KernelFn, usize)>) {
     if writes {
         (pair.kernel, pair.wide.map(|(bytes, wide, _)| (wide, bytes)))
@@ -566,11 +472,8 @@ fn builds(pair: &Pair, writes: bool) -> (KernelFn, Option<(KernelFn, usize)>) {
     }
 }
 
-/// The plan that codes the shape with the kernel pairs of the grid of one table. The inputs and the outputs are
-/// cut into groups of at most [`GROUP_MAX`], and one kernel call runs per pair of groups.
-///
-/// The head group of inputs writes an output group. The later groups binary XOR into that output group, as
-/// they do where the coding keeps what the outputs hold.
+/// The plan that cuts the matrix into parts of at most [`GROUP_MAX`] inputs and outputs. The first part of an output
+/// overwrites it, and the others add to it.
 fn plan_of_groups(
     set: &KernelSet,
     coefs: &[u8],
@@ -607,9 +510,8 @@ fn plan_of_groups(
     })
 }
 
-/// The coefficient argument a generated kernel reads, in the form of its table. The argument of
-/// `coefs[(out_from + i) * stride + in_from + j]` sits at entry `j * outputs + i`. `stride` is the count of inputs of
-/// the coding.
+/// Writes a part of the matrix in the form that the kernels read. The coefficient of input j and output i is entry `j *
+/// outputs + i`. `stride` is the count of coefficients per row of `coefs`.
 fn argument(
     form: Form,
     coefs: &[u8],
@@ -632,11 +534,9 @@ fn argument(
     matrix
 }
 
-/// Writes the products of `input` with one constant over `output`, or adds them where `clear` is false, with the
-/// kernel pair of the shape 1x1 of `set`. `constant` is the constant in the form of the set. The call codes the whole
-/// passes that the shorter buffer holds and answers their bytes. The caller codes the rest.
-///
-/// The CPU must be able to run `set`, which every set of [`sets`] can.
+/// Multiplies `input` by one constant with the 1x1 kernels of `set`, over whole passes, and returns the count of bytes
+/// it coded. With `clear` it overwrites `output`, and without it adds. The CPU must be able to run `set`, as it can for
+/// every set of [`sets`].
 pub(crate) fn multiply_one(
     set: &KernelSet,
     constant: &[u64],
@@ -656,9 +556,9 @@ pub(crate) fn multiply_one(
         let (kernel, _) = builds(pair, clear);
         let input = SliceHeader::input(input);
         let mut output = SliceHeader::output(output);
-        // SAFETY: both buffers hold at least `whole` bytes, and the kernel touches no byte above that count. Each
-        // list holds the one entry the shape asks for, and `constant` holds the argument of its one coefficient.
-        // The caller proved that the CPU runs the set. The rest is as in `run_plan`.
+        // SAFETY: both buffers hold at least `whole` bytes, and the kernel touches no byte beyond them. Each list has
+        // the one entry of a 1x1 shape, and `constant` holds its one coefficient. The caller proved that the CPU can
+        // run the set. The rest is as in `run_plan`.
         unsafe { kernel(constant.as_ptr().cast(), &input, &mut output, 0, whole) }
     }
     whole

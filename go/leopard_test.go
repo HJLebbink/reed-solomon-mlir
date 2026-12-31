@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// TestLeopardCodecsReadNoOldBytes codes with parity shards and scratch buffers that hold drawn bytes. The shapes have
-// groups that the data shards fill and groups that they do not, whose other positions a call has to clear.
+// TestLeopardCodecsReadNoOldBytes puts random bytes into the parity shards and the scratch buffers. Some shapes do not
+// fill their last group, and the codec must clear the rest of it.
 func TestLeopardCodecsReadNoOldBytes(t *testing.T) {
 	for _, shape := range [][2]int{{32, 32}, {100, 16}, {3, 5}, {5, 5}, {7, 9}, {12, 4}, {17, 33}, {1, 2}, {2, 3}} {
 		data, parity := shape[0], shape[1]
@@ -33,7 +33,6 @@ func TestLeopardCodecsReadNoOldBytes(t *testing.T) {
 	}
 }
 
-// TestCodecsServeManyGoroutines codes and rebuilds on one codec from eight goroutines, for each of the three codecs.
 func TestCodecsServeManyGoroutines(t *testing.T) {
 	for _, opt := range []Option{WithLeopardGF(false), WithLeopardGF(true), WithLeopardGF16(true)} {
 		enc := mustNew(t, 40, 20, opt)

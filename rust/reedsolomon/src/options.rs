@@ -1,36 +1,34 @@
-//! The choices a caller makes for a codec, which the options of `New` are in the Go package.
+//! The options of a codec. They match those of `New` in the Go package.
 
 use crate::machine::MachineKernel;
 use crate::{Kernel, MatrixKind};
 
-/// Which codec codes the blocks of a shape.
+/// The codec that a shape gets.
 ///
-/// A Leopard codec codes a block with a fast Fourier transform instead of a coding matrix. That lets
-/// it reach past the 256 elements of the field of eight bits. The shards of its blocks hold a whole
-/// count of 64 bytes, which [`ReedSolomon::shard_size_multiple`] reports.
-///
-/// [`ReedSolomon::shard_size_multiple`]: crate::ReedSolomon::shard_size_multiple
+/// A Leopard codec uses a fast Fourier transform instead of a matrix. It takes up to 65536 shards, writes other parity
+/// bytes than the matrix codec, and needs shards with a multiple of 64 bytes.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum CodecKind {
-    /// The matrix codec for a shape of 256 shards or fewer, and the Leopard codec of GF(2^16) above
-    /// that.
+    /// The matrix codec up to 256 shards, and the Leopard codec of GF(2^16) above.
     #[default]
     Auto,
-    /// A Leopard codec at any shard count: the one of GF(2^8) for a shape of 256 shards or fewer, and
-    /// the one of GF(2^16) above that. The Go option is `WithLeopardGF`.
+    /// The Leopard codec of GF(2^8) up to 256 shards, and that of GF(2^16) above. The two write different parity bytes.
+    /// In Go, this is `WithLeopardGF`.
     Leopard,
-    /// The Leopard codec of GF(2^16) at any shard count. The Go option is `WithLeopardGF16`.
+    /// The Leopard codec of GF(2^16), whatever the count of shards. In Go, this is `WithLeopardGF16`.
     Leopard16,
 }
 
-/// The choices of a codec. [`Options::new`] starts from the defaults, and every method replaces one
-/// choice and hands the value back.
+/// Options for [`ReedSolomon::with_options`] and [`StreamEncoder::new`]. Every method replaces one choice.
 ///
 /// ```
 /// use reedsolomon::{MatrixKind, Options};
 ///
 /// let options = Options::new().matrix(MatrixKind::Cauchy).max_threads(4);
 /// ```
+///
+/// [`ReedSolomon::with_options`]: crate::ReedSolomon::with_options
+/// [`StreamEncoder::new`]: crate::StreamEncoder::new
 #[derive(Debug, Clone)]
 pub struct Options {
     pub(crate) codec: CodecKind,
@@ -40,9 +38,9 @@ pub struct Options {
     pub(crate) spaced_shards: bool,
     pub(crate) inversion_cache: bool,
     pub(crate) max_threads: usize,
-    /// The bytes [`Options::min_split_size`] named, or 0.
+    /// 0 means that the caller named none.
     pub(crate) min_split_size: usize,
-    /// The bytes [`Options::stream_block_size`] named, or 0.
+    /// 0 means that the caller named none.
     pub(crate) stream_block_size: usize,
     pub(crate) concurrent_reads: bool,
     pub(crate) concurrent_writes: bool,
@@ -56,8 +54,8 @@ impl Default for Options {
 }
 
 impl Options {
-    /// The defaults: the matrix of the Go package, the kernels of the running CPU, a cache of inverted
-    /// matrices, and one thread per call.
+    /// The defaults: the default matrix of the Go package, the fastest kernels of the CPU, a cache for rebuilds, and
+    /// one thread per call.
     pub fn new() -> Self {
         Self {
             codec: CodecKind::Auto,
@@ -75,26 +73,24 @@ impl Options {
         }
     }
 
-    /// Chooses the codec that codes the blocks. A shape without parity shards has nothing to code and
-    /// keeps the matrix codec.
+    /// Chooses the codec. It has no effect without parity shards.
     pub fn codec(mut self, kind: CodecKind) -> Self {
         self.codec = kind;
         self
     }
 
-    /// Chooses the coding matrix, which decides the parity bytes. The Leopard codecs have no matrix and
-    /// ignore it.
+    /// Chooses the coding matrix. Encoder and decoder must use the same one, because it decides the parity bytes. The
+    /// Leopard codecs have no matrix.
     pub fn matrix(mut self, kind: MatrixKind) -> Self {
         self.matrix = kind;
         self
     }
 
-    /// Codes with parity rows of the caller, counted from the head of `rows`, with the identity above
-    /// them. The rows decide over [`Options::matrix`] and [`Options::fast_one_parity`].
+    /// Takes the parity rows from the caller: one row per parity shard, and in it one coefficient per data shard. They
+    /// win over [`Options::matrix`] and [`Options::fast_one_parity`]. Extra rows and coefficients are ignored.
     ///
-    /// A codec refuses rows that are fewer than its parity shards or shorter than its data shards, with
-    /// [`Error::CustomMatrixTooSmall`]. Rows of the caller may not determine every block, and a rebuild
-    /// then answers [`Error::SingularMatrix`].
+    /// Building a codec fails with [`Error::CustomMatrixTooSmall`] when a row or a coefficient is missing. Nothing
+    /// checks that the matrix can repair every loss. Where it cannot, a rebuild fails with [`Error::SingularMatrix`].
     ///
     /// [`Error::CustomMatrixTooSmall`]: crate::Error::CustomMatrixTooSmall
     /// [`Error::SingularMatrix`]: crate::Error::SingularMatrix
@@ -103,15 +99,16 @@ impl Options {
         self
     }
 
-    /// Makes the parity shard of a shape with one parity shard the binary exclusive-or of its data
-    /// shards. A shape with more parity shards keeps its matrix.
+    /// Makes the parity shard the XOR of the data shards when the shape has exactly one. It has no effect on other
+    /// shapes.
     pub fn fast_one_parity(mut self, enabled: bool) -> Self {
         self.fast_one_parity = enabled;
         self
     }
 
-    /// Lets [`ReedSolomon::split`] lay every shard of a block apart, which copies the data shards above
-    /// the first one. The default moves only the parity shards, which copies nothing.
+    /// Makes [`ReedSolomon::split`] put a gap in front of every shard, not only in front of the parity shards. The gaps
+    /// keep shards whose length is a multiple of 4096 bytes from competing for the same cache sets, but `split` must
+    /// then copy the data shards. The option is off by default.
     ///
     /// [`ReedSolomon::split`]: crate::ReedSolomon::split
     pub fn spaced_shards(mut self, enabled: bool) -> Self {
@@ -119,21 +116,20 @@ impl Options {
         self
     }
 
-    /// Keeps what a rebuild computed for its pattern of lost shards, so the next rebuild of that pattern
-    /// skips the work. The cache is on by default.
+    /// Decides whether a codec keeps what it computed for a rebuild. The next rebuild after the same loss is then
+    /// faster. The cache is on by default.
     pub fn inversion_cache(mut self, enabled: bool) -> Self {
         self.inversion_cache = enabled;
         self
     }
 
-    /// Lets one call share its bytes out over at most `count` threads, or over one per core with a count
-    /// of 0. The default is one thread, the thread of the caller.
+    /// Lets one call use up to `count` threads, or one per core with 0. The default is 1.
     ///
-    /// A call starts its threads and joins them before it returns. That costs more than the coding of a
-    /// small block, so each thread gets at least 4 MiB of the block. [`Options::min_split_size`] names
-    /// another minimum. A caller that codes many blocks at once is faster with one thread per block.
+    /// A thread is started for the call and ends with it. That takes longer than coding a small block, so each thread
+    /// gets at least 4 MiB of the block, unless [`Options::min_split_size`] is set. A program that codes many blocks at
+    /// once is faster with one thread per block.
     ///
-    /// The Leopard codecs run on the thread of the caller.
+    /// The Leopard codecs always use one thread.
     pub fn max_threads(mut self, count: usize) -> Self {
         self.max_threads = if count == 0 {
             std::thread::available_parallelism().map_or(1, usize::from)
@@ -143,8 +139,7 @@ impl Options {
         self
     }
 
-    /// Gives every thread at least `bytes` bytes of each shard, in place of the minimum of
-    /// [`Options::max_threads`]. A count of 0 is ignored.
+    /// Sets the least count of bytes per shard that one thread codes. A count of 0 is ignored.
     pub fn min_split_size(mut self, bytes: usize) -> Self {
         if bytes > 0 {
             self.min_split_size = bytes;
@@ -152,8 +147,8 @@ impl Options {
         self
     }
 
-    /// Makes a [`StreamEncoder`] read and write `bytes` bytes of every shard at a time. A count of 0
-    /// asks for the default of 4 MiB.
+    /// Sets how many bytes of every shard a [`StreamEncoder`] holds in memory at a time. The default, also for 0, is 4
+    /// MiB.
     ///
     /// [`StreamEncoder`]: crate::StreamEncoder
     pub fn stream_block_size(mut self, bytes: usize) -> Self {
@@ -161,7 +156,8 @@ impl Options {
         self
     }
 
-    /// Makes a [`StreamEncoder`] read the shards of a round with one thread each.
+    /// Makes a [`StreamEncoder`] read all shards at the same time, one thread each. That helps when the shards are on
+    /// different disks or connections.
     ///
     /// [`StreamEncoder`]: crate::StreamEncoder
     pub fn concurrent_stream_reads(mut self, enabled: bool) -> Self {
@@ -169,7 +165,7 @@ impl Options {
         self
     }
 
-    /// Makes a [`StreamEncoder`] write the shards of a round with one thread each.
+    /// Makes a [`StreamEncoder`] write all shards at the same time, one thread each.
     ///
     /// [`StreamEncoder`]: crate::StreamEncoder
     pub fn concurrent_stream_writes(mut self, enabled: bool) -> Self {
@@ -177,43 +173,41 @@ impl Options {
         self
     }
 
-    /// Allows the AVX2 instructions of x86-64. Every generated kernel of that architecture needs them,
-    /// so `false` leaves the portable kernel.
+    /// Allows or forbids AVX2. Every kernel for x86-64 needs it, so `false` leaves only the Rust code.
     ///
-    /// Each option that names an instruction set allows it by default. `true` never runs an instruction
-    /// that the CPU lacks, and an option of another architecture changes nothing.
+    /// This and the options below exist for tests and benchmarks, or to avoid a CPU problem. All are on by default.
+    /// `true` never makes a codec run an instruction that the CPU lacks, and an option for another architecture does
+    /// nothing.
     pub fn avx2(self, enabled: bool) -> Self {
         self.isa(IsaSet::AVX2, enabled)
     }
 
-    /// Allows the AVX-512 instructions of x86-64, which both tables of 512-bit registers need.
+    /// Allows or forbids AVX-512, also together with GFNI.
     pub fn avx512(self, enabled: bool) -> Self {
         self.isa(IsaSet::AVX512, enabled)
     }
 
-    /// Allows GFNI on the 512-bit registers of x86-64.
+    /// Allows or forbids GFNI on 512-bit registers. [`Options::avx_gfni`] does the same for 256-bit registers.
     pub fn gfni(self, enabled: bool) -> Self {
         self.isa(IsaSet::GFNI512, enabled)
     }
 
-    /// Allows GFNI on the 256-bit registers of x86-64.
+    /// Allows or forbids GFNI on 256-bit registers.
     pub fn avx_gfni(self, enabled: bool) -> Self {
         self.isa(IsaSet::GFNI256, enabled)
     }
 
-    /// Allows the NEON instructions of arm64. Every generated kernel of that architecture needs them, so
-    /// `false` leaves the portable kernel.
+    /// Allows or forbids NEON. Every kernel for arm64 needs it, so `false` leaves only the Rust code.
     pub fn neon(self, enabled: bool) -> Self {
         self.isa(IsaSet::NEON, enabled)
     }
 
-    /// Allows the SVE instructions of arm64, which run on a CPU with registers of 256 bits.
+    /// Allows or forbids SVE. The SVE kernels run only on a CPU with registers of 256 bits.
     pub fn sve(self, enabled: bool) -> Self {
         self.isa(IsaSet::SVE, enabled)
     }
 
-    /// The kernel that these choices leave, for a caller that multiplies buffers of its own. The kernel
-    /// runs the machine code of the fastest instruction set that the CPU has and that the options allow.
+    /// The kernel that a codec with these options runs, for a caller that multiplies buffers of its own.
     ///
     /// ```
     /// use reedsolomon::{gf256, Options};
@@ -237,40 +231,35 @@ impl Options {
     }
 }
 
-/// A set of instruction sets. [`Options`] holds the ones a caller took away, a table of kernels names the ones it needs,
-/// and `cpu` of the module of an architecture answers the ones of the CPU.
+/// A set of instruction sets, one bit each: those that the CPU has, that a table needs, or that the options forbid.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct IsaSet(u8);
 
-#[allow(dead_code)] // A build names only the instruction sets of its own architecture.
+#[allow(dead_code)] // Each architecture uses only its own.
 impl IsaSet {
     pub(crate) const AVX2: Self = Self(1);
     pub(crate) const AVX512: Self = Self(1 << 1);
     pub(crate) const GFNI512: Self = Self(1 << 2);
     pub(crate) const GFNI256: Self = Self(1 << 3);
     pub(crate) const NEON: Self = Self(1 << 4);
-    /// SVE with registers of 256 bits.
+    /// Only with registers of 256 bits.
     pub(crate) const SVE: Self = Self(1 << 5);
-    /// The ternary XOR of arm64. No option names it.
+    /// The instruction that XORs three registers. No option names it.
     pub(crate) const SHA3: Self = Self(1 << 6);
 
-    /// The sets of `self` and of `other` together.
     pub(crate) const fn with(self, other: Self) -> Self {
         Self(self.0 | other.0)
     }
 
-    /// The sets of `self` that `other` does not hold.
     pub(crate) const fn without(self, other: Self) -> Self {
         Self(self.0 & !other.0)
     }
 
-    /// Whether `self` holds every set of `other`.
     pub(crate) const fn holds(self, other: Self) -> bool {
         self.without(other).0 | other.0 == self.0
     }
 }
 
-/// The sets whose condition holds.
 impl<const N: usize> From<[(bool, IsaSet); N]> for IsaSet {
     fn from(sets: [(bool, IsaSet); N]) -> Self {
         let held = sets.into_iter().filter(|(holds, _)| *holds);

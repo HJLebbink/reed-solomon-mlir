@@ -9,14 +9,14 @@ import (
 	"testing/synctest"
 )
 
-// heldStream is a stream that does not come back from its first call until release is closed.
+// heldStream blocks its first call until release is closed.
 type heldStream struct{ release chan struct{} }
 
 func (s heldStream) Read(p []byte) (int, error)  { <-s.release; return 0, io.EOF }
 func (s heldStream) Write(p []byte) (int, error) { <-s.release; return len(p), nil }
 
-// TestStreamCallWaitsForItsStreams fails one stream of a call while another one is held. The call must not answer before
-// that one comes back, because its goroutine still uses a shard buffer that the next call would get.
+// TestStreamCallWaitsForItsStreams lets one stream fail while another one blocks. The call must wait for that one,
+// because its goroutine still uses a buffer that the next call would get.
 func TestStreamCallWaitsForItsStreams(t *testing.T) {
 	failed := errors.New("a stream that fails")
 	for _, write := range []bool{false, true} {
@@ -30,7 +30,7 @@ func TestStreamCallWaitsForItsStreams(t *testing.T) {
 			out := []io.Writer{io.Discard, io.Discard}
 			if write {
 				in = []io.Reader{bytes.NewReader([]byte("shard 0")), bytes.NewReader([]byte("shard 1"))}
-				// A pipe whose reader is gone fails every write.
+				// Without its reader, the pipe fails every write.
 				r, w := io.Pipe()
 				r.CloseWithError(failed)
 				out = []io.Writer{w, held}
@@ -50,8 +50,8 @@ func TestStreamCallWaitsForItsStreams(t *testing.T) {
 	}
 }
 
-// TestStreamConstructorsLeaveTheOptionsOfTheirCaller guards that neither constructor writes behind the options of its
-// caller, whose list can have room for more.
+// TestStreamConstructorsLeaveTheOptionsOfTheirCaller passes a slice with spare capacity. Appending to it would
+// overwrite what the caller has there.
 func TestStreamConstructorsLeaveTheOptionsOfTheirCaller(t *testing.T) {
 	opts := make([]Option, 0, 4)
 	if _, err := NewStream(4, 2, opts...); err != nil {

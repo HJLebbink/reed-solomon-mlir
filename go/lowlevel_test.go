@@ -5,8 +5,7 @@ import (
 	"testing"
 )
 
-// checkLowLevel compares the two calls of a LowLevel with the multiply table of the field. The lengths stand on both
-// sides of one pass of every kernel.
+// checkLowLevel uses lengths around the pass of every kernel.
 func checkLowLevel(t *testing.T, l LowLevel) {
 	t.Helper()
 	rnd := &xorshift{state: 0x2545F4914F6CDD1D}
@@ -35,7 +34,7 @@ func TestLowLevelCallsMultiplyByTheFieldTable(t *testing.T) {
 	checkLowLevel(t, portable)
 }
 
-// TestGF16MulKnowsZeroAndOne checks the two elements that have no logarithm of their own in the tables of the field.
+// TestGF16MulKnowsZeroAndOne checks the two elements that the tables treat in a special way.
 func TestGF16MulKnowsZeroAndOne(t *testing.T) {
 	var l LowLevel
 	for _, a := range []uint16{0, 1, 2, 0x8000, 0xFFFF} {
@@ -45,8 +44,7 @@ func TestGF16MulKnowsZeroAndOne(t *testing.T) {
 	}
 }
 
-// TestLowLevelCallsAllocateNothing checks that a call builds nothing once the table of its coefficient stands. The race
-// detector charges values of its own to a call.
+// TestLowLevelCallsAllocateNothing skips the race detector, which adds allocations of its own.
 func TestLowLevelCallsAllocateNothing(t *testing.T) {
 	if raceDetectorOn {
 		t.Skip("the race detector allocates")

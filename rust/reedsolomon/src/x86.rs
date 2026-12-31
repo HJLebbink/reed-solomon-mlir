@@ -1,16 +1,11 @@
-//! The generated kernels of amd64.
-//!
-//! The sibling files that `cargo xtask lower` wrote hold their machine code. Those files come from the one run of
-//! LLVM that wrote the Go assembly, so nothing here builds anything at build time. The modules `machine` and
-//! `machine_leo` pick and run the kernels.
+//! The generated kernels for x86-64. `cargo xtask lower` wrote the files beside this one, from the same run of LLVM as
+//! the Go assembly.
 
-use crate::machine::{self, KernelSet};
+use crate::machine::KernelSet;
 use crate::options::IsaSet;
 
-pub use crate::machine::MachineKernel as X86Kernel;
-
-// The generated files hold naked functions, whose bodies are machine code. The `unsafe_code` lint of the crate
-// rejects such functions, so these modules allow it. The kernels keep the names that they have in the Go package.
+// The lint `unsafe_code` rejects naked functions, whose body is machine code. The kernels have the names of the Go
+// package.
 #[path = "x86_avx2.rs"]
 #[allow(unsafe_code, non_snake_case)]
 mod avx2;
@@ -30,24 +25,12 @@ mod leo;
 #[allow(unsafe_code, non_snake_case)]
 mod xor;
 
-/// The name of the GFNI table on 512-bit vectors.
-pub const NAME_GFNI512: &str = "gfni512";
-
-/// The name of the GFNI table on 256-bit vectors.
-pub const NAME_GFNI256: &str = "gfni256";
-
-/// The name of the AVX-512BW table.
-pub const NAME_AVX512BW: &str = "avx512bw";
-
-/// The name of the AVX2 table.
-pub const NAME_AVX2: &str = "avx2";
-
-/// The kernels of the four targets of amd64 in the order of preference, which is the order of [`Table::ALL`].
+/// The fastest first.
 pub(crate) static SETS: [&KernelSet; 4] =
     [&gfni512::SET, &gfni256::SET, &avx512bw::SET, &avx2::SET];
 
-/// The instruction sets of the CPU whose register state the operating system keeps. `AVX512` stands for AVX-512 F, BW
-/// and VL, and for BMI1 and BMI2, which the masked tails run. `detectCPU` of the Go package asks for the same.
+/// The instruction sets of this CPU. The macro also checks that the system saves the registers. `AVX512` stands for
+/// AVX-512 F, BW and VL, and BMI1 and BMI2, which the masked kernels use.
 pub(crate) fn cpu() -> IsaSet {
     use std::arch::is_x86_feature_detected as has;
     let gfni = has!("gfni");
@@ -61,46 +44,20 @@ pub(crate) fn cpu() -> IsaSet {
     ])
 }
 
-/// The table of machine code that an [`X86Kernel`] runs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Table {
-    /// The tables of the running CPU, in the order of preference that [`Table::ready`] reports.
-    Auto,
-    /// The GFNI table on 512-bit vectors, whatever the running CPU has.
-    Gfni512,
-    /// The GFNI table on 256-bit vectors, whatever the running CPU has.
-    Gfni256,
-    /// The AVX-512BW table, whatever the running CPU has.
-    Avx512Bw,
-    /// The AVX2 table, whatever the running CPU has.
-    Avx2,
-}
-
-impl Table {
-    /// The four tables of amd64 in the order of preference, which a coding walks and a test names.
-    pub const ALL: [Table; 4] = [Table::Gfni512, Table::Gfni256, Table::Avx512Bw, Table::Avx2];
-
-    /// Whether the CPU has the features the kernels of this table are built with, and the operating system keeps
-    /// the register state those features need. [`Table::Auto`] answers false.
-    pub fn ready(self) -> bool {
-        machine::ready(self)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::machine::MachineKernel;
 
-    /// Taking an instruction set away leaves exactly the tables that are built without it, in their order. A
-    /// codec without AVX2 runs the portable kernel.
+    /// Without an instruction set, exactly the tables that need it are gone. Without AVX2, none is left.
     #[test]
     fn a_table_that_needs_a_set_taken_away_is_skipped() {
-        let names = |isa_off| X86Kernel::allowed(isa_off).table_names();
+        let names = |isa_off| MachineKernel::allowed(isa_off).table_names();
         let ready = names(IsaSet::default());
         for (isa_off, gone) in [
-            (IsaSet::GFNI512, &[NAME_GFNI512][..]),
-            (IsaSet::GFNI256, &[NAME_GFNI256]),
-            (IsaSet::AVX512, &[NAME_GFNI512, NAME_AVX512BW]),
+            (IsaSet::GFNI512, &["gfni512"][..]),
+            (IsaSet::GFNI256, &["gfni256"]),
+            (IsaSet::AVX512, &["gfni512", "avx512bw"]),
             (IsaSet::AVX2, &ready),
             (IsaSet::NEON.with(IsaSet::SVE), &[]),
         ] {
@@ -108,6 +65,6 @@ mod tests {
             left.retain(|name| !gone.contains(name));
             assert_eq!(names(isa_off), left, "{isa_off:?} taken away");
         }
-        assert_eq!(X86Kernel::allowed(IsaSet::AVX2).table_name(), "table");
+        assert_eq!(MachineKernel::allowed(IsaSet::AVX2).table_name(), "table");
     }
 }

@@ -2,8 +2,8 @@ package reedsolomon
 
 import "testing"
 
-// TestVerifyReusesItsScratch checks that Verify allocates nothing once its pool holds the parity of a block of 1 MiB. The
-// shapes include those whose shards round up to more than 1 MiB of parity. The race detector drops what a pool holds.
+// TestVerifyReusesItsScratch checks a block of 1 MiB. In some shapes, the parity takes a little more than 1 MiB after
+// rounding. The race detector empties the pool, so the test skips it.
 func TestVerifyReusesItsScratch(t *testing.T) {
 	if raceDetectorOn {
 		t.Skip("the race detector drops what the pool holds")
@@ -22,8 +22,8 @@ func TestVerifyReusesItsScratch(t *testing.T) {
 	}
 }
 
-// TestVerifyChecksEveryRange flips bytes at the ends of every range that a check cuts the shards into, in a data shard and
-// in a parity shard. A shorter block checked in between leaves its own parity in the scratch of the codec.
+// TestVerifyChecksEveryRange changes a byte at both ends of every range. A shorter block in between leaves its parity
+// in the scratch memory, which must not count.
 func TestVerifyChecksEveryRange(t *testing.T) {
 	const data, parity = 2, 4
 	for _, c := range []struct {

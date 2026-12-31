@@ -99,9 +99,7 @@ included. On every other target it computes in plain Rust.
 `cargo xtask lower` writes the machine code into 11 files of the crate, so no assembler or compiler
 runs at build time. macOS for amd64 keeps the portable kernel, because a Mach-O object names its
 symbols with a leading underscore and the generated labels have none. `with_kernel` takes any kernel.
-[docs/lowering.md](docs/lowering.md) describes the files. The hooks that only the tests and the
-benchmark of the crate use stay public, are hidden from the documentation, and may change in any
-release.
+[docs/lowering.md](docs/lowering.md) describes the files.
 
 ## How it works
 

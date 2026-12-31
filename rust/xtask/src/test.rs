@@ -14,9 +14,6 @@ pub(crate) struct TestCmd {
     /// Check the Go package in this directory [default: check the Rust workspace]
     #[arg(long, value_name = "DIR")]
     out: Option<PathBuf>,
-    /// Run the whole Go test suite instead of the short one
-    #[arg(long, requires = "out")]
-    full: bool,
     #[command(flatten)]
     places: Places,
 }
@@ -47,11 +44,7 @@ impl TestCmd {
         }
         x.step("gofmt, go vet and the files of the build tags");
         for tags in ["", "noasm"] {
-            let mut args = vec!["test", "-count=1", "-tags", tags, "./..."];
-            if !self.full {
-                args.insert(2, "-short");
-            }
-            run("go", &args, &go)?;
+            run("go", &["test", "-count=1", "-tags", tags, "./..."], &go)?;
         }
         let lower = LowerCmd {
             check: true,

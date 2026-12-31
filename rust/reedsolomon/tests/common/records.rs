@@ -1,14 +1,10 @@
-//! The reader of the record files.
-//!
-//! The Go package `github.com/klauspost/reedsolomon` wrote the record files of `go/testdata`. A record names the
-//! inputs of a call by the seed of a generator, and holds the bytes that the call answered.
+//! Reads the records in `go/testdata`, which the Go tests wrote.
 
 use sha2::{Digest as _, Sha256};
 use std::io::ErrorKind;
 use std::path::Path;
 
-/// The bytes of a file of `go/testdata`, or `None` with a message where the file is not beside this
-/// copy of the crate.
+/// The bytes of a file, or `None` where the crate stands without the Go package beside it.
 pub fn read(name: &str) -> Option<Vec<u8>> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../go/testdata")
@@ -23,8 +19,7 @@ pub fn read(name: &str) -> Option<Vec<u8>> {
     }
 }
 
-/// Reads the fields of a record file one after the other, every integer low byte first. A read past the
-/// end of the file panics.
+/// Reads a record field by field. All numbers are little endian. Reading behind the end panics.
 pub struct Cursor<'a>(pub &'a [u8]);
 
 impl<'a> Cursor<'a> {
@@ -58,7 +53,7 @@ impl<'a> Cursor<'a> {
         i32::from_le_bytes(self.array())
     }
 
-    /// A count that the file may hold as a negative number, which answers `None`.
+    /// `None` for a negative number.
     pub fn count(&mut self) -> Option<usize> {
         usize::try_from(self.i32()).ok()
     }
@@ -67,14 +62,13 @@ impl<'a> Cursor<'a> {
         u64::from_le_bytes(self.array())
     }
 
-    /// A text behind its length of 16 bits.
     pub fn text(&mut self) -> &'a str {
         let length = self.u16();
         std::str::from_utf8(self.take(length)).expect("the text is UTF-8")
     }
 }
 
-/// The bytes that a record expects: the bytes, or their SHA-256 digest.
+/// An answer in full, or its SHA-256 digest.
 #[derive(Debug)]
 pub enum Expected<'a> {
     Bytes(&'a [u8]),

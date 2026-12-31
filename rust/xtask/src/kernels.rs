@@ -511,14 +511,12 @@ impl Shape {
 pub(crate) enum Hoist {
     /// All of them before the block loop.
     All,
-    /// Those that fit the vector registers before the loop, and the rest inside it.
-    Fit,
     /// All of them inside the loop, right before their use.
     None,
 }
 
 /// A setting of the two knobs of the table body, written as `u2l`: two data vectors per input in one pass, and the
-/// coefficients read inside the loop. The letter is `h`, `p` or `l` for the three values of [`Hoist`].
+/// coefficients read inside the loop. The letter is `h` or `l` for the two values of [`Hoist`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Knob {
     pub vectors: i32,
@@ -535,7 +533,6 @@ impl Hoist {
     fn letter(self) -> char {
         match self {
             Hoist::All => 'h',
-            Hoist::Fit => 'p',
             Hoist::None => 'l',
         }
     }
@@ -546,7 +543,7 @@ impl Knob {
         let mut chars = text.strip_prefix('u')?.chars();
         let vectors = chars.next()?.to_digit(10)? as i32;
         let letter = chars.next()?;
-        let hoist = [Hoist::All, Hoist::Fit, Hoist::None]
+        let hoist = [Hoist::All, Hoist::None]
             .into_iter()
             .find(|h| h.letter() == letter)?;
         (vectors > 0 && chars.next().is_none()).then_some(Knob { vectors, hoist })
@@ -556,18 +553,12 @@ impl Knob {
 /// The settings that a target allows for a shape: U ascending, and for each U the hoisted reads first.
 ///
 /// A shape whose coefficients fill more than twice the vector registers would spend the loop spilling them, so it
-/// does not read all of them before the loop. With `partial`, the setting `p` stands between the other two where it
-/// holds some of the coefficients and not all.
-pub(crate) fn settings(t: &Target, sh: Shape, partial: bool) -> Vec<Knob> {
+/// does not read all of them before the loop.
+pub(crate) fn settings(t: &Target, sh: Shape) -> Vec<Knob> {
     let whole = sh.coefs() * coef_vectors(t) <= 2 * t.vector_regs;
     let mut knobs = Vec::new();
     for &vectors in t.vectors {
-        let some = (1..sh.coefs()).contains(&fitting(t, sh, vectors));
-        for (hoist, allowed) in [
-            (Hoist::All, whole),
-            (Hoist::Fit, partial && some),
-            (Hoist::None, true),
-        ] {
+        for (hoist, allowed) in [(Hoist::All, whole), (Hoist::None, true)] {
             if allowed {
                 knobs.push(Knob { vectors, hoist });
             }
@@ -579,19 +570,6 @@ pub(crate) fn settings(t: &Target, sh: Shape, partial: bool) -> Vec<Knob> {
 /// The vectors that one coefficient fills.
 fn coef_vectors(t: &Target) -> i32 {
     if t.affine() { 1 } else { 2 }
-}
-
-/// The count of coefficients that the setting `p` holds in vector registers.
-///
-/// The registers that are left after the needs of the loop hold two tables per coefficient. The loop needs an
-/// accumulator per output and data vector, three registers per data vector (the vector and its two nibbles), the two
-/// tables that it reads itself, the mask of 0x0F and one product. A target with GFNI has no such setting.
-fn fitting(t: &Target, sh: Shape, vectors: i32) -> i32 {
-    if t.affine() {
-        return 0;
-    }
-    let loop_needs = sh.outputs * vectors + 3 * vectors + 2 + 2;
-    ((t.vector_regs - loop_needs) / 2).clamp(0, sh.coefs())
 }
 
 /// What a table kernel does with its outputs.
@@ -621,7 +599,6 @@ pub(crate) fn table_kernel(
     let mut k = Kernel::new(t, kernel_name(t, sh, &tail), vectors * t.width);
     let held = match kn.hoist {
         Hoist::All => sh.coefs(),
-        Hoist::Fit => fitting(t, sh, vectors),
         Hoist::None => 0,
     };
     let Shape { inputs, outputs } = sh;
@@ -704,7 +681,7 @@ mod tests {
 
     #[test]
     fn a_setting_reads_back_from_its_text() {
-        for text in ["u1h", "u2p", "u4l"] {
+        for text in ["u1h", "u2h", "u4l"] {
             assert_eq!(Knob::parse(text).unwrap().to_string(), text);
         }
         for text in ["", "u", "u1", "u1x", "uh", "u01h", "u0h", "u1hh", "v1h"] {
@@ -712,32 +689,17 @@ mod tests {
         }
     }
 
-    /// 10x2 at two data vectors leaves 18 of the 32 registers for the tables of 9 coefficients.
-    #[test]
-    fn the_partial_setting_holds_the_tables_that_fit() {
-        assert_eq!(fitting(&NEON, shape(10, 2), 2), 9);
-        assert_eq!(fitting(&NEON, shape(8, 4), 4), 0);
-        assert_eq!(fitting(&NEON, shape(2, 2), 1), 4);
-        assert_eq!(fitting(&GFNI512, shape(10, 2), 2), 0);
-    }
-
     #[test]
     fn a_shape_with_too_many_coefficients_reads_none_of_them_early() {
-        let names = |t, sh, partial| {
-            let knobs = settings(t, sh, partial);
+        let names = |t, sh| {
+            let knobs = settings(t, sh);
             knobs.iter().map(Knob::to_string).collect::<Vec<_>>()
         };
         assert_eq!(
-            names(&NEON, shape(4, 4), false),
+            names(&NEON, shape(4, 4)),
             ["u1h", "u1l", "u2h", "u2l", "u4h", "u4l"]
         );
-        assert_eq!(names(&NEON, shape(12, 4), false), ["u1l", "u2l", "u4l"]);
-        assert_eq!(
-            names(&NEON, shape(12, 3), true),
-            ["u1p", "u1l", "u2p", "u2l", "u4p", "u4l"]
-        );
-        assert_eq!(names(&NEON, shape(2, 2), true).len(), 6);
-        assert_eq!(names(&GFNI512, shape(10, 2), true).len(), 4);
+        assert_eq!(names(&NEON, shape(12, 4)), ["u1l", "u2l", "u4l"]);
     }
 
     #[test]

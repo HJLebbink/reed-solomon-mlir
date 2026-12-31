@@ -9,42 +9,24 @@ import (
 	"syscall"
 )
 
-// The probe of the caches and the cores of a macOS machine on ARM64. The CPUID instruction that
-// [topology_x86.go] reads its numbers from is an x86 instruction. A program on this target asks the
-// kernel instead. The kernel answers the two cache sizes of a core and the shape of its cores from
-// the entries a machine reports about itself. The upstream probe asks the same entries. The four
-// numbers are therefore the same on the same machine, and a coding call cuts a block into the same
-// ranges in the two packages.
-//
-// The kernel answers nothing for a machine that names no entry. A size is then zero,
-// and the tuning of a coding call works with the fixed size it holds for an unknown cache. A count
-// of threads or cores then falls back to the count named below.
+// macOS answers these numbers by name through sysctl.
 
 const (
-	// sysctlL1Data is the kernel entry that names the bytes of the level one data cache of a core.
-	sysctlL1Data = "hw.l1dcachesize"
-
-	// sysctlL2 is the kernel entry that names the bytes of the level two cache of a core.
-	sysctlL2 = "hw.l2cachesize"
-
-	// sysctlPhysicalCores is the kernel entry that counts the cores of the machine.
+	sysctlL1Data        = "hw.l1dcachesize"
+	sysctlL2            = "hw.l2cachesize"
 	sysctlPhysicalCores = "hw.physicalcpu"
 
-	// sysctlThreadCount and sysctlNumThreads are the two kernel entries that count the hardware threads
-	// of the machine, the second of them read where a machine answers the first with nothing.
+	// sysctlNumThreads serves a machine that does not answer sysctlThreadCount.
 	sysctlThreadCount = "machdep.cpu.thread_count"
 	sysctlNumThreads  = "kern.num_threads"
 )
 
-// probeTopology answers the two cache sizes and the shape of the cores of this machine from the kernel
-// entries of this file.
 func probeTopology() cpuTopology {
 	threads := sysctlInt(sysctlThreadCount)
 	if threads == 0 {
 		threads = sysctlInt(sysctlNumThreads)
 	}
-	// The hardware threads of the machine spread over its cores. A machine that names no count of cores gives every
-	// core one thread, and the probe then reports the count of logical cores of the program.
+	// Without a count of cores, the machine counts as one thread per core.
 	cores := sysctlInt(sysctlPhysicalCores)
 	return cpuTopology{
 		l1Data:         sysctlInt(sysctlL1Data),
@@ -54,8 +36,8 @@ func probeTopology() cpuTopology {
 	}
 }
 
-// sysctlInt is the number that a kernel entry holds, or zero where the machine answers nothing for it. Sysctl reads
-// an entry as text and drops one zero byte from the end. The number is little endian, so that byte is its high byte.
+// sysctlInt returns the number of an entry, or 0 without an answer. The number is little endian. Sysctl takes it for
+// text and drops its last byte when that is 0, so raw can be a byte short.
 func sysctlInt(entry string) int {
 	raw, err := syscall.Sysctl(entry)
 	var number [8]byte

@@ -1,23 +1,23 @@
-//! The forms in which a generated kernel reads the multiply by one constant.
+//! How a generated kernel reads the constant that it multiplies with.
 //!
-//! A multiply by a constant is linear over the bits of an element, in the field of the matrix codec and in the
-//! fields of the Leopard codecs. Both forms therefore need only the products of some bytes, which the caller
-//! gives as a function.
+//! Multiplying by a constant is linear over the bits of a byte. A few products therefore determine all others, in the
+//! field of the matrix codec and in those of the Leopard codecs.
 
 use std::array::from_fn;
 
-/// The form in which a kernel reads the multiply of one byte into one byte.
+/// A multiply from one byte to one byte.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Form {
-    /// The matrix of the affine transform of GFNI.
+    /// The bit matrix that GFNI multiplies with.
     #[allow(dead_code)] // arm64 has no GFNI.
     Matrix,
-    /// The two nibble tables of a byte shuffle, each as long as a vector of this many bytes.
+    /// The products of the 16 low nibbles, then those of the 16 high nibbles, each repeated to fill a vector of this
+    /// many bytes.
     Nibbles(usize),
 }
 
 impl Form {
-    /// The 64-bit words of one such multiply.
+    /// The size of the constant in 64-bit words.
     pub(crate) const fn words(self) -> usize {
         match self {
             Form::Matrix => 1,
@@ -25,7 +25,7 @@ impl Form {
         }
     }
 
-    /// Writes the multiply that `product` answers byte by byte into `words`.
+    /// Writes the constant. `product` returns the product of the constant and a byte.
     pub(crate) fn fill(self, product: impl Fn(u8) -> u8, words: &mut [u64]) {
         match self {
             Form::Matrix => words[0] = gfni_word(product),
@@ -34,9 +34,7 @@ impl Form {
     }
 }
 
-/// The 8x8 bit matrix of a multiply, in the form the affine transform of a GFNI kernel reads. Counted from the
-/// high byte, byte `k` holds the input bits whose product reaches output bit `k`. The word of the multiply by 1
-/// is the identity 0x0102040810204080.
+/// Byte `k` of the word, counted from the high byte, says which input bits reach output bit `k`.
 fn gfni_word(product: impl Fn(u8) -> u8) -> u64 {
     let mut word = 0u64;
     for bit in 0..8 {
@@ -50,9 +48,8 @@ fn gfni_word(product: impl Fn(u8) -> u8) -> u64 {
     word
 }
 
-/// Fills `words` with the two nibble tables of a multiply, of 16 bytes each. Copies of the table of the low nibble
-/// fill the first half, and copies of the table of the high nibble fill the second one. A shuffle looks a nibble
-/// up in the table of its own 16-byte part of a vector, so a half is as long as the vector that loads it.
+/// A shuffle instruction looks up each 16 bytes of a vector on its own. Each table is therefore repeated until it fills
+/// half of `words`.
 fn nibble_words(product: impl Fn(u8) -> u8, words: &mut [u64]) {
     let table = |shift: usize| -> [u64; 2] {
         from_fn(|word| {
@@ -72,8 +69,7 @@ mod tests {
     use super::*;
     use crate::gf256::MUL_TABLE;
 
-    /// The two forms of the multiply by 2 in GF(2^8), written out. The kernels read their constants in these
-    /// layouts.
+    /// The layouts for the constant 2, written out.
     #[test]
     fn the_forms_of_a_multiply_by_two() {
         let double = |byte: u8| MUL_TABLE[2][usize::from(byte)];

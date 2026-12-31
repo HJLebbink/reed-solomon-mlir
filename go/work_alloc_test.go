@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// countingAllocator is an allocator that knows the buffers it handed out.
+// countingAllocator knows which buffers are out.
 type countingAllocator struct {
 	calls int
 	out   []*byte
@@ -28,8 +28,8 @@ func (a *countingAllocator) Put(work [][]byte) {
 	}
 }
 
-// TestCallsHandTheirScratchBack codes, verifies and rebuilds with an allocator of the caller. The Leopard codecs take their
-// scratch from it, with bytes in it, and hand every buffer back. The matrix codec does not ask it.
+// TestCallsHandTheirScratchBack fills the buffers with random bytes, which must not reach a result, and checks that
+// every buffer comes back. The matrix codec must not ask for any.
 func TestCallsHandTheirScratchBack(t *testing.T) {
 	for _, c := range []struct {
 		opt  Option
@@ -50,9 +50,8 @@ func TestCallsHandTheirScratchBack(t *testing.T) {
 	}
 }
 
-// TestDefaultWorkAllocatorServesManyGoroutines checks the count and the length of the buffers of the default allocator, which
-// serves lists of every count and length from the ones it got back. Every goroutine owns the buffers it holds, which a run
-// under the race detector checks.
+// TestDefaultWorkAllocatorServesManyGoroutines writes into every buffer it gets. The race detector then finds one that
+// two goroutines have.
 func TestDefaultWorkAllocatorServesManyGoroutines(t *testing.T) {
 	var pool defaultWorkAllocator
 	var wg sync.WaitGroup
@@ -78,7 +77,7 @@ func TestDefaultWorkAllocatorServesManyGoroutines(t *testing.T) {
 	if raceDetectorOn {
 		return
 	}
-	// A list that came back serves the next call.
+	// A buffer that came back is used again.
 	work := pool.Get(4, 1024)
 	first := &work[0][0]
 	pool.Put(work)

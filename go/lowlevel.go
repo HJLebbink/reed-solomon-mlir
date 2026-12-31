@@ -5,23 +5,14 @@ import (
 	"sync"
 )
 
-// This file is the low level view of the field, for a caller that knows the bytes it wants multiplied: the two
-// calls that multiply a slice of bytes by one coefficient, and the inverse of an element.
-//
-// Both calls run the generated kernel of the shape 1x1 over whole passes of its block loop. The portable kernel of
-// kernel.go codes the rest, and every byte where no generated kernel is left. The instruction set options of
-// [LowLevel.WithOptions] decide the kernel, as they do in [New].
-
-// LowLevel multiplies slices of bytes in GF(2^8). Build one value and reuse it: it holds no state
-// that a call changes, so one value serves any number of goroutines.
+// LowLevel gives access to the arithmetic of the codecs: products of whole slices in GF(2^8) and GF(2^16). The zero
+// value is ready to use, by any number of goroutines.
 type LowLevel struct {
-	// off is the set of instruction sets that the options of the value took away.
 	off isaMask
 }
 
-// WithOptions makes opts the configuration of the value, on top of the configuration New starts
-// from. Options that do not apply to the calls of this type are ignored. This should not be called
-// concurrent with other calls.
+// WithOptions sets which instruction sets the calls in GF(2^8) may use. All other options have no effect. Do not call
+// it at the same time as other methods.
 func (l *LowLevel) WithOptions(opts ...Option) {
 	cfg := defaultConfig()
 	for _, opt := range opts {
@@ -30,8 +21,7 @@ func (l *LowLevel) WithOptions(opts ...Option) {
 	l.off = cfg.isaOff
 }
 
-// KernelName is the name of the code that the calls of this value multiply with: a generated kernel of the
-// shape 1x1, or the portable kernel.
+// KernelName names the code behind the calls in GF(2^8), for logs and benchmarks.
 func (l LowLevel) KernelName() string {
 	if d := lowLevelTableOf(l.off); d != nil {
 		return gf256KernelFuncName(gf256SmallOf(d, 1, 1).kernel)
@@ -39,25 +29,19 @@ func (l LowLevel) KernelName() string {
 	return tableKernel{}.name()
 }
 
-// GalMulSlice multiplies the elements of in by c, writing the result to out: out[i] = c * in[i].
-// out must be at least as long as in, and the call writes the len(in) first bytes of out and
-// leaves the bytes past them as they were. It writes zeros with a c of 0 and copies in with a c of
-// 1, and an empty in writes nothing.
+// GalMulSlice sets out[i] = c * in[i] in GF(2^8), for every byte of in. It panics when out is shorter than in, and
+// leaves the rest of a longer out alone.
 func (l LowLevel) GalMulSlice(c byte, in, out []byte) {
 	l.mul("GalMulSlice", c, in, out, false)
 }
 
-// GalMulSliceXor multiplies the elements of in by c and adds the product into out:
-// out[i] ^= c * in[i]. out must be at least as long as in, and the call reads and writes the
-// len(in) first bytes of out and leaves the bytes past them as they were. A c of 0 changes
-// nothing, a c of 1 XORs the two slices together, and an empty in changes nothing.
+// GalMulSliceXor adds c * in[i] to out[i] in GF(2^8), for every byte of in. It panics when out is shorter than in, and
+// leaves the rest of a longer out alone.
 func (l LowLevel) GalMulSliceXor(c byte, in, out []byte) {
 	l.mul("GalMulSliceXor", c, in, out, true)
 }
 
-// mul multiplies the bytes of in by c into out, or adds the product into out where add is true. The generated kernel
-// codes the whole iterations of its block loop, and the portable kernel codes the rest. call names the method for the
-// message of a panic.
+// mul implements both methods. call is the name of the method for the panic.
 func (l LowLevel) mul(call string, c byte, in, out []byte, add bool) {
 	if len(out) < len(in) {
 		panic(fmt.Sprintf("reedsolomon: %s: len(out)=%d, must be >= len(in)=%d", call, len(out), len(in)))
@@ -86,13 +70,12 @@ func (l LowLevel) mul(call string, c byte, in, out []byte, add bool) {
 	}
 }
 
-// lowLevelTableOf returns the first dispatch table with a kernel pair of the shape 1x1 that needs no instruction set of
-// off, or nil where none is left.
+// lowLevelTableOf returns the table with the fastest 1x1 kernels, or nil.
 func lowLevelTableOf(off isaMask) *gf256Dispatch {
 	return gf256TableOf(off, func(d *gf256Dispatch) bool { return d.one != nil })
 }
 
-// constant is the coefficient c in the form that the kernel pair [gf256Dispatch.one] of the table reads.
+// constant returns c in the form that the kernels of d read.
 func (d *gf256Dispatch) constant(c byte) []gf256Matrix {
 	if d.nibble == 0 {
 		return gf256AffineWords()[c:][:1]
@@ -100,7 +83,7 @@ func (d *gf256Dispatch) constant(c byte) []gf256Matrix {
 	return gf256Blocks()[c][:]
 }
 
-// gf256Blocks holds the nibble block of every coefficient. The first call builds it.
+// gf256Blocks holds the block of [gf256NibbleBlock] for every constant.
 var gf256Blocks = sync.OnceValue(func() *[256][8]uint64 {
 	blocks := new([256][8]uint64)
 	for c := range blocks {
@@ -109,8 +92,7 @@ var gf256Blocks = sync.OnceValue(func() *[256][8]uint64 {
 	return blocks
 })
 
-// Inv returns the multiplicative inverse of e in GF(2^8), which is the element that gives 1 when
-// multiplied with e. Do not call it with 0, which has no inverse and which the table answers 0.
+// Inv returns 1/e in GF(2^8). The element 0 has no inverse, and Inv returns 0 for it.
 func Inv(e byte) byte {
 	return invTable[e]
 }

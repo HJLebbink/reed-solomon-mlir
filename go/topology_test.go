@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// TestTopologyProbeAnswers checks that the probe of this machine answers numbers that the tuning of a call can work with.
+// TestTopologyProbeAnswers only checks for plausible numbers, because the right ones depend on the machine.
 func TestTopologyProbeAnswers(t *testing.T) {
 	t.Logf("%+v on %s/%s with %d logical cores", topology, runtime.GOOS, runtime.GOARCH, runtime.NumCPU())
 	for _, size := range []int{topology.l1Data, topology.l2} {

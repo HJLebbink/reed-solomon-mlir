@@ -7,11 +7,11 @@ import (
 	"testing"
 )
 
-// leo8New and leo16New build the codecs that the record files call.
+// The names that leopard8_shared_test.go and leopard16_shared_test.go need from this package. The files
+// upstream_test.go in testdata define them for upstream.
 func leo8New(data, parity int) (Encoder, error)  { return newLeopard(&leo8, data, parity, &config{}) }
 func leo16New(data, parity int) (Encoder, error) { return newLeopard(&leo16, data, parity, &config{}) }
 
-// leo8FieldTables are the field tables in the order of their kinds in the record file.
 func leo8FieldTables() [][]byte {
 	leo8.build()
 	var products []byte
@@ -23,13 +23,11 @@ func leo8FieldTables() [][]byte {
 	return [][]byte{leo8.exp, leo8.log, leo8.skew, leo8.logWalsh, products}
 }
 
-// leo16FieldTables are the field tables in the order of their kinds in the record file.
 func leo16FieldTables() [][]uint16 {
 	leo16.build()
 	return [][]uint16{leo16.log, leo16.exp, leo16.skew, leo16.logWalsh}
 }
 
-// leo16MulRow holds the products of a constant with the elements of every low byte, and then of every high byte.
 func leo16MulRow(exponent int) (row [512]uint16) {
 	for b := range 256 {
 		row[b] = leo16.product(uint16(b), uint16(exponent))
@@ -38,7 +36,7 @@ func leo16MulRow(exponent int) (row [512]uint16) {
 	return row
 }
 
-// leoCodes returns the Go loops, every set of kernels of the CPU alone, and the code that a codec picks.
+// leoCodes returns the Go code, each set of kernels alone, and the combination that a codec uses.
 func leoCodes[E leoElement](field *leoField[E]) []leoCode[E] {
 	picked := leoCodeOf(field, 0)
 	codes := []leoCode[E]{{leoField: field}, picked}
@@ -50,12 +48,11 @@ func leoCodes[E leoElement](field *leoField[E]) []leoCode[E] {
 	return codes
 }
 
-// tablesWith returns the dispatch tables that this CPU runs and that hold the kernels that has asks for.
 func tablesWith(has func(d *gf256Dispatch) bool) []*gf256Dispatch {
 	return slices.DeleteFunc(gf256Tables(cpuISA), func(d *gf256Dispatch) bool { return !has(d) })
 }
 
-// define runs op on every element of x and y from the definition of the operation.
+// define computes op element by element, without the code under test.
 func define[E leoElement](field *leoField[E], op int, x, y []byte, exponent E) {
 	width := field.bits / 8
 	side := leoUnit / width
@@ -92,8 +89,7 @@ func define[E leoElement](field *leoField[E], op int, x, y []byte, exponent E) {
 	}
 }
 
-// testLeoCodes compares every code of a field with the definition of the operations. The buffers start at odd
-// addresses, and the guard bytes around them may not change.
+// testLeoCodes uses buffers at odd addresses, with guard bytes around them that must not change.
 func testLeoCodes[E leoElement](t *testing.T, field *leoField[E], exponents []E) {
 	const guard = leoUnit + 1
 	for index, code := range leoCodes(field) {
@@ -131,7 +127,7 @@ func testLeoCodes[E leoElement](t *testing.T, field *leoField[E], exponents []E)
 				}
 				across, second := exponents[(i+1)%len(exponents)], exponents[(i+3)%len(exponents)]
 				if exponent == field.order || across == field.order || second == field.order {
-					// The transforms reach no other mix with the element 0.
+					// The only case with zeros that a transform has.
 					exponent, across, second = field.order, field.order, 3
 				}
 				for _, op := range []int{leoIfft, leoFft} {
@@ -160,8 +156,6 @@ func testLeoCodes[E leoElement](t *testing.T, field *leoField[E], exponents []E)
 	}
 }
 
-// TestLeopardCodesFollowTheDefinition guards that every set of kernels of this CPU, the Go loops, and the code of a
-// codec leave the bytes that the definition of an operation gives.
 func TestLeopardCodesFollowTheDefinition(t *testing.T) {
 	leo8.build()
 	leo16.build()
@@ -169,8 +163,8 @@ func TestLeopardCodesFollowTheDefinition(t *testing.T) {
 	testLeoCodes(t, &leo16, append(slices.Clone(leo16.log[:64]), 0, 1, leo16.order-1, leo16.order))
 }
 
-// TestLeopardLayersMeetTwoMixesOfTheElementZero guards what the kernels of four buffers need: in every block of every
-// transform, the first two skew entries are both the element 0 or neither is, and the third never is.
+// TestLeopardLayersMeetTwoMixesOfTheElementZero checks what the kernels of four buffers rely on: the first two
+// constants of a block are both 0 or both not, and the third never is.
 func TestLeopardLayersMeetTwoMixesOfTheElementZero(t *testing.T) {
 	leo8.build()
 	leo16.build()
@@ -191,8 +185,8 @@ func testLeoMixes[E leoElement](t *testing.T, field *leoField[E]) {
 	}
 }
 
-// TestLeopardKernelsFollowTheOptions builds codecs under every combination of the instruction set options. A codec
-// runs the first set that needs no instruction set taken away, and the codecs write and rebuild the same bytes.
+// TestLeopardKernelsFollowTheOptions checks every combination of options, for the kernels that a codec runs and for the
+// bytes that it writes.
 func TestLeopardKernelsFollowTheOptions(t *testing.T) {
 	testLeoOptions(t, &leo8, WithLeopardGF(true))
 	testLeoOptions(t, &leo16, WithLeopardGF16(true))
@@ -223,11 +217,11 @@ func testLeoOptions[E leoElement](t *testing.T, field *leoField[E], codec Option
 		enc := mustNew(t, data, parity, opts...)
 		var allowed []*leoKernels
 		for _, d := range tablesWith(func(d *gf256Dispatch) bool { return field.kernelsOf(d) != nil }) {
-			if d.isa&off&^isaNEON == 0 {
+			if d.isa&off == 0 {
 				allowed = append(allowed, field.kernelsOf(d))
 			}
 		}
-		// The list ends with nil, which is what a codec without a set, or without a second one, holds.
+		// nil ends the list of a codec.
 		allowed = append(allowed, nil)
 		if got := enc.(*leopard[E]).kernels; got[0] != allowed[0] || !slices.Contains(allowed, got[1]) {
 			t.Errorf("GF(2^%d) without %#x: the codec runs a set that its options do not leave", field.bits, off)

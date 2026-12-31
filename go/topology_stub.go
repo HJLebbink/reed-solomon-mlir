@@ -4,8 +4,7 @@ package reedsolomon
 
 import "runtime"
 
-// probeTopology answers unknown caches and one hardware thread per core, for every target that cannot run CPUID. Upstream
-// answers the same.
+// probeTopology serves the machines without CPUID, such as arm64 Linux. Upstream answers the same there.
 func probeTopology() cpuTopology {
 	return cpuTopology{threadsPerCore: 1, physicalCores: runtime.NumCPU()}
 }

@@ -7,10 +7,9 @@ import (
 	"testing"
 )
 
-// errNoByte is the error that a joinWriter reports for a write of no byte.
 var errNoByte = errors.New("a write of no byte")
 
-// joinWriter keeps the byte count of every write, and refuses a write of no byte.
+// joinWriter fails on a write of zero bytes.
 type joinWriter struct{ sizes []int }
 
 func (w *joinWriter) Write(p []byte) (int, error) {
@@ -21,9 +20,8 @@ func (w *joinWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// TestJoinWritesNoByteBehindAWholeShard checks the rule that the three codecs take from upstream. Where a block ends on the
-// byte a shard ends on, Join hands the shard behind it a write of no byte, also when that shard is missing. The error of
-// that write is the error of the call.
+// TestJoinWritesNoByteBehindAWholeShard checks a detail of upstream. When the block ends with a shard, Join still
+// writes zero bytes for the next shard, even for a missing one, and returns the error of that write.
 func TestJoinWritesNoByteBehindAWholeShard(t *testing.T) {
 	const size = 64
 	for _, opt := range []Option{WithLeopardGF(false), WithLeopardGF16(true), WithLeopardGF(true)} {

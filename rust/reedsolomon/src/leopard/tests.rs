@@ -1,5 +1,4 @@
-//! The tests of the Leopard codecs, and the replay of `leopard_api.bin`. They call the codecs through
-//! [`ReedSolomon`], as every caller does.
+//! Tests the Leopard codecs through [`ReedSolomon`], and compares them with the record `leopard_api.bin`.
 
 #[path = "../../tests/common/mod.rs"]
 pub(crate) mod common;
@@ -12,10 +11,8 @@ use crate::{CodecKind, Error, Options, ReedSolomon, gf65536};
 use common::records::{self, Cursor, Expected};
 use common::{Rand, refs, views, without};
 
-/// The two codecs.
 const KINDS: [CodecKind; 2] = [CodecKind::Leopard, CodecKind::Leopard16];
 
-/// The codec of a shape with the default options.
 fn codec(kind: CodecKind, data: usize, parity: usize) -> ReedSolomon {
     match ReedSolomon::with_options(data, parity, &Options::new().codec(kind)) {
         Ok(codec) => codec,
@@ -23,19 +20,17 @@ fn codec(kind: CodecKind, data: usize, parity: usize) -> ReedSolomon {
     }
 }
 
-/// The whole block of `data`: the data shards, followed by their parity shards.
+/// The data shards with their parity.
 fn block_of(codec: &ReedSolomon, mut data: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
-    // The parity shards start with other bytes than 0, because an encode must not read them.
+    // The parity shards start with other bytes, because an encode must not read them.
     let size = data[0].len();
     data.resize(codec.total_shards(), vec![0x5a; size]);
     codec.encode(&mut views(&mut data)).unwrap();
     data
 }
 
-/// A shard list of a rebuild, where `None` is a missing shard.
 type Shards = Vec<Option<Vec<u8>>>;
 
-/// Rebuilds the missing shards of a list, or only its data shards.
 fn rebuild(codec: &ReedSolomon, shards: &mut Shards, data_only: bool) -> Result<(), Error> {
     match data_only {
         true => codec.reconstruct_data(shards),
@@ -43,7 +38,7 @@ fn rebuild(codec: &ReedSolomon, shards: &mut Shards, data_only: bool) -> Result<
     }
 }
 
-/// The shards of `block` after a rebuild that started without the shards of `lost`.
+/// Loses the shards `lost` and rebuilds them.
 fn restore(
     codec: &ReedSolomon,
     block: &[Vec<u8>],
@@ -55,7 +50,7 @@ fn restore(
     Ok(shards)
 }
 
-/// The message that the Go package gives for an error that a Leopard codec answers itself.
+/// The text of the Go package for an error.
 fn go_message<T>(result: &Result<T, Error>) -> &'static str {
     match result {
         Ok(_) => "",
@@ -71,7 +66,7 @@ fn go_message<T>(result: &Result<T, Error>) -> &'static str {
     }
 }
 
-/// Draws the shapes, the bytes and the losses of a test.
+/// Random shapes, bytes and losses.
 struct Draw(Rand);
 
 impl Draw {
@@ -79,7 +74,6 @@ impl Draw {
         Self(Rand { state: seed })
     }
 
-    /// A number below `end`.
     fn below(&mut self, end: usize) -> usize {
         (self.0.next_u64() % end as u64) as usize
     }
@@ -88,7 +82,6 @@ impl Draw {
         self.0.shards(count, size)
     }
 
-    /// `count` different shards of a block of `total` shards.
     fn losses(&mut self, total: usize, count: usize) -> Vec<usize> {
         let mut order: Vec<usize> = (0..total).collect();
         for i in 0..count {
@@ -100,8 +93,7 @@ impl Draw {
     }
 }
 
-/// Codes a block and checks that a rebuild gives `lost` back, and that a rebuild of the data shards
-/// leaves the lost parity shards missing.
+/// Checks that a rebuild gives `lost` back, and that a rebuild of the data leaves lost parity shards missing.
 fn assert_round_trip(codec: &ReedSolomon, size: usize, lost: &[usize], draw: &mut Draw) {
     let data = codec.data_shards();
     let block = block_of(codec, draw.shards(data, size));
@@ -114,8 +106,7 @@ fn assert_round_trip(codec: &ReedSolomon, size: usize, lost: &[usize], draw: &mu
     assert!(rebuilt == without(&block, &lost_parity), "{}", context());
 }
 
-/// A codec gives back what a block lost, for any shape, shard size and loss pattern. One codec serves
-/// all sizes of a shape, so a small call follows larger ones.
+/// One codec serves all lengths of a shape, so that short calls get the scratch memory of long ones.
 #[test]
 fn random_shapes_round_trip() {
     let mut draw = Draw::new(1);
@@ -134,9 +125,7 @@ fn random_shapes_round_trip() {
     }
 }
 
-/// The shapes at the edges of the transforms: one shard on a side, more parity than data, counts on
-/// both sides of a power of two, and the largest shapes of GF(2^8). Each loses as many shards as it has
-/// parity shards.
+/// Shapes where the size of a transform changes, and the widest ones of GF(2^8). Each loses as much as it can.
 #[test]
 fn edge_shapes_survive_as_many_losses_as_parity_shards() {
     let mut draw = Draw::new(5);
@@ -162,8 +151,7 @@ fn edge_shapes_survive_as_many_losses_as_parity_shards() {
     }
 }
 
-/// Shapes that only GF(2^16) holds come back after as many losses as parity shards, over shard sizes from
-/// one unit to more than one chunk.
+/// Shapes that only GF(2^16) can code, with lengths up to more than one chunk.
 #[test]
 fn wide_shapes_round_trip() {
     let mut draw = Draw::new(6);
@@ -181,8 +169,7 @@ fn wide_shapes_round_trip() {
     }
 }
 
-/// A shard of several chunks codes to the same bytes as its parts, because a unit depends only on the
-/// same unit of the other shards.
+/// Each unit is coded on its own, so cutting a shard into parts must not change its bytes.
 #[test]
 fn long_shards_code_like_their_parts() {
     let mut draw = Draw::new(7);
@@ -197,7 +184,6 @@ fn long_shards_code_like_their_parts() {
     }
 }
 
-/// One codec serves several threads at the same time.
 #[test]
 fn threads_share_a_codec() {
     for kind in KINDS {
@@ -217,8 +203,8 @@ fn threads_share_a_codec() {
     }
 }
 
-/// A locator depends on the lost parity shards too, even where the call rebuilds only data shards. A
-/// codec that keeps its locators must therefore answer like one that keeps none.
+/// A locator depends on lost parity shards too, also when the call rebuilds only data. A cache that forgot them would
+/// give wrong bytes.
 #[test]
 fn the_cache_tells_loss_patterns_apart() {
     let mut draw = Draw::new(12);
@@ -237,7 +223,7 @@ fn the_cache_tells_loss_patterns_apart() {
                 .copied()
                 .filter(|&i| data_only && i >= 8)
                 .collect();
-            // The second rebuild of a pattern reads the cache.
+            // The second rebuild of a loss reads the cache.
             for codec in [&cached, &cached, &plain] {
                 let rebuilt = restore(codec, &block, lost, data_only).unwrap();
                 assert!(rebuilt == without(&block, &kept), "lost {lost:?}");
@@ -246,7 +232,7 @@ fn the_cache_tells_loss_patterns_apart() {
     }
 }
 
-/// The key of the cache holds 256 shards, so a wider shape keeps no locators.
+/// The key of the cache has room for 256 shards, so a wider shape has no cache.
 #[test]
 fn a_shape_past_256_shards_keeps_no_locators() {
     let locators = |data| {
@@ -258,7 +244,7 @@ fn a_shape_past_256_shards_keeps_no_locators() {
     assert!(locators(201).is_none());
 }
 
-/// A count that overflows is an error, not a panic.
+/// A sum that does not fit is an error and no panic.
 #[test]
 fn oversized_shapes_are_refused() {
     let options = Options::new();
@@ -270,8 +256,7 @@ fn oversized_shapes_are_refused() {
     }
 }
 
-/// A chunk is a whole count of units, and the buffers of a pass stay within the working set wherever
-/// the smallest chunk allows it.
+/// A chunk is a multiple of a unit, and the buffers stay within the limit until the chunk has its least length.
 #[test]
 fn a_chunk_is_a_whole_count_of_units() {
     let codec = Leopard::<u16>::new(1, 1, &Options::new()).unwrap();
@@ -284,8 +269,8 @@ fn a_chunk_is_a_whole_count_of_units() {
     }
 }
 
-/// The locator over the positions of a rebuild names the same factors as the transforms over the whole
-/// field, which define it. The exponents 0 and the order name one factor.
+/// Compares a locator with the transforms over the whole field, which define it. The exponents 0 and the order name the
+/// same factor.
 fn assert_locator_matches_the_whole_field<E: Element>(size: usize) {
     let mut draw = Draw::new(11);
     let lost: Vec<bool> = (0..size).map(|_| draw.below(3) == 0).collect();
@@ -308,7 +293,7 @@ fn the_locator_matches_the_whole_field() {
     }
 }
 
-/// The record kinds of `leopard_api.bin` that a codec of this crate answers.
+/// The kinds of records that concern this crate.
 const KIND_ENCODE: u8 = 2;
 const KIND_RECONSTRUCT: u8 = 3;
 const KIND_WORK: u8 = 4;
@@ -316,9 +301,8 @@ const KIND_MULTIPLY: u8 = 5;
 const KIND_SLICE: u8 = 6;
 const KIND_SLICE8: u8 = 7;
 
-/// The block cases of `leopard_api.bin`: the index in its table, the two shard counts, the shard size
-/// and the codec. The other cases of the table belong to the matrix codec, or hold a shard size that a
-/// Leopard codec never sees.
+/// The cases of the record that concern a Leopard codec: the index, the two counts, the length of a shard and the
+/// codec.
 const BLOCK_CASES: [(usize, usize, usize, usize, CodecKind); 5] = [
     (4, 12, 4, 4096, CodecKind::Leopard16),
     (6, 300, 28, 4096, CodecKind::Leopard16),
@@ -327,8 +311,8 @@ const BLOCK_CASES: [(usize, usize, usize, usize, CodecKind); 5] = [
     (10, 60, 20, 4096, CodecKind::Leopard),
 ];
 
-/// The allocator cases that hand out usable memory: the index in the table, the codec, and whether the
-/// case is a rebuild. All of them code a 12x4 block with shards of 4096 bytes.
+/// The cases with an allocator that works: the index, the codec, and whether the call is a rebuild. All use 12x4 shards
+/// of 4096 bytes.
 const WORK_CASES: [(usize, CodecKind, bool); 4] = [
     (0, CodecKind::Leopard16, false),
     (1, CodecKind::Leopard16, true),
@@ -336,7 +320,7 @@ const WORK_CASES: [(usize, CodecKind, bool); 4] = [
     (7, CodecKind::Leopard, true),
 ];
 
-/// One field of a record of `leopard_api.bin`.
+/// A field of a record.
 enum Answer<'a> {
     Number(u64),
     Bytes(Expected<'a>),
@@ -358,7 +342,7 @@ impl Answer<'_> {
     }
 }
 
-/// Fills `bytes` the way the writer of `leopard_api.bin` does: one draw per byte.
+/// Fills `bytes` as the Go test does, with one byte per random number.
 fn api_fill(seed: u64, bytes: &mut [u8]) {
     let mut rand = Rand { state: seed };
     for byte in bytes {
@@ -366,7 +350,7 @@ fn api_fill(seed: u64, bytes: &mut [u8]) {
     }
 }
 
-/// The bytes that every shard of a block case holds after its call.
+/// The shards of a case after its call.
 fn api_block(codec: &ReedSolomon, size: usize, is_rebuild: bool) -> Vec<Vec<u8>> {
     let (data, parity) = (codec.data_shards(), codec.parity_shards());
     let mut shards = vec![vec![0; size]; data];
@@ -377,15 +361,14 @@ fn api_block(codec: &ReedSolomon, size: usize, is_rebuild: bool) -> Vec<Vec<u8>>
     if !is_rebuild {
         return block_of(codec, shards);
     }
-    // The writer rebuilds a block whose parity shards were never coded, so they hold zeros. It drops one
-    // data shard and two parity shards.
+    // The Go test rebuilds a block whose parity it never computed, so those shards are zeros.
     shards.resize(data + parity, vec![0; size]);
     let lost = [1, data, data + parity - 1];
     let rebuilt = restore(codec, &shards, &lost, false).unwrap();
     rebuilt.into_iter().map(Option::unwrap).collect()
 }
 
-/// Replays the records of `leopard_api.bin` that reach a Leopard codec or its multiplies.
+/// Compares the crate with the parts of `leopard_api.bin` that concern a Leopard codec or GF(2^16).
 #[test]
 fn api_records_match() {
     let Some(file) = records::read("leopard_api.bin") else {
@@ -425,7 +408,7 @@ fn api_records_match() {
                 };
                 let codec = codec(kind_of_codec, data, parity);
                 let block = api_block(&codec, size, is_rebuild);
-                // The fields of a shard follow the two errors, their messages and the shard count.
+                // In front of the shards are two errors, each a number and a text, and the count of shards.
                 assert_eq!((number(0), number(2), number(4)), (0, 0, block.len()));
                 for (shard, answer) in block.iter().zip(answers[5..].as_chunks::<2>().0) {
                     let [length, bytes] = answer;
@@ -443,7 +426,7 @@ fn api_records_match() {
                 api_fill((scalar * 131 + size) as u64 | 1, &mut input);
                 let mut output = vec![0; size];
                 api_fill(size as u64 * 17 + 13, &mut output);
-                // The Go call answers a scalar of 0 before it looks at the length.
+                // The Go call returns for a scalar of 0 before it checks the length.
                 if scalar != 0 {
                     gf65536::multiply_slice_add(scalar as u16, &input, &mut output);
                 }

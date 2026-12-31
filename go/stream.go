@@ -6,80 +6,65 @@ import (
 	"sync"
 )
 
-// StreamEncoder is the encoder of one shape that reads its shards from [io.Reader] values and writes
-// its shards to [io.Writer] values. A caller uses a StreamEncoder when the shards of a block do not fit
-// in memory at once, or already live behind a reader or a writer. The in-memory [Encoder] of the same shape
-// is the faster of the two wherever the shards fit in memory. [NewStream] builds a StreamEncoder, and
-// [NewStreamC] builds one that hands the shards of a round to a goroutine each.
+// StreamEncoder codes a block whose shards come from readers and go to writers, for example files or connections. Only
+// a part of every shard is in memory at a time; see [WithStreamBlockSize]. [NewStream] builds it. An [Encoder] is
+// faster for a block that fits in memory.
 //
-// The bytes of a block go through in rounds of [WithStreamBlockSize] bytes per shard, and a method keeps a buffer
-// of that size per shard while it runs. A shard list is the data shards of the block followed by its parity
-// shards, and every reader hands over as many bytes as the first one.
+// A list holds one reader or writer per data shard and then one per parity shard. All readers must hold the same count
+// of bytes.
 //
-// These errors have one meaning in every call:
+// These errors mean the same in every method:
 //
-//   - [ErrTooFewShards]: a list does not hold the readers or the writers of the shape, or fewer readers hold a
-//     byte than a rebuild needs.
-//   - [ErrShardNoData]: no reader holds a byte.
-//   - [ErrShardSize]: the readers of a round did not hand over the same count of bytes.
-//   - [StreamReadError] and [StreamWriteError]: the reader or the writer of the shard they name failed.
+//   - [ErrTooFewShards]: a list has the wrong length, or too few readers have data for a rebuild.
+//   - [ErrShardNoData]: no reader has data.
+//   - [ErrShardSize]: one reader ends before another.
+//   - [StreamReadError] and [StreamWriteError]: a reader or a writer failed. The error names its place in the list.
 type StreamEncoder interface {
-	// Encode fills the parity of the block that the readers of data hold into the writers of parity. The parity
-	// shards are as long as the data shards.
+	// Encode reads the data shards and writes the parity shards.
 	Encode(data []io.Reader, parity []io.Writer) error
 
-	// Verify reports whether the parity shards that the readers of shards hold are the parity bytes of
-	// the data shards of the block.
+	// Verify reads all shards and reports whether the parity matches the data.
 	Verify(shards []io.Reader) (ok bool, err error)
 
-	// Reconstruct rebuilds the shards of a block that the readers of valid do not hold, and writes
-	// what it rebuilt to the writers of fill. A shard is missing where its reader is nil and its
-	// writer is not, and one list index cannot be read and filled at once, which
-	// [ErrReconstructMismatch] reports. A caller that leaves every parity writer nil asks for the data
-	// of the block only. What a reconstruction wrote is not checked; Verify does that. [errSingular] says that
-	// the shards that were read do not determine the block.
+	// Reconstruct reads the shards that are left and writes the missing ones. A missing shard has nil in valid and a
+	// writer in fill. A shard with nil in both stays missing, and one with a reader and a writer is an
+	// [ErrReconstructMismatch].
+	//
+	// An error can come after a part of the output is written. Reconstruct does not check the shards that it reads.
+	// Verify does that.
 	Reconstruct(valid []io.Reader, fill []io.Writer) error
 
-	// Split writes the data shards of the object that data holds to the writers of dst, size bytes in
-	// all. The last shard is padded to the length of the shards before it, with the bytes that data holds behind
-	// size and then with zeros. Zeros also take the place of bytes that data lacks, as long as the parity shards
-	// of the shape could hold those bytes. Where more are missing, Split reports [ErrShortData] behind the shards
-	// it could fill.
+	// Split cuts the first size bytes of data into data shards and writes them. All shards get the same length. Behind
+	// the last of the size bytes, the shard is filled with what data still holds, and then with zeros.
 	//
-	// Split reports [ErrInvalidInput] for a negative size, [ErrShortData] for a size of zero, and
-	// [ErrInvShardNum] when dst does not hold one writer per data shard. The error of data or of a writer comes
-	// back as that error itself.
+	// When data ends early, zeros also replace the missing bytes, up to the count of bytes that the parity shards could
+	// hold. If more are missing, Split returns [ErrShortData] after it wrote the shards that it could fill.
+	//
+	// Split returns [ErrShortData] for a size of 0, [ErrInvalidInput] for a negative size, and [ErrInvShardNum] when
+	// dst does not hold one writer per data shard. An error of data or of a writer comes back as it is.
 	Split(data io.Reader, dst []io.Writer, size int64) error
 
-	// Join writes outSize bytes of the object that the readers of shards hold to dst, which is the
-	// inverse of Split and reads the data shards only. Where the shards together hold fewer bytes than
-	// outSize, the call reports [ErrShortData]. A negative outSize is an [ErrInvalidInput], and a data shard without
-	// a reader is a [StreamReadError]. The error of a reader or of dst comes back as that error itself.
+	// Join writes the first outSize bytes of the block to dst. It is the inverse of Split and reads only the data
+	// shards.
+	//
+	// Join returns [ErrShortData] when the shards hold fewer bytes, [ErrInvalidInput] for a negative outSize, and a
+	// [StreamReadError] for a data shard without a reader. An error of a reader or of dst comes back as it is.
 	Join(dst io.Writer, shards []io.Reader, outSize int64) (err error)
 }
 
 var _ StreamEncoder = &streamEncoder{}
 
-// streamEncoder is the streaming encoder of one shape. One value serves any number of goroutines.
 type streamEncoder struct {
-	// r is the matrix codec that codes every block.
 	r *reedSolomon
-	// streamSettings holds the bytes of a round and how a round reads and writes its shards.
 	streamSettings
-	// rounds holds the shard buffers of a round, every value one list per shard of the shape.
+	// rounds holds lists of buffers, one buffer per shard.
 	rounds sync.Pool
 }
 
-// NewStream builds the streaming encoder of a shape, which codes its blocks through the matrix codec
-// that [New] builds from the same options. The shards of a block are read and written one shard after
-// the other; [NewStreamC] builds an encoder that does a shard each in a goroutine of its own.
+// NewStream builds a [StreamEncoder]. It takes the options of [New], with the same matrix by default, and reads and
+// writes the shards one by one unless [WithConcurrentStreams] is set.
 //
-// A round of a call fills [WithStreamBlockSize] bytes in every shard buffer. Where no block size was
-// asked for, a round fills the shard length [WithAutoGoroutines] expects. Where neither option ran, a
-// round fills [defaultStreamBlockSize] bytes.
-//
-// NewStream reports [ErrMaxShardNum] when dataShards plus parityShards is more than 256, [ErrNotSupported] for a
-// Leopard codec, and the error of [New] for any other shape that cannot be built.
+// It returns the errors of New, [ErrMaxShardNum] for more than 256 shards, and [ErrNotSupported] for a Leopard codec.
 func NewStream(dataShards, parityShards int, opts ...Option) (StreamEncoder, error) {
 	if dataShards+parityShards > maxShards {
 		return nil, ErrMaxShardNum
@@ -95,9 +80,7 @@ func NewStream(dataShards, parityShards int, opts ...Option) (StreamEncoder, err
 	if settings.blockSize <= 0 {
 		settings.blockSize = defaultStreamBlockSize
 	}
-	// A codec that no option sized decides its goroutine count from the length of a round. The
-	// goroutine count of [WithAutoGoroutines] is meant for a shard of that length, and a shard of a
-	// block is as long as the block reaches.
+	// Every call of the codec gets shards of one round, so that length is the best guess for the goroutines.
 	if cfg.shardSize == 0 && cfg.maxGoroutines == 0 {
 		opts = append(slices.Clip(opts), WithAutoGoroutines(settings.blockSize))
 	}
@@ -114,17 +97,13 @@ func NewStream(dataShards, parityShards int, opts ...Option) (StreamEncoder, err
 	return s, nil
 }
 
-// NewStreamC builds the streaming encoder of a shape, which hands every shard of a round its own
-// goroutine for as far as conReads and conWrites ask for it. Everything else, the options included,
-// is as in [NewStream].
+// NewStreamC is [NewStream] with [WithConcurrentStreamReads] and [WithConcurrentStreamWrites].
 func NewStreamC(dataShards, parityShards int, conReads, conWrites bool, opts ...Option) (StreamEncoder, error) {
 	opts = append(slices.Clip(opts), WithConcurrentStreamReads(conReads), WithConcurrentStreamWrites(conWrites))
 	return NewStream(dataShards, parityShards, opts...)
 }
 
-// round takes the shard buffers of one round out of the pool and cuts every one of them to the
-// length of a round. The caller hands the list back with rounds.Put once it stopped writing into it,
-// which no goroutine of the round does before the call that took it returned.
+// round returns a buffer per shard. The caller puts the list back into rounds.
 func (s *streamEncoder) round() [][]byte {
 	all := s.rounds.Get().([][]byte)
 	for i := range all {
@@ -153,9 +132,8 @@ func (s *streamEncoder) Encode(data []io.Reader, parity []io.Writer) error {
 	return err
 }
 
-// eachRound fills the buffers of filled from the readers of in, round after round, and hands the bytes per
-// shard of every round to code. It ends with the readers, with the first error, or with the first round for
-// which code answers false.
+// eachRound fills the buffers from the readers, round by round, and calls code with the bytes per shard. It stops at
+// the end of the readers, at an error, or when code returns false.
 func (s *streamEncoder) eachRound(filled [][]byte, in []io.Reader, code func(size int) (bool, error)) (bool, error) {
 	for coded := false; ; coded = true {
 		err := readShards(filled, in, s.concReads)
@@ -192,9 +170,7 @@ func (s *streamEncoder) Reconstruct(valid []io.Reader, fill []io.Writer) error {
 	all := s.round()
 	defer s.rounds.Put(all)
 
-	// A shard the caller wants written at a parity index asks for the parity of the block too. That
-	// demand is the one difference between a reconstruction of the data of a block and a whole
-	// reconstruction.
+	// Rebuilding the parity costs time, so it happens only when a parity shard has a writer.
 	dataOnly := true
 	for i := range valid {
 		switch {
@@ -234,11 +210,10 @@ func (s *streamEncoder) Split(data io.Reader, dst []io.Writer, size int64) error
 		}
 	}
 
-	// The object is read behind its last byte as far as a whole number of shards of every shard of the
-	// shape reaches. A data shard that the object does not fill then still hands its writer the padding.
+	// The parity shards add no bytes here. Their size only sets how many missing bytes Split accepts.
 	per := (size + int64(s.r.dataShards) - 1) / int64(s.r.dataShards)
 	if per < 1 {
-		// The sum passed the range of an int64. No reader holds that many bytes.
+		// The sum above wrapped around.
 		return ErrShortData
 	}
 	behind := int64(s.r.totalShards)*per - size
@@ -270,7 +245,7 @@ func (s *streamEncoder) Join(dst io.Writer, shards []io.Reader, outSize int64) e
 		}
 	}
 
-	// CopyN ends in io.EOF where the readers hold fewer bytes.
+	// CopyN returns io.EOF when the readers end early.
 	_, err := io.CopyN(dst, io.MultiReader(data...), outSize)
 	if err == io.EOF {
 		return ErrShortData

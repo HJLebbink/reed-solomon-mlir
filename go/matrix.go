@@ -1,20 +1,13 @@
 package reedsolomon
 
-// The coding matrices of the codec and the arithmetic over them.
-//
-// The two matrices here are the ones upstream builds for the same shape, so the two codecs agree on
-// every parity byte. The tests compare them against the vectors upstream wrote.
-
-// matrix is a matrix of field elements, one slice per row.
+// matrix holds elements of GF(2^8), one slice per row.
 type matrix [][]byte
 
-// vandermonde is the matrix whose entry at r and c is r to the power of c. Every square part of it
-// can be inverted, which is the property the coding matrix is built from.
+// vandermonde has r^c at row r and column c. Every square part of it can be inverted.
 func vandermonde(rows, cols int) matrix {
 	m := newMatrix(rows, cols)
 	for r, row := range m {
-		// One table of the field gives the whole row. The entry of column c is the entry of
-		// column c minus one times r. The first entry is r to the power of zero, which is 1.
+		// Each entry of a row is the one before it times r.
 		table := &mulTable[byte(r)]
 		x := byte(1)
 		for c := range row {
@@ -25,15 +18,16 @@ func vandermonde(rows, cols int) matrix {
 	return m
 }
 
-// buildMatrix returns the coding matrix of a shape, the default matrix of upstream: a Vandermonde matrix
-// scaled until its top square is the identity. The data shards therefore pass the encoder unchanged.
+// buildMatrix builds the default matrix: a Vandermonde matrix, multiplied by the inverse of its top square. The top
+// square becomes the identity, so the data shards are stored as they are.
 //
-// A row r of the Vandermonde matrix takes the coefficients of a polynomial to its value at r. The scaled
-// row takes the values at the data shards to the value at r, which is the interpolation of Lagrange. Its
-// entry at c is the product of r^j over every data shard j other than c, divided by the same product at c.
+// It computes the parity rows directly, without the inversion. Row r of a Vandermonde matrix evaluates a polynomial at
+// r. The scaled row therefore evaluates at r the polynomial that takes given values at the data shards. By the formula
+// of Lagrange, its entry at c is the product of r^j over all data shards j other than c, divided by the product of c^j
+// over the same j. Here ^ is the XOR, which is the subtraction of the field.
 func buildMatrix(dataShards, totalShards int) matrix {
-	// logs[x] is the logarithm of the product of x^j over every data shard j other than x. The table holds
-	// 0 for the element 0, which leaves x itself out.
+	// logs[x] is the logarithm of the product of x^j over the data shards j other than x. logTable holds 0 for the
+	// element 0, so j == x adds nothing.
 	var logs [maxShards]int
 	for x := range totalShards {
 		for j := range dataShards {
@@ -43,14 +37,14 @@ func buildMatrix(dataShards, totalShards int) matrix {
 	m := systematic(dataShards, totalShards)
 	for r := dataShards; r < totalShards; r++ {
 		for c := range m[r] {
-			// logs[c] and the logarithm of r^c together stay below 256*255.
+			// The multiple of 255 keeps the sum positive.
 			m[r][c] = expTable[(logs[r]-logs[c]-int(logTable[byte(r^c)])+256*255)%255]
 		}
 	}
 	return m
 }
 
-// newMatrix returns a matrix of zeros, whose rows are cut from one allocation.
+// newMatrix returns zeros, with all rows in one allocation.
 func newMatrix(rows, cols int) matrix {
 	m := make(matrix, rows)
 	flat := make([]byte, rows*cols)
@@ -60,8 +54,7 @@ func newMatrix(rows, cols int) matrix {
 	return m
 }
 
-// systematic returns a coding matrix that has the identity above parity rows of zeros, which the caller
-// fills in. The data shards then pass the encoder unchanged.
+// systematic returns the identity above parity rows of zeros.
 func systematic(dataShards, totalShards int) matrix {
 	m := newMatrix(totalShards, dataShards)
 	for r := range dataShards {
@@ -70,9 +63,8 @@ func systematic(dataShards, totalShards int) matrix {
 	return m
 }
 
-// buildMatrixCauchy returns the coding matrix of the Cauchy variant: the identity on top of a Cauchy
-// matrix. The entry of that matrix at r and c is 1 over the exclusive-or of r and c. Every square part
-// of that matrix can be inverted, so the shape it codes can lose any of its shards.
+// buildMatrixCauchy has 1/(r^c) in the parity rows, where ^ is the XOR. Every square part of that can be inverted, so
+// it repairs any loss of up to parityShards shards.
 func buildMatrixCauchy(dataShards, totalShards int) matrix {
 	m := systematic(dataShards, totalShards)
 	for r := dataShards; r < totalShards; r++ {
@@ -83,7 +75,7 @@ func buildMatrixCauchy(dataShards, totalShards int) matrix {
 	return m
 }
 
-// multiplyRowWithMatrix writes the product of a row with a matrix into dst.
+// multiplyRowWithMatrix writes the product of row and m into dst.
 func multiplyRowWithMatrix(dst, row []byte, m matrix) {
 	clear(dst)
 	for i, coef := range row {
@@ -95,10 +87,8 @@ func multiplyRowWithMatrix(dst, row []byte, m matrix) {
 	}
 }
 
-// invert returns the inverse of a square matrix over the field, by Gauss-Jordan elimination inside one
-// copy of the matrix. invert reports errSingular when the matrix holds no rows, is not square, or is
-// singular. For a coding matrix, a singular matrix means that the shards the matrix was built from do not
-// determine the block.
+// invert returns the inverse of a square matrix, or [errSingular]. Gauss-Jordan elimination runs in one matrix: each
+// step turns the column of its pivot into a column of the inverse.
 func invert(m matrix) (matrix, error) {
 	size := len(m)
 	if size == 0 {
@@ -113,7 +103,6 @@ func invert(m matrix) (matrix, error) {
 	}
 	var pivots [maxShards]int
 	for r := range work {
-		// A zero on the diagonal needs a row from below with a non-zero entry in this column.
 		pivot := r
 		for work[pivot][r] == 0 {
 			if pivot++; pivot == size {
@@ -122,7 +111,7 @@ func invert(m matrix) (matrix, error) {
 		}
 		pivots[r] = pivot
 		work[r], work[pivot] = work[pivot], work[r]
-		// The column of the pivot becomes a column of the inverse, which starts as the unit column.
+		// From here on, column r belongs to the inverse, where it starts as a unit column.
 		row := work[r]
 		if row[r] != 1 {
 			scale := &mulTable[fieldInv(row[r])]
@@ -142,7 +131,7 @@ func invert(m matrix) (matrix, error) {
 			}
 		}
 	}
-	// Two rows of the matrix that traded places are two columns of the inverse that did, last trade first.
+	// Swapped rows of the matrix are swapped columns of its inverse. Undoing them takes the reverse order.
 	for r := size - 1; r >= 0; r-- {
 		if pivot := pivots[r]; pivot != r {
 			for _, row := range work {

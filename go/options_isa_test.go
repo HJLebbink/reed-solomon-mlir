@@ -7,16 +7,12 @@ import (
 	"testing"
 )
 
-// The tests of the instruction set options of options_isa.go.
-
-// isaOptionCase is one instruction set option with the mask it records when it takes that instruction set away.
 type isaOptionCase struct {
 	name string
 	set  func(enabled bool) Option
 	off  isaMask
 }
 
-// isaOptionCases lists the eight instruction set options of the package.
 var isaOptionCases = []isaOptionCase{
 	{name: "WithSSE2", set: WithSSE2, off: isaSSE2},
 	{name: "WithSSSE3", set: WithSSSE3, off: isaSSSE3},
@@ -28,11 +24,9 @@ var isaOptionCases = []isaOptionCase{
 	{name: "WithSVE", set: WithSVE, off: isaSVE},
 }
 
-// isaAllOff is the mask that takes every instruction set an option names away from a codec, which is
-// the state of a codec that codes with the portable kernel alone.
 const isaAllOff = isaSSE2 | isaSSSE3 | isaAVX2 | isaAVX512 | isaGFNI512 | isaGFNI256 | isaNEON | isaSVE
 
-// isaOffOptions hands the options that take the instruction sets of off away, each called with false.
+// isaOffOptions returns an option with false for every instruction set of off.
 func isaOffOptions(off isaMask) []Option {
 	var opts []Option
 	for _, c := range isaOptionCases {
@@ -43,8 +37,8 @@ func isaOffOptions(off isaMask) []Option {
 	return opts
 }
 
-// isaCombos are the combinations that take more than one instruction set away: the steps that each
-// architecture walks down. An architecture ignores the options of the other one, so one list covers both.
+// isaCombos leaves the CPU step by step fewer instruction sets. One list serves both architectures, because each
+// ignores the options of the other.
 var isaCombos = []isaMask{
 	isaGFNI512 | isaGFNI256,
 	isaAVX512 | isaGFNI512 | isaGFNI256,
@@ -53,8 +47,7 @@ var isaCombos = []isaMask{
 	isaSVE | isaNEON,
 }
 
-// TestIsaOptionsRecordTheirMask checks that an option sets the bit of its own instruction set and no other, and that the
-// last option that names one instruction set decides it.
+// TestIsaOptionsRecordTheirMask checks that each option changes only its own bit, and that the last call wins.
 func TestIsaOptionsRecordTheirMask(t *testing.T) {
 	var all isaMask
 	for _, c := range isaOptionCases {
@@ -78,9 +71,8 @@ func TestIsaOptionsRecordTheirMask(t *testing.T) {
 	}
 }
 
-// TestIsaOptionsDecideTheTablesOfACodec checks that the tables of a codec are those of the CPU without the ones built with
-// an instruction set that an option took away, in the same order. The codec and the low level calls run the kernels of the
-// first of them, or the portable kernel.
+// TestIsaOptionsDecideTheTablesOfACodec checks that exactly the tables that need a forbidden instruction set are gone,
+// and that the codec runs the first of the others.
 func TestIsaOptionsDecideTheTablesOfACodec(t *testing.T) {
 	masks := append([]isaMask{0, isaAllOff}, isaCombos...)
 	for _, c := range isaOptionCases {
@@ -119,8 +111,8 @@ func TestIsaOptionsDecideTheTablesOfACodec(t *testing.T) {
 	}
 }
 
-// TestTablesNeedTheSetsOfTheirTarget checks the instruction sets that a table names. A CPU without one of them would fault
-// on the kernels of the table.
+// TestTablesNeedTheSetsOfTheirTarget compares the generated tables with a list written by hand. A missing instruction
+// set would crash an older CPU.
 func TestTablesNeedTheSetsOfTheirTarget(t *testing.T) {
 	want := map[string]isaMask{
 		"gfni512": isaGFNI512 | isaAVX512 | isaAVX2, "gfni256": isaGFNI256 | isaAVX2,

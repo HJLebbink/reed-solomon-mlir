@@ -1,24 +1,14 @@
-//! The search for the XOR network of a shape of the coefficient-bit family.
+//! The search for a smaller XOR network than the one of the greedy builder. docs/nets.md describes it for a reader who
+//! does not know the code.
 //!
-//! The greedy pass of `cbit.rs` builds the XOR sum of every coefficient row on its own and only then
-//! folds the levels of an output together. A gate that two levels would share is built twice. The
-//! search here asks one question instead: what does it cost to write down every Horner value of the
-//! shape at once. The value of output i and level k is the XOR sum of the inputs whose coefficient in
-//! that output holds coordinate bit k. That XOR sum stands beside the multiply by the beta of the value
-//! one level above. Every value is therefore a set of atoms, an atom being an input register or one of
-//! those multiplies. Two values that ask for the same set of atoms share the gates that build them,
-//! whatever level or output they belong to. That is what the search exploits. The search adds one gate
-//! at a time, always the gate that shortens the sums of the values the most. It stops when every value
-//! stands as one atom or one gate.
+//! The greedy builder of `cbit.rs` first builds the sum of each level and then folds the levels. It cannot share a gate
+//! between the two steps. The search builds all Horner values of all outputs as one problem. A value is a set of atoms,
+//! and an atom is an input or the multiply of the value one level above. A gate XORs sets, and the search needs a gate
+//! for every value.
 //!
-//! The multiplies of the Horner rule enter the same set of atoms. The values that a pair of outputs
-//! reaches together are the same value, so the multiply under them is one instruction for both.
-//! [`CbitJob::new`] finds those pairs.
-//!
-//! The greedy is run many times over with the random source of the seed. A run takes the gate of the
-//! tier below the best once in a while, so that the runs differ. The best network of a round is
-//! destroyed and rebuilt a number of times to look for a cheaper one. The seed decides every choice, so
-//! the same seed writes the same network on every machine.
+//! A run adds the gate that shortens the values the most, until every value has a gate. Runs differ because some steps
+//! take a gate that is a little worse. The best network then loses a few gates and gets new ones, many times. The seed
+//! fixes every choice, so a run can be repeated on any machine.
 
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
@@ -30,17 +20,16 @@ use crate::gf::{cbit_coords, gf_encode_matrix};
 use crate::kernels::Shape;
 use crate::netfile::{net_path, net_text, nets_dir, parse_net, read_net};
 
-/// The parts of a target that a gate may read beside the pieces of its cut.
+/// The widest parts of a target that may be operands. More of them would make the search slow.
 const OPERANDS: usize = 10;
 
-/// How often a round takes gates out of its network, and how many at most.
+/// How often a round removes gates and builds them again, and how many at most.
 const RUINS: usize = 24;
 const RUIN_MAX: usize = 4;
 
-/// The seed a run of the search takes when the command line names none.
 const DEFAULT_SEED: u64 = 20261129;
 
-/// The random source of the search, which is splitmix64.
+/// splitmix64.
 struct Random(u64);
 
 impl Random {
@@ -53,14 +42,13 @@ impl Random {
     }
 }
 
-/// The joint XOR problem of one shape. The Horner value of every output and level is a set of atoms, one bit each: the
-/// inputs first, and behind them the multiplies of the Horner values by their betas.
+/// The XOR problem of one shape. An atom is one bit: the inputs first, and then the multiplies.
 struct CbitJob {
     inputs: usize,
     betas: Vec<u8>,
-    /// `values[i][k]` is the set of the value of output i and level k. An empty set is zero and needs no multiply.
+    /// `values[i][k]` is the value of output i and level k. An empty set is zero and needs no multiply.
     values: Vec<[u64; 8]>,
-    /// The output and the level of the value that the atom `inputs + r` multiplies.
+    /// The output and the level of the value that atom `inputs + r` multiplies.
     slots: Vec<(usize, usize)>,
     /// The distinct values that need a gate, the smallest first.
     targets: Vec<u64>,
@@ -80,8 +68,8 @@ impl CbitJob {
             }
         }
         let rows = values.clone();
-        // Two values under one beta that ask for the same atoms share a multiply. The first pass finds the shared ones
-        // from the top level down. The second pass numbers the atoms by the order of the slots.
+        // Two equal values with the same beta share a multiply. The first pass finds them, from the top level down. The
+        // second pass numbers the atoms.
         let mut seen: Vec<(u64, u8)> = Vec::new();
         for (value, beta) in values.iter_mut().zip(&s.betas) {
             for k in (0..7).rev() {
@@ -116,7 +104,7 @@ impl CbitJob {
         }
     }
 
-    /// The network of the shape with the gates of a run, in the form that the generator of a kernel reads.
+    /// The network of a run in the form that the generator reads.
     fn net(&self, s: &CbitShape, gates: &[Gate]) -> Result<CbitNet, String> {
         let mut n = CbitNet::new(s);
         n.fold(|n, i, k| {
@@ -131,8 +119,7 @@ impl CbitJob {
         Ok(n)
     }
 
-    /// The signal of a set of atoms. The network holds no operation twice, so a set that is asked for again adds
-    /// nothing to it.
+    /// The signal of a set. Asking for the same set twice adds no operation, because the network holds each one once.
     fn signal(&self, n: &mut CbitNet, gates: &[Gate], set: u64) -> i32 {
         let atom = set.trailing_zeros() as usize;
         match set.count_ones() {
@@ -157,7 +144,7 @@ impl CbitJob {
     }
 }
 
-/// The place of an item in a list, which gains the item when it lacks it.
+/// The index of `item`, which joins the list when it is new.
 fn place<T: PartialEq>(list: &mut Vec<T>, item: T) -> usize {
     list.iter()
         .position(|held| *held == item)
@@ -178,20 +165,21 @@ struct Gate {
 struct CbitGreedy<'a> {
     j: &'a CbitJob,
     kind: XorKind,
-    /// The gates so far, each behind those whose results it reads.
+    /// The gates, each behind those that it reads.
     gates: Vec<Gate>,
-    /// The sets that are built: the atoms and the results of the gates.
+    /// The sets that exist so far: the atoms and the results of the gates.
     pool: HashSet<u64>,
-    /// `subs[t]` holds the sets of the pool that are a part of target t, in the order in which they joined the pool.
+    /// `subs[t]` holds the sets of the pool that are part of target t, the oldest first.
     subs: Vec<Vec<u64>>,
-    /// `pieces[t]` is the shortest cut of target t into sets of the pool. One piece is the target itself.
+    /// `pieces[t]` holds the sets of the pool that make up target t, as few as the run knows. One piece means that the
+    /// target is built.
     pieces: Vec<Vec<u64>>,
-    /// The answers of `widest`, which hold until `subs[t]` changes.
+    /// The answers of `widest`. They become invalid when `subs[t]` changes.
     widest: Vec<HashMap<u64, u64>>,
 }
 
 impl<'a> CbitGreedy<'a> {
-    /// A run that starts with those of the gates whose operands it can build.
+    /// A run that starts with those gates whose operands exist.
     fn new(j: &'a CbitJob, kind: XorKind, gates: &[Gate]) -> Self {
         let atoms: Vec<u64> = (0..j.inputs + j.slots.len()).map(|b| 1 << b).collect();
         let subs = |t: &u64| atoms.iter().copied().filter(|a| t & a != 0).collect();
@@ -213,7 +201,7 @@ impl<'a> CbitGreedy<'a> {
         g
     }
 
-    /// The targets that are no value of the pool yet.
+    /// The targets that are not built yet.
     fn open(&self) -> impl Iterator<Item = usize> + use<> {
         let open: Vec<usize> = (0..self.pieces.len())
             .filter(|t| self.pieces[*t].len() > 1)
@@ -221,8 +209,8 @@ impl<'a> CbitGreedy<'a> {
         open.into_iter()
     }
 
-    /// Cuts target `t` into few sets of the pool and of `extra`, always taking the widest one that fits in what is
-    /// left. Of two sets as wide as each other it takes the one that joined the pool first.
+    /// Covers target `t` with few sets of the pool and `extra`. It takes the widest set that fits, and of two equally
+    /// wide ones the older.
     fn cover(&mut self, t: usize, extra: u64) -> Vec<u64> {
         let (mut rest, mut pieces) = (self.j.targets[t], Vec::new());
         while rest != 0 {
@@ -240,7 +228,7 @@ impl<'a> CbitGreedy<'a> {
         pieces
     }
 
-    /// Adds a gate to the pool and shortens the cuts of the targets that its result is a part of.
+    /// Adds a gate, and uses its result where that shortens a target.
     fn add(&mut self, gate: &Gate) {
         if !self.pool.insert(gate.out) {
             return;
@@ -259,7 +247,7 @@ impl<'a> CbitGreedy<'a> {
         }
     }
 
-    /// The count of pieces that a set takes off the cuts of the targets.
+    /// How many pieces the targets lose with a new set.
     fn gain(&mut self, set: u64) -> usize {
         let mut gain = 0;
         for t in self.open() {
@@ -272,8 +260,8 @@ impl<'a> CbitGreedy<'a> {
         gain
     }
 
-    /// The gates that build a part of an open target. Only the pieces of a target and its widest parts are operands,
-    /// which keeps the count of gates low.
+    /// The gates worth trying. Their operands are pieces of an open target or its widest parts. All pairs would be too
+    /// many.
     fn candidates(&self) -> Vec<Gate> {
         let (mut seen, mut all) = (HashSet::new(), Vec::new());
         let mut push = |ops: &[u64]| {
@@ -308,11 +296,10 @@ impl<'a> CbitGreedy<'a> {
         all
     }
 
-    /// Adds gates until every target is a value of the pool, and returns the gates that the targets need.
+    /// Adds gates until all targets are built, and returns those that the targets need.
     ///
-    /// A step adds a gate that takes the most pieces off the cuts. With `mix`, one step in four takes a gate that is
-    /// one piece worse, so that the runs differ. Where no gate takes a piece off, the step joins the two widest pieces
-    /// of the longest cut.
+    /// Each step takes the gate with the most gain. With `mix`, one step in four takes a gate that gains one piece
+    /// less. When no gate gains anything, the step joins the two widest pieces of the longest target.
     fn run(mut self, mix: bool, rnd: &mut Random) -> Vec<Gate> {
         while self.open().next().is_some() {
             let gates = self.candidates();
@@ -358,8 +345,7 @@ impl<'a> CbitGreedy<'a> {
     }
 }
 
-/// Looks for the network of a shape. Every round starts a run from nothing, and then takes a few gates out of its
-/// result and builds them again, many times. The seed decides every choice.
+/// Runs the search `rounds` times. After each run, it removes a few gates and builds them again, many times.
 fn search_net(s: &CbitShape, kind: XorKind, rounds: u32, seed: u64) -> Result<CbitNet, String> {
     let j = CbitJob::new(s);
     let mut rnd = Random(seed);
@@ -384,8 +370,8 @@ fn search_net(s: &CbitShape, kind: XorKind, rounds: u32, seed: u64) -> Result<Cb
     j.net(s, &best.ok_or("a search takes a round")?)
 }
 
-/// The shapes that the names ask for, and all of them without a name. A name such as `14x2/2` holds the counts and,
-/// behind the slash, the beta that tells two shapes of the same counts apart.
+/// The shapes with these names, or all without a name. In `14x2/2`, the 2 is the beta, because two networks can have
+/// the same counts.
 fn shapes_named(names: &[String]) -> Result<Vec<(CbitShape, XorKind)>, String> {
     let all = cbit_shapes();
     if names.is_empty() {
@@ -451,9 +437,9 @@ impl SearchNetCmd {
             .try_for_each(|(s, kind)| self.search_one(x, s, *kind))
     }
 
-    /// Searches one shape and writes its file when the network costs fewer instructions than the one it replaces.
-    /// That is the network of the file, or the greedy network where the shape has no file. A run with fewer rounds
-    /// or another seed therefore never loses a committed network.
+    /// Searches one shape. It writes the file only when the new network costs less than the old one, which is that of
+    /// the file or else that of the greedy builder. A shorter search or another seed therefore never makes a file
+    /// worse.
     fn search_one(&self, x: &Out, s: &CbitShape, kind: XorKind) -> Result<(), String> {
         let path = net_path(&self.nets, s, kind);
         let net = search_net(s, kind, self.rounds, self.seed)?;
@@ -478,7 +464,7 @@ impl SearchNetCmd {
             x.plain(&format!("kept   {counts}"));
             return Ok(());
         }
-        // The lowering reads the text back, so the run reads it back before it writes the file.
+        // Reading the text back runs every check of the lowering before the file is written.
         let text = net_text(s, kind, &net);
         parse_net(&text, s, kind)?;
         std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;

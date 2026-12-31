@@ -1,49 +1,43 @@
-//! The errors of the codec.
-
-/// What went wrong in a call.
+/// Why a call failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Error {
-    /// The caller asked for a codec with no data shard, or named a data shard that the shape lacks.
+    /// A codec needs a data shard, or a call named a data shard that the shape does not have.
     InvalidShardCount,
-    /// Data and parity shards together are more than the field of the codec holds: [`MAX_SHARDS`] for
-    /// the matrix codec, and 65536 for the Leopard codec of GF(2^16).
+    /// The shape has too many shards. The limit is [`MAX_SHARDS`] for a matrix codec and 65536 for a Leopard codec.
     ///
     /// [`MAX_SHARDS`]: crate::MAX_SHARDS
     TooManyShards,
-    /// The call got a different number of shards than the codec was built for, or too few shards
-    /// are present to rebuild the ones that are missing.
+    /// A list has the wrong length, or too few shards are present for a rebuild.
     TooFewShards,
-    /// Every shard of the call is empty, so there is no block to work on.
+    /// Every shard is empty.
     NoShardData,
-    /// The shards of the call are not all the same size.
+    /// Two shards differ in length.
     ShardSizeMismatch,
-    /// The shard size is not a multiple of [`ReedSolomon::shard_size_multiple`].
+    /// The length of a shard is not a multiple of [`ReedSolomon::shard_size_multiple`].
     ///
     /// [`ReedSolomon::shard_size_multiple`]: crate::ReedSolomon::shard_size_multiple
     InvalidShardSize,
-    /// The shards that are present do not determine the missing ones, because their part of the coding
-    /// matrix cannot be inverted.
+    /// The shards that are left do not determine the missing ones.
     SingularMatrix,
-    /// A buffer is too short for what the call needs from it. See [`ReedSolomon::split_buffer_len`]
-    /// for the length `split` needs, and [`Error::ShortData`] for a block that is short.
+    /// A buffer is too short for the output. [`ReedSolomon::split_buffer_len`] returns the length for a split.
     ///
     /// [`ReedSolomon::split_buffer_len`]: crate::ReedSolomon::split_buffer_len
     BufferTooSmall,
-    /// The block is empty, or the shards hold fewer bytes than the caller asked for.
+    /// The block is empty, or the shards hold fewer bytes than the caller wants.
     ShortData,
-    /// A Leopard codec cannot code this combination of data and parity shards.
+    /// A Leopard codec cannot code this pair of counts. The count of parity shards, rounded up to a power of two, and
+    /// the count of data shards must fit its field together: 256 or 65536.
     UnsupportedShape,
-    /// The codec cannot do what the caller asked for.
+    /// This codec does not have the method.
     NotSupported,
-    /// An argument does not fit the call, such as a shard the shape has no place for.
+    /// An argument does not fit the call. The method describes when.
     InvalidInput,
-    /// A data shard that a join needs is empty, so a rebuild has to fill it first.
+    /// A join needs a data shard that is missing. Rebuild it first.
     ReconstructRequired,
-    /// A caller named one shard both as one to read and as one to fill.
+    /// A call got a reader and a writer for the same shard.
     ReconstructMismatch,
-    /// The rows of [`Options::custom_matrix`] are fewer than the parity shards or shorter than the data
-    /// shards.
+    /// A row or a coefficient is missing in [`Options::custom_matrix`].
     ///
     /// [`Options::custom_matrix`]: crate::Options::custom_matrix
     CustomMatrixTooSmall,

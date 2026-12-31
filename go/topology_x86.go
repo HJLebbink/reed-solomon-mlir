@@ -2,8 +2,7 @@
 
 package reedsolomon
 
-// probeTopology reads the numbers of this machine from CPUID, on every system that runs x86 code. A container that hides
-// the files of sysfs therefore does not hide them.
+// probeTopology asks the CPU and not the files of the system, because a container can hide those.
 func probeTopology() cpuTopology {
 	return topologyFromCPUID(cpuID)
 }

@@ -1,6 +1,5 @@
-//! The calls that code a part of a block, and the sharing of a call over threads. Each of them has to give
-//! the bytes that one call over the whole block gives, which `options.rs` and `vectors.rs` pin to the Go
-//! package.
+//! The calls that code a part of a block, and calls on several threads. Each must give the bytes of one call for the
+//! whole block. `options.rs` and `vectors.rs` compare that call with the Go package.
 
 mod common;
 
@@ -9,10 +8,9 @@ use reedsolomon::{CodecKind, Error, Options, ReedSolomon, Shard, gf256};
 
 const SHAPES: [(usize, usize); 6] = [(1, 1), (4, 2), (2, 7), (8, 4), (12, 11), (17, 3)];
 
-/// Sizes around the passes of the kernels, and one that several threads share.
+/// Around the passes of the kernels, and one length that several threads share.
 const SIZES: [usize; 5] = [1, 63, 64, 1000, 70_001];
 
-/// An encoded block of the shape.
 fn encoded(rs: &ReedSolomon, size: usize) -> Vec<Vec<u8>> {
     let mut rand = Rand {
         state: (rs.data_shards() * 1000 + rs.parity_shards() * 7 + size) as u64,
@@ -22,7 +20,6 @@ fn encoded(rs: &ReedSolomon, size: usize) -> Vec<Vec<u8>> {
     shards
 }
 
-/// Codes every shape at every size.
 fn each_block(mut check: impl FnMut(&ReedSolomon, usize, &[Vec<u8>])) {
     for (data, parity) in SHAPES {
         let rs = ReedSolomon::new(data, parity).unwrap();
@@ -32,7 +29,7 @@ fn each_block(mut check: impl FnMut(&ReedSolomon, usize, &[Vec<u8>])) {
     }
 }
 
-/// Adding the data shards one by one, in any order, gives the parity of the block.
+/// The data shards can come in any order.
 #[test]
 fn encode_idx_adds_up_to_an_encode() {
     each_block(|rs, size, block| {
@@ -46,7 +43,7 @@ fn encode_idx_adds_up_to_an_encode() {
     });
 }
 
-/// An update gives the parity of the changed block and leaves both versions of the data alone.
+/// An update must not change either version of the data.
 #[test]
 fn update_gives_the_parity_of_the_changed_block() {
     each_block(|rs, size, block| {
@@ -67,7 +64,7 @@ fn update_gives_the_parity_of_the_changed_block() {
     });
 }
 
-/// `reconstruct_some` rebuilds the shards that the list names and leaves the others missing.
+/// `reconstruct_some` rebuilds only what the list marks.
 #[test]
 fn reconstruct_some_fills_only_what_is_required() {
     each_block(|rs, size, block| {
@@ -88,7 +85,7 @@ fn reconstruct_some_fills_only_what_is_required() {
     });
 }
 
-/// A block decodes from its shards one at a time, and from two halves that merge.
+/// A block comes back from its shards one by one, and from two halves that are merged.
 #[test]
 fn decode_idx_adds_up_to_a_rebuild() {
     each_block(|rs, size, block| {
@@ -123,7 +120,7 @@ fn decode_idx_adds_up_to_a_rebuild() {
     });
 }
 
-/// The partial calls refuse arguments that do not fit the shape.
+/// Arguments that do not fit are errors.
 #[test]
 fn partial_calls_report_what_does_not_fit() {
     let rs = ReedSolomon::new(4, 2).unwrap();
@@ -165,8 +162,7 @@ fn partial_calls_report_what_does_not_fit() {
     assert_eq!(decode(three, 1, 0), Err(Error::TooFewShards));
 }
 
-/// A call that shares its bytes out over threads writes the bytes of a call on one thread, whatever the
-/// thread count and the smallest share are.
+/// The count of threads and the least share of a thread must not change the bytes.
 #[test]
 fn threads_do_not_change_a_byte() {
     for (data, parity) in SHAPES {
@@ -188,7 +184,6 @@ fn threads_do_not_change_a_byte() {
     }
 }
 
-/// The parity that `rs` computes for the data shards of `block`.
 fn encoded_from(rs: &ReedSolomon, block: &[Vec<u8>]) -> Vec<Vec<u8>> {
     let mut shards = block.to_vec();
     for shard in &mut shards[rs.data_shards()..] {
@@ -198,7 +193,7 @@ fn encoded_from(rs: &ReedSolomon, block: &[Vec<u8>]) -> Vec<Vec<u8>> {
     shards
 }
 
-/// The kernel of the options multiplies one buffer by one coefficient, with and without adding.
+/// The kernel of the options also multiplies single buffers.
 #[test]
 fn the_kernel_multiplies_buffers_of_the_caller() {
     let kernels = [Options::new(), Options::new().avx2(false).neon(false)];
@@ -220,7 +215,7 @@ fn the_kernel_multiplies_buffers_of_the_caller() {
     );
 }
 
-/// `rebuild` fills the wanted shards in buffers of the caller, on every codec, and touches no other one.
+/// `rebuild` writes only to the wanted buffers, on every codec.
 #[test]
 fn rebuild_fills_the_buffers_of_the_caller() {
     for (data, parity, kind) in [
@@ -232,7 +227,7 @@ fn rebuild_fills_the_buffers_of_the_caller() {
         let rs = ReedSolomon::with_options(data, parity, &options).unwrap();
         let block = encoded(&rs, 1024);
         let mut buffers = rs.alloc_aligned(1024);
-        // Shard 1 and the last one are wanted, and shard 3 is lost without a buffer.
+        // Shard 3 is lost, but nobody wants it.
         let total = rs.total_shards();
         let mut list: Vec<Shard> = buffers
             .shards_mut()
@@ -270,8 +265,7 @@ fn rebuild_fills_the_buffers_of_the_caller() {
     }
 }
 
-/// A kernel codes the bytes that all buffers of a call share, and refuses too few coefficients, for every
-/// shape. A caller of [`Options::kernel`] can hand it any buffers.
+/// A caller can hand a kernel any buffers. It stops at the shortest one, and refuses too few coefficients.
 #[test]
 fn a_kernel_stays_inside_the_buffers_of_the_caller() {
     let kernel = Options::new().kernel();

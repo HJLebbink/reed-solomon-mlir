@@ -9,15 +9,13 @@ use super::kernel::constants;
 use crate::constant::Form;
 use std::sync::OnceLock;
 
-/// The bytes of one half of a unit.
 const HALF: usize = UNIT / 2;
 
-/// The products of one constant with every element, split over the two bytes of an element.
+/// The products of one constant. The product of an element is the XOR of the entry for its low byte and the entry for
+/// its high byte.
 #[derive(Debug)]
 pub(super) struct Row {
-    /// The products of the elements that hold only a low byte.
     pub(super) low: [u16; 256],
-    /// The products of the elements that hold only a high byte.
     pub(super) high: [u16; 256],
 }
 
@@ -70,8 +68,7 @@ impl Element for u16 {
 }
 
 impl Row {
-    /// The products of the element of `exponent`. A row for every constant of the field would take 64 MiB,
-    /// so each call builds the one it needs.
+    /// All rows would take 64 MiB, so a call builds the one it needs.
     pub(super) fn of(exponent: u16) -> Self {
         let [q0, q1, q2, q3] = nibble_products(exponent);
         Self {
@@ -80,7 +77,7 @@ impl Row {
         }
     }
 
-    /// The product of the element with these two bytes, low byte first.
+    /// The product of the element with these two bytes.
     #[inline(always)]
     fn product(&self, low: u8, high: u8) -> [u8; 2] {
         (self.low[usize::from(low)] ^ self.high[usize::from(high)]).to_le_bytes()

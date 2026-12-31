@@ -26,7 +26,7 @@ use crate::rows::{Setting, rows_of};
 /// The signal of the constant zero. Signal j is input j, and the operations follow the inputs.
 pub(crate) const ZERO: i32 = -1;
 
-/// The widest XOR that a network may hold.
+/// The widest XOR of a network.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, ValueEnum)]
 pub(crate) enum XorKind {
     /// XORs of two values.
@@ -102,7 +102,7 @@ impl CbitShape {
         }
     }
 
-    /// The betas as text: one number where the outputs share it.
+    /// The betas as one number when all outputs share it.
     pub(crate) fn beta_text(&self, separator: &str) -> String {
         let shared = self.betas.iter().all(|b| *b == self.betas[0]);
         let betas = if shared {
@@ -115,7 +115,7 @@ impl CbitShape {
     }
 }
 
-/// Reports whether every output folds with 2, the only beta of a target without GFNI.
+/// A target without GFNI can only multiply by 2.
 fn all_two(betas: &[u8]) -> bool {
     betas.iter().all(|b| *b == 2)
 }
@@ -181,7 +181,7 @@ pub(crate) fn cbit_kernels() -> Result<Vec<Kernel>, String> {
     Ok(all)
 }
 
-/// The names of the kernels that [`cbit_kernels`] makes.
+/// The names without the cost of building the networks.
 pub(crate) fn cbit_kernel_names() -> Vec<String> {
     let names = |t: &&'static Target| {
         let t = *t;
@@ -256,7 +256,6 @@ pub(crate) struct CbitStep {
     pub value: i32,
 }
 
-/// The network of a shape.
 pub(crate) struct CbitNet {
     pub inputs: i32,
     /// The parity rows of the default encode matrix.
@@ -277,7 +276,7 @@ pub(crate) struct CbitNet {
 }
 
 impl CbitNet {
-    /// A network without operations for the default matrix of a shape.
+    /// An empty network for a shape.
     pub(crate) fn new(s: &CbitShape) -> CbitNet {
         let outputs = s.shape.outputs as usize;
         let none = CbitStep {
@@ -326,7 +325,7 @@ impl CbitNet {
         }
     }
 
-    /// The signal of a signal multiplied by a field element.
+    /// The signal of a product.
     pub(crate) fn mul(&mut self, signal: i32, by: u8) -> i32 {
         match signal {
             ZERO => ZERO,
@@ -348,7 +347,6 @@ impl CbitNet {
         Ok(())
     }
 
-    /// The signals of the outputs.
     pub(crate) fn outputs(&self) -> impl Iterator<Item = i32> + '_ {
         self.steps.iter().map(|s| s[0].value)
     }
@@ -556,7 +554,7 @@ fn cbit_body(n: &CbitNet, t: &Target, vectors: i32) -> String {
     )
 }
 
-/// Writes the network for data vector `vector` of a pass. Signal s becomes the value `%v<vector>_<s>`.
+/// Writes a network for one data vector of a pass. Signal s becomes `%v<vector>_<s>`.
 struct Emitter<'a> {
     net: &'a CbitNet,
     affine: bool,

@@ -1,19 +1,14 @@
-// Package reedsolomon is a Reed-Solomon erasure codec for the block layout of MinIO.
+// Package reedsolomon is a Reed-Solomon erasure codec. It adds parity shards to the data shards of a block, and
+// rebuilds lost shards from the ones that are left.
 //
-// The codec builds the same coding matrices and writes the same parity bytes as the Rust crate
-// reedsolomon, so two codecs of the same matrices agree on every parity byte. Every matrix, every
-// parity shard and every reconstruction the tests check comes from the vector file of the Rust
-// crate, testdata of the tests in vectors_test.go.
+// The package has the API of the module that it replaces, github.com/klauspost/reedsolomon, and writes the same bytes.
 //
-// A block is cut into shards by [Encoder.Split], which lays them out inside one buffer, and
-// [Encoder.Encode] fills the parity shards of that layout. [Encoder.Reconstruct] rebuilds shards
-// that a reader lost.
+//	enc, err := reedsolomon.New(8, 4)
+//	shards, err := enc.Split(block) // 8 data shards and 4 parity shards of zeros
+//	err = enc.Encode(shards)        // fills the parity shards
 //
-//	rs, err := reedsolomon.New(8, 4)
-//	block := make([]byte, 1<<20, 2*(1<<20))
-//	copy(block, object)
-//	shards, err := rs.Split(block[:len(object)])
-//	err = rs.Encode(shards)
+//	shards[2] = nil                 // a lost shard
+//	err = enc.Reconstruct(shards)   // gives it back
 package reedsolomon
 
 import (
@@ -22,253 +17,197 @@ import (
 	"sync"
 )
 
-// maxShards is the largest number of data and parity shards together, which is the number of
-// elements of the field the codec multiplies in.
+// maxShards is the count of elements of GF(2^8). The matrix codec needs one element per shard.
 const maxShards = 256
 
-// Encoder encodes and decodes the blocks of one shape. [New] builds it, and one value serves any
-// number of goroutines, so a caller that encodes many blocks builds it once per shape and reuses
-// it.
+// Encoder codes blocks of one shape, which is a count of data shards and a count of parity shards. [New] builds it. One
+// Encoder serves any number of goroutines at the same time.
 //
-// Every method that takes a shard list takes the data shards of one block followed by its parity
-// shards, all of them the same length. A caller reports a shard it does not have by handing a nil
-// slice or an empty one.
+// A shard list holds the data shards of a block and then its parity shards, all of one length. A nil or empty shard is
+// a missing one.
 //
-// These errors have one meaning in every call:
+// These errors mean the same in every method:
 //
-//   - [ErrTooFewShards]: a list does not hold exactly the shards of the shape, or fewer shards are
-//     present than a rebuild needs.
-//   - [ErrShardNoData]: every shard of a list is empty.
-//   - [ErrShardSize]: two shards of a list are not of one length.
-//   - [ErrInvalidShardSize]: that length is not a multiple of [Extensions.ShardSizeMultiple].
-//   - [ErrNotSupported]: the codec is a Leopard codec, which codes only whole blocks. EncodeIdx, Update
-//     and DecodeIdx report it.
+//   - [ErrTooFewShards]: the list has another length than the shape, or too few shards are present for a rebuild.
+//   - [ErrShardNoData]: every shard is empty.
+//   - [ErrShardSize]: two shards differ in length.
+//   - [ErrInvalidShardSize]: the shard length is not a multiple of [Extensions.ShardSizeMultiple].
+//   - [ErrNotSupported]: a Leopard codec got a call of EncodeIdx, Update or DecodeIdx.
 type Encoder interface {
-	// Encode fills the parity shards of shards, which holds the data shards followed by the parity
-	// shards. The data shards do not change, so a goroutine may read them while Encode runs.
+	// Encode computes the parity shards and writes them over the last shards of the list. It only reads the data
+	// shards.
 	Encode(shards [][]byte) error
 
-	// EncodeIdx adds the parity of the data shard dataShard, which the shape has at index idx, into
-	// the parity shards of parity. The caller must zero those shards before the first call and must
-	// hand every data shard exactly once, which no check here repeats. The data shard does not
-	// change. EncodeIdx reports [ErrInvShardNum] when idx names no data shard.
+	// EncodeIdx adds the share of one data shard to the parity shards. idx is the index of that data shard, and any
+	// other index is an [ErrInvShardNum].
+	//
+	// The parity is complete after one call per data shard, in any order. The caller zeros the parity shards before the
+	// first call. EncodeIdx cannot notice a data shard that comes twice or never.
 	EncodeIdx(dataShard []byte, idx int, parity [][]byte) error
 
-	// Verify reports whether the parity shards of shards are the parity bytes of its data shards,
-	// which is how a reader finds out that a block it read is intact. No shard changes, so a
-	// goroutine may read the data shards while Verify runs.
+	// Verify reports whether the parity shards match the data shards. It changes no shard.
 	Verify(shards [][]byte) (bool, error)
 
-	// Reconstruct rebuilds every shard of shards that is missing. A shard is missing where it is a
-	// nil slice or an empty one, and a shard that comes back holds the bytes of the block. Where a
-	// missing shard already has the capacity for a whole shard, Reconstruct writes the shard into
-	// that memory. A caller that reuses its shard buffers for every block therefore pays no
-	// allocation for a lost shard. A shard without that capacity gets aligned memory of its own. The
-	// shards that are present do not change and their integrity is not checked; call Verify afterwards for
-	// that. Reconstruct reports [errSingular] when the present shards cannot produce the missing ones.
+	// Reconstruct rebuilds every missing shard. It returns an error when the shards that are left do not determine the
+	// missing ones, which can happen with [WithPAR1Matrix] and [WithCustomMatrix].
+	//
+	// A missing shard with the capacity for a whole shard is rebuilt in that memory, so a caller that passes shard[:0]
+	// saves the allocation. Reconstruct does not check the shards that are present. Verify does that afterwards.
 	Reconstruct(shards [][]byte) error
 
-	// ReconstructData rebuilds the missing data shards of shards and leaves a missing parity shard
-	// empty, which is what a reader that only wants the object needs. The rules for the memory of a
-	// rebuilt shard are those of Reconstruct.
+	// ReconstructData rebuilds the missing data shards as Reconstruct does, and leaves missing parity shards empty.
 	ReconstructData(shards [][]byte) error
 
-	// ReconstructSome rebuilds the missing shards of shards that required names, and leaves every
-	// other missing shard empty. required has an entry per shard of the shape, or an entry per data
-	// shard, which drops the parity shards. The rules for the memory of a rebuilt shard are those
-	// of Reconstruct. A list of any other length is an [ErrInvalidInput]. A Leopard codec reads only the
-	// length of required: it rebuilds every missing shard for an entry per shard, and every missing data
-	// shard for any other length.
+	// ReconstructSome rebuilds the missing shards that required marks, as Reconstruct does, and leaves the others
+	// empty. required has one entry per shard, or one entry per data shard to leave out the parity. Any other length is
+	// an [ErrInvalidInput].
+	//
+	// A Leopard codec cannot rebuild single shards. It rebuilds every missing shard when required has an entry per
+	// shard, and otherwise every missing data shard.
 	ReconstructSome(shards [][]byte, required []bool) error
 
-	// Update changes the parity shards of shards for the data shards that changed, which the caller
-	// hands in newDatashards. shards holds the data shards as they were and the parity shards as
-	// they are; a data shard that did not change may be nil or empty there. A data shard that
-	// changed must be as long as a shard of the block in both lists.
+	// Update brings the parity up to date after some data shards changed, without reading the others. shards holds the
+	// old data shards and the old parity. newDatashards holds the new version of every changed data shard, and nil for
+	// the rest.
 	//
-	// Update writes the new parity into the parity shards of shards. Update reads the old data shard
-	// of every changed shard and consumes that shard. The old shard ends up holding the difference
-	// between the old bytes and the new ones, not the block. Update reports [ErrInvalidInput] when the old
-	// bytes of a changed shard or a parity shard are missing.
+	// Update destroys the old version of a changed shard: it leaves the XOR of the old and the new bytes there. An
+	// unchanged data shard may be nil in shards. A missing parity shard, or a missing old version, is an
+	// [ErrInvalidInput].
 	Update(shards [][]byte, newDatashards [][]byte) error
 
-	// Split cuts data into the data shards of the shape and returns the data shards followed by the
-	// parity shards. A shard is the length of data divided by the data shards, rounded up. The last
-	// data shard therefore holds the last bytes of the block followed by zeros. Split writes those
-	// zeros here. Every parity shard is empty of what the caller wrote, ready for Encode.
+	// Split cuts data into data shards and adds parity shards of zeros. A shard has the length of data divided by the
+	// count of data shards, rounded up to a multiple of [Extensions.ShardSizeMultiple]. Zeros fill the last data shard.
+	// Empty data is an [ErrShortData].
 	//
-	// Where the capacity of data reaches past the block, Split takes the parity shards from that
-	// room and copies nothing. Split therefore takes any part of that capacity as its own. A caller that
-	// keeps bytes of its own behind the block cuts the capacity first, as data[:len(data):end] does. Split
-	// allocates the shards it cannot place in data. Split copies no byte of the block but those of a last
-	// shard that does not fit, so the caller must keep data unchanged while it holds the shards.
+	// Split copies no data as long as it finds room. The data shards are slices of data, so the caller keeps data
+	// unchanged while it uses them. The parity shards come from the capacity behind data. Split may write to all of
+	// that capacity, so a caller that keeps other bytes there passes data[:len(data):end]. Shards that do not fit get
+	// new memory.
 	//
-	// Split lays the shards of a block apart as the rule of [strideGap] asks, which keeps them out of
-	// each other's cache sets. Only the parity shards move, which copies nothing, unless
-	// [WithSpacedShards] asked for every shard to move, which copies the data shards above the first
-	// one onto their start. Split reports [ErrShortData] when data holds no byte.
+	// The matrix codec lays large shards out for the caches: where the capacity allows it, there is a gap in front of
+	// each parity shard. [WithSpacedShards] adds gaps between the data shards too.
 	Split(data []byte) ([][]byte, error)
 
-	// Join writes the block that the data shards of shards hold to dst, outSize bytes, and is the
-	// inverse of Split. Only the data shards are read. Join reports [ErrInvalidInput] for a negative
-	// outSize, [ErrReconstructRequired] when a data shard that holds part of those bytes is missing, and
-	// [ErrShortData] when the data shards hold fewer bytes. An error of dst is the error of the call.
+	// Join writes the first outSize bytes of the block to dst. It is the inverse of Split and reads only the data
+	// shards.
+	//
+	// A missing shard that holds some of these bytes is an [ErrReconstructRequired]. Too few bytes in the shards are an
+	// [ErrShortData], and a negative outSize is an [ErrInvalidInput]. Join returns an error of dst as it is.
 	Join(dst io.Writer, shards [][]byte, outSize int) error
 }
 
-// Extensions is the optional interface every codec of this package implements, next to [Encoder].
-// It names the shape of the block and the memory a caller can hand the codec for it.
+// Extensions holds further methods that every Encoder of this package has. A caller reaches them with a type assertion:
+//
+//	ext := enc.(reedsolomon.Extensions)
 type Extensions interface {
-	// ShardSizeMultiple is the number of bytes a shard length has to be a multiple of, which is 1
-	// wherever the codec places no limit.
+	// ShardSizeMultiple is the number that the length of a shard must be a multiple of. It is 1 for the matrix codec
+	// and 64 for a Leopard codec.
 	ShardSizeMultiple() int
 
-	// DataShards is the number of data shards of the shape.
+	// DataShards is the count of data shards.
 	DataShards() int
 
-	// ParityShards is the number of parity shards of the shape.
+	// ParityShards is the count of parity shards.
 	ParityShards() int
 
-	// TotalShards is the number of data and parity shards together.
+	// TotalShards is the count of data shards and parity shards together.
 	TotalShards() int
 
-	// AllocAligned allocates the shards of one block of the shape. Each shard holds each bytes. Each
-	// shard starts on an address that is a multiple of 64 bytes, where the build can align.
+	// AllocAligned allocates the shards of one block, each of the given length. Every shard starts on a multiple of 64
+	// bytes, where the kernels are fastest.
 	AllocAligned(each int) [][]byte
 
-	// DecodeIdx adds the shards that input holds to the partial decoding in dst. A reader uses
-	// DecodeIdx to rebuild shards as the shards of a block arrive, instead of in one call.
+	// DecodeIdx rebuilds shards step by step, while the shards of the block arrive.
 	//
-	// expectInput names the shards that will be handed in, one entry per shard of the shape. A
-	// caller hands every expected shard exactly once, in any order, in one call or in several. dst
-	// holds a shard for every shard to rebuild, zeroed before the first call, and nil elsewhere. The
-	// number of expected shards has to reach the number of data shards.
+	// expectInput has one entry per shard and marks the shards that will arrive, at least as many as there are data
+	// shards. dst holds a zeroed shard for every shard to rebuild, and nil for the others. input holds the shards that
+	// this call adds, and nil for the others. dst is complete after every marked shard came exactly once, in any order
+	// and in any number of calls.
 	//
-	// Where expectInput is nil, DecodeIdx merges instead. input then holds the very slices that dst
-	// holds, and DecodeIdx adds each pair together. The merge joins two partial decodings that each
-	// carry some of the shards.
+	// With a nil expectInput, DecodeIdx adds the shards of input to those of dst instead. That joins two partial
+	// decodings of the same block with the same expectInput, for example from two machines.
 	//
-	// Every slice a call hands has to be as long as the slices of the calls before it. The caller owns
-	// these rules. DecodeIdx reports the ones it can see with an error that joins a text of its own to
-	// [ErrInvalidInput], [ErrTooFewShards] or [ErrInvalidShardSize]. It reports [errSingular] where the
-	// expected shards do not determine the block.
+	// DecodeIdx returns an error that wraps [ErrInvalidInput], [ErrTooFewShards] or [ErrInvalidShardSize] for lists
+	// that do not fit together. It cannot notice a shard that comes twice or never.
 	DecodeIdx(dst [][]byte, expectInput []bool, input [][]byte) error
 }
 
-// reedSolomon is the codec of one shape: a number of data shards, a number of parity shards, and
-// the coding matrix of both. It holds no state that a call depends on, so one value serves any
-// number of goroutines.
+// reedSolomon is the matrix codec. A call changes only cache and verifyPool, which are safe for concurrent use.
 type reedSolomon struct {
 	dataShards, parityShards, totalShards int
-	// m holds the rows of the coding matrix, the data rows above the parity rows. It is empty for a
-	// shape without a parity shard, which needs no matrix at all.
+	// m is the coding matrix, one row per shard. It is nil without parity shards.
 	m matrix
-	// parityCoefs holds the parity rows of m laid out flat and row-major as the kernel takes them.
+	// parityCoefs holds the parity rows of m end to end, as the kernels read them.
 	parityCoefs []byte
-	// kern is the kernel that codes its blocks.
-	kern kernel
-	// xors is the set of generated kernels the binary XOR of a call runs, or nil, which is the sign to
-	// add two buffers with the loop of xor_kernel.go. [New] picks the set from the instruction set
-	// options of the codec and from the CPU this package runs on.
+	kern        kernel
+	// xors is nil where [xorSlices] runs its Go loop.
 	xors *xorKernel
-	// maxGoroutines is the largest count of goroutines one coding call may use. A count below two
-	// leaves the whole of a call to the goroutine that makes it.
+	// maxGoroutines, minSplitSize, roundBytes and codeRound come from [reedSolomon.tune].
 	maxGoroutines int
-	// spaced is the choice of [WithSpacedShards].
-	spaced bool
-	// minSplitSize is the smallest byte range one coding call gives a goroutine; see
-	// [WithMinSplitSize].
+	spaced        bool
+	// minSplitSize is the least count of bytes per shard that a goroutine codes.
 	minSplitSize int
-	// roundBytes is the byte count that the range of a coding call is a whole count of, which the
-	// kernel of the codec reports; see [kernelSpread].
+	// roundBytes is the pass of the kernel. A goroutine codes a multiple of it, so that only the last one has a tail.
 	roundBytes int
-	// codeRound is the bytes one round of a coding covers, which the tuning of the codec left from the
-	// caches of the machine and the shape; see [reedSolomon.tune]. A block shorter than it is coded by
-	// the calling goroutine where a call only shares its bytes out from a round up.
+	// codeRound is the count of bytes per shard that fit the cache together. EncodeIdx starts goroutines only for
+	// longer shards.
 	codeRound int
-	// cache holds the matrices this codec inverted for a rebuild, or nil where the cache is off.
+	// cache holds inverted matrices by the shards they were made from. It is nil when [WithInversionCache] is off.
 	cache *patternCache[matrix]
-	// verifyPool holds the scratch of [reedSolomon.Verify]. One value serves one call.
+	// verifyPool holds values of type *verifyScratch.
 	verifyPool sync.Pool
 }
 
 var _ Extensions = &reedSolomon{}
 
-// Option configures the encoder New builds.
+// Option changes how [New] or [NewStream] builds a codec.
 type Option func(*config)
 
-// config holds what the options choose.
+// config is what the options of a call write. The zero value of a field means that no option set it, unless
+// [defaultConfig] sets it.
 type config struct {
-	// matrix is which of the named matrices the last matrix option asked for.
-	matrix byte
-	// fastOneParity asks for the plain binary exclusive-or of the data shards where the shape has one
-	// parity shard.
+	// matrix is one of the constants matrixKind.
+	matrix        byte
 	fastOneParity bool
-	// custom holds the parity rows WithCustomMatrix handed, or nil where no such option ran.
-	custom [][]byte
-	// maxGoroutines is the largest count of goroutines one coding call may use.
+	// custom wins over matrix and fastOneParity.
+	custom        [][]byte
 	maxGoroutines int
-	// shardSize is the bytes one shard of a block is expected to hold. [WithAutoGoroutines] chooses
-	// the goroutine count of the coding calls for that size. The field is zero where no option named
-	// a size.
-	shardSize int
-	// spaced is the choice of [WithSpacedShards].
-	spaced bool
-	// minSplitSize is the smallest byte range one goroutine codes, or 0 where no option asked for a
-	// minimum.
-	minSplitSize int
-	// inversionCache asks that a rebuild keep the matrices it inverted.
+	// shardSize comes from [WithAutoGoroutines].
+	shardSize      int
+	spaced         bool
+	minSplitSize   int
 	inversionCache bool
-	// isaOff names the instruction sets that the instruction set options took away from the codec:
-	// [WithSSE2], [WithSSSE3], [WithAVX2], [WithAVX512], [WithGFNI], [WithAVXGFNI], [WithNEON] and
-	// [WithSVE]. [New] picks the first dispatch table that needs none of them.
+	// isaOff holds the instruction sets that the codec must not use.
 	isaOff isaMask
-	// stream holds what the options of [WithStreamBlockSize] and [WithConcurrentStreams] choose for a
-	// streaming encoder, which every other call of a codec ignores.
 	stream streamSettings
-	// leopard is the codec the last Leopard option asked for, or leopardAsNeeded where none did.
-	leopard byte
-	// workAlloc is the allocator WithWorkAllocator named for the scratch buffers of a Leopard
-	// codec, or nil where no option named one and New gives the codec the default allocator.
+	// leopard is one of the constants leopardAsNeeded, leopardGF16 and leopardGF8.
+	leopard   byte
 	workAlloc WorkAllocator
 }
 
-// WithSpacedShards lets [reedSolomon.Split] lay every shard of a block apart in the buffer it is
-// given. The layout also moves the data shards above the first one, which copies the data shards onto
-// their start. The comment of [strideGap] tells which shard sizes get that distance and why.
+// WithSpacedShards makes [Encoder.Split] put a gap in front of every shard, not only in front of the parity shards. The
+// gaps keep shards whose length is a multiple of 4096 bytes from competing for the same cache sets.
 //
-// Every shard after the first one starts one padding distance after the byte its predecessor ends on.
-// The layout therefore needs the capacity of the buffer to reach past its last shard. Where the capacity
-// does not reach that far, Split lays the data shards where the buffer holds them and pads the parity
-// shards apart only, as the default does.
-//
-// Disabled by default. The default of Split pads the parity shards apart, which copies nothing.
+// Split must then copy the data shards behind the first one, within the capacity of its argument. Without enough
+// capacity it falls back to its default layout. The option is off by default.
 func WithSpacedShards(enabled bool) Option {
 	return func(c *config) {
 		c.spaced = enabled
 	}
 }
 
-// New builds the codec of a shape. The default matrix is the Vandermonde matrix of the package,
-// scaled so that its top square became the identity; the matrix options of the package choose another
-// one. A coding call shares its bytes out over several goroutines, the way [WithMaxGoroutines],
-// [WithAutoGoroutines] and [WithMinSplitSize] ask, and a rebuild keeps the matrices it inverted unless
-// [WithInversionCache] turns that off. The instruction set options, [WithAVX2] among them, decide the
-// dispatch table the codec codes with, so two codecs of one shape can code with different kernels.
+// New builds the codec of a shape.
 //
-// Which codec codes the block follows the two shard counts and the two Leopard options. The matrix
-// codec codes a shape of 256 shards or fewer that no Leopard option asked for. The matrix codec also
-// codes a shape without a parity shard, because such a shape has nothing to code. [WithLeopardGF16]
-// asks for the codec of GF(2^16) at any shard count. [WithLeopardGF] asks for a Leopard codec at any
-// count, and [WithLeopardGF] chooses the codec of GF(2^8) where the two counts stay within 256 and the
-// codec of GF(2^16) above them. A shape above 256 shards is coded by the codec of GF(2^16) whatever the
-// options say, because no other codec reaches that far.
+//   - Up to 256 shards, it is a matrix codec with a Vandermonde matrix. [WithCauchyMatrix], [WithPAR1Matrix],
+//     [WithJerasureMatrix], [WithFastOneParityMatrix] and [WithCustomMatrix] choose another matrix.
+//   - Above 256 shards, it is the Leopard codec of GF(2^16). [WithLeopardGF] and [WithLeopardGF16] ask for a Leopard
+//     codec at any size.
 //
-// New returns [ErrInvShardNum] when dataShards is below one or parityShards is negative. New returns
-// [ErrMaxShardNum] when dataShards plus parityShards overflows, or passes what the field of the chosen
-// codec holds. A shape whose matrix cannot be inverted reports [errSingular]. A shape whose counts do
-// not fit the group rule of a Leopard transform reports [ErrInvShardCombo]. A hand-written parity
-// matrix that does not fit the shape reports the error of [WithCustomMatrix].
+// The codec uses the fastest kernels that the CPU has and that the options allow.
+//
+// New returns [ErrInvShardNum] without a data shard or with a negative count of parity shards, [ErrMaxShardNum] for
+// more shards than the field of the codec holds, and [ErrInvShardCombo] for a pair of counts that a Leopard codec
+// cannot code. A custom matrix that is too small is an error too.
 func New(dataShards, parityShards int, opts ...Option) (Encoder, error) {
 	cfg := defaultConfig()
 	for _, opt := range opts {
@@ -277,16 +216,12 @@ func New(dataShards, parityShards int, opts ...Option) (Encoder, error) {
 	if dataShards <= 0 || parityShards < 0 {
 		return nil, ErrInvShardNum
 	}
-	// Every check below, here and in the two Leopard constructors, compares a shard count against the
-	// two counts together. total therefore has to be a sum that did not overflow first.
+	// The checks below compare total with a limit, so it must not have wrapped around.
 	total := dataShards + parityShards
 	if total < dataShards {
 		return nil, ErrMaxShardNum
 	}
-	// The first case takes every shape whose two counts pass maxShards, whatever the options say. That
-	// case is what leaves the matrix codec below only shapes its field of eight bits holds. A Leopard
-	// constructor repeats the check for its own field, which is wider, and answers the errors of a
-	// shape it cannot code.
+	// The first case also takes every shape above maxShards, so the matrix codec below never sees one.
 	switch {
 	case cfg.leopard == leopardGF16 && parityShards > 0 || total > maxShards:
 		return newLeopard(&leo16, dataShards, parityShards, &cfg)
@@ -301,8 +236,6 @@ func New(dataShards, parityShards int, opts ...Option) (Encoder, error) {
 		xors:         xorKernelOf(cfg.isaOff),
 		spaced:       cfg.spaced,
 	}
-	// Without a parity shard there is nothing to code and nothing to invert. The shape therefore carries no
-	// matrix.
 	if parityShards > 0 {
 		var err error
 		rs.m, err = codingMatrix(&cfg, dataShards, total)
@@ -319,7 +252,7 @@ func New(dataShards, parityShards int, opts ...Option) (Encoder, error) {
 	return rs, nil
 }
 
-// KernelName is the name of the kernel that codes the blocks of this encoder.
+// KernelName names the kernel that Encode runs, for logs and benchmarks. It is no method of [Encoder] or [Extensions].
 func (rs *reedSolomon) KernelName() string {
 	return rs.kern.name()
 }
@@ -359,8 +292,7 @@ func (rs *reedSolomon) EncodeIdx(dataShard []byte, idx int, parity [][]byte) err
 	if len(parity[0]) != len(dataShard) {
 		return ErrShardSize
 	}
-	// One coefficient per parity shard: the column of the coding matrix that belongs to this data
-	// shard.
+	// The share of one data shard is its column of the coding matrix.
 	scratch := gf256ScratchTake(1, rs.parityShards)
 	defer scratch.put()
 	for p := range scratch.coefs {
@@ -371,9 +303,8 @@ func (rs *reedSolomon) EncodeIdx(dataShard []byte, idx int, parity [][]byte) err
 	return nil
 }
 
-// Verify works through the shards in ranges, so that the parity of one range fits the memory that the
-// pool of the codec keeps. A caller that verifies block after block therefore allocates nothing for the
-// check after its first call. A range that differs ends the call.
+// Verify codes the parity into pooled memory, one range of the shards after the other. It stops at the first range that
+// differs.
 func (rs *reedSolomon) Verify(shards [][]byte) (bool, error) {
 	if len(shards) != rs.totalShards {
 		return false, ErrTooFewShards
@@ -416,15 +347,13 @@ func (rs *reedSolomon) Verify(shards [][]byte) (bool, error) {
 	return ok, nil
 }
 
-// verifyScratch is what one check of [reedSolomon.Verify] borrows from the pool of its codec: the shards
-// it computes the parity of a range into, and the list of the data shards cut to that range.
+// verifyScratch holds the computed parity of one range, and the data shards cut to that range.
 type verifyScratch struct {
 	parity, inputs [][]byte
 }
 
-// verifyRange is the bytes of every shard that one range of [reedSolomon.Verify] covers: whole pages,
-// with a parity of at most 1 MiB and one page per shard. A block of 1 MiB with no more parity
-// shards than data shards is one range.
+// verifyRange is the length of a range in whole pages. It bounds the computed parity to about 1 MiB. A MinIO block of 1
+// MiB fits in one range, because it has no more parity shards than data shards.
 func verifyRange(parityShards int) int {
 	return alignUp((1<<20)/parityShards, pageSize)
 }
@@ -444,8 +373,8 @@ func (rs *reedSolomon) ReconstructSome(shards [][]byte, required []bool) error {
 	return rs.reconstruct(shards, len(required), required)
 }
 
-// reconstruct rebuilds the missing shards of shards below index last. required, where it is not nil, limits
-// the call to the shards it names and holds last entries.
+// reconstruct rebuilds the missing shards below the index last. A required that is not nil limits it to the shards that
+// are marked there.
 func (rs *reedSolomon) reconstruct(shards [][]byte, last int, required []bool) error {
 	if len(shards) != rs.totalShards {
 		return ErrTooFewShards
@@ -470,13 +399,10 @@ func (rs *reedSolomon) reconstruct(shards [][]byte, last int, required []bool) e
 		return ErrTooFewShards
 	}
 
-	// The lists of the coding come from the pool of the package. The shard lists, the coefficient rows
-	// and the index lists are borrowed for this call. A caller that rebuilds the same pattern of lost
-	// shards for every block of an object therefore allocates nothing for the coding of a block.
 	scratch := gf256ScratchTake(rs.totalShards, toWrite*rs.dataShards)
 	defer scratch.put()
 
-	// The first dataShards present shards are the inputs of the coding, and the decoder inverts their rows.
+	// Any dataShards shards determine the block. The first ones that are present serve.
 	valid, inputs := scratch.valid, scratch.inputs
 	for index, shard := range shards {
 		if len(shard) != 0 && len(valid) < rs.dataShards {
@@ -489,16 +415,12 @@ func (rs *reedSolomon) reconstruct(shards [][]byte, last int, required []bool) e
 		return err
 	}
 
-	// The rows of the lost shards stand one behind the other in the coefficients of the call, which is the
-	// form the kernel reads.
 	coefs, outputs := scratch.coefs, scratch.outputs
 	for index, shard := range shards[:last] {
 		if len(shard) != 0 || required != nil && !required[index] {
 			continue
 		}
 		rs.rebuildRow(coefs[len(outputs)*rs.dataShards:][:rs.dataShards], index, decode)
-		// A lost shard that still holds room for a whole shard is rebuilt there. A caller that reuses
-		// its shard buffers for every block therefore pays no allocation for a lost shard.
 		if cap(shard) >= size {
 			shard = shard[:size]
 		} else {
@@ -511,9 +433,8 @@ func (rs *reedSolomon) reconstruct(shards [][]byte, last int, required []bool) e
 	return nil
 }
 
-// rebuildRow writes into row the coefficients that give the shard of the index from the shards that decode
-// was inverted for. The row of a data shard is a row of the inverse. The row of a parity shard is its row
-// of the coding matrix, folded into the inverse.
+// rebuildRow writes the coefficients that compute one shard from the shards behind decode. decode gives the data
+// shards. A parity shard is its row of the coding matrix times those.
 func (rs *reedSolomon) rebuildRow(row []byte, index int, decode matrix) {
 	if index < rs.dataShards {
 		copy(row, decode[index])
@@ -522,8 +443,8 @@ func (rs *reedSolomon) rebuildRow(row []byte, index int, decode matrix) {
 	multiplyRowWithMatrix(row, rs.m[index], decode)
 }
 
-// Update codes the parity of the difference between the two versions of the changed shards, and adds it into
-// the parity shards. The call turns the old bytes of a changed shard into that difference, range by range.
+// Update adds the difference between the old and the new version of each changed shard, coded with the parity rows. The
+// old version is the memory for that difference.
 func (rs *reedSolomon) Update(shards [][]byte, newDatashards [][]byte) error {
 	if len(shards) != rs.totalShards || len(newDatashards) != rs.dataShards {
 		return ErrTooFewShards
@@ -534,8 +455,7 @@ func (rs *reedSolomon) Update(shards [][]byte, newDatashards [][]byte) error {
 	if err := checkShards(newDatashards, true); err != nil {
 		return err
 	}
-	// Every shard a kernel reads must hold exactly size bytes, because no kernel checks a length again. A
-	// data shard without a new version takes no part in the update, so its length does not matter.
+	// The kernels check no length, so every shard that they touch must have this one.
 	size := shardSize(shards)
 	for i, changed := range newDatashards {
 		switch {
@@ -584,8 +504,6 @@ func (rs *reedSolomon) Split(data []byte) ([][]byte, error) {
 		return [][]byte{data}, nil
 	}
 
-	// A block whose shard size is a multiple of the page size competes with itself for the cache sets
-	// its shards share, so its shards go a padding distance apart.
 	per := ceilDiv(len(data), rs.dataShards)
 	if gap := strideGap(per, rs.totalShards); gap != 0 {
 		if rs.spaced {
@@ -598,11 +516,8 @@ func (rs *reedSolomon) Split(data []byte) ([][]byte, error) {
 		}
 	}
 
-	// A shard size that the cache line does not divide leaves every shard after the first one some bytes
-	// off a line start, and a kernel then touches the line at that start twice. The parity shards of such
-	// a block go to starts that a line begins at, which copies no byte. The data shards keep the position
-	// the buffer gives them, also under WithSpacedShards: moving them copies every data byte, and that
-	// copy costs more than the aligned reads gain.
+	// A shard that starts inside a cache line makes a kernel touch that line twice. Moving the empty parity shards to
+	// line starts is free. Moving the data shards would copy them, which costs more than it gains.
 	if rs.parityShards > 0 && linedApart(per, rs.totalShards) {
 		head := alignedHead(data, rs.dataShards*per)
 		if shards := rs.splitApart(data, per, per, alignUp(per, cacheLine), head); shards != nil {
@@ -613,11 +528,10 @@ func (rs *reedSolomon) Split(data []byte) ([][]byte, error) {
 	return cutBuffer(data, rs.totalShards, per), nil
 }
 
-// cutBuffer cuts the block that data holds into total shards of per bytes, back to back, as far as the
-// capacity of data reaches. The bytes past the block are cleared of whatever the buffer held before.
+// cutBuffer cuts data into total shards of per bytes without a gap. It clears the bytes behind the block.
 //
-// The shards the buffer cannot hold get memory of their own. The bytes of the block behind the last whole
-// shard of the buffer are fewer than one shard holds, so they all go into the first of these shards.
+// The shards that do not fit the capacity of data get new memory. Fewer than per bytes of the block can lie behind the
+// last shard that fits, so they all go into the first new shard.
 func cutBuffer(data []byte, total, per int) [][]byte {
 	room := data[:min(cap(data), total*per)]
 	clear(room[len(data):])
@@ -636,14 +550,12 @@ func cutBuffer(data []byte, total, per int) [][]byte {
 	return shards
 }
 
-// splitApart cuts the block data holds into shards of per bytes inside the capacity of data, or answers nil
-// where that capacity does not reach the end of the last shard. The data shards sit dataStride bytes apart,
-// and the parity shards sit parStride bytes apart. The first parity shard starts head bytes after the byte
-// the last data shard ends on.
+// splitApart cuts data into shards of per bytes with gaps, or returns nil when the capacity of data is too small. A
+// data shard starts dataStride bytes behind the one before it, and a parity shard parStride bytes. The first parity
+// shard starts head bytes behind the end of the data shards.
 //
-// Data shard 0 keeps the head of the buffer. Where dataStride is more than per, every data shard above it is
-// copied onto its start, the highest one first, so that no shard is written over before its own bytes have
-// moved. Every byte of a shard that the block does not fill is cleared of what the buffer held there.
+// With a dataStride above per, the data shards move up. The last one moves first, so that none is overwritten before it
+// moved. Bytes that the block does not fill are cleared.
 func (rs *reedSolomon) splitApart(data []byte, per, dataStride, parStride, head int) [][]byte {
 	lastData := (rs.dataShards-1)*dataStride + per
 	end := lastData + head + (rs.parityShards-1)*parStride + per
@@ -677,13 +589,11 @@ func (rs *reedSolomon) Join(dst io.Writer, shards [][]byte, outSize int) error {
 	return joinShards(dst, shards, rs.dataShards, outSize)
 }
 
-// joinShards writes the outSize bytes of the block that the first dataShards shards hold to dst, which is
-// the one rule every Join of the package follows but the one of the streams.
+// joinShards implements Join for both codecs. It never looks at the shards behind the end of the block, so those may be
+// missing.
 //
-// The block ends in the first data shard that brings the bytes held so far up to outSize. The shards
-// behind that one are never read, so they may be missing. Where the block ends on the byte a shard ends
-// on, the shard behind it still gets a write of zero bytes. The error of that write is the error of the
-// call.
+// Where the block ends with a shard, the next shard still gets a write of zero bytes, as in upstream. An error of that
+// write is the error of the call.
 func joinShards(dst io.Writer, shards [][]byte, dataShards, outSize int) error {
 	if outSize < 0 {
 		return ErrInvalidInput
@@ -709,8 +619,6 @@ func joinShards(dst io.Writer, shards [][]byte, dataShards, outSize int) error {
 		return ErrReconstructRequired
 	}
 
-	// Each shard goes to dst whole until the shard in which the block ends, which goes up to the
-	// last byte of the block. That shard is the last write.
 	left := outSize
 	for _, shard := range data {
 		take := min(left, len(shard))
@@ -723,10 +631,8 @@ func joinShards(dst io.Writer, shards [][]byte, dataShards, outSize int) error {
 	return nil
 }
 
-// decodeMatrix returns the inverse of the square matrix whose rows are the coding matrix rows of the
-// shards that valid names, which are the shards a reader still has. Where the codec has a rebuild
-// cache, the cache returns an inverse it already made for those shards as it is. The caller reads the
-// rows it gets and never writes one of them.
+// decodeMatrix returns the matrix that computes the data shards from the shards that valid names. The cache shares it
+// between calls, so the caller must not change it.
 func (rs *reedSolomon) decodeMatrix(valid []int) (matrix, error) {
 	var key shardPattern
 	for _, index := range valid {
@@ -741,29 +647,25 @@ func (rs *reedSolomon) decodeMatrix(valid []int) (matrix, error) {
 	})
 }
 
-// code multiplies coefs with inputs into outputs through the kernel, over the first size bytes of each shard, which is
-// the one length that the check of the caller found. The goroutines of the call code chunk bytes each.
+// code multiplies the matrix coefs with inputs into the first size bytes of outputs. chunk is the count of bytes per
+// goroutine. With clear it overwrites the outputs, and without clear it adds to them.
 func (rs *reedSolomon) code(coefs []byte, inputs, outputs [][]byte, size, chunk int, clear bool) {
 	call := &codingCall{rs: rs, coefs: coefs, inputs: inputs, outputs: outputs, clear: clear,
 		ones: onesCoding(coefs, inputs, clear)}
 	call.spread(chunk, size)
 }
 
-// codingCall is one coding call of the codec: the coefficients and the shard lists of the whole call,
-// and the code that runs each byte range of it.
+// codingCall is one multiply and the work that each of its goroutines does.
 type codingCall struct {
 	rs              *reedSolomon
 	coefs           []byte
 	inputs, outputs [][]byte
-	// changed holds the new bytes of every input of an update, or nothing. The call adds them into the
-	// inputs before it codes, which turns the old bytes into the difference.
+	// changed is set by Update alone: the new versions of the inputs, which hold the old ones.
 	changed [][]byte
 	clear   bool
-	// ones marks a coding of plain copies; see [codeOnes].
-	ones bool
+	ones    bool
 }
 
-// run codes the bytes [start, stop) of every shard of the call.
 func (c *codingCall) run(start, stop int) {
 	for i, shard := range c.changed {
 		xorSlices(c.rs.xors, c.inputs[i][start:stop], shard[start:stop])
@@ -775,8 +677,8 @@ func (c *codingCall) run(start, stop int) {
 	c.rs.kern.code(c.coefs, c.inputs, c.outputs, start, stop, c.clear)
 }
 
-// spread shares the size bytes of the call out over goroutines, chunk bytes each. The goroutine that made the
-// call codes the last range. Only a call that splits copies itself to the heap, which its goroutines share.
+// spread runs the call in ranges of chunk bytes, one goroutine each. The calling goroutine takes the last range. The
+// copy to the heap is there only for a call that splits, so that a small call allocates nothing.
 func (c *codingCall) spread(chunk, size int) {
 	if chunk >= size {
 		c.run(0, size)
@@ -792,14 +694,11 @@ func (c *codingCall) spread(chunk, size int) {
 	wg.Wait()
 }
 
-// ceilDiv is a divided by b, rounded up.
 func ceilDiv(a, b int) int {
 	return (a + b - 1) / b
 }
 
-// checkShards checks that every shard of a call is as long as the first shard that holds a byte, or
-// empty where nilok allows a missing shard. It reports ErrShardNoData when every shard is empty, and
-// ErrShardSize where a shard is of another length than the block and empty is no answer.
+// checkShards returns an error unless all shards have one length above zero. nilok allows empty shards among them.
 func checkShards(shards [][]byte, nilok bool) error {
 	size := shardSize(shards)
 	if size == 0 {
@@ -813,8 +712,7 @@ func checkShards(shards [][]byte, nilok bool) error {
 	return nil
 }
 
-// shardSize is the length of the first shard that holds a byte, or 0 where the list holds nothing at
-// all.
+// shardSize is the length of the first shard that is not empty, or 0.
 func shardSize(shards [][]byte) int {
 	for _, shard := range shards {
 		if len(shard) != 0 {

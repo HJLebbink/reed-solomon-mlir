@@ -15,66 +15,59 @@
 use crate::constant::Form;
 use std::fmt::Debug;
 
-/// The integer type that holds one element of a field, or one exponent.
+/// The type of an element, and also of an exponent.
 pub(crate) trait Element:
     Copy + Default + Eq + Debug + Into<usize> + Send + Sync + 'static
 {
-    /// The width of an element.
+    /// The bits of an element.
     const BITS: u32;
 
     /// The bytes of an element.
     const BYTES: usize = Self::BITS as usize / 8;
 
-    /// The number of elements of the field.
+    /// The count of elements.
     const COUNT: usize = 1 << Self::BITS;
 
-    /// The number of nonzero elements, which is the order of their group and the modulus of every
-    /// exponent.
+    /// The count of nonzero elements, which is the modulus of the exponents.
     const ORDER: Self;
 
-    /// The polynomial that reduces a product, with its highest bit.
+    /// Reduces a product. It includes its highest bit.
     const POLYNOMIAL: usize;
 
-    /// The most bytes of a shard that one pass of a codec works on.
+    /// The most bytes of a shard that one pass codes.
     const MAX_CHUNK: usize;
-    /// The Cantor basis: entry `i` is the element that coordinate `i` stands for.
+    /// Entry `i` is the element that coordinate `i` stands for. Another basis would give other parity bytes.
     const BASIS: &'static [Self];
 
-    /// The element that the low bits of `value` hold.
     fn from_low_bits(value: usize) -> Self;
 
-    /// The tables of the field. The first call builds them.
+    /// The tables, built by the first call.
     fn tables() -> &'static Tables<Self>;
 
-    /// What machine code of one form reads of every constant of the field, by exponent. The first call
-    /// builds the answer with [`constants`](super::kernel::constants).
+    /// All constants of the field by exponent, as machine code of this form reads them. The first call builds them.
     fn constants(form: Form) -> &'static [u64];
 
-    /// `output ^= input * constant` in plain Rust. The exponent does not stand for the element 0.
+    /// `output ^= input * constant` in Rust. The constant is not 0.
     fn multiply_add(output: &mut [u8], input: &[u8], exponent: Self);
 
-    /// The element, or the exponent, as an index of a table.
     fn index(self) -> usize {
         self.into()
     }
 }
 
-/// The tables of one field.
 #[derive(Debug)]
 pub(crate) struct Tables<E> {
-    /// The coordinates of the element of each exponent. The entry of the order repeats entry 0.
+    /// The element of each exponent, by its coordinates.
     pub(crate) exp: Vec<E>,
-    /// The exponent of the element that each index holds the coordinates of. Entry 0 holds the order.
+    /// The exponent of each element. That of the element 0 is the order.
     pub(crate) log: Vec<E>,
-    /// The exponent that each butterfly of a transform multiplies with. The order stands for the element
-    /// 0, and it stands at the indices that are a power of two minus one.
+    /// The constants of the butterflies as exponents. Entries at a power of two minus one are the element 0.
     pub(crate) skew: Vec<E>,
-    /// The Walsh-Hadamard transform of `log`, whose entry 0 counts as 0 there.
+    /// The Walsh-Hadamard transform of `log`, with entry 0 taken as 0.
     pub(crate) log_walsh: Vec<E>,
 }
 
 impl<E: Element> Tables<E> {
-    /// Builds the tables of the field.
     pub(crate) fn build() -> Self {
         let mut tables = Self {
             exp: vec![E::default(); E::COUNT],
@@ -90,7 +83,7 @@ impl<E: Element> Tables<E> {
         tables
     }
 
-    /// The product of the element with the coordinates `element` and the element of `exponent`.
+    /// The product of `element` and the element with this exponent.
     pub(crate) fn product(&self, element: E, exponent: E) -> E {
         if element == E::default() {
             return element;
@@ -98,10 +91,8 @@ impl<E: Element> Tables<E> {
         self.exp[add_exponents(self.log[element.index()], exponent).index()]
     }
 
-    /// Fills `exp` and `log`.
     fn fill_logarithms(&mut self) {
-        // The walk over the powers of the generator meets every nonzero element once. It gives the
-        // exponent of each polynomial.
+        // `log` in the ordinary basis, where a multiply by the generator is a shift.
         let mut exponents = vec![E::ORDER; E::COUNT];
         let mut polynomial = 1;
         for exponent in 0..E::ORDER.index() {
@@ -127,8 +118,7 @@ impl<E: Element> Tables<E> {
         self.exp[E::ORDER.index()] = self.exp[0];
     }
 
-    /// Fills `skew`, one layer of the transform after the other. The layers add elements, so the table
-    /// holds elements until the last step turns each of them into its exponent.
+    /// Fills `skew` layer by layer. The layers add elements, so the entries become exponents only at the end.
     fn fill_skew(&mut self) {
         let layers = E::BITS as usize - 1;
         // Entry `i` starts as the element with only coordinate `i + 1`. Each layer turns its own entry
@@ -158,13 +148,10 @@ impl<E: Element> Tables<E> {
     }
 }
 
-/// The products of one constant with every element that holds a single group of four coordinates. Entry
-/// `x` of table `q` is the product of the element with the coordinates `x << (4 * q)` and the element of
-/// `exponent`.
+/// The products of a constant with every element that has only one group of four bits. Entry `x` of table `q` is the
+/// product with `x << (4 * q)`. `N` is a quarter of the bits of the element.
 ///
-/// A multiply by a constant is linear, so the product of any element is the exclusive-or of one entry
-/// per table. `N` is a quarter of the bits of the element. A kernel that looks bytes up in tables of 16
-/// entries builds its tables from this answer.
+/// A multiply is linear, so the product of any element is the XOR of one entry per table.
 pub(crate) fn nibble_products<E: Element, const N: usize>(exponent: E) -> [[E; 16]; N] {
     let tables = E::tables();
     std::array::from_fn(|q| {
@@ -172,26 +159,25 @@ pub(crate) fn nibble_products<E: Element, const N: usize>(exponent: E) -> [[E; 1
     })
 }
 
-/// The sum of two exponents modulo the order. A sum of 0 may come out as 0 or as the order.
+/// The sum modulo the order. It may be the order instead of 0, which names the same element.
 fn add_exponents<E: Element>(a: E, b: E) -> E {
     let sum = a.index() + b.index();
     E::from_low_bits(sum + (sum >> E::BITS))
 }
 
-/// The difference of two exponents modulo the order. A difference of 0 comes out as 0.
+/// The difference modulo the order.
 fn subtract_exponents<E: Element>(a: E, b: E) -> E {
     let difference = a.index().wrapping_sub(b.index());
-    // A negative difference wraps around, and its high bits then hold -1 modulo the field size.
+    // The shift folds the borrow of a negative difference back in.
     E::from_low_bits(difference.wrapping_add(difference >> E::BITS))
 }
 
-/// The exponent of the inverse of the element of `exponent`.
+/// The exponent of 1/x, for the element x with this exponent.
 pub(crate) fn inverse_exponent<E: Element>(exponent: E) -> E {
     E::from_low_bits(E::ORDER.index() - exponent.index())
 }
 
-/// Replaces the exponents of `values` by their Walsh-Hadamard transform. The count of values is a power
-/// of two.
+/// Transforms `values` in place. Their count is a power of two.
 fn walsh_transform<E: Element>(values: &mut [E]) {
     let mut distance = 1;
     while distance < values.len() {
@@ -205,8 +191,7 @@ fn walsh_transform<E: Element>(values: &mut [E]) {
     }
 }
 
-/// Folds the transformed logarithms of the field to `size` entries, for the error locators of a rebuild
-/// of that size. The size is a power of two that is at most the size of the field.
+/// Prepares `log_walsh` for the error locators of a rebuild over `size` positions, a power of two.
 pub(crate) fn fold_walsh<E: Element>(size: usize) -> Vec<E> {
     let mut folded = vec![E::default(); size];
     for run in E::tables().log_walsh.chunks_exact(size) {

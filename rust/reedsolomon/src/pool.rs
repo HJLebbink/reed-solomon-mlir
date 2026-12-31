@@ -1,13 +1,11 @@
-//! The memory that a codec uses again from call to call, so that a run of calls does not ask the system for the
-//! same memory each time.
+//! Keeps the scratch memory of finished calls, because fresh memory costs a page fault per page.
 
 use crate::layout::AlignedShards;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-/// The blocks of memory that finished calls handed back.
 #[derive(Debug)]
 pub(crate) struct Pool {
-    /// The most bytes that the pool keeps. The pool frees a block that would pass them.
+    /// The most bytes to keep. Memory beyond that is freed.
     max_bytes: usize,
     kept: Mutex<Vec<AlignedShards>>,
 }
@@ -20,9 +18,9 @@ impl Pool {
         }
     }
 
-    /// Takes the memory for `count` shards of `each` bytes. They hold what an earlier call left in them.
+    /// Returns `count` shards of `each` bytes. They hold old bytes.
     pub(crate) fn take(&self, count: usize, each: usize) -> AlignedShards {
-        // The lock is free before the memory is allocated.
+        // Allocating is slow, so the lock is free by then.
         let kept = self.kept().pop();
         match kept {
             Some(shards) => shards.reused(count, each),
@@ -30,7 +28,7 @@ impl Pool {
         }
     }
 
-    /// Keeps the memory of a finished call for the next one.
+    /// Takes the memory of a finished call back.
     pub(crate) fn put(&self, shards: AlignedShards) {
         let mut kept = self.kept();
         let held: usize = kept.iter().map(AlignedShards::bytes).sum();
@@ -39,7 +37,7 @@ impl Pool {
         }
     }
 
-    /// The kept blocks. A thread that panicked with the lock left whole blocks behind, so the lock stays usable.
+    /// A panic cannot leave half a block in the list, so a poisoned lock does not matter.
     fn kept(&self) -> MutexGuard<'_, Vec<AlignedShards>> {
         self.kept.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -49,7 +47,7 @@ impl Pool {
 mod tests {
     use super::*;
 
-    /// A block that served a large call serves a smaller one, with the right count of aligned shards.
+    /// Memory of a large call also serves a smaller one, and the shards are aligned again.
     #[test]
     fn a_kept_block_serves_calls_of_other_sizes() {
         let pool = Pool::new(1 << 20);
@@ -65,7 +63,7 @@ mod tests {
         }
     }
 
-    /// The pool stays inside its bound, however many calls run at the same time.
+    /// The limit holds for any count of calls.
     #[test]
     fn the_pool_keeps_a_bounded_count_of_bytes() {
         let block = AlignedShards::new(1, 64).bytes();

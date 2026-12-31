@@ -6,9 +6,8 @@ import (
 	"testing"
 )
 
-// TestReconstructUsesTheMemoryOfALostShard rebuilds a data shard and a parity shard that come with room for a whole shard,
-// with too little room, and as nil. A shard with room is rebuilt there, so a caller that reuses its buffers pays no
-// allocation. ReconstructData leaves the parity shard as it came.
+// TestReconstructUsesTheMemoryOfALostShard loses shards with enough capacity, with too little and with none. A server
+// that keeps its buffers relies on the first case to save the allocation.
 func TestReconstructUsesTheMemoryOfALostShard(t *testing.T) {
 	const data, parity, size = 4, 2, 1000
 	rs := mustNew(t, data, parity)
@@ -41,8 +40,7 @@ func TestReconstructUsesTheMemoryOfALostShard(t *testing.T) {
 	}
 }
 
-// TestReconstructSomeFillsOnlyWhatIsRequired loses four shards and asks for each of them alone, with a list of the whole
-// shape and with one of the data shards.
+// TestReconstructSomeFillsOnlyWhatIsRequired asks for each of four lost shards alone.
 func TestReconstructSomeFillsOnlyWhatIsRequired(t *testing.T) {
 	const data, parity, size = 8, 4, 100
 	rs := mustNew(t, data, parity)

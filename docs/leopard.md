@@ -108,9 +108,8 @@ The first column gives the start of the names of the kernels:
 - Every set of GF(2^8) runs the kernels of four buffers. On GF(2^16) they were slower for some sizes:
   9 to 12 percent on 4096-byte shards with the two narrower sets of an Intel Core i9-11900K, and 13
   percent on a Cortex-X925. The generator writes them for AVX-512 only.
-- The options of an instruction set, such as `WithAVX2(false)`, take sets of amd64 away. In the Go
-  package, no option takes a set of arm64 away, as in upstream. In the crate, `Options::neon(false)`
-  takes both sets away.
+- The options of an instruction set, such as `WithAVX2(false)`, take sets away. `WithNEON(false)`
+  leaves no set on arm64.
 
 ## Tests
 

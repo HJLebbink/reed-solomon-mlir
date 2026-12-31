@@ -1,43 +1,39 @@
-//! The codec for shards that stand behind readers and writers.
-//!
-//! A call moves the shards of a block through memory in rounds of one buffer per shard. The buffers of a
-//! round hold [`Options::stream_block_size`] bytes each, so the shards themselves can be of any length.
+//! A call goes through the shards in rounds, with one buffer per shard, so the shards can be longer than the memory.
 
 use crate::pool::Pool;
 use crate::{Error, MAX_SHARDS, Options, ReedSolomon, Shard};
 use std::io::{self, Read, Write};
 use std::thread::Builder;
 
-/// The bytes of every shard in one round where the options name no other count.
 const DEFAULT_BLOCK_SIZE: usize = 4 << 20;
 
-/// A reader of one shard, or `None` for a shard that the caller lost.
+/// `None` for a shard that is missing.
 type Source<'a> = Option<&'a mut (dyn Read + Send)>;
 
-/// A writer of one shard, or `None` for a shard that the caller does not want.
+/// `None` for a shard that nobody wants.
 type Sink<'a> = Option<&'a mut (dyn Write + Send)>;
 
-/// What went wrong in a call of a [`StreamEncoder`].
+/// Why a call of a [`StreamEncoder`] failed.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum StreamError {
-    /// The codec refused the call.
+    /// The arguments do not fit, or the shards cannot be coded.
     Codec(Error),
-    /// The reader of a shard failed.
+    /// A reader failed.
     Read {
-        /// The place of the shard in the list of readers.
+        /// The index of the reader in its list.
         shard: usize,
         /// The error of the reader.
         source: io::Error,
     },
-    /// The writer of a shard failed.
+    /// A writer failed.
     Write {
-        /// The place of the shard in the list of writers.
+        /// The index of the writer in its list.
         shard: usize,
         /// The error of the writer.
         source: io::Error,
     },
-    /// The reader or the writer of the whole object failed.
+    /// The reader or the writer of the whole block failed.
     Object(io::Error),
 }
 
@@ -69,13 +65,9 @@ impl From<Error> for StreamError {
     }
 }
 
-/// The encoder and decoder of one shape for shards behind readers and writers.
-///
-/// Use it when the shards of a block do not fit in memory together. [`ReedSolomon`] is faster where they
-/// do. The Leopard codecs have no stream form.
-///
-/// An encoder keeps the buffers of one round between its calls, which is [`Options::stream_block_size`] bytes per
-/// shard.
+/// Codes a block whose shards come from readers and go to writers, for example files or connections. Only a part of
+/// every shard is in memory at a time; see [`Options::stream_block_size`]. A [`ReedSolomon`] is faster for a block that
+/// fits in memory. There is no Leopard codec for streams.
 ///
 /// ```
 /// use reedsolomon::{Options, StreamEncoder};
@@ -85,7 +77,7 @@ impl From<Error> for StreamError {
 /// let mut parity = [Vec::new()];
 /// codec.encode(&mut data, &mut parity).unwrap();
 ///
-/// // The reader of the first shard is lost, so the call writes that shard.
+/// // The first shard is lost. The call writes it to `rebuilt`.
 /// let mut valid = [None, Some(&b"data"[..]), Some(&parity[0][..])];
 /// let mut rebuilt = Vec::new();
 /// codec.reconstruct(&mut valid, &mut [Some(&mut rebuilt), None, None]).unwrap();
@@ -97,7 +89,7 @@ pub struct StreamEncoder {
     block_size: usize,
     concurrent_reads: bool,
     concurrent_writes: bool,
-    /// The buffers of one round, which a finished call keeps for the next one.
+    /// The buffers of finished calls.
     buffers: Pool,
 }
 
@@ -121,7 +113,7 @@ impl StreamEncoder {
             0 => DEFAULT_BLOCK_SIZE,
             bytes => bytes,
         };
-        // The bound has room for the shards of one round and the gaps between them, and not for a second round.
+        // Room for the buffers of one call with their gaps, but not of two.
         let round = codec.total_shards().saturating_mul(block_size);
         Ok(Self {
             codec,
@@ -132,18 +124,16 @@ impl StreamEncoder {
         })
     }
 
-    /// Reads the data shards from `data` and writes the parity shards to `parity`. Every reader has to
-    /// hold as many bytes as the first one, and every writer takes that count.
+    /// Reads the data shards and writes the parity shards. All readers must hold the same count of bytes.
     ///
     /// # Errors
     ///
-    /// - [`Error::TooFewShards`] when the lists do not hold exactly the shards of the shape.
-    /// - [`Error::NoShardData`] when no reader holds a byte.
-    /// - [`Error::ShardSizeMismatch`] when the readers hold different counts. The writers may have taken
-    ///   the rounds before that.
+    /// - [`Error::TooFewShards`] when a list has the wrong length.
+    /// - [`Error::NoShardData`] when the readers are empty.
+    /// - [`Error::ShardSizeMismatch`] when one reader ends before another. A part of the parity is then
+    ///   already written.
     /// - [`StreamError::Read`] and [`StreamError::Write`] when a reader or a writer fails, or when the system
-    ///   refuses the thread that [`Options::concurrent_stream_reads`] or
-    ///   [`Options::concurrent_stream_writes`] gives it.
+    ///   refuses the thread for it.
     pub fn encode<R: Read + Send, W: Write + Send>(
         &self,
         data: &mut [R],
@@ -163,9 +153,8 @@ impl StreamEncoder {
         Ok(())
     }
 
-    /// Reports whether the parity shards that `shards` holds are the parity of its data shards. The list
-    /// holds a reader per shard, the data shards first. The call stops reading at the first round that
-    /// does not match.
+    /// Reads all shards, the data shards first, and reports whether the parity matches the data. It stops at the first
+    /// round that does not match.
     ///
     /// # Errors
     ///
@@ -181,16 +170,17 @@ impl StreamEncoder {
         })
     }
 
-    /// Reads the shards that `valid` holds and writes the missing ones that `fill` asks for. Both lists
-    /// hold one entry per shard of the shape, the data shards first. The call does not check the shards it
-    /// reads. [`StreamEncoder::verify`] does that.
+    /// Reads the shards of `valid` and writes the missing ones to the writers of `fill`. Both lists have one entry per
+    /// shard, the data shards first. A shard with `None` in both stays missing.
+    ///
+    /// The call does not check the shards that it reads. [`StreamEncoder::verify`] does that.
     ///
     /// # Errors
     ///
-    /// - [`Error::TooFewShards`] when a list does not hold exactly the shards of the shape, or when fewer
-    ///   readers are present than there are data shards.
-    /// - [`Error::ReconstructMismatch`] when a shard has both a reader and a writer.
-    /// - [`Error::SingularMatrix`] when the shards that are present cannot produce the missing ones.
+    /// - [`Error::TooFewShards`] when a list has the wrong length, or when there are fewer readers than data
+    ///   shards.
+    /// - [`Error::ReconstructMismatch`] when a shard has a reader and a writer.
+    /// - [`Error::SingularMatrix`] when the present shards do not determine the missing ones.
     /// - The errors of [`StreamEncoder::encode`] for its readers and writers.
     pub fn reconstruct<R: Read + Send, W: Write + Send>(
         &self,
@@ -236,14 +226,13 @@ impl StreamEncoder {
         Ok(())
     }
 
-    /// Cuts the first `size` bytes of the object that `data` holds into data shards and writes one to each
-    /// writer of `dst`. A shard holds `size` divided by the data shards, rounded up. Zeros follow the last
-    /// byte of the object, also where `data` ends before `size`.
+    /// Cuts the first `size` bytes of `data` into data shards and writes them. All shards get the same length. Zeros
+    /// fill the last one, and also replace what is missing when `data` ends early.
     ///
     /// # Errors
     ///
     /// - [`Error::ShortData`] when `size` is 0.
-    /// - [`Error::TooFewShards`] when `dst` does not hold exactly the data shards.
+    /// - [`Error::TooFewShards`] when `dst` does not hold one writer per data shard.
     /// - [`StreamError::Object`] when `data` fails, and [`StreamError::Write`] when a writer fails.
     pub fn split<W: Write>(
         &self,
@@ -273,13 +262,13 @@ impl StreamEncoder {
         Ok(())
     }
 
-    /// Writes the first `out_size` bytes of the object that the data shards of `shards` hold to `dst`. This
-    /// is the inverse of [`StreamEncoder::split`]. The call reads no parity shard.
+    /// Writes the first `out_size` bytes of the block to `dst`. This is the inverse of [`StreamEncoder::split`] and
+    /// reads only the data shards.
     ///
     /// # Errors
     ///
-    /// - [`Error::TooFewShards`] when `shards` holds fewer than the data shards of the shape.
-    /// - [`Error::ShortData`] when the data shards together hold fewer bytes than `out_size`.
+    /// - [`Error::TooFewShards`] when `shards` holds fewer readers than there are data shards.
+    /// - [`Error::ShortData`] when the shards hold fewer than `out_size` bytes.
     /// - [`StreamError::Read`] when a reader fails, and [`StreamError::Object`] when `dst` fails.
     pub fn join<R: Read>(
         &self,
@@ -311,15 +300,14 @@ impl StreamEncoder {
         Ok(())
     }
 
-    /// The bytes that one step of a copy moves, with `left` bytes to go.
+    /// The length of the next piece of a copy, with `left` bytes to go.
     fn copy_size(&self, left: u64) -> usize {
         usize::try_from(left).map_or(self.block_size, |left| left.min(self.block_size))
     }
 
-    /// Fills the buffers of one round after the other from `sources` and hands each round to `code`, with
-    /// one shard of the bytes that the readers gave per shard of the shape. The sources stand for the first
-    /// shards of the shape. The call ends with the readers, or when `code` answers `false`, and returns the
-    /// last answer of `code`.
+    /// Fills the buffers from `sources`, round by round, and calls `code` with them. The buffers behind those of the
+    /// sources are for the output of `code`. It stops when the readers end or when `code` returns `false`, and returns
+    /// the last answer of `code`.
     fn rounds(
         &self,
         sources: &mut [Source],
@@ -340,11 +328,10 @@ impl StreamEncoder {
         answer.ok_or(Error::NoShardData.into())
     }
 
-    /// Fills one buffer per source and returns the count of bytes that every source gave, which is 0 at
-    /// the end of the readers.
+    /// Fills one buffer per source and returns the bytes per source, or 0 at the end.
     ///
-    /// The reads of one thread stop at the first reader that fails or that ends on another count than a
-    /// reader before it. The readers behind it are not called.
+    /// Without threads, it stops at the first reader that fails, and at one that ends at another place than those
+    /// before it.
     fn read(&self, sources: &mut [Source], shards: &mut [&mut [u8]]) -> Result<usize, StreamError> {
         let pairs = sources.iter_mut().zip(shards).enumerate();
         let pairs = pairs.filter_map(|(shard, (source, buf))| Some((shard, source.as_mut()?, buf)));
@@ -369,7 +356,7 @@ impl StreamEncoder {
                     .map(|(shard, thread)| (shard, thread.and_then(joined)))
                     .collect()
             });
-            // A reader that failed is the answer of the round, before a count that does not match.
+            // An error of a reader explains more than the wrong count that comes with it, so it goes first.
             let (failed, ended): (Vec<_>, Vec<_>) =
                 answers.into_iter().partition(|(_, answer)| answer.is_err());
             for (shard, answer) in failed.into_iter().chain(ended) {
@@ -383,8 +370,8 @@ impl StreamEncoder {
         Ok(size.unwrap_or(0))
     }
 
-    /// Hands every shard to its writer. With one thread per shard, every writer gets its shard even where
-    /// another one fails, and the failed writer with the lowest index is the answer.
+    /// Writes each buffer to its writer. With threads, all writers get their buffer. Of several failed writers, it
+    /// reports the first in the list, so that the answer does not depend on the order of the threads.
     fn write(&self, sinks: &mut [Sink], shards: &[&mut [u8]]) -> Result<(), StreamError> {
         let pairs = sinks.iter_mut().zip(shards).enumerate();
         let pairs = pairs.filter_map(|(shard, (sink, buf))| Some((shard, sink.as_mut()?, buf)));
@@ -412,14 +399,14 @@ impl StreamEncoder {
     }
 }
 
-/// What a thread returned. A panic of a reader or a writer goes on in the thread of the caller.
+/// The result of a thread. A panic in it goes on in the caller.
 fn joined<T>(thread: std::thread::ScopedJoinHandle<'_, T>) -> T {
     thread
         .join()
         .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
 }
 
-/// Reads until `buf` is full or the reader ends, and returns the count of bytes.
+/// Reads until `buf` is full or the reader ends.
 fn read_full(reader: &mut (impl Read + ?Sized), buf: &mut [u8]) -> io::Result<usize> {
     let mut count = 0;
     while count < buf.len() {

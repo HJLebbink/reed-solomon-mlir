@@ -14,31 +14,30 @@ import "sync"
 // An exponent runs from 0 to the order, and both ends name the element 1. The logarithm table and the skew table use
 // the order as the mark of the element 0, which is no power of x.
 
-// leoElement is the integer type that holds one element of a field, or one exponent.
+// leoElement is the type of an element, and also of an exponent.
 type leoElement interface{ uint8 | uint16 }
 
-// leoField is one field with its tables. The method build fills the tables.
+// leoField is one of the two fields. Its tables are empty until build.
 type leoField[E leoElement] struct {
 	// bits is the width of an element, and order the count of nonzero elements.
 	bits  int
 	order E
-	// polynomial reduces a product. It holds its highest bit.
+	// polynomial includes its highest bit.
 	polynomial int
 	basis      []E
-	// kernelsOf returns the generated kernels of a dispatch table that multiply in the field, or nil.
+	// kernelsOf picks the kernels of the field out of a table.
 	kernelsOf func(d *gf256Dispatch) *leoKernels
 
 	once sync.Once
-	// exp holds the element of every exponent, and log the exponent of every element.
+	// exp[e] is the element with the exponent e, and log is its inverse.
 	exp, log []E
-	// skew holds the exponent that each butterfly of a transform multiplies with. The mark of the element 0 stands at
-	// the indices that are a power of two minus one.
+	// skew holds the constants of the butterflies as exponents. Entries at a power of two minus one are the element 0.
 	skew []E
-	// logWalsh is the Walsh-Hadamard transform of log, whose entry 0 counts as 0 there.
+	// logWalsh is the Walsh-Hadamard transform of log, with log[0] taken as 0.
 	logWalsh []E
 }
 
-// leo8 and leo16 are the fields GF(2^8) and GF(2^16).
+// The bases are those of upstream. Another basis would give other parity bytes.
 var (
 	leo8 = leoField[uint8]{
 		bits: 8, order: 1<<8 - 1, polynomial: polynomial,
@@ -55,7 +54,7 @@ var (
 	}
 )
 
-// build fills the tables on the first call.
+// build fills the tables on first use. Those of GF(2^16) take half a mebibyte, which most programs never need.
 func (f *leoField[E]) build() {
 	f.once.Do(func() {
 		f.buildLogarithms()
@@ -66,10 +65,9 @@ func (f *leoField[E]) build() {
 	})
 }
 
-// buildLogarithms fills exp and log.
 func (f *leoField[E]) buildLogarithms() {
 	count := 1 << f.bits
-	// The walk over the powers of x meets every nonzero element once.
+	// exponents is log in the ordinary basis, where a multiply by x is a shift.
 	exponents := make([]E, count)
 	exponents[0] = f.order
 	power := 1
@@ -94,8 +92,7 @@ func (f *leoField[E]) buildLogarithms() {
 	f.exp[f.order] = f.exp[0]
 }
 
-// buildSkew fills skew, one layer of the transform after the other. The layers add elements, so the table holds
-// elements until the last step turns each of them into its exponent.
+// buildSkew fills skew layer by layer. The layers add elements, so the entries become exponents only at the end.
 func (f *leoField[E]) buildSkew() {
 	// Step i starts as the element with only coordinate i+1. Each layer prepares the steps behind it for the next one.
 	steps := make([]E, f.bits-1)
@@ -121,7 +118,7 @@ func (f *leoField[E]) buildSkew() {
 	}
 }
 
-// product is the product of element and the element of exponent.
+// product multiplies element by the element with the given exponent.
 func (f *leoField[E]) product(element, exponent E) E {
 	if element == 0 {
 		return 0
@@ -129,20 +126,19 @@ func (f *leoField[E]) product(element, exponent E) E {
 	return f.exp[f.sum(f.log[element], exponent)]
 }
 
-// sum is the sum of two exponents modulo the order. A sum of 0 may come out as the order.
+// sum adds exponents modulo the order. It may return the order instead of 0, which names the same element.
 func (f *leoField[E]) sum(a, b E) E {
 	s := uint32(a) + uint32(b)
 	return E(s + s>>f.bits)
 }
 
-// difference is the difference of two exponents modulo the order. A negative difference wraps around, and its high
-// bits then take one away.
+// difference subtracts exponents modulo the order. The shift folds the borrow of a negative result back in.
 func (f *leoField[E]) difference(a, b E) E {
 	d := uint32(a) - uint32(b)
 	return E(d + d>>f.bits)
 }
 
-// walsh replaces the exponents of a by their Walsh-Hadamard transform. The length of a is a power of two.
+// walsh transforms a in place. Its length is a power of two.
 func (f *leoField[E]) walsh(a []E) {
 	for distance := 1; distance < len(a); distance *= 2 {
 		for start := 0; start < len(a); start += 2 * distance {

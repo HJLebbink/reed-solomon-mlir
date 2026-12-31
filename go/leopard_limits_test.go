@@ -8,9 +8,8 @@ import (
 	"testing"
 )
 
-// TestLeoChunkIsAWholeCountOfUnits walks every shard size up to the largest chunk and every count of work
-// buffers. The transforms read and write whole units of 64 bytes, so a chunk that ends inside a unit
-// makes them reach past it.
+// TestLeoChunkIsAWholeCountOfUnits checks every length and every count of buffers. With a chunk that ends inside of a
+// unit, a kernel would write behind it.
 func TestLeoChunkIsAWholeCountOfUnits(t *testing.T) {
 	for buffers := 2; buffers <= 1<<17; buffers *= 2 {
 		for size := leoUnit; size <= leoChunkMax+2*leoUnit; size += leoUnit {
@@ -22,10 +21,8 @@ func TestLeoChunkIsAWholeCountOfUnits(t *testing.T) {
 	}
 }
 
-// TestLeopard16CodesAPrefixOfAShard compares the parity of long shards with the parity of the same shards
-// cut short. The code works on units of 64 bytes, so the short parity is the start of the long one. The
-// short size is an odd count of units, and the shape needs so many buffers that the codec halves its
-// chunk. A rebuild at that size has to give the shards back.
+// TestLeopard16CodesAPrefixOfAShard uses that each unit is coded on its own: the parity of a short shard is the start
+// of the parity of a longer one. The shape needs so many buffers that the codec makes its chunk smaller.
 func TestLeopard16CodesAPrefixOfAShard(t *testing.T) {
 	const data, parity, long = 520, 260, 1 << 16
 	const short = long - leoUnit
@@ -52,7 +49,6 @@ func TestLeopard16CodesAPrefixOfAShard(t *testing.T) {
 	}
 }
 
-// failingAllocator answers a call with no buffers while fail is set.
 type failingAllocator struct {
 	defaultWorkAllocator
 	fail bool
@@ -65,8 +61,8 @@ func (a *failingAllocator) Get(n, size int) [][]byte {
 	return a.defaultWorkAllocator.Get(n, size)
 }
 
-// TestLeopardFailedRebuildLeavesTheListAlone checks that a rebuild whose allocator fails leaves a missing
-// shard missing. A shard of zeros in the list would make the next call believe that nothing is lost.
+// TestLeopardFailedRebuildLeavesTheListAlone makes the allocator fail. If the missing shard then came back as zeros,
+// the next call would take it for a present one.
 func TestLeopardFailedRebuildLeavesTheListAlone(t *testing.T) {
 	for name, opt := range map[string]Option{"leopard 8": WithLeopardGF(true), "leopard 16": WithLeopardGF16(true)} {
 		alloc := &failingAllocator{}
@@ -85,10 +81,9 @@ func TestLeopardFailedRebuildLeavesTheListAlone(t *testing.T) {
 	}
 }
 
-// TestLeopardLocatorCache rebuilds every loss pattern of a shape on one codec, first the data shards alone and then
-// all shards. The factors of a rebuild depend on every lost shard, also on a parity shard that a call leaves missing. A
-// lost shard whose memory holds just one shard keeps that memory.
-// The cache may not grow past its bound, and the option turns it off.
+// TestLeopardLocatorCache rebuilds every loss of a shape, first only the data and then all shards. The key of the cache
+// must include lost parity shards that the call does not rebuild. The test also checks the limit of the cache and the
+// option that turns it off.
 func TestLeopardLocatorCache(t *testing.T) {
 	testLeoLocators[uint8](t, WithLeopardGF(true))
 	testLeoLocators[uint16](t, WithLeopardGF16(true))
@@ -134,8 +129,8 @@ func testLeoLocators[E leoElement](t *testing.T, field Option) {
 	}
 }
 
-// TestLeopardWalksEveryChunk codes blocks of several chunks from parity shards that hold other bytes. No byte that
-// the caller left there may reach the parity, and Verify finds a wrong byte in every chunk.
+// TestLeopardWalksEveryChunk starts with random bytes in the parity shards, which must not reach the result, and checks
+// that Verify finds a wrong byte in every chunk.
 func TestLeopardWalksEveryChunk(t *testing.T) {
 	const data, parity = 9, 3
 	for name, opt := range map[string]Option{"leopard 8": WithLeopardGF(true), "leopard 16": WithLeopardGF16(true)} {

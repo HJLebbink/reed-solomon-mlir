@@ -2,13 +2,8 @@ package reedsolomon
 
 import "bytes"
 
-// buildMatrixJerasure returns the coding matrix of the Jerasure library. The matrix starts as a
-// Vandermonde matrix, and column operations bring its top square to the identity. The first parity row
-// is all ones, and the first column of the parity part is all ones too. The first parity shard of the
-// shape is therefore the binary exclusive-or of every data shard.
-//
-// [New] reaches here only for a shape with at least one parity shard. No divisor is zero, because every square part of
-// a Vandermonde matrix can be inverted.
+// buildMatrixJerasure builds the matrix of the Jerasure library from a Vandermonde matrix. No division by zero can
+// happen, because every square part of a Vandermonde matrix can be inverted.
 func buildMatrixJerasure(dataShards, totalShards int) (matrix, error) {
 	vm := vandermonde(totalShards, dataShards)
 	foot := vm[totalShards-1]
@@ -18,9 +13,9 @@ func buildMatrixJerasure(dataShards, totalShards int) (matrix, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Column operations that bring the top square to the identity multiply every row by the inverse of that square.
-	// The division of a column by its entry in the first parity row makes that row all ones. The division of a row by
-	// its first entry then makes the first column all ones.
+	// Column operations turn the top square into the identity, which multiplies every row by its inverse. Dividing each
+	// column by its entry in the first parity row makes that row all ones. Dividing each row by its first entry then
+	// does the same for the first column.
 	m := systematic(dataShards, totalShards)
 	parity := m[dataShards:]
 	for p, row := range parity {

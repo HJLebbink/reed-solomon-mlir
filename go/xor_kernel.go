@@ -2,19 +2,16 @@ package reedsolomon
 
 import "encoding/binary"
 
-// The binary XOR of two buffers. An update, the merge of two partial rebuilds, the transforms of the Leopard codecs,
-// and the low level calls with the coefficient 1 run it.
-
-// xorKernel is the kernel of one target that adds a buffer into another one.
+// xorKernel adds one buffer to another.
 type xorKernel struct {
-	// group is the count of bytes that one pass covers, a power of two.
+	// group is the pass, a power of two.
 	group int
-	// into adds src into dst. Their length is a whole count of passes.
+	// into adds src to dst. Their length is a multiple of the pass.
 	into func(dst, src []byte)
 }
 
-// xorKernelOf returns the kernel of the first dispatch table that holds one and needs no instruction set of off, or
-// nil where none is left. On arm64 no option takes the kernel away.
+// xorKernelOf returns the fastest kernel that the options allow, or nil. [WithNEON] does not switch it off, as in
+// upstream.
 func xorKernelOf(off isaMask) *xorKernel {
 	if d := gf256TableOf(off&^isaNEON, func(d *gf256Dispatch) bool { return d.xor != nil }); d != nil {
 		return d.xor
@@ -22,8 +19,10 @@ func xorKernelOf(off isaMask) *xorKernel {
 	return nil
 }
 
-// xorSlices adds the bytes of src into those of dst, over the shorter of the two. The kernel codes its whole passes,
-// and the loops below it the bytes behind them. A nil kernel leaves every byte to the loops.
+// xorSlices adds src to dst, up to the end of the shorter one. A nil kernel leaves all of it to Go code.
+//
+// subtle.XORBytes cannot replace the loop. It panics when the two buffers overlap in part, which a caller of
+// [LowLevel.GalMulSliceXor] may do.
 func xorSlices(kernel *xorKernel, dst, src []byte) {
 	n := min(len(dst), len(src))
 	dst, src = dst[:n], src[:n]

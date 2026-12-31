@@ -8,10 +8,8 @@ import (
 	"testing"
 )
 
-// TestDecodeIdxTakesMoreShardsThanItNeeds rebuilds shards from every other shard of the shape. The
-// caller may expect more shards than the shape has data shards. The spare ones add nothing, so the
-// answer is the same for one call with all shards and for one call per shard. The shapes include those
-// where parity outnumbers data by far, because the coefficients of the spare shards need no room.
+// TestDecodeIdxTakesMoreShardsThanItNeeds marks more shards than a rebuild needs. The spare ones must not change the
+// result. In some shapes they are far more than the data shards, which is where a buffer could be too small.
 func TestDecodeIdxTakesMoreShardsThanItNeeds(t *testing.T) {
 	const size = 1000
 	for _, shape := range [][2]int{{1, 1}, {1, 15}, {2, 10}, {2, 14}, {3, 13}, {4, 4}, {5, 20}, {12, 4}} {
@@ -55,8 +53,7 @@ func TestDecodeIdxTakesMoreShardsThanItNeeds(t *testing.T) {
 	}
 }
 
-// TestNegativeSizesAreRefused asks every Split and Join that takes a size for a negative one. The answer
-// is ErrInvalidInput, and nothing reaches a writer.
+// TestNegativeSizesAreRefused checks that the error comes before a writer gets a byte.
 func TestNegativeSizesAreRefused(t *testing.T) {
 	shards := [][]byte{{1, 2}, {3, 4}, {5, 6}, {7, 8}}
 	for name, opts := range map[string][]Option{
@@ -87,8 +84,7 @@ func TestNegativeSizesAreRefused(t *testing.T) {
 	}
 }
 
-// TestStreamSplitRefusesASizeNoReaderHolds asks for the largest size an int64 names. Its shard length does
-// not fit the arithmetic of the call, so the call answers an error and writes nothing.
+// TestStreamSplitRefusesASizeNoReaderHolds uses the largest int64. Rounding it up to whole shards wraps around.
 func TestStreamSplitRefusesASizeNoReaderHolds(t *testing.T) {
 	stream, err := NewStream(2, 2)
 	if err != nil {
@@ -101,8 +97,7 @@ func TestStreamSplitRefusesASizeNoReaderHolds(t *testing.T) {
 	}
 }
 
-// TestSplitWithoutParity cuts blocks for shapes that have no parity shard, from buffers without a spare
-// byte. The parity shards are what Split lays apart, so such a shape has nothing to lay apart.
+// TestSplitWithoutParity checks a shape that has nothing to lay apart, in a buffer without spare bytes.
 func TestSplitWithoutParity(t *testing.T) {
 	for _, data := range []int{1, 2, 4, 16} {
 		enc := mustNew(t, data, 0)
@@ -118,7 +113,7 @@ func TestSplitWithoutParity(t *testing.T) {
 	}
 }
 
-// TestCallsOfAShapeWithoutParity asks the calls that work on a matrix of a codec that has none.
+// TestCallsOfAShapeWithoutParity checks the codec that has no matrix.
 func TestCallsOfAShapeWithoutParity(t *testing.T) {
 	enc := mustNew(t, 3, 0)
 	shards := [][]byte{{1}, {2}, {3}}
@@ -136,8 +131,8 @@ func TestCallsOfAShapeWithoutParity(t *testing.T) {
 	}
 }
 
-// TestStreamShardsOfUnequalLength cuts one shard of a block short, at every place around the end of a
-// round. A call that went on would code bytes no caller handed over.
+// TestStreamShardsOfUnequalLength ends one reader early, at every place around the end of a round. Going on would code
+// old bytes of the buffer.
 func TestStreamShardsOfUnequalLength(t *testing.T) {
 	const block, size = 1024, 3 * 1024
 	shards := codedBlock(t, mustNew(t, 2, 1), 2, 1, size, 0x1234567)
@@ -168,8 +163,7 @@ func TestStreamShardsOfUnequalLength(t *testing.T) {
 	}
 }
 
-// TestEncodeIdxWithAHugeSplitSize asks for a byte minimum that no block reaches. The rounding of such a
-// minimum must not leave the range of an int.
+// TestEncodeIdxWithAHugeSplitSize checks that rounding the size up does not wrap around.
 func TestEncodeIdxWithAHugeSplitSize(t *testing.T) {
 	enc := mustNew(t, 8, 4, WithMinSplitSize(math.MaxInt))
 	const size = 1 << 20
@@ -187,8 +181,7 @@ func TestEncodeIdxWithAHugeSplitSize(t *testing.T) {
 	}
 }
 
-// TestJoinRefusesAnEmptyShard joins a block whose second data shard is lost. An empty shard is a missing
-// shard for every call, so Join must not step over it.
+// TestJoinRefusesAnEmptyShard checks that Join does not skip an empty shard, which would shift the bytes behind it.
 func TestJoinRefusesAnEmptyShard(t *testing.T) {
 	enc := mustNew(t, 4, 2)
 	shards, err := enc.Split([]byte("abcdefghijkl"))
@@ -205,9 +198,8 @@ func TestJoinRefusesAnEmptyShard(t *testing.T) {
 	}
 }
 
-// TestCallsRefuseShardsOfTwoLengths hands every call that adds or rebuilds one shard a byte shorter and a byte
-// longer than the rest. A kernel reads one length from every shard of a call. A refused merge leaves the pairs
-// in front of the refused one as they were, so the caller can merge the lists again.
+// TestCallsRefuseShardsOfTwoLengths protects the memory of the caller, because the kernels check no length. A merge
+// that fails must change nothing, so that the caller can repeat it.
 func TestCallsRefuseShardsOfTwoLengths(t *testing.T) {
 	enc := mustNew(t, 4, 2)
 	for _, size := range []int{31, 33} {
@@ -229,11 +221,11 @@ func TestCallsRefuseShardsOfTwoLengths(t *testing.T) {
 			t.Errorf("a merge with a shard of %d bytes: %v, and the first pair holds %d", size, err, dst[0][0])
 		}
 	}
-	// A required list is as long as the data shards or as the shape, and no other length.
+	// The list has neither an entry per shard nor one per data shard.
 	if err := enc.ReconstructSome(AllocAligned(6, 32), make([]bool, 5)); !errors.Is(err, ErrInvalidInput) {
 		t.Errorf("ReconstructSome with a list of 5 entries: %v", err)
 	}
-	// An empty shard has no bytes to read and no room for the parity.
+	// An empty parity shard has no room for the parity.
 	for _, opt := range []Option{WithLeopardGF(true), WithLeopardGF16(true)} {
 		shards := AllocAligned(6, 64)
 		shards[2] = nil
@@ -246,16 +238,16 @@ func TestCallsRefuseShardsOfTwoLengths(t *testing.T) {
 	}
 }
 
-// TestGF16SliceCallsTakeAnEmptyInput checks that both calls answer an empty input before they look at the
-// output, which the records of leopard_api.bin do not cover.
+// TestGF16SliceCallsTakeAnEmptyInput checks that an empty input is no panic, whatever the output is. The records do not
+// cover it.
 func TestGF16SliceCallsTakeAnEmptyInput(t *testing.T) {
 	var l LowLevel
 	l.GF16MulSliceXor(3, nil, nil)
 	l.GF16MulSliceXor8(&[8]uint16{5}, nil, &[8][]byte{2: make([]byte, 63)})
 }
 
-// TestNewAnswersNoEncoderBesideAnError asks each Leopard codec for a shape it cannot code. A nil codec inside
-// the interface would compare unequal to nil.
+// TestNewAnswersNoEncoderBesideAnError checks for a nil pointer inside of the interface. A caller that compares it with
+// nil would take it for an encoder.
 func TestNewAnswersNoEncoderBesideAnError(t *testing.T) {
 	for _, opt := range []Option{WithLeopardGF(true), WithLeopardGF16(true)} {
 		for _, parity := range []int{255, 65535} {

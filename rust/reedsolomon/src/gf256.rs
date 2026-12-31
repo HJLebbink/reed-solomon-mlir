@@ -1,31 +1,23 @@
-//! The arithmetic of GF(2^8) that the codec multiplies with.
-//!
-//! The field has 256 elements and comes from the polynomial 0x11d, which is x^8 + x^4 + x^3 + x^2 +
-//! 1. Every table here is built at compile time from that polynomial. The test in `tests/vectors.rs`
-//! compares each table against the table of the Go package, which the vector file carries.
+//! The arithmetic of GF(2^8), the field with 256 elements. Adding is the XOR. The element 2 generates all others, so a
+//! product is a sum of logarithms.
 
-/// The number of elements in the field, and the largest number of shards of the matrix codec.
+/// The count of elements.
 pub const FIELD_SIZE: usize = 256;
 
-/// The reduction polynomial without its high bit, which is where the field comes from.
+/// x^8 + x^4 + x^3 + x^2 + 1. Another polynomial would give other parity bytes.
 const POLYNOMIAL: u16 = 0x11d;
 
-/// `EXP_TABLE[i]` is 2 to the power of i. The last entry repeats the first one, because 2 has
-/// order 255 in this field, so an index of 255 reads the same byte as index 0.
+/// `EXP_TABLE[i]` is 2^i. Entry 255 repeats entry 0, because the powers of 2 repeat after 255 steps.
 pub const EXP_TABLE: [u8; FIELD_SIZE] = build_exp_table();
 
-/// `LOG_TABLE[e]` is the exponent that gives the element e. Index 0 is never used, because 0 has no
-/// logarithm, and it holds 0.
+/// `LOG_TABLE[e]` is the exponent of `e`. The element 0 has none, and its entry is 0.
 pub const LOG_TABLE: [u8; FIELD_SIZE] = build_log_table(&EXP_TABLE);
 
-/// `INV_TABLE[e]` is the element that gives 1 when multiplied with e. Index 0 holds 0.
+/// `INV_TABLE[e]` is 1/e. Entry 0 is 0.
 pub const INV_TABLE: [u8; FIELD_SIZE] = build_inv_table(&EXP_TABLE, &LOG_TABLE);
 
-/// `MUL_TABLE[c][b]` is the product of c and b, which is the table method of the codec: a
-/// 256-entry table per coefficient.
-///
-/// It is a static, not a const, because it holds 64 KiB, which a const would place in every
-/// function that reads it.
+/// `MUL_TABLE[a][b]` is the product of `a` and `b`. It is a static, because a const of 64 KiB would be copied into
+/// every function that reads it.
 pub static MUL_TABLE: [[u8; FIELD_SIZE]; FIELD_SIZE] = build_mul_table(&EXP_TABLE, &LOG_TABLE);
 
 const fn build_exp_table() -> [u8; FIELD_SIZE] {
@@ -58,8 +50,7 @@ const fn build_inv_table(exp: &[u8; FIELD_SIZE], log: &[u8; FIELD_SIZE]) -> [u8;
     let mut table = [0u8; FIELD_SIZE];
     let mut e = 1;
     while e < FIELD_SIZE {
-        // The logarithm of the inverse is 255 minus the logarithm, which is what an exclusive-or
-        // with 255 gives for a value below 255.
+        // The exponent of the inverse is 255 minus that of e. For a value below 256, ^255 computes that.
         table[e] = exp[(log[e] as usize) ^ 255];
         e += 1;
     }
@@ -75,8 +66,6 @@ const fn build_mul_table(
     while a < FIELD_SIZE {
         let mut b = 1;
         while b < FIELD_SIZE {
-            // The two logarithms add to at most 508, and 2 to the power of 255 is 1 again, so the
-            // sum reduces modulo 255.
             table[a][b] = exp[(log[a] as usize + log[b] as usize) % (FIELD_SIZE - 1)];
             b += 1;
         }
@@ -85,7 +74,7 @@ const fn build_mul_table(
     table
 }
 
-/// `gal_exp(a, n)` returns a to the power of n, the entry the Vandermonde matrix is built from.
+/// a^n.
 pub(crate) fn gal_exp(a: u8, n: usize) -> u8 {
     if n == 0 {
         return 1;
@@ -97,13 +86,12 @@ pub(crate) fn gal_exp(a: u8, n: usize) -> u8 {
     EXP_TABLE[log_result]
 }
 
-/// `inv(e)` is the element that gives 1 when multiplied with e. The element 0 has no inverse, and the
-/// call answers 0 for it.
+/// Returns 1/e, and 0 for the element 0, which has no inverse.
 pub fn inv(e: u8) -> u8 {
     INV_TABLE[usize::from(e)]
 }
 
-/// `multiply(a, b)` is the product of two field elements.
+/// Returns the product of `a` and `b`.
 pub fn multiply(a: u8, b: u8) -> u8 {
     MUL_TABLE[usize::from(a)][usize::from(b)]
 }

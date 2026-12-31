@@ -1,25 +1,21 @@
-//! The cache of what a codec works out for a pattern, so that the next call of that pattern skips the work.
-//!
-//! Two blocks of one shape that lost the same shards need the same inverse, the same error locator and the same
-//! kernels. A storage server rebuilds that pattern for every block of an object.
+//! The blocks of an object usually lose the same shards, because the same drives are missing. A codec therefore keeps
+//! what it computed for a loss: the inverted matrix, the error locator, or the plan of the kernels.
 
 use crate::MAX_SHARDS;
 use std::collections::{HashMap, VecDeque};
 use std::hash::Hash;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-/// The largest number of values one cache holds.
 const MAX_VALUES: usize = 1024;
 
-/// The largest number of bytes one cache holds. The bound leaves room for [`MAX_VALUES`] values of every shape a
-/// storage server uses. The largest is the plan of 8 lost shards of 8+8 on a CPU without GFNI, with 64 bytes for
-/// each of its 64 coefficients.
+/// Room for [`MAX_VALUES`] values of every shape that MinIO uses. The largest is the plan for 8 lost shards of 8+8
+/// without GFNI: 64 coefficients of 64 bytes.
 const MAX_BYTES: usize = 8 << 20;
 
-/// A set of shards of one shape, one bit per shard.
+/// A set of shards, one bit each.
 pub(crate) type Pattern = [u64; MAX_SHARDS / 64];
 
-/// The set of the shards that `shards` names, all of them below [`MAX_SHARDS`].
+/// The set of `shards`, all below [`MAX_SHARDS`].
 pub(crate) fn pattern(shards: impl IntoIterator<Item = usize>) -> Pattern {
     let mut pattern = Pattern::default();
     for index in shards {
@@ -28,7 +24,7 @@ pub(crate) fn pattern(shards: impl IntoIterator<Item = usize>) -> Pattern {
     pattern
 }
 
-/// The values worked out so far, by key. A value that would pass a bound drops the values stored longest ago.
+/// A map with a limit. It drops the oldest value first.
 #[derive(Debug)]
 pub(crate) struct Cache<K, V> {
     state: Mutex<State<K, V>>,
@@ -37,7 +33,7 @@ pub(crate) struct Cache<K, V> {
 #[derive(Debug)]
 struct State<K, V> {
     values: HashMap<K, Arc<V>>,
-    /// The key and the bytes of every value, oldest first.
+    /// The keys with the sizes of their values, oldest first.
     order: VecDeque<(K, usize)>,
     bytes: usize,
 }
@@ -55,11 +51,10 @@ impl<K, V> Default for Cache<K, V> {
 }
 
 impl<K: Clone + Eq + Hash, V> Cache<K, V> {
-    /// The value of `key`, from the cache or from `build`. A new value counts as the bytes that `size` answers.
-    /// A `build` that answers `None` leaves nothing in the cache.
+    /// The value for `key`. `build` makes it when the cache does not have it, and `size` tells its bytes. A `None` of
+    /// `build` is not kept.
     ///
-    /// The lock is free while `build` runs, so two threads can work out one value at the same time. Both values
-    /// are equal.
+    /// `build` runs without the lock. Two threads may therefore build the same value, which is harmless.
     pub(crate) fn get(
         &self,
         key: K,
@@ -79,7 +74,7 @@ impl<K: Clone + Eq + Hash, V> Cache<K, V> {
         {
             state.order.push_back((key, bytes));
             state.bytes += bytes;
-            // The value stored last always stays.
+            // The newest value stays, even when it is larger than the limit.
             while state.order.len() > 1
                 && (state.order.len() > MAX_VALUES || state.bytes > MAX_BYTES)
             {
@@ -92,7 +87,7 @@ impl<K: Clone + Eq + Hash, V> Cache<K, V> {
         Some(value)
     }
 
-    /// The state. No caller code runs under the lock, so a poisoned lock still guards a whole state.
+    /// No code of a caller runs under the lock, so the state is whole even when the lock is poisoned.
     fn lock(&self) -> MutexGuard<'_, State<K, V>> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -102,8 +97,7 @@ impl<K: Clone + Eq + Hash, V> Cache<K, V> {
 mod tests {
     use super::*;
 
-    /// A cache works a value out once per key and stays inside both of its bounds. It drops the oldest value
-    /// first and never the newest one, however large that one is.
+    /// `build` runs once per key, both limits hold, the oldest value goes first, and the newest one always stays.
     #[test]
     fn a_cache_reuses_a_value_and_keeps_its_bounds() {
         for (bytes, held) in [
@@ -129,7 +123,7 @@ mod tests {
         }
     }
 
-    /// A key without a value leaves no entry behind.
+    /// A key without a value leaves nothing in the cache.
     #[test]
     fn a_failed_build_is_not_kept() {
         let cache = Cache::default();
@@ -137,7 +131,6 @@ mod tests {
         assert_eq!(cache.get(1, |_| 1, || Some(2)).as_deref(), Some(&2));
     }
 
-    /// Every shard has a bit of its own.
     #[test]
     fn a_pattern_tells_shards_apart() {
         assert_eq!(pattern([0, 63, 64, 255]), [1 << 63 | 1, 1, 0, 1 << 63]);

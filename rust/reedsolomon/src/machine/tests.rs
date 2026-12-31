@@ -1,15 +1,14 @@
-//! Every row and every kernel pair of the tables that the CPU runs, against the portable kernel.
+//! Compares every kernel that this CPU can run with [`TableKernel`].
 
 use super::*;
 use crate::leopard::tests::common::{Rand, fnv1a};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// The bytes on either side of a shard that no kernel may change.
+/// The bytes around a shard, which must not change.
 const GUARD: usize = 64;
 
-/// Codes calls of `inputs` by `outputs` shards with the kernels of `set` that `rows` and `pairs` hold and with the
-/// portable kernel. The lengths stand around one pass of `bytes` bytes, and one is that of a shard of a server. Every
-/// shard starts at an odd address of its own. Every byte has to match, those next to the outputs too.
+/// Compares the kernels of `rows` and `pairs` with [`TableKernel`], for lengths around one pass and that of a MinIO
+/// shard. Every shard starts at an odd address.
 fn check(
     set: &KernelSet,
     (rows, pairs): (&'static [Row], &'static [Pair]),
@@ -18,7 +17,7 @@ fn check(
     clear: bool,
     random: &mut Rand,
 ) {
-    // The set holds nothing else, so no earlier row covers the shape.
+    // Alone in its set, no other kernel can hide a wrong one.
     let alone = KernelSet {
         rows,
         pairs,
@@ -69,7 +68,7 @@ fn every_row_and_pair_codes_like_the_portable_kernel() {
     let mut random = Rand {
         state: fnv1a(b"rows, pairs and tails against the portable kernel"),
     };
-    for set in sets(0, IsaSet::default()) {
+    for set in sets(IsaSet::default()) {
         for row in set.rows {
             let shape = (row.inputs, row.outputs, row.bytes);
             for clear in [true, false]
@@ -97,13 +96,12 @@ fn every_row_and_pair_codes_like_the_portable_kernel() {
     }
 }
 
-/// The invariant this guards: a CPU with SVE registers of 256 bits runs the rows of the `sve256` table first,
-/// among them the coefficient-bit kernels of NEON. A shape without such a row runs the row or the kernel pairs
-/// of the NEON table behind it.
+/// The SVE table goes first, with the coefficient-bit kernels of NEON among its rows. A shape without a row there runs
+/// the NEON table.
 #[cfg(target_arch = "aarch64")]
 #[test]
 fn a_shape_without_an_sve_row_runs_the_neon_table() {
-    if !Table::Sve256.ready() {
+    if MachineKernel::new().table_name() != "sve256" {
         eprintln!("the CPU cannot run the sve256 table, so its order is not checked here");
         return;
     }
@@ -111,7 +109,7 @@ fn a_shape_without_an_sve_row_runs_the_neon_table() {
     let mut random = Rand {
         state: fnv1a(b"shapes with and without an sve row"),
     };
-    // The first kernel of the plan tells which table codes the shape.
+    // The first kernel of a plan shows which table it came from.
     let first = |coefs: &[u8], inputs, outputs| {
         let plan = kernel.plan(coefs, inputs, outputs, true);
         plan.expect("a table of the CPU serves the shape").parts[0].kernel as usize
@@ -139,10 +137,10 @@ fn a_shape_without_an_sve_row_runs_the_neon_table() {
     );
 }
 
-/// The calls of the kernel that [`counting_kernel`] declares.
+/// How often the kernel of [`counting_kernel`] ran.
 static CALLS: AtomicUsize = AtomicUsize::new(0);
 
-/// Declares a kernel that only counts its calls, in the convention of the generated kernels.
+/// A kernel that only counts its calls.
 macro_rules! counting_kernel {
     ($abi:literal) => {
         unsafe extern $abi fn count(
@@ -161,8 +159,7 @@ counting_kernel!("sysv64");
 #[cfg(not(target_arch = "x86_64"))]
 counting_kernel!("C");
 
-/// The portable kernel writes the same bytes as every generated one, so a comparison of bytes does not notice a
-/// call that went there.
+/// [`TableKernel`] writes the same bytes, so a comparison would not show a kernel that never runs.
 #[test]
 fn a_coding_runs_the_kernels_of_its_plan() {
     let pair = Pair {
@@ -181,9 +178,17 @@ fn a_coding_runs_the_kernels_of_its_plan() {
     };
     let kernel = MachineKernel::over(vec![Box::leak(Box::new(set))]);
     let (input, mut output) = ([0; 128], [0; 128]);
-    // The first coding of a kernel, another matrix, and a coding that keeps what its outputs hold.
+    // The first coding, one with another matrix, and one that adds to its outputs.
     for (coef, clear) in [(2, true), (3, true), (2, false)] {
         kernel.code(&[coef], &[&input], &mut [&mut output], clear);
     }
     assert_eq!(CALLS.load(Ordering::Relaxed), 3);
+}
+
+/// A codec without options uses the fastest table.
+#[test]
+fn a_codec_runs_the_first_table_of_the_cpu() {
+    let first = sets(IsaSet::default()).next();
+    let codec = crate::ReedSolomon::new(12, 4).unwrap();
+    assert_eq!(codec.kernel_name(), first.map_or("table", |set| set.name));
 }

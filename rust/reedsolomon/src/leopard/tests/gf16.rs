@@ -1,4 +1,4 @@
-//! The replay of the records of the Go codec of GF(2^16).
+//! Compares the codec of GF(2^16) with the record `leopard16/vectors.bin`.
 
 use super::common::fnv1a;
 use super::*;
@@ -6,13 +6,13 @@ use crate::leopard::gf16;
 use sha2::{Digest as _, Sha256};
 use std::collections::HashMap;
 
-/// The record tags of `leopard16/vectors.bin`.
+/// The tags of the records.
 const TAG_TABLE: u8 = 1;
 const TAG_DIGEST: u8 = 2;
 const TAG_SAMPLE: u8 = 3;
 const TAG_CALL: u8 = 4;
 
-/// The methods of the call records.
+/// The methods, numbered as in the record.
 const ENCODE: u8 = 1;
 const VERIFY: u8 = 2;
 const RECONSTRUCT: u8 = 3;
@@ -23,10 +23,10 @@ const JOIN: u8 = 7;
 const SHARD_SIZE_MULTIPLE: u8 = 11;
 const NEW: u8 = 12;
 
-/// The refusal of a rebuild that the codec answers itself. Its caller answers all others.
+/// The one error of a rebuild that the codec finds itself. [`ReedSolomon`] finds the others.
 const TOO_FEW_SHARDS: &str = "too few shards given";
 
-/// The generator that fills the input shards of a record.
+/// What fixes the random bytes of a block.
 #[derive(Clone, Copy, PartialEq)]
 struct Fill {
     method: u8,
@@ -35,7 +35,6 @@ struct Fill {
 }
 
 impl Fill {
-    /// The first `length` bytes of one shard of a record.
     fn shard(self, (data, parity): (usize, usize), shard: usize, length: usize) -> Vec<u8> {
         let mut label = [0; 16];
         label[0] = self.method;
@@ -64,7 +63,7 @@ fn check_table(kind: u8, want: &[u8]) {
     assert!(bytes == want, "table {kind}");
 }
 
-/// Compares the products of the low bytes and of the high bytes of every row with their digest.
+/// Hashes the products of every constant, first those of the low bytes and then those of the high bytes.
 fn check_multiply_table(digest: &[u8]) {
     let mut hash = Sha256::new();
     let mut bytes = Vec::new();
@@ -88,7 +87,7 @@ fn read_shard<'a>(cursor: &mut Cursor<'a>) -> Expected<'a> {
     }
 }
 
-/// The digest of a shard list, which hashes the length of each shard in front of its bytes.
+/// The digest of the shards, each behind its length.
 fn list_digest(shards: &Shards) -> Vec<u8> {
     let mut hash = Sha256::new();
     for shard in shards {
@@ -99,10 +98,9 @@ fn list_digest(shards: &Shards) -> Vec<u8> {
     hash.finalize().to_vec()
 }
 
-/// The coordinates of a block: the shape, and the generator of its data shards.
+/// The shape, and what fixes the random bytes.
 type Coordinates = ((usize, usize), Fill);
 
-/// The codecs and the last block of a replay.
 #[derive(Default)]
 struct Replay {
     codecs: HashMap<(usize, usize), ReedSolomon>,
@@ -116,7 +114,6 @@ impl Replay {
             .or_insert_with(|| codec(CodecKind::Leopard16, shape.0, shape.1))
     }
 
-    /// The block whose data shards a generator draws.
     fn block(&mut self, shape: (usize, usize), fill: Fill) -> &[Vec<u8>] {
         if self
             .last
@@ -132,11 +129,10 @@ impl Replay {
         &self.last.as_ref().unwrap().1
     }
 
-    /// Replays one call record, and answers whether it is one of an encode, of a rebuild or of a new codec that a
-    /// Leopard codec answers itself.
+    /// Compares one call, and returns false for one that does not concern this codec.
     fn call(&mut self, cursor: &mut Cursor, method: u8) -> bool {
         let shape = (cursor.count(), cursor.count());
-        cursor.u32(); // The shard size, which the lengths below repeat.
+        cursor.u32(); // the length of a shard, which follows again below
         let case = cursor.u32();
         let fill = Fill {
             method: cursor.u8(),
@@ -175,7 +171,7 @@ impl Replay {
                 true
             }
             RECONSTRUCT | RECONSTRUCT_DATA | RECONSTRUCT_SOME => {
-                // `ReconstructSome` with a flag other than 0 asks for the data shards only.
+                // A flag other than 0 means a rebuild of the data only.
                 let data_only = method == RECONSTRUCT_DATA
                     || method == RECONSTRUCT_SOME && is_answered && cursor.u8() != 0;
                 let is_refused_here = lengths.len() == data + parity && error == TOO_FEW_SHARDS;
@@ -187,7 +183,7 @@ impl Replay {
                         (0..data + parity).filter(|&i| lengths[i] == 0).collect();
                     without(self.block(shape, fill), &lost)
                 } else {
-                    // The generator draws the parity shards of these records too.
+                    // In these records, the parity shards are random too.
                     let draw = |(i, &length)| (length > 0).then(|| fill.shard(shape, i, length));
                     lengths.iter().enumerate().map(draw).collect()
                 };
@@ -219,7 +215,7 @@ impl Replay {
     }
 }
 
-/// Steps over the answer of a call that this module does not carry.
+/// Skips the answer of a call that does not concern this codec.
 fn skip_answer(cursor: &mut Cursor, method: u8) {
     match method {
         VERIFY => {
@@ -256,7 +252,7 @@ fn records_match() {
                 check_table(kind, cursor.take(length));
             }
             TAG_DIGEST => {
-                cursor.u8(); // The kind of the table, which is always the multiply table.
+                cursor.u8(); // the kind of the table, which is always the same
                 let label = cursor.u32();
                 cursor.take(label);
                 check_multiply_table(cursor.take(32));
@@ -276,7 +272,7 @@ fn records_match() {
     assert_eq!(replayed, [0, 66, 0, 395, 359, 718, 0, 0, 0, 0, 0, 0, 29]);
 }
 
-/// The multiplies on their own refuse slices that do not hold the same whole count of units.
+/// Slices of different lengths, or of a length that is no multiple of 64, are a panic.
 #[test]
 #[should_panic(expected = "the slices differ in length")]
 fn slices_of_two_lengths_are_refused() {

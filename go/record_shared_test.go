@@ -1,7 +1,8 @@
-// The helpers of the record files. A file *_shared_test.go makes a fixed set of calls and writes down what the package
-// answers. A normal test run compares the answers with the committed record file. A run inside a copy of upstream
-// writes that file. Every such file therefore uses only names that both packages define, and names that upstream does
-// not use. docs/testing.md lists the files and says how to write one again.
+// The record tests compare this package with upstream. Each file *_shared_test.go makes a fixed list of calls. A copy
+// of the file in upstream wrote down the answers there. Here, the test compares its own answers with them.
+//
+// These files therefore compile in both packages. They use only names that both have, and define none that upstream
+// has. docs/testing.md lists them and describes how to write a record again.
 
 package reedsolomon
 
@@ -10,6 +11,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
+	"flag"
 	"fmt"
 	"hash/fnv"
 	"maps"
@@ -19,8 +21,7 @@ import (
 	"testing"
 )
 
-// splitmix is splitmix64, the generator that draws the input bytes of the records. A record file
-// holds no input, because every run draws the same bytes from the same seed.
+// splitmix is splitmix64. It makes the inputs, so that a record holds only answers.
 type splitmix struct{ state uint64 }
 
 func (r *splitmix) next() uint64 {
@@ -31,7 +32,6 @@ func (r *splitmix) next() uint64 {
 	return z ^ (z >> 31)
 }
 
-// fill writes the drawn words over p, eight bytes per draw, from the low byte of a word up.
 func (r *splitmix) fill(p []byte) {
 	var word [8]byte
 	for len(p) > 0 {
@@ -40,7 +40,7 @@ func (r *splitmix) fill(p []byte) {
 	}
 }
 
-// distinct draws count different numbers below total, which are the lost shards of a block.
+// distinct returns count different numbers below total.
 func (r *splitmix) distinct(count, total int) []int {
 	out := make([]int, 0, count)
 	for len(out) < count {
@@ -51,26 +51,23 @@ func (r *splitmix) distinct(count, total int) []int {
 	return out
 }
 
-// drawBytes draws the n bytes of the stream that seed names.
+// drawBytes returns n random bytes that seed fixes.
 func drawBytes(seed uint64, n int) []byte {
 	out := make([]byte, n)
 	(&splitmix{state: seed}).fill(out)
 	return out
 }
 
-// recordSeed folds the label of a stream into its seed. A label holds the coordinates of the stream:
-// the case, the role of the bytes in the call, and the index of the shard.
+// recordSeed turns a description of an input into a seed.
 func recordSeed(label []byte) uint64 {
 	h := fnv.New64a()
 	h.Write(label)
 	return h.Sum64()
 }
 
-// allTrue is a list of n answers of true, such as the required list that asks for every shard.
 func allTrue(n int) []bool { return slices.Repeat([]bool{true}, n) }
 
-// recordErrs is the error table of the record files. A record stores the index of an error.
-// errors.Is finds it, so a joined error is found by its sentinel. Index 0 is no error.
+// recordErrs numbers the errors of both packages for the records.
 var recordErrs = []error{
 	nil,
 	ErrTooFewShards,
@@ -87,11 +84,10 @@ var recordErrs = []error{
 	ErrInvShardCombo,
 }
 
-// recordErrOther is the code of an error that a table does not name. The record then carries the
-// message of that error.
+// recordErrOther stands for any other error. The record then holds its text.
 const recordErrOther = 255
 
-// recordErrCode is the code of err: its index in table, or recordErrOther.
+// recordErrCode uses errors.Is, so it finds the error inside of a longer one.
 func recordErrCode(table []error, err error) int {
 	if err == nil {
 		return 0
@@ -103,7 +99,6 @@ func recordErrCode(table []error, err error) int {
 	return code
 }
 
-// recordErrName names an error code for a report and for a failure message.
 func recordErrName(table []error, code int) string {
 	switch {
 	case code == 0:
@@ -114,7 +109,6 @@ func recordErrName(table []error, code int) string {
 	return "an error the table does not name"
 }
 
-// errMessage is the message of err, or the empty string where the call answered without an error.
 func errMessage(err error) string {
 	if err == nil {
 		return ""
@@ -122,8 +116,7 @@ func errMessage(err error) string {
 	return err.Error()
 }
 
-// panicMessage runs f and answers the message of the panic that f raises, or the empty string where f
-// returns.
+// panicMessage returns what f panics with, or an empty string.
 func panicMessage(f func()) (msg string) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -134,43 +127,37 @@ func panicMessage(f func()) (msg string) {
 	return ""
 }
 
-// recordInlineLimit is the longest run of bytes that a file stores whole. A longer run is stored as
-// its SHA-256 digest, which keeps the committed file small.
+// recordInlineLimit is the longest answer that a record holds in full. Of a longer one it holds a digest.
 const recordInlineLimit = 512
 
-// The tags of a blob, which is a run of bytes that a file stores whole or as its digest.
 const (
 	recordTagInline byte = iota
 	recordTagDigest
 )
 
-// recordDigest is the SHA-256 digest of p.
 func recordDigest(p []byte) []byte {
 	sum := sha256.Sum256(p)
 	return sum[:]
 }
 
-// recordWriter builds a record file in memory, every integer low byte first. counts holds the number
-// of records per name, for the report of the run.
+// recordWriter makes a record that the Rust tests read too. All numbers are little endian.
 type recordWriter struct {
 	buf    []byte
 	counts map[string]int
 	marks  []recordMark
 }
 
-// recordMark is where a record starts and the case it holds.
 type recordMark struct {
 	at   int
 	name string
 }
 
-// begin starts the record of the case that name says.
+// begin starts the record of a call. name appears in a failure.
 func (w *recordWriter) begin(name string) {
 	w.marks = append(w.marks, recordMark{at: len(w.buf), name: name})
 }
 
-// finish saves the records to out where the run names it, which is how a copy of upstream writes a record file. Every
-// other run compares them with the committed file, and names the first record that differs.
+// finish writes the record to out, or without out compares it with the committed file.
 func (w *recordWriter) finish(t *testing.T, out, committed string) {
 	t.Helper()
 	if out != "" {
@@ -205,7 +192,6 @@ func (w *recordWriter) u32(v int)      { w.buf = binary.LittleEndian.AppendUint3
 func (w *recordWriter) u64(v uint64)   { w.buf = binary.LittleEndian.AppendUint64(w.buf, v) }
 func (w *recordWriter) bytes(p []byte) { w.buf = append(w.buf, p...) }
 
-// flag writes a yes or a no as the byte 1 or 0.
 func (w *recordWriter) flag(v bool) {
 	if v {
 		w.u8(1)
@@ -214,13 +200,12 @@ func (w *recordWriter) flag(v bool) {
 	w.u8(0)
 }
 
-// text writes a message behind its 16-bit length.
 func (w *recordWriter) text(s string) {
 	w.u16(len(s))
 	w.bytes([]byte(s))
 }
 
-// blob writes a tagged run of bytes: the length and the bytes, or the digest of a long run.
+// blob writes an answer in full or as a digest, with a tag that says which.
 func (w *recordWriter) blob(p []byte) {
 	if len(p) <= recordInlineLimit {
 		w.u8(recordTagInline)
@@ -232,7 +217,6 @@ func (w *recordWriter) blob(p []byte) {
 	w.bytes(recordDigest(p))
 }
 
-// count adds one record under name to the report.
 func (w *recordWriter) count(name string) {
 	if w.counts == nil {
 		w.counts = map[string]int{}
@@ -240,8 +224,7 @@ func (w *recordWriter) count(name string) {
 	w.counts[name]++
 }
 
-// save writes the file to path and logs what it holds. The digest identifies the file on a machine
-// that has no copy to compare with.
+// save also logs the digest of the file, to compare it with a file on another machine.
 func (w *recordWriter) save(t *testing.T, path string) {
 	t.Helper()
 	path = filepath.FromSlash(path)
@@ -255,4 +238,44 @@ func (w *recordWriter) save(t *testing.T, path string) {
 		t.Logf("%-60s %6d records", name, w.counts[name])
 	}
 	t.Logf("wrote %s: %d bytes, sha256 %x", path, len(w.buf), sha256.Sum256(w.buf))
+}
+
+var recordsOut = flag.String("records", "", "the directory to write the record files into")
+
+// recordCalls makes a record that only the Go tests use: 8 bytes of a digest per call.
+type recordCalls struct {
+	hashes []byte
+	names  []string
+}
+
+// add takes everything that a caller can see of one call.
+func (r *recordCalls) add(name string, err error, shards [][]byte, rest ...any) {
+	h := sha256.New()
+	fmt.Fprintf(h, "%T %v %d %v %d", err, err, recordErrCode(recordErrs, err), rest, len(shards))
+	for _, shard := range shards {
+		fmt.Fprint(h, " ", shard == nil, len(shard), " ")
+		h.Write(shard)
+	}
+	r.hashes = append(r.hashes, h.Sum(nil)[:8]...)
+	r.names = append(r.names, name)
+}
+
+// finish writes the record, or compares it with the committed file.
+func (r *recordCalls) finish(t *testing.T, file string) {
+	t.Helper()
+	if *recordsOut != "" {
+		if err := os.WriteFile(filepath.Join(*recordsOut, file), r.hashes, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	want, err := os.ReadFile(filepath.Join("testdata", file))
+	if err != nil || len(want) != len(r.hashes) {
+		t.Fatalf("%s holds %d bytes for %d calls: %v", file, len(want), len(r.names), err)
+	}
+	for i, name := range r.names {
+		if !bytes.Equal(r.hashes[8*i:][:8], want[8*i:][:8]) {
+			t.Fatalf("%s: %s answers otherwise than upstream", file, name)
+		}
+	}
 }

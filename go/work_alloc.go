@@ -6,39 +6,26 @@ import (
 	"sync"
 )
 
-// The scratch memory of the two Leopard codecs. A transform walks a shard through a block of buffers, chunk by chunk.
-// The buffers are private to the call that took them, and the call hands them back when it returns.
-
-// WorkAllocator hands out and takes back the scratch buffers a Leopard call transforms in.
-//
-// Get has to answer with n buffers that each hold at least size bytes. A call writes every byte of
-// those buffers, so a buffer may not carry bytes a caller wants kept. The buffers are the call's alone
-// until the same call hands them back with Put. Put takes the list a Get answered with, or a part of
-// that list, which is where a caller keeps buffers for the next call.
-//
-// One codec serves any count of goroutines, so Get and Put of one allocator can be called at the
-// same time from several of them and have to stay correct.
+// WorkAllocator provides the scratch memory of the Leopard codecs. Its methods must be safe for concurrent use.
 type WorkAllocator interface {
-	// Get answers with n buffers that each hold at least size bytes.
+	// Get returns n buffers of at least size bytes. Their content does not matter. A call that gets fewer or shorter
+	// buffers returns an error.
 	Get(n, size int) [][]byte
 
-	// Put takes back the buffers of a call that finished with them.
+	// Put takes the buffers back, all that Get returned or the first n of them. The codec does not use them afterwards.
 	Put(work [][]byte)
 }
 
-// WithWorkAllocator asks that the scratch buffers of a Leopard codec come from alloc instead of from
-// the allocator this package keeps. The buffers of a call go to alloc.Get and back to alloc.Put, so a
-// caller that recycles a block of buffers across its own shapes pays for the block once. The option
-// says nothing about a codec of the matrix family, which codes in the shards of the caller and keeps
-// no scratch of this kind.
+// WithWorkAllocator makes a Leopard codec take its scratch memory from alloc. By default each codec has a pool of its
+// own, so a shared allocator saves memory in a program with many codecs. The matrix codec ignores the option.
 func WithWorkAllocator(alloc WorkAllocator) Option {
 	return func(c *config) {
 		c.workAlloc = alloc
 	}
 }
 
-// getWork takes n buffers of size bytes each from a. The kernels of a transform never look at a length, so getWork
-// reports an allocator that breaks the contract of [WorkAllocator], and hands its list back first.
+// getWork takes n buffers of size bytes from a and checks them, because the kernels would write behind a buffer that is
+// too short.
 func getWork(a WorkAllocator, n, size int) ([][]byte, error) {
 	work := a.Get(n, size)
 	if len(work) > n {
@@ -51,8 +38,7 @@ func getWork(a WorkAllocator, n, size int) ([][]byte, error) {
 	return work, nil
 }
 
-// workFault reports how the list work breaks the contract of [WorkAllocator] for a call that asked for n buffers of size
-// bytes. The texts are those of upstream, which the records of leopard_api.bin compare byte for byte.
+// workFault describes what is wrong with the buffers, in the words of upstream.
 func workFault(work [][]byte, n, size int) error {
 	have := len(work)
 	if have < n {
@@ -66,9 +52,7 @@ func workFault(work [][]byte, n, size int) error {
 	return nil
 }
 
-// defaultWorkAllocator is the allocator of a Leopard codec that no option named one for. It keeps the buffers that
-// finished calls handed back. One pool serves all chunk widths of a codec, because a wide buffer serves a narrow
-// chunk.
+// defaultWorkAllocator keeps the buffers of finished calls. A buffer that is too short for the next call grows.
 type defaultWorkAllocator struct {
 	pool sync.Pool
 }

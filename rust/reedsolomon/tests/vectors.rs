@@ -1,11 +1,5 @@
-//! Compares the codec against the vectors the Go package wrote.
-//!
-//! `testdata/vectors.bin` holds the field tables of the Go package. The file holds the parity shards
-//! the package computes for every shape, shard size and matrix kind, and the block it reconstructs
-//! for every lost shard set. This test rebuilds each case in Rust and compares the bytes. A shard of
-//! a record holds its bytes, or its SHA-256 digest when the shard is too big to commit.
-//!
-//! `go/vectors_test.go` writes the file.
+//! Compares the tables, encodes and rebuilds of the crate with `testdata/vectors.bin`, which holds those of the Go
+//! package. `go/vectors_test.go` describes the file.
 
 mod common;
 
@@ -13,27 +7,24 @@ use common::records::{Cursor, Expected};
 use common::{Rand, fnv1a, refs, views, without};
 use reedsolomon::{MatrixKind, Options, ReedSolomon, TableKernel, gf256};
 
-/// The file the Go test writes.
 static FILE: &[u8] = include_bytes!("../testdata/vectors.bin");
 
-/// The bytes that start the file.
 const MAGIC: &[u8] = b"RSVEC001";
 
-/// One record of the file.
 enum Record<'a> {
-    /// A field table: its kind and its bytes.
+    /// The kind of the table, and the table.
     Table(u8, &'a [u8]),
-    /// The parity shards of a block, or the whole block after a rebuild of the shards that `lost` names.
+    /// The parity after an encode, or the whole block after the shards `lost` were rebuilt.
     Block {
         block: Block,
         lost: Option<Vec<usize>>,
         shards: Vec<Expected<'a>>,
     },
-    /// A payload, and the digest that the Go package computed for it.
+    /// A text, and its digest as the Go package computes it.
     Digest(&'a [u8], Expected<'a>),
 }
 
-/// The shape, size and matrix kind of a block, which also seed the generator of its data shards.
+/// These fields also fix the random data shards.
 #[derive(Debug, Clone, Copy)]
 struct Block {
     data: usize,
@@ -43,7 +34,6 @@ struct Block {
     case: usize,
 }
 
-/// The records of the file, in order.
 fn records() -> impl Iterator<Item = Record<'static>> {
     let mut file = Cursor(FILE);
     assert_eq!(file.take(MAGIC.len()), MAGIC, "not a vector file");
@@ -94,7 +84,7 @@ fn expected_shard<'a>(file: &mut Cursor<'a>) -> Expected<'a> {
 }
 
 impl Block {
-    /// The portable codec of the block, and the block with the parity that this codec computes.
+    /// The codec without machine code, and the block with its parity.
     fn coded(&self) -> (ReedSolomon, Vec<Vec<u8>>) {
         let kind = match self.matrix {
             0 => MatrixKind::Vandermonde,
@@ -110,8 +100,8 @@ impl Block {
         (codec, shards)
     }
 
-    /// The bytes of one data shard. The Go test that wrote the file runs the same arithmetic on the same label:
-    /// the tag of an encode record, the fields of the block and the index of the shard.
+    /// The random bytes of a data shard. The Go test computes the same seed, so the order of the fields is part of the
+    /// format.
     fn data_shard(&self, shard: usize) -> Vec<u8> {
         let mut label = vec![2];
         label.extend((self.data as u16).to_le_bytes());
@@ -125,7 +115,6 @@ impl Block {
     }
 }
 
-/// Requires `got` to hold the shards that a record expects.
 fn compare(block: &Block, lost: &[usize], got: &[&[u8]], want: &[Expected]) {
     assert_eq!(got.len(), want.len(), "{block:?}");
     for (index, (got, want)) in got.iter().zip(want).enumerate() {
@@ -156,8 +145,7 @@ fn field_tables_match_the_go_package() {
     assert_eq!(kinds, [0, 1, 2, 3]);
 }
 
-/// The digest implementation has to agree with the one that wrote the file, or a digest of a big shard would
-/// prove nothing.
+/// If the digests differed, every comparison of a large shard would be worthless.
 #[test]
 fn digest_implementation_matches_the_go_package() {
     let samples = records().filter(|record| match record {
@@ -188,7 +176,7 @@ fn encode_matches_the_go_package() {
     assert!(checked > 1000, "only {checked} encode records in the file");
 }
 
-/// The parity shards of a block come from this codec, which the encode records compare with the Go package.
+/// The parity comes from this crate. The test of the encodes compares it with the Go package.
 #[test]
 fn reconstruct_matches_the_go_package() {
     let mut checked = 0;

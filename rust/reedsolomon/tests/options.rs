@@ -1,8 +1,6 @@
-//! The answers of the codec under every option, against the records of the Go package.
-//!
-//! `go/testdata/rs_options.bin` holds what `github.com/klauspost/reedsolomon` answered for each call: the
-//! error, and the bytes of the shards. A record names its call by numbers, and this file rebuilds the
-//! inputs from those numbers the way `go/rs_options_shared_test.go` does.
+//! Compares every option with the record `go/testdata/rs_options.bin`, which holds the answers of
+//! `github.com/klauspost/reedsolomon`. The inputs are random bytes that the numbers of a call fix, in the same way as
+//! in `go/rs_options_shared_test.go`.
 
 mod common;
 
@@ -10,7 +8,7 @@ use common::records::{self, Cursor, Expected};
 use common::{Rand, refs, views, without};
 use reedsolomon::{Error, MatrixKind, Options, ReedSolomon};
 
-/// The methods a record names.
+/// The methods, numbered as in the record.
 const NEW: u8 = 1;
 const ENCODE: u8 = 2;
 const VERIFY: u8 = 3;
@@ -20,7 +18,7 @@ const RECONSTRUCT: u8 = 6;
 const RECONSTRUCT_DATA: u8 = 7;
 const RECONSTRUCT_SOME: u8 = 8;
 
-/// The defects a record applies to the inputs of its method.
+/// What is wrong with the arguments of a call.
 const SHORT_LIST: u8 = 1;
 const WIDE_SHARD: u8 = 2;
 const ALL_EMPTY: u8 = 3;
@@ -34,13 +32,12 @@ const BAD_INDEX: u8 = 10;
 const FLIPPED: u8 = 11;
 const NO_PARITY: u8 = 12;
 
-/// The bytes of the inputs of one shard, by the part the shard plays in the call.
+/// The role keeps the random inputs of one call apart.
 const ROLE_BLOCK: u64 = 0;
 const ROLE_WIDE: u64 = 1;
 const ROLE_ONE_SHARD: u64 = 2;
 const ROLE_CHANGED: u64 = 4;
 
-/// One call of a record.
 #[derive(Debug, Clone, Copy)]
 struct Case {
     method: u8,
@@ -51,17 +48,16 @@ struct Case {
     defect: u8,
 }
 
-/// The value of one shard that a call left behind.
+/// What a record says about one shard.
 #[derive(Debug)]
 enum Want<'a> {
-    /// The shard is missing or empty.
+    /// Missing or empty.
     Empty,
-    /// The record pins only the length of the shard.
+    /// Only the length matters, because the call failed.
     Length(usize),
     Pinned(Expected<'a>),
 }
 
-/// Reads one shard of a record, whose bytes the record pins where the call succeeded.
 fn read_shard<'a>(cursor: &mut Cursor<'a>, is_pinned: bool) -> Want<'a> {
     if cursor.u8() == 0 {
         return Want::Empty;
@@ -76,7 +72,7 @@ fn read_shard<'a>(cursor: &mut Cursor<'a>, is_pinned: bool) -> Want<'a> {
     }
 }
 
-/// Folds the numbers of `parts` into a seed, eight bytes per number.
+/// The seed of an input.
 fn seed(parts: &[u64]) -> u64 {
     let bytes: Vec<u8> = parts.iter().flat_map(|part| part.to_le_bytes()).collect();
     common::fnv1a(&bytes)
@@ -86,8 +82,8 @@ fn drawn(seed: u64, len: usize) -> Vec<u8> {
     Rand { state: seed }.bytes(len)
 }
 
-/// The rows of a hand-written matrix. `kind` 0 holds rows of ones, 3 one row too few and 4 rows that are
-/// too short. The others hold drawn rows.
+/// The rows of a custom matrix: 0 is all ones, 3 has one row too few, and 4 has rows that are too short. The others are
+/// random.
 fn rows(data: usize, parity: usize, kind: u64) -> Vec<Vec<u8>> {
     let (count, width) = match kind {
         2 => (2 * parity, 2 * data),
@@ -106,7 +102,7 @@ fn rows(data: usize, parity: usize, kind: u64) -> Vec<Vec<u8>> {
         .collect()
 }
 
-/// The options that the number of a set names.
+/// The options of set number `set`.
 fn options(set: u8, data: usize, parity: usize) -> Options {
     let new = Options::new;
     let custom = |kind| new().custom_matrix(rows(data, parity, kind));
@@ -145,7 +141,7 @@ impl Case {
     fn parts(&self) -> [u64; 6] {
         [
             u64::from(self.set),
-            // The writer numbers the methods from one, and the seed takes that number.
+            // The numbers of the methods start at 1 here, as in the Go test.
             u64::from(self.method),
             self.data as u64,
             self.parity as u64,
@@ -170,7 +166,6 @@ impl Case {
         shards
     }
 
-    /// The shards that a rebuild case drops.
     fn lost(&self) -> Vec<usize> {
         let total = self.data + self.parity;
         let count = match self.defect {
@@ -187,7 +182,7 @@ impl Case {
         Rand { state }.distinct(count, total)
     }
 
-    /// Makes the call, and returns its answer and the shards it left behind.
+    /// Makes the call and returns the answer with the shards behind it.
     fn run(&self) -> (Result<bool, Error>, Vec<Vec<u8>>) {
         let options = options(self.set, self.data, self.parity);
         let codec = match ReedSolomon::with_options(self.data, self.parity, &options) {
@@ -237,7 +232,7 @@ impl Case {
                 let (old, parity) = list.split_at_mut(self.data);
                 let answer = codec.update(&refs(old), &new_data, &mut views(parity));
                 if answer.is_ok() && self.parity > 0 {
-                    // The Go call leaves the difference of the two versions in the old shard.
+                    // The Go call leaves the XOR of both versions in the old shard, and the record holds that.
                     let old = &mut list[changed];
                     old.iter_mut()
                         .zip(&new)
@@ -267,7 +262,7 @@ impl Case {
     }
 }
 
-/// The number that a record holds for an error.
+/// The number of an error in the record.
 fn code(error: Error) -> u8 {
     match error {
         Error::TooFewShards => 1,
@@ -281,8 +276,7 @@ fn code(error: Error) -> u8 {
     }
 }
 
-/// Every call under every option answers what the Go package answered: the error, the parity and the
-/// rebuilt shards.
+/// Every error, parity shard and rebuilt shard is that of the Go package.
 #[test]
 fn every_option_answers_like_the_go_package() {
     let Some(file) = records::read("rs_options.bin") else {
@@ -308,7 +302,7 @@ fn every_option_answers_like_the_go_package() {
             .collect();
 
         let (answer, shards) = case.run();
-        // Two errors name a custom matrix that is too small, one per direction.
+        // The Go package has two errors for a custom matrix that is too small, and this crate has one.
         let got_error = answer.err().map_or(0, code);
         let want_error = if want_error == 15 { 14 } else { want_error };
         assert_eq!(got_error, want_error, "{case:?} answered {answer:?}");

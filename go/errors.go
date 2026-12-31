@@ -2,60 +2,50 @@ package reedsolomon
 
 import "errors"
 
-// The errors a call reports. A caller compares them with [errors.Is], because a method that names
-// the shard or the length it stopped at joins its own text to one of these.
+// A caller compares an error with [errors.Is], because a method can wrap it in a longer text. The texts are those of
+// upstream.
 var (
-	// ErrTooFewShards says that a call got another number of shards than the shape has, or that
-	// too few shards hold a byte to rebuild the shards that are missing.
+	// ErrTooFewShards means that a list has the wrong length, or that too few shards are present for a rebuild.
 	ErrTooFewShards = errors.New("too few shards given")
 
-	// ErrShardNoData says that every shard of the call is empty, so there is no block to work on.
+	// ErrShardNoData means that every shard is empty.
 	ErrShardNoData = errors.New("no shard data")
 
-	// ErrShardSize says that the shards of the call are not all as long as the first one that
-	// holds a byte.
+	// ErrShardSize means that two shards differ in length.
 	ErrShardSize = errors.New("shard sizes do not match")
 
-	// ErrInvalidShardSize says that a shard does not hold the number of bytes the call needs from
-	// it, which is what a shard of another length leaves a progressive decode with.
+	// ErrInvalidShardSize means that the length of a shard is not a multiple of [Extensions.ShardSizeMultiple], or that
+	// a shard of [Extensions.DecodeIdx] has another length than the rest.
 	ErrInvalidShardSize = errors.New("invalid shard size")
 
-	// ErrInvShardNum says that a codec with no data shard, or with a negative count of parity
-	// shards, cannot be built. It also says that [Encoder.EncodeIdx] named a data shard the shape
-	// does not have.
+	// ErrInvShardNum means that a codec has no data shard or a negative count of parity shards, or that an index names
+	// no data shard.
 	ErrInvShardNum = errors.New("cannot create Encoder with less than one data shard or less than zero parity shards")
 
-	// ErrMaxShardNum says that data and parity shards together are more than the 256 elements of
-	// the field, or that the two counts together overflow.
+	// ErrMaxShardNum means that the shape has too many shards: more than 65536, or more than 256 for [NewStream]. The
+	// text names 256 in both cases.
 	ErrMaxShardNum = errors.New("cannot create Encoder with more than 256 data+parity shards")
 
-	// ErrInvShardCombo says that the parity shard count and the data shard count of a shape are a
-	// combination that a Leopard codec cannot code. The two Leopard codecs report it, and the matrix
-	// codec never does.
+	// ErrInvShardCombo means that a Leopard codec cannot code this pair of counts. The count of parity shards, rounded
+	// up to a power of two, and the count of data shards must fit the field together: 256 or 65536.
 	ErrInvShardCombo = errors.New("data and parity shard combination not supported by leopard encoder")
 
-	// ErrNotSupported says that the codec cannot do what the caller asked for.
+	// ErrNotSupported means that this codec does not have the method.
 	ErrNotSupported = errors.New("operation not supported")
 
-	// ErrInvalidInput says that a call was handed an argument that cannot be used. Such an argument is
-	// a shard the shape has no place for, or a shard list whose length differs from the length the call
-	// was told to expect.
+	// ErrInvalidInput means that an argument does not fit the call. The method describes when.
 	ErrInvalidInput = errors.New("invalid input")
 
-	// ErrShortData says that the bytes a call was given do not fill what the call was asked for.
-	// [Encoder.Split] can report it for an empty block. [Encoder.Join] can report it when the join has
-	// fewer bytes than the number of bytes the caller told it to write.
+	// ErrShortData means that there is no data to split, or that the shards hold fewer bytes than the caller wants to
+	// join.
 	ErrShortData = errors.New("not enough data to fill the number of requested shards")
 
-	// ErrReconstructRequired says that [Encoder.Join] found a data shard that holds nothing, so a
-	// reconstruction has to fill it before the block can be joined.
+	// ErrReconstructRequired means that [Encoder.Join] needs a data shard that is missing. Rebuild it first.
 	ErrReconstructRequired = errors.New("reconstruction required as one or more required data shards are nil")
 
-	// ErrReconstructMismatch says that a streaming reader named a shard both as one it read and as one
-	// it wants filled. Those are the two states a shard cannot hold at once.
+	// ErrReconstructMismatch means that [StreamEncoder.Reconstruct] got a reader and a writer for the same shard.
 	ErrReconstructMismatch = errors.New("valid shards and fill shards are mutually exclusive")
 )
 
-// errSingular says that the rows a reconstruction took cannot be inverted, so those shards do not
-// determine the block.
+// errSingular means that the shards that are left do not determine the missing ones.
 var errSingular = errors.New("matrix is singular")

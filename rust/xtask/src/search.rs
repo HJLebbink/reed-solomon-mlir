@@ -228,7 +228,7 @@ fn variants_of(arch: &'static Arch, s: &SearchShape) -> Result<Vec<Variant>, Str
     };
     for t in targets() {
         for model in arch.models {
-            for kn in settings(t, shape, true) {
+            for kn in settings(t, shape) {
                 if s.setting.is_none_or(|only| only == kn) {
                     let kernel = table_kernel(t, shape, kn, Some(model), Form::Overwrite);
                     push(kernel, model, format!("{}_{kn}", t.name), false);
@@ -604,7 +604,7 @@ mod tests {
         let all = |arch, text| variants_of(arch, &SearchShape::parse(text).unwrap()).unwrap();
         let names: Vec<String> = all(&ARM64, "4x4").into_iter().map(|v| v.name).collect();
         for name in [
-            "neon_u1p_x925",
+            "neon_u1l_x925",
             "neonnosha3_u4l_n1",
             "sve256_u2h_nv2",
             "neon_cbit2_u4_a725",

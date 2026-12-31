@@ -6,10 +6,8 @@ import (
 	"testing"
 )
 
-// The layout of the shards of one block, that of [AllocAligned] and that of [reedSolomon.Split]. The rule of the distance
-// is written out again here, so the tests do not lean on stride.go.
+// These tests write the rule for the gaps down a second time, so that a mistake in stride.go does not hide itself.
 
-// layoutPad is the distance between two shards whose starts are stride bytes apart without it.
 func layoutPad(shards, stride int) int {
 	if shards > 1 && stride >= 16<<10 && stride%4096 == 0 {
 		return 4096 + 64
@@ -17,8 +15,8 @@ func layoutPad(shards, stride int) int {
 	return 0
 }
 
-// TestAllocAlignedLaysTheShardsOfABlockApart checks that every shard starts on a cache line, that its capacity ends on one,
-// and that no capacity reaches the next shard.
+// TestAllocAlignedLaysTheShardsOfABlockApart also checks that no capacity reaches into the next shard, where an append
+// would write.
 func TestAllocAlignedLaysTheShardsOfABlockApart(t *testing.T) {
 	check := func(got [][]byte, shards, each int) {
 		t.Helper()
@@ -40,15 +38,13 @@ func TestAllocAlignedLaysTheShardsOfABlockApart(t *testing.T) {
 			check(AllocAligned(shards, each), shards, each)
 		}
 	}
-	// The method of the codec gives one shard per shard of the shape.
 	for _, opt := range []Option{WithLeopardGF(false), WithLeopardGF(true)} {
 		check(mustNew(t, 6, 2, opt).(Extensions).AllocAligned(100), 8, 100)
 	}
 }
 
-// TestSplitLaysTheShardsOfABlockApart cuts a block into every layout, in a buffer with room for the gaps and in one that
-// ends with the last shard. The shards keep the order of the block, data shards hold its bytes, parity shards come back
-// empty, and no capacity reaches the next shard.
+// TestSplitLaysTheShardsOfABlockApart uses a buffer with room for the gaps and one without. It checks the order, the
+// bytes and the capacities of the shards.
 func TestSplitLaysTheShardsOfABlockApart(t *testing.T) {
 	const size = 1 << 20
 	for _, shape := range [][2]int{{2, 2}, {4, 4}, {4, 3}, {5, 4}, {8, 3}, {8, 4}, {12, 4}} {
@@ -68,8 +64,8 @@ func TestSplitLaysTheShardsOfABlockApart(t *testing.T) {
 					t.Fatalf("Split gave %d shards and %v", len(shards), err)
 				}
 
-				// The layouts in the order in which Split tries them: the distance between the data shards, that
-				// between the parity shards, and the gap between the two groups.
+				// Each layout is the distance between data shards, the distance between parity shards, and the gap in
+				// front of the parity. The first one that fits is the right one.
 				layouts := [][3]int{{per, per, 0}}
 				if pad := layoutPad(total, per); pad != 0 {
 					layouts = append([][3]int{{per, per + pad, pad}}, layouts...)
@@ -110,7 +106,7 @@ func TestSplitLaysTheShardsOfABlockApart(t *testing.T) {
 	}
 }
 
-// writeOver writes v over the whole capacity of b, the room behind its length included.
+// writeOver also fills the spare capacity.
 func writeOver(b []byte, v byte) {
 	full := b[:cap(b)]
 	for i := range full {
@@ -118,7 +114,7 @@ func writeOver(b []byte, v byte) {
 	}
 }
 
-// firstDiff is the index of the first byte where a and b differ, or the length they share.
+// firstDiff is the length of the shorter slice when there is no difference.
 func firstDiff(a, b []byte) int {
 	for i := range a {
 		if i >= len(b) || a[i] != b[i] {

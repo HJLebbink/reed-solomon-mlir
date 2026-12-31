@@ -2,5 +2,5 @@
 
 package reedsolomon
 
-// detectCPU adds no set where there is no auxiliary vector to read. The kernels of the nosha3 table then run.
+// detectCPU finds nothing, because only Linux has a file that names the features. The NEON kernels without SHA3 run.
 func detectCPU() isaMask { return 0 }

@@ -28,7 +28,7 @@ writes the kernels that the files name and no others, and it writes the tables o
 of the Rust crate from them.
 
 The Features column is the gate of a table. `go/galois_cpu_amd64.go` and
-`go/galois_cpu_linux_arm64.go` ask the CPU for these features, and so does `Table::ready` of the crate.
+`go/galois_cpu_linux_arm64.go` ask the CPU for these features, and so does the function `cpu` of `x86.rs` and `neon.rs` in the crate.
 The gates of the AVX-512 tables ask for BMI1 and BMI2, because their masked kernels use those
 instructions. The generator allows LLVM only the features of the gate, so no kernel can hold an
 instruction that its gate leaves out.

@@ -2,14 +2,15 @@ package reedsolomon
 
 import "reflect"
 
-// AllocAligned allocates shards slices of each bytes each, in one block. Every shard starts on a cache line, where the
-// kernels read and write whole lines, and the shards are as far apart as the rule of [strideGap] asks. The capacity
-// of a shard is each rounded up to a multiple of 64 bytes and never reaches into the next shard. Writing past the
-// length of a shard therefore copies the shard instead of writing into the shard that follows it.
+// AllocAligned allocates shards in one block, each of the given length. Every shard starts on a multiple of 64 bytes,
+// where the kernels are fastest. Large shards get gaps between them, so that they do not compete for the same cache
+// sets.
+//
+// Appending to a shard never writes into the next one.
 func AllocAligned(shards, each int) [][]byte {
 	capacity := alignUp(each, cacheLine)
 	stride := capacity + strideGap(capacity, shards)
-	// The spare bytes are the room to skip forward to the first cache line of the block.
+	// The block has room to move its start to a cache line.
 	block := make([]byte, shards*stride+cacheLine-1)
 	block = block[alignedHead(block, 0):]
 	res := make([][]byte, shards)
@@ -19,13 +20,12 @@ func AllocAligned(shards, each int) [][]byte {
 	return res
 }
 
-// alignedHead is the count of bytes from the byte of data at offset at to the next start of a cache line. at may be the
-// end of data, because no byte there is read.
+// alignedHead is the count of bytes from data[at] to the next cache line. at may be len(data).
 func alignedHead(data []byte, at int) int {
 	return int(-(reflect.ValueOf(data).Pointer() + uintptr(at)) % cacheLine)
 }
 
-// alignUp is n rounded up to a multiple of align, which is a power of two.
+// alignUp rounds n up to a multiple of align, a power of two.
 func alignUp(n, align int) int {
 	return (n + align - 1) &^ (align - 1)
 }

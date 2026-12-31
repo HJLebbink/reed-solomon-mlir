@@ -204,7 +204,7 @@ pub(crate) fn dispatch_pairs(t: &Target) -> Vec<DispatchPair> {
     let grid = (1..=GRID).flat_map(|outputs| (1..=GRID).map(move |inputs| shape(inputs, outputs)));
     grid.map(|sh| {
         let pinned = table.pairs.get(&sh).copied().or_else(|| row(sh));
-        let (kn, model, plain) = pinned.unwrap_or_else(|| (settings(t, sh, false)[0], None, false));
+        let (kn, model, plain) = pinned.unwrap_or_else(|| (settings(t, sh)[0], None, false));
         let slim = Knob {
             vectors: kn.vectors.min(GRID_BLOCK / t.width),
             hoist: kn.hoist,
@@ -272,7 +272,7 @@ mod tests {
     fn a_row_takes_the_setting_of_every_search_variant() {
         for t in KERNEL_TARGETS {
             for m in t.arch.models {
-                for kn in settings(t, shape(4, 4), true) {
+                for kn in settings(t, shape(4, 4)) {
                     let word: &'static str = format!("{kn}_{}", m.short).leak();
                     assert_eq!(parse_setting(t, word), Some((Setting::Table(kn), Some(m))));
                 }

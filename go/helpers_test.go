@@ -7,9 +7,7 @@ import (
 	"testing"
 )
 
-// xorshift is xorshift64star, which fills the blocks of these tests with bytes that never change.
-// The generator of the record files has to agree with their writers, and this one only has to
-// be reproducible.
+// xorshift is xorshift64star, for random bytes that no other program has to repeat. The records use splitmix.
 type xorshift struct {
 	state uint64
 }
@@ -21,7 +19,6 @@ func (r *xorshift) nextU64() uint64 {
 	return r.state * 0x2545F4914F6CDD1D
 }
 
-// bytes draws n bytes, one byte per draw.
 func (r *xorshift) bytes(n int) []byte {
 	out := make([]byte, n)
 	for i := range out {
@@ -30,8 +27,7 @@ func (r *xorshift) bytes(n int) []byte {
 	return out
 }
 
-// block builds the shard list of a block: the data shards filled by r, the parity shards empty and
-// ready for Encode.
+// block returns random data shards and parity shards of zeros.
 func block(data, parity, size int, r *xorshift) [][]byte {
 	shards := make([][]byte, 0, data+parity)
 	for i := 0; i < data; i++ {
@@ -43,8 +39,6 @@ func block(data, parity, size int, r *xorshift) [][]byte {
 	return shards
 }
 
-// cloneShards is a deep copy of a shard list, so that a reconstruction can empty shards without
-// touching the original.
 func cloneShards(shards [][]byte) [][]byte {
 	out := make([][]byte, len(shards))
 	for i, shard := range shards {
@@ -56,8 +50,7 @@ func cloneShards(shards [][]byte) [][]byte {
 	return out
 }
 
-// codedBlock is a block whose data shards are drawn from seed and whose parity shards enc wrote. The
-// seed must not be 0.
+// codedBlock returns a block with its parity. seed must not be 0.
 func codedBlock(t testing.TB, enc Encoder, data, parity, size int, seed uint64) [][]byte {
 	t.Helper()
 	shards := block(data, parity, size, &xorshift{seed})
@@ -67,8 +60,7 @@ func codedBlock(t testing.TB, enc Encoder, data, parity, size int, seed uint64) 
 	return shards
 }
 
-// rebuildDiffers rebuilds a copy of a coded block without the shards that lost names. It answers how the
-// result differs from the block, or the empty string where every shard holds the bytes of the block.
+// rebuildDiffers rebuilds the shards lost and describes the first difference, or returns an empty string.
 func rebuildDiffers(enc Encoder, coded [][]byte, lost ...int) string {
 	shards := cloneShards(coded)
 	for _, index := range lost {
@@ -86,7 +78,6 @@ func rebuildDiffers(enc Encoder, coded [][]byte, lost ...int) string {
 	return ""
 }
 
-// mustNew builds an encoder or ends the test.
 func mustNew(t testing.TB, dataShards, parityShards int, opts ...Option) Encoder {
 	t.Helper()
 	rs, err := New(dataShards, parityShards, opts...)
@@ -96,8 +87,7 @@ func mustNew(t testing.TB, dataShards, parityShards int, opts ...Option) Encoder
 	return rs
 }
 
-// codecOf returns the concrete codec behind an Encoder, which carries the length a split buffer
-// needs and the fields that the two interfaces do not name.
+// codecOf returns the matrix codec behind the interface.
 func codecOf(t testing.TB, rs Encoder) *reedSolomon {
 	t.Helper()
 	c, ok := rs.(*reedSolomon)

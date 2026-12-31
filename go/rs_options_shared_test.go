@@ -1,4 +1,5 @@
-// The records of the calls under the matrix, goroutine and split options of New. record_shared_test.go says how this file runs.
+// The answers of upstream under the options of New: the matrices, the goroutines and the split sizes. The Rust tests
+// read the same record. record_shared_test.go explains the record tests.
 
 package reedsolomon
 
@@ -10,14 +11,11 @@ import (
 	"testing"
 )
 
-// rsOptOut names the record file that a run writes. Without it, the run compares the committed file.
 var rsOptOut = flag.String("rs-options", "",
 	"the path of the option record file to write")
 
-// rsOptMagic starts the record file, so that a reader can tell it from any other file.
 const rsOptMagic = "RSOPT001"
 
-// The methods a record names.
 const (
 	rsOptNew byte = iota + 1
 	rsOptEncode
@@ -29,50 +27,43 @@ const (
 	rsOptReconstructSome
 )
 
-// rsOptMethodNames names every method for a failure message, indexed by the constant above.
 var rsOptMethodNames = []string{
 	"New", "Encode", "Verify", "EncodeIdx", "Update", "Reconstruct", "ReconstructData",
 	"ReconstructSome",
 }
 
-// rsOptNoSize is the size of a record that only names the error of New, which builds no shard.
+// rsOptNoSize marks a case of New, which has no shards.
 const rsOptNoSize = -1
 
-// The defects a case applies to the inputs of a method, which the run of each method interprets.
+// What is wrong with the arguments of a call.
 const (
-	rsOptClean      = 0  // the inputs a correct caller hands
-	rsOptShortList  = 1  // the shard list is one shard short
-	rsOptWideShard  = 2  // one shard holds one byte more than the block
-	rsOptAllEmpty   = 3  // every shard holds nothing
+	rsOptClean      = 0  // nothing
+	rsOptShortList  = 1  // the list is too short
+	rsOptWideShard  = 2  // a shard is one byte too long
+	rsOptAllEmpty   = 3  // all shards are empty
 	rsOptLostOne    = 4  // the first data shard is missing
-	rsOptLostParity = 5  // as many shards as the shape has parity shards, drawn from the block
-	rsOptLostOver   = 6  // one shard more than the shape can lose, drawn from the block
+	rsOptLostParity = 5  // as many shards as the shape can lose are missing
+	rsOptLostOver   = 6  // one more than that is missing
 	rsOptLostTwo    = 7  // the first two data shards are missing
-	rsOptLostSome   = 8  // one data shard and the first parity shard are missing
-	rsOptLostAll    = 9  // every shard of the block is missing
-	rsOptBadIdx     = 10 // the index of EncodeIdx names no data shard
-	rsOptFlipped    = 11 // one byte of a parity shard is not the parity byte of the block
-	rsOptNoParity   = 12 // the parity list of EncodeIdx holds nothing
+	rsOptLostSome   = 8  // a data shard and a parity shard are missing
+	rsOptLostAll    = 9  // all shards are missing
+	rsOptBadIdx     = 10 // an index without a data shard
+	rsOptFlipped    = 11 // a parity shard has a wrong byte
+	rsOptNoParity   = 12 // all parity shards are empty
 )
 
-// rsOptSizesByte is a shard size list that the byte of a record pins, indexed by the case table below.
 var rsOptSizesByte = []int{1, 4096}
 var rsOptSizesSmall = []int{64}
 var rsOptSizesWide = []int{1, 4096, 64}
 
-// rsOptCaseDef is one case of the table: the method it calls, the defects it applies to the inputs of
-// that method, and the shard sizes it is recorded with. A defect that needs a parity shard is skipped
-// for a shape that has none, which rsOptDefects decides the same way in both halves.
+// rsOptCaseDef describes the calls of one method.
 type rsOptCaseDef struct {
-	method byte
-	// defects are the cases the method is recorded with, in the order the file holds them.
+	method  byte
 	defects []int
-	// sizes are the shard sizes of the clean defect; the other defects are recorded small, because
-	// what they pin is an error and not a byte.
+	// sizes is for correct calls. The others record only an error, so one size is enough.
 	sizes []int
 }
 
-// rsOptCases is the case table, which both halves walk in this order.
 var rsOptCases = []rsOptCaseDef{
 	{method: rsOptNew},
 	{method: rsOptEncode, defects: []int{rsOptClean, rsOptShortList, rsOptWideShard, rsOptAllEmpty},
@@ -87,24 +78,17 @@ var rsOptCases = []rsOptCaseDef{
 	{method: rsOptReconstructSome, defects: []int{rsOptLostOne, rsOptLostSome}, sizes: rsOptSizesByte},
 }
 
-// rsOptShapes are the shapes the records run over. They reach a shape with no parity shard, the two
-// shapes a storage server encodes, and a shape of one shard each side.
+// A shape without parity, the two shapes that MinIO uses most, and small ones.
 var rsOptShapes = [][2]int{{1, 1}, {2, 1}, {4, 0}, {8, 1}, {4, 2}, {5, 3}, {8, 4}, {12, 4}}
 
-// rsOptSet is one option set of the records: a name for a failure message and the options of a shape.
 type rsOptSet struct {
-	// name is the option set in a failure message and in the report of the writer.
-	name string
-	// options builds the options of the set for a shape. The bytes of a hand-written matrix follow
-	// from the shape alone, so that both halves hand the very same rows.
+	name    string
 	options func(data, parity int) []Option
-	// newOnly marks a set whose options New always refuses for a shape with parity shards, which needs
-	// no record of a method that never got an encoder.
+	// newOnly marks options that New refuses, so that there is no codec for the other methods.
 	newOnly bool
 }
 
-// rsOptSets are the option sets of the records. The last three options of a set are what a caller
-// handing two matrix options gets, because the last of them decides.
+// Sets with two matrix options check that the last one wins.
 var rsOptSets = []rsOptSet{
 	{name: "default", options: nil},
 	{name: "cauchy", options: func(int, int) []Option { return []Option{WithCauchyMatrix()} }},
@@ -164,10 +148,13 @@ var rsOptSets = []rsOptSet{
 	}},
 }
 
-// rsOptRows draws the parity rows of a hand-written matrix. The kind picks the rows. Kind 0 repeats
-// one row of ones per parity shard. Kind 1 draws random coefficients. Kind 2 builds a random matrix
-// with spare rows and spare columns that the shape ignores. Kind 3 holds one row too few for the
-// shape. Kind 4 holds rows that are one coefficient too short.
+// rsOptRows makes the rows of a custom matrix:
+//
+//   - 0: all ones, so that a rebuild of two shards fails
+//   - 1: random
+//   - 2: random, with rows and columns that are too much
+//   - 3: one row too few
+//   - 4: rows that are one coefficient too short
 func rsOptRows(data, parity, kind, width int) [][]byte {
 	rows := parity
 	if kind == 2 {
@@ -201,9 +188,8 @@ func rsOptRows(data, parity, kind, width int) [][]byte {
 	return out
 }
 
-// rsOptCauchyRows returns the parity rows of the Cauchy matrix of the shape. This file builds a
-// table of the field on its own and computes the rows from that table. A record thereby pins that a
-// hand-written matrix and the matrix option of the same shape give the same bytes.
+// rsOptCauchyRows computes the Cauchy matrix without the package, so that the matrix option and the custom matrix can
+// be compared.
 func rsOptCauchyRows(data, parity int) [][]byte {
 	var inv [256]byte
 	var exp [256]byte
@@ -227,8 +213,7 @@ func rsOptCauchyRows(data, parity int) [][]byte {
 	for p := 0; p < parity; p++ {
 		row := make([]byte, data)
 		for c := range row {
-			// The row of parity p is the row data+p of the coding matrix, whose entry at column c is
-			// the inverse of the exclusive-or of the two indices.
+			// Row p of the parity is row data+p of the matrix.
 			row[c] = inv[byte(data+p)^byte(c)]
 		}
 		rows[p] = row
@@ -236,7 +221,6 @@ func rsOptCauchyRows(data, parity int) [][]byte {
 	return rows
 }
 
-// rsOptSeed folds the coordinates of one thing the generator fills into a seed.
 func rsOptSeed(parts ...int) uint64 {
 	var label []byte
 	for _, part := range parts {
@@ -245,7 +229,6 @@ func rsOptSeed(parts ...int) uint64 {
 	return recordSeed(label)
 }
 
-// rsOptCase names one call: an option set, a method of a shape at a shard size with a defect.
 type rsOptCase struct {
 	set    int
 	method byte
@@ -255,7 +238,6 @@ type rsOptCase struct {
 	defect int
 }
 
-// name says the case in a failure message.
 func (c rsOptCase) name() string {
 	name := "method"
 	if c.method >= 1 && int(c.method) <= len(rsOptMethodNames) {
@@ -268,16 +250,12 @@ func (c rsOptCase) name() string {
 	return fmt.Sprintf("%s %s %dx%d size %d defect %d", set, name, c.data, c.parity, c.size, c.defect)
 }
 
-// rsOptSweep walks every case of the table, in the order the file holds them, and calls visit for each.
-// It stops when visit reports false.
-func rsOptSweep(visit func(rsOptCase) bool) {
-	for si := range rsOptSets {
+func rsOptAllCases() []rsOptCase {
+	var cases []rsOptCase
+	for si, set := range rsOptSets {
 		for _, sp := range rsOptShapes {
-			for ci := range rsOptCases {
-				def := rsOptCases[ci]
-				if rsOptSets[si].newOnly && def.method != rsOptNew {
-					// The options of the set are refused by New for a shape with parity shards, so a
-					// method that needs an encoder has nothing to record here.
+			for _, def := range rsOptCases {
+				if set.newOnly && def.method != rsOptNew {
 					continue
 				}
 				for _, defect := range rsOptDefects(def, sp[0], sp[1]) {
@@ -289,22 +267,18 @@ func rsOptSweep(visit func(rsOptCase) bool) {
 						sizes = []int{rsOptNoSize}
 					}
 					for _, size := range sizes {
-						c := rsOptCase{
-							set: si, method: def.method, data: sp[0], parity: sp[1],
-							size: size, defect: defect,
-						}
-						if !visit(c) {
-							return
-						}
+						cases = append(cases, rsOptCase{
+							set: si, method: def.method, data: sp[0], parity: sp[1], size: size, defect: defect,
+						})
 					}
 				}
 			}
 		}
 	}
+	return cases
 }
 
-// rsOptDefects is the defects a case of a shape is recorded with. A defect that names a shard the shape
-// does not have is dropped.
+// rsOptDefects leaves out what a shape cannot have, such as a wrong parity shard without parity.
 func rsOptDefects(def rsOptCaseDef, data, parity int) []int {
 	if def.method == rsOptNew {
 		return []int{rsOptClean}
@@ -326,15 +300,12 @@ func rsOptDefects(def rsOptCaseDef, data, parity int) []int {
 	return out
 }
 
-// rsOptResult is what a call left behind: the error it answered with, whether Verify found the block
-// intact, and the shard list as the caller sees it afterwards.
 type rsOptResult struct {
 	err    error
 	ok     bool
 	shards [][]byte
 }
 
-// rsOptEncoder builds the encoder of a case, which is the first thing both halves of the comparison do.
 func rsOptEncoder(c rsOptCase) (Encoder, error) {
 	var opts []Option
 	if fn := rsOptSets[c.set].options; fn != nil {
@@ -343,8 +314,6 @@ func rsOptEncoder(c rsOptCase) (Encoder, error) {
 	return New(c.data, c.parity, opts...)
 }
 
-// rsOptBlock returns the complete block of a case: the data shards that the generator fills and the
-// parity shards that the package computes for them.
 func rsOptBlock(c rsOptCase) [][]byte {
 	shards := make([][]byte, c.data+c.parity)
 	for i := range c.data {
@@ -363,12 +332,10 @@ func rsOptBlock(c rsOptCase) [][]byte {
 	return shards
 }
 
-// rsOptBytes draws n bytes of the stream of one shard of a case.
 func rsOptBytes(c rsOptCase, role, shardIdx, n int) []byte {
 	return drawBytes(rsOptSeed(c.set, int(c.method), c.data, c.parity, c.size, c.defect, role, shardIdx), n)
 }
 
-// rsOptLostSet is the shard indices a rebuild case drops.
 func rsOptLostSet(c rsOptCase) []int {
 	total := c.data + c.parity
 	var want int
@@ -390,8 +357,6 @@ func rsOptLostSet(c rsOptCase) []int {
 	return (&splitmix{state: seed}).distinct(want, total)
 }
 
-// rsOptRun makes the call of a case and returns what it left behind. Both halves call this, so the
-// inputs of a record are rebuilt rather than read.
 func rsOptRun(c rsOptCase) rsOptResult {
 	enc, err := rsOptEncoder(c)
 	if err != nil {
@@ -469,9 +434,8 @@ func rsOptRun(c rsOptCase) rsOptResult {
 	panic(fmt.Sprintf("no method %d", c.method))
 }
 
-// rsOptRequired is the required list of a ReconstructSome case. One list is as long as the shape
-// and asks for every missing shard. The other is as long as the data shards and asks only for the
-// data shard the case dropped.
+// rsOptRequired marks every missing shard with an entry per shard, or the missing data shard with an entry per data
+// shard.
 func rsOptRequired(c rsOptCase) []bool {
 	if c.defect == rsOptLostOne {
 		return allTrue(c.data + c.parity)
@@ -481,36 +445,27 @@ func rsOptRequired(c rsOptCase) []bool {
 	return list
 }
 
-// The tags of a stored shard.
 const (
 	rsOptTagNil   byte = 0
 	rsOptTagShard byte = 1
 )
 
-// The flags of a stored shard.
 const (
-	rsOptFlagBytes  byte = 1 << 0 // the shard holds the bytes of the block rather than a digest
-	rsOptFlagAbsent byte = 1 << 1 // the shard holds nothing
+	rsOptFlagBytes  byte = 1 << 0 // the bytes follow, not a digest
+	rsOptFlagAbsent byte = 1 << 1 // the shard is empty
 )
 
-// rsOptErrs is the error table of the records: the shared table, and the error of a matrix without an
-// inverse, which both packages keep to themselves under the same name.
+// errSingular has the same name in both packages.
 var rsOptErrs = append(slices.Clone(recordErrs), errSingular)
 
-// rsOptErrTexts names, by their message, the errors of a New call that both packages keep to themselves,
-// so that a record can tell them apart without reaching inside a package. Their codes follow those of
-// the table.
+// Errors without an exported name, by their text.
 var rsOptErrTexts = []string{
 	"coding matrix must contain at least parityShards rows",
 	"coding matrix must contain at least dataShards columns",
 }
 
-// rsOptErrOther is the code of an error that neither the table nor the texts name, whose message the
-// record then carries.
 const rsOptErrOther = 254
 
-// rsOptErrCode is the code of an error: its index in the tables, rsOptErrOther where none of them names
-// it.
 func rsOptErrCode(err error) int {
 	if code := recordErrCode(rsOptErrs, err); code != recordErrOther {
 		return code
@@ -521,7 +476,6 @@ func rsOptErrCode(err error) int {
 	return rsOptErrOther
 }
 
-// rsOptErrName names an error code of a record for a report.
 func rsOptErrName(code int) string {
 	if i := code - len(rsOptErrs); i >= 0 && i < len(rsOptErrTexts) {
 		return rsOptErrTexts[i]
@@ -529,21 +483,16 @@ func rsOptErrName(code int) string {
 	return recordErrName(rsOptErrs, code)
 }
 
-// TestRSOptionsRecords makes every call of the option table and compares the answers with those of upstream: the error
-// of New and of every method, the parity a call wrote, the shards a rebuild wrote back, and the answer of Verify.
 func TestRSOptionsRecords(t *testing.T) {
 	w := &recordWriter{}
 	w.bytes([]byte(rsOptMagic))
-	rsOptSweep(func(c rsOptCase) bool {
+	for _, c := range rsOptAllCases() {
 		rsOptWriteRecord(w, c, rsOptRun(c))
-		return true
-	})
+	}
 	w.finish(t, *rsOptOut, "testdata/rs_options.bin")
 }
 
-// rsOptWriteRecord writes one case: what it was, and what the package answered. A call that returned an
-// error stores the length of every shard of its list and nothing else, because what the record of a
-// refused call pins is the error.
+// A call that failed records only the lengths of the shards, because their bytes do not matter.
 func rsOptWriteRecord(w *recordWriter, c rsOptCase, res rsOptResult) {
 	w.begin(c.name())
 	w.u8(c.method)
@@ -567,7 +516,6 @@ func rsOptWriteRecord(w *recordWriter, c rsOptCase, res rsOptResult) {
 	w.count("error: " + rsOptErrName(code))
 }
 
-// rsOptWriteShard writes the value of one shard of the list a call left behind.
 func rsOptWriteShard(w *recordWriter, shard []byte, withBytes bool) {
 	if shard == nil {
 		w.u8(rsOptTagNil)

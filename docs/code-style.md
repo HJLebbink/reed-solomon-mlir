@@ -55,7 +55,7 @@ Before a commit, a change passes `cargo xtask test`, `cargo xtask test --out ../
 
 ## 5. Rust
 
-- **Layout.** `cargo fmt` lays out the code with the settings of `rust/.rustfmt.toml`.
+- **Layout.** `cargo fmt` lays out the code with its default settings.
 - **Lints.** Clippy gives no warning, and every public item has a doc comment.
 - **Unsafe code stays in four modules.** The crate denies `unsafe_code`. `machine.rs` and
   `machine_leo.rs` call the generated machine code, so those modules allow `unsafe_code`. `x86.rs` and
@@ -69,9 +69,13 @@ Before a commit, a change passes `cargo xtask test`, `cargo xtask test --out ../
 
 ## 6. Comments and names
 
-- **Comments and doc strings follow ISO 24495-1** plain language: full sentences, short and in the
-  active voice. A comment states what the code cannot: an invariant, a constraint, or a measured
-  reason. It never tells the history of a bug.
+- **A comment says what the code cannot say**: a contract, an invariant, a unit, the source of a
+  constant, or the reason for a choice. A comment that only repeats the name below it goes away.
+- **The first sentence is the contract.** A doc string of a public item describes what a caller sees:
+  the result, the errors and the memory. It names nothing that is private.
+- **Every claim is true today.** A sentence about upstream or about a speed needs a check in the
+  source or a measurement. A comment never tells the history of a bug.
+- **Plain language, after ISO 24495-1**: short sentences in the active voice, with common words.
 - **Names say what a thing is**, in full words, with the words of [terms.md](terms.md).
 - **A number that carries meaning has a name**, unless its meaning is plain from the line.
 

@@ -1,7 +1,4 @@
-//! The operations of a Leopard codec on the bytes of its shards.
-//!
-//! [`Kernels`] runs each operation. The machine code of the CPU codes whole passes, and plain Rust codes the bytes
-//! that it leaves. Without machine code, plain Rust codes every byte.
+//! The operations of a Leopard codec on buffers. Machine code does the whole passes, and Rust does the rest.
 
 use super::field::Element;
 use crate::constant::Form;
@@ -9,17 +6,14 @@ use crate::machine_leo::LeoKernels;
 use crate::options::IsaSet;
 use std::marker::PhantomData;
 
-/// The code that a codec multiplies and adds with. The buffers of one call have the same length, which is a
-/// multiple of [`UNIT`](super::UNIT).
+/// The kernels of a codec. The buffers of a call have one length, a multiple of [`UNIT`](super::UNIT).
 ///
-/// An exponent names a constant. The order of the field names the element 0 in a butterfly, and the element 1 in
-/// a multiply.
+/// An exponent names a constant. The order of the field stands for 0 in a butterfly, and for 1 in a multiply.
 #[derive(Clone, Copy)]
 pub(crate) struct Kernels<E> {
-    /// The machine code. The second set codes what the first one leaves: its passes are shorter, and it reads a
-    /// constant in the same form.
+    /// The fastest set, and one with a shorter pass for the rest. Both read constants in the same form.
     machine: [Option<LeoKernels>; 2],
-    /// What the sets read of every constant of the field, by exponent.
+    /// All constants by exponent, as the sets read them.
     constants: &'static [u64],
     field: PhantomData<E>,
 }
@@ -32,7 +26,7 @@ impl<E> std::fmt::Debug for Kernels<E> {
 }
 
 impl<E: Element> Kernels<E> {
-    /// The fastest code of the running CPU that needs no instruction set of `isa_off`.
+    /// The fastest code for this CPU without the instruction sets `isa_off`.
     pub(crate) fn allowed(isa_off: IsaSet) -> Self {
         let mut sets = LeoKernels::allowed(E::BYTES, isa_off);
         let first = sets.next();
@@ -50,8 +44,8 @@ impl<E: Element> Kernels<E> {
         }
     }
 
-    /// Runs `code` with each set over the bytes from an offset on, which the sets before it left. `code` answers the
-    /// bytes that it coded. The answer is the bytes that all sets coded, out of `bytes`.
+    /// Lets one set after the other continue where the last one stopped, and returns how far they came. `code` runs a
+    /// set from an offset on and returns the count of bytes it coded.
     fn run(&self, bytes: usize, mut code: impl FnMut(LeoKernels, usize) -> usize) -> usize {
         let mut done = 0;
         for set in self.machine.into_iter().flatten() {
@@ -62,12 +56,11 @@ impl<E: Element> Kernels<E> {
         done
     }
 
-    /// What a set reads of the constant of `exponent`.
     fn constant(&self, set: LeoKernels, exponent: E) -> &'static [u64] {
         &self.constants[exponent.index() * set.words()..][..set.words()]
     }
 
-    /// Adds `input` into `output`.
+    /// Adds `input` to `output`.
     pub(crate) fn add(&self, output: &mut [u8], input: &[u8]) {
         let done = self.run(output.len(), |set, from| {
             set.add(&mut output[from..], &input[from..])
@@ -77,7 +70,7 @@ impl<E: Element> Kernels<E> {
         }
     }
 
-    /// Writes the products of `input` with a constant over `output`.
+    /// Sets `output` to `input` times a constant.
     pub(crate) fn multiply(&self, output: &mut [u8], input: &[u8], exponent: E) {
         if exponent == E::default() || exponent == E::ORDER {
             output.copy_from_slice(input);
@@ -91,7 +84,7 @@ impl<E: Element> Kernels<E> {
         multiply_add_plain(&mut output[done..], &input[done..], exponent);
     }
 
-    /// Adds the products of `input` with a constant into `output`.
+    /// Adds `input` times a constant to `output`.
     pub(crate) fn multiply_add(&self, output: &mut [u8], input: &[u8], exponent: E) {
         if exponent == E::default() || exponent == E::ORDER {
             self.add(output, input);
@@ -104,7 +97,7 @@ impl<E: Element> Kernels<E> {
         multiply_add_plain(&mut output[done..], &input[done..], exponent);
     }
 
-    /// Runs a butterfly of the inverse transform: `y ^= x`, then `x ^= y * constant`.
+    /// A butterfly of the inverse transform: `y ^= x`, then `x ^= y * constant`.
     pub(crate) fn inverse_butterfly(&self, x: &mut [u8], y: &mut [u8], exponent: E) {
         if exponent == E::ORDER {
             self.add(y, x);
@@ -119,7 +112,7 @@ impl<E: Element> Kernels<E> {
         multiply_add_plain(x, y, exponent);
     }
 
-    /// Runs a butterfly of the forward transform: `x ^= y * constant`, then `y ^= x`.
+    /// A butterfly of the forward transform: `x ^= y * constant`, then `y ^= x`.
     pub(crate) fn forward_butterfly(&self, x: &mut [u8], y: &mut [u8], exponent: E) {
         if exponent == E::ORDER {
             self.add(y, x);
@@ -134,8 +127,8 @@ impl<E: Element> Kernels<E> {
         self.add(y, x);
     }
 
-    /// Takes four buffers through two layers of the inverse transform. The exponents belong to the first pair, to
-    /// both pairs at twice the distance, and to the second pair.
+    /// Runs two layers of the inverse transform over four buffers. The exponents belong to the first pair, to both
+    /// pairs at twice the distance, and to the second pair.
     pub(crate) fn inverse_group(&self, buffers: [&mut [u8]; 4], exponents: [E; 3]) {
         let [a, b, c, d] = self.group(buffers, exponents, true);
         let [first, both, second] = exponents;
@@ -147,8 +140,7 @@ impl<E: Element> Kernels<E> {
         }
     }
 
-    /// Takes four buffers through two layers of the forward transform, with the exponents of
-    /// [`Kernels::inverse_group`].
+    /// The same for the forward transform.
     pub(crate) fn forward_group(&self, buffers: [&mut [u8]; 4], exponents: [E; 3]) {
         let [a, b, c, d] = self.group(buffers, exponents, false);
         let [first, both, second] = exponents;
@@ -160,7 +152,7 @@ impl<E: Element> Kernels<E> {
         }
     }
 
-    /// Runs the machine code of a group and answers the parts of the buffers that it left.
+    /// Runs the machine code and returns what it left of the buffers.
     fn group<'a>(
         &self,
         mut buffers: [&'a mut [u8]; 4],
@@ -177,14 +169,14 @@ impl<E: Element> Kernels<E> {
     }
 }
 
-/// [`Element::multiply_add`] for the bytes that the machine code left, which mostly are none.
+/// Rust for the bytes that the machine code left, which mostly are none.
 fn multiply_add_plain<E: Element>(output: &mut [u8], input: &[u8], exponent: E) {
     if !output.is_empty() {
         E::multiply_add(output, input, exponent);
     }
 }
 
-/// What machine code of one form reads of every constant of the field, by exponent.
+/// Builds all constants of the field in the form that machine code reads.
 pub(crate) fn constants<E: Element>(form: Form) -> Vec<u64> {
     let tables = E::tables();
     let mut words = vec![0; E::COUNT * E::BYTES * E::BYTES * form.words()];

@@ -9,16 +9,14 @@ import (
 	"testing"
 )
 
-// The tests of the dispatch of the generated GF(2^8) kernels. The portable kernel of the same coefficients is the
-// reference of every one of them. A test runs on every dispatch table whose features the CPU has.
+// These tests compare the generated kernels with the Go code. Each runs on every table that the CPU can use.
 
-// gf256TestTable is one dispatch table of an architecture with its place in gf256Dispatches.
+// place is the index in gf256Dispatches.
 type gf256TestTable struct {
 	d     *gf256Dispatch
 	place int
 }
 
-// gf256TestTables names the dispatch tables of the architecture, in the order of preference.
 func gf256TestTables() []gf256TestTable {
 	tables := make([]gf256TestTable, len(gf256Dispatches))
 	for i := range gf256Dispatches {
@@ -27,8 +25,8 @@ func gf256TestTables() []gf256TestTable {
 	return tables
 }
 
-// use makes the package see a CPU with the instruction sets of the table and of the tables behind it alone, until t
-// ends. New then prefers the table. use skips t where the CPU lacks a feature of the kernels of the table.
+// use hides the instruction sets of the faster tables, so that New picks this one. It skips the test on a CPU that
+// cannot run the table.
 func (tt gf256TestTable) use(t testing.TB) {
 	t.Helper()
 	cpu := cpuISA
@@ -43,8 +41,6 @@ func (tt gf256TestTable) use(t testing.TB) {
 	t.Cleanup(func() { cpuISA = cpu })
 }
 
-// forEachGf256Table runs check once per dispatch table of the architecture, as a sub-test that has the
-// choice of New pinned to the table.
 func forEachGf256Table(t *testing.T, check func(t *testing.T, tt gf256TestTable)) {
 	for _, tt := range gf256TestTables() {
 		t.Run(tt.d.name, func(t *testing.T) {
@@ -54,9 +50,7 @@ func forEachGf256Table(t *testing.T, check func(t *testing.T, tt gf256TestTable)
 	}
 }
 
-// gf256CheckPlan codes with the plan that tables give for coefs, over ranges of the given lengths that start inside the
-// shards. The bytes of the outputs, those outside the range included, have to be those of the portable kernel, and the
-// inputs must not change.
+// gf256CheckPlan also compares the bytes around the range, and checks that the inputs do not change.
 func gf256CheckPlan(t *testing.T, tables []*gf256Dispatch, inputs, outputs int, coefs []byte, clear bool,
 	rnd *xorshift, lengths ...int) {
 	t.Helper()
@@ -84,13 +78,13 @@ func gf256CheckPlan(t *testing.T, tables []*gf256Dispatch, inputs, outputs int, 
 	}
 }
 
-// gf256PlanLengths are ranges on both sides of one iteration of bytes, and one that leaves a rest behind many.
+// gf256PlanLengths returns lengths around one pass, and longer ones with a rest.
 func gf256PlanLengths(bytes int) []int {
 	return []int{1, bytes - 1, bytes, bytes + 1, 3*bytes + 17, 4096 + 5}
 }
 
-// TestGf256KernelsMatchThePortableKernel runs every row and every kernel pair of every table alone, in both forms of its
-// outputs. A pair with a wide build also runs without it.
+// TestGf256KernelsMatchThePortableKernel runs every kernel alone. Otherwise a table could hide a wrong kernel behind
+// another one of the same shape.
 func TestGf256KernelsMatchThePortableKernel(t *testing.T) {
 	forEachGf256Table(t, func(t *testing.T, tt gf256TestTable) {
 		rnd := &xorshift{state: 0x9E3779B97F4A7C15 + uint64(tt.place)}
@@ -124,9 +118,8 @@ func TestGf256KernelsMatchThePortableKernel(t *testing.T) {
 	})
 }
 
-// TestGf256EveryShapeHasAPlan plans and codes every shape up to 24x12, and some that groups on both sides cover, on
-// every table. No coding of such a shape falls back to the portable kernel, whether it writes its outputs or adds into
-// them.
+// TestGf256EveryShapeHasAPlan checks that no shape falls back to the Go code, which is many times slower. The wide
+// shapes need several calls in both directions.
 func TestGf256EveryShapeHasAPlan(t *testing.T) {
 	shapes := [][2]int{{40, 8}, {100, 20}, {200, 56}}
 	for inputs := 1; inputs <= 24; inputs++ {
@@ -144,8 +137,8 @@ func TestGf256EveryShapeHasAPlan(t *testing.T) {
 	})
 }
 
-// TestGf256RowsServeTheirShape checks that New runs the row of a shape. A coefficient-bit row has to hold the default
-// parity of its shape, or it would never run.
+// TestGf256RowsServeTheirShape checks that New runs each row. A row with a built-in matrix runs only when that is the
+// default matrix of the shape.
 func TestGf256RowsServeTheirShape(t *testing.T) {
 	forEachGf256Table(t, func(t *testing.T, tt gf256TestTable) {
 		for _, r := range tt.d.rows {
@@ -161,16 +154,13 @@ func TestGf256RowsServeTheirShape(t *testing.T) {
 	})
 }
 
-// TestMinIOShapeRecordsOnEveryForcedTable replays the record file of the MinIO shapes once per dispatch
-// table of the architecture, with the choice of New pinned to that table.
 func TestMinIOShapeRecordsOnEveryForcedTable(t *testing.T) {
 	forEachGf256Table(t, func(t *testing.T, tt gf256TestTable) {
 		minioShapeRecords(t, func(_, data, parity int) Encoder { return mustNew(t, data, parity) })
 	})
 }
 
-// gf256CountingTables replaces the dispatch tables of the package, until t ends, by one table that every isaMask runs.
-// Its kernels write nothing and count their calls.
+// gf256CountingTables replaces the tables by kernels that write nothing and count their calls.
 func gf256CountingTables(t *testing.T) (writes, adds *int) {
 	writes, adds = new(int), new(int)
 	tables := gf256Dispatches
@@ -193,8 +183,8 @@ func gf256CountingTables(t *testing.T) (writes, adds *int) {
 	return writes, adds
 }
 
-// TestGf256CallsRunTheKernelsOfTheirPlan counts kernel calls. The portable kernel writes the same bytes as every
-// generated one, so a comparison of bytes does not notice a call that went there.
+// TestGf256CallsRunTheKernelsOfTheirPlan counts calls, because the Go code would write the same bytes and hide a kernel
+// that never runs.
 func TestGf256CallsRunTheKernelsOfTheirPlan(t *testing.T) {
 	writes, adds := gf256CountingTables(t)
 	own, other := []byte{2}, []byte{3}
@@ -208,9 +198,8 @@ func TestGf256CallsRunTheKernelsOfTheirPlan(t *testing.T) {
 	}
 }
 
-// TestGf256PlansBelongToTheirCoding asks the table of plans for codings that differ in one part of their key. Every one
-// has to get a plan of its own, and the plan it already has when it asks again. Two codecs whose options left them other
-// instruction sets then never share a plan.
+// TestGf256PlansBelongToTheirCoding uses codings that differ in one field. Sharing a plan would write wrong bytes, or
+// run an instruction that an option forbids.
 func TestGf256PlansBelongToTheirCoding(t *testing.T) {
 	gf256CountingTables(t)
 	type coding struct {
@@ -236,8 +225,8 @@ func TestGf256PlansBelongToTheirCoding(t *testing.T) {
 	}
 }
 
-// TestGf256PlanStopsAtAShortShard codes a range that one shard does not hold, although its capacity does. A generated
-// kernel would write behind the shard.
+// TestGf256PlanStopsAtAShortShard checks for a panic. The kernel would otherwise write behind the shard, into its spare
+// capacity.
 func TestGf256PlanStopsAtAShortShard(t *testing.T) {
 	gf256CountingTables(t)
 	whole, short := [][]byte{make([]byte, 128)}, [][]byte{make([]byte, 64, 128)}

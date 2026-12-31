@@ -4,8 +4,7 @@ package reedsolomon
 
 import "testing"
 
-// TestLowLevelCallsOnEveryTable runs the low level calls on every dispatch table, and checks that they reach the
-// kernels of that table where it has them.
+// TestLowLevelCallsOnEveryTable also checks that the calls run the kernels of the table and not the Go code.
 func TestLowLevelCallsOnEveryTable(t *testing.T) {
 	forEachGf256Table(t, func(t *testing.T, tt gf256TestTable) {
 		checkLowLevel(t, LowLevel{})

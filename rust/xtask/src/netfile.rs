@@ -9,7 +9,6 @@ use std::path::{Path, PathBuf};
 use crate::cbit::{CbitNet, CbitOp, CbitShape, CbitStep, XorKind, ZERO, greedy_net};
 use crate::work::repository;
 
-/// The directory of the files in this repository.
 pub(crate) fn nets_dir() -> PathBuf {
     repository().join("kernels/nets")
 }
@@ -20,7 +19,7 @@ pub(crate) fn net_path(dir: &Path, s: &CbitShape, kind: XorKind) -> PathBuf {
     dir.join(name)
 }
 
-/// The network that the kernels of a shape are built from.
+/// The network from the file of the shape, or that of the greedy builder without a file.
 pub(crate) fn cbit_net(s: &CbitShape, kind: XorKind) -> Result<CbitNet, String> {
     match read_net(&net_path(&nets_dir(), s, kind), s, kind)? {
         Some(net) => Ok(net),
@@ -28,7 +27,7 @@ pub(crate) fn cbit_net(s: &CbitShape, kind: XorKind) -> Result<CbitNet, String> 
     }
 }
 
-/// The network of a file, or `None` when the file does not exist.
+/// `None` when there is no file.
 pub(crate) fn read_net(
     path: &Path,
     s: &CbitShape,
@@ -122,7 +121,6 @@ fn parse_line<'a>(
     Some((name, signal))
 }
 
-/// The text of the file of a network.
 pub(crate) fn net_text(s: &CbitShape, kind: XorKind, n: &CbitNet) -> String {
     // A signal takes the name of the first slot that it fills. The other slots copy that name.
     let mut names: Vec<String> = (0..n.inputs).map(|j| format!("in{j}")).collect();

@@ -14,71 +14,67 @@ import (
 // The buffers of a call have one length, a multiple of [leoUnit]. The bytes that one unit writes depend only on the
 // same unit of the other buffers. A codec may therefore cut a shard into any ranges of whole units.
 
-// The operations on two buffers x and y with the constant c of an exponent. They index the kernels of a set.
+// The operations on two buffers x and y with a constant c. They are the index into [leoKernels.pair].
 const (
-	// leoIfft is the butterfly of the inverse transform: y ^= x, then x ^= c*y.
+	// leoIfft is a butterfly of the inverse transform: y ^= x, then x ^= c*y.
 	leoIfft = iota
-	// leoFft is the butterfly of the forward transform: x ^= c*y, then y ^= x.
+	// leoFft is a butterfly of the forward transform: x ^= c*y, then y ^= x.
 	leoFft
-	// leoMul writes x = c*y.
+	// leoMul is x = c*y.
 	leoMul
-	// leoMulAdd writes x ^= c*y.
+	// leoMulAdd is x ^= c*y.
 	leoMulAdd
 )
 
 type (
-	// leoPairFunc is a kernel of two buffers.
 	leoPairFunc = func(x, y []byte, constant []uint64)
 
-	// leoFourFunc is a kernel that takes the first n bytes of four buffers through two layers of a transform. The three
-	// constants stand end to end.
+	// leoFourFunc runs two layers of a transform over the first n bytes of four buffers. constants holds three
+	// constants end to end.
 	leoFourFunc = func(shards [][]byte, n int, constants *[3 * 16]uint64)
 )
 
-// leoKernels is the set of kernels of one target for one field. A dispatch table holds one of each field.
+// leoKernels holds the kernels of one instruction set for one field.
 type leoKernels struct {
-	// block is the count of bytes that one pass covers, a power of two.
+	// block is the pass, a power of two.
 	block int
-	// pair holds the kernel of every operation on two buffers.
-	pair [4]leoPairFunc
-	// four holds the butterflies of four buffers: that of [leoIfft], that of [leoFft], and the same two for a group
-	// whose first two constants are the element 0. It is empty where the butterflies of two buffers are faster.
+	pair  [4]leoPairFunc
+	// four holds the kernels of four buffers, or nil where pairs are faster. The first two are leoIfft and leoFft. The
+	// next two are the same for a block whose first two constants are 0, which is less work.
 	four [4]leoFourFunc
 
 	once sync.Once
-	// constants holds the words of every constant by exponent, words of them per constant.
+	// constants holds the constants of all exponents, with words entries each.
 	constants []uint64
 	words     int
 }
 
-// leoCode is the code that multiplies and adds buffers of one field.
 type leoCode[E leoElement] struct {
 	*leoField[E]
-	// kernels holds the sets that code a buffer, one behind the other. An entry of nil ends the list. Both sets read
-	// the constants of the first one.
+	// kernels holds the fastest kernels, and behind them those with a shorter pass for the rest. nil ends the list.
+	// Both read the constants of the first.
 	kernels [2]*leoKernels
 	xors    *xorKernel
 }
 
-// constant is what the kernels read of the constant of exponent.
+// constant returns the element with this exponent as the kernels read it.
 func (c *leoCode[E]) constant(exponent E) []uint64 {
 	set := c.kernels[0]
 	return set.constants[int(exponent)*set.words:][:set.words]
 }
 
-// leoCodeOf returns the fastest code of f that needs no instruction set of off, and builds the tables that it reads.
-// On arm64 no option takes a set of kernels away.
+// leoCodeOf picks the fastest kernels for f that the options allow.
 func leoCodeOf[E leoElement](f *leoField[E], off isaMask) leoCode[E] {
 	f.build()
 	code := leoCode[E]{leoField: f, xors: xorKernelOf(off)}
-	first := gf256TableOf(off&^isaNEON, func(d *gf256Dispatch) bool { return f.kernelsOf(d) != nil })
+	first := gf256TableOf(off, func(d *gf256Dispatch) bool { return f.kernelsOf(d) != nil })
 	if first == nil {
 		return code
 	}
 	set := f.kernelsOf(first)
 	f.buildConstants(set, first.nibble != 0)
 	code.kernels[0] = set
-	second := gf256TableOf(off&^isaNEON, func(d *gf256Dispatch) bool {
+	second := gf256TableOf(off, func(d *gf256Dispatch) bool {
 		next := f.kernelsOf(d)
 		return next != nil && next.block < set.block && d.nibble == first.nibble
 	})
@@ -100,7 +96,7 @@ func (f *leoField[E]) buildConstants(set *leoKernels, nibbles bool) {
 		width := f.bits / 8
 		set.words = width * width * part
 		set.constants = make([]uint64, len(f.exp)*set.words)
-		// row holds the products of the bytes with one nibble, which are all that fill reads.
+		// row holds only the products of the single nibbles, because fill reads no others.
 		var row [256]byte
 		for exponent := range f.exp {
 			for input := range width {

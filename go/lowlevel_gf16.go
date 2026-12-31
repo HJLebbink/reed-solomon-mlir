@@ -2,11 +2,9 @@ package reedsolomon
 
 import "fmt"
 
-// The low level view of the field of the GF(2^16) codec. Two of the three calls multiply whole units of [leoUnit]
-// bytes, in which the low bytes of 32 elements stand before their high bytes. They run the fastest kernels of the CPU,
-// whatever the options say.
+// These methods always use the fastest kernels of the CPU. The options of [LowLevel.WithOptions] do not reach them.
 
-// GF16Mul multiplies two elements of GF(2^16), the field that the Leopard codec of leopard.go transforms in.
+// GF16Mul returns the product of two elements of GF(2^16), in the representation of the Leopard codec.
 func (l LowLevel) GF16Mul(a, b uint16) uint16 {
 	leo16.build()
 	if b == 0 {
@@ -15,14 +13,11 @@ func (l LowLevel) GF16Mul(a, b uint16) uint16 {
 	return leo16.product(a, leo16.log[b])
 }
 
-// GF16MulSliceXor multiplies each element of in by scalar and adds the product into out. The rule is:
+// GF16MulSliceXor adds scalar * in[i] to out[i] in GF(2^16), for every element.
 //
-//	out[i] ^= scalar * in[i]
-//
-// The bytes of the two slices hold the elements as the codecs of GF(2^16) hold them. The two slices
-// are as long as each other, and their length is a whole count of the units of [leoUnit] the
-// field deals in. An empty in changes nothing. A scalar of 0 changes nothing, because the product
-// of every element and the zero element is the zero element.
+// The slices hold the elements as a shard of the Leopard codec does: units of 64 bytes, first the low bytes of 32
+// elements and then their high bytes. The slices must have the same length, a multiple of 64. Otherwise the method
+// panics.
 func (l LowLevel) GF16MulSliceXor(scalar uint16, in []byte, out []byte) {
 	if len(in) == 0 {
 		return
@@ -40,16 +35,8 @@ func (l LowLevel) GF16MulSliceXor(scalar uint16, in []byte, out []byte) {
 	code.pair(leoMulAdd, out, in, leo16.log[scalar])
 }
 
-// GF16MulSliceXor8 fuses eight accumulations of the kind [LowLevel.GF16MulSliceXor] does. The eight
-// accumulations share the one input. The rule is:
-//
-//	out_k[i] ^= scalars[k] * in[i]   for k in [0, 8)
-//
-// The bytes of in hold the elements as the codecs of GF(2^16) hold them. The length of in is a
-// whole count of the units of [leoUnit], and every slice of outs has the length of in. An empty
-// in changes nothing. A scalar of 0 contributes nothing to the slice of its own number, because the
-// product of every element and the zero element is the zero element. A caller therefore does not
-// have to filter the zeros out of its scalars before the call.
+// GF16MulSliceXor8 does eight calls of [LowLevel.GF16MulSliceXor] with the same input: it adds scalars[k] * in to
+// outs[k].
 func (l LowLevel) GF16MulSliceXor8(scalars *[8]uint16, in []byte, outs *[8][]byte) {
 	if len(in) == 0 {
 		return

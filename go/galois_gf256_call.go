@@ -5,54 +5,40 @@ import (
 	"sync/atomic"
 )
 
-// The plan of a coding: the generated kernel calls that code one matrix.
-//
-// [New] builds the plan of the parity of an encoder. Every other call multiplies another matrix, of another shape, or
-// keeps what its outputs hold, and takes the plan of its own coding. A storage server that lost some shards codes the
-// same matrix for every block of an object, so the package keeps those plans in a table.
+// A plan is a coding turned into calls of generated kernels. [New] builds the plan of the encode. The plans of the
+// other codings are kept in a table, because a server that lost a drive codes with the same matrix for every block.
 
-// gf256Part is one generated kernel call of a plan: the kernel, the coefficient argument it reads, and the corner of
-// the inputs and the outputs of the coding that it covers.
+// gf256Part is one kernel call. It covers a part of the matrix: some of the inputs and some of the outputs.
 type gf256Part struct {
 	kernel gf256KernelFunc
 	matrix []gf256Matrix
-	// wideKernel is the wide build of kernel, or nil, and wideBytes the bytes one iteration of it covers.
-	wideKernel gf256KernelFunc
-	wideBytes  int
-	// inFrom and outFrom are where the corner of the coding starts, and inputs and outputs is its
-	// shape.
+	// wideKernel does the same with a longer pass of wideBytes. It is nil where there is no such kernel.
+	wideKernel                       gf256KernelFunc
+	wideBytes                        int
 	inFrom, outFrom, inputs, outputs int
 }
 
-// gf256Plan is the coding of one matrix by generated kernels. A plan holds nothing a call changes, so one plan serves
-// every call of the same coding from any goroutine.
+// gf256Plan does not change after it is built.
 type gf256Plan struct {
-	// parts are the generated kernel calls of the coding, in the order they run.
 	parts []gf256Part
-	// coefs, inputs, outputs and clear are the coding: its coefficients, flat and row-major, its shape, and whether it
-	// writes its outputs or adds into them.
+	// The coding itself. Together with hash and isa, it is the key in gf256PlanTable.
 	coefs           []byte
 	inputs, outputs int
 	clear           bool
-	// bytes is the bytes one iteration of the widest block loop of the parts covers.
-	bytes int
-	// goroutineLimit is that of the dispatch table the parts come from.
+	// bytes is the longest pass of the parts.
+	bytes          int
 	goroutineLimit int
-	// tail is the masked kernel of a plan of one row that writes its outputs, or nil.
+	// tail codes a rest that is shorter than a pass. It is nil where there is no such kernel.
 	tail gf256KernelFunc
-	// hash and isa are the rest of the key of the plan in the table of plans.
 	hash uint64
 	isa  isaMask
 }
 
-// code codes inputs into outputs over the bytes [start, stop) of every shard.
-//
-// The parts code the whole iterations of the range. The bytes behind them go to the masked kernel of the
-// row where the plan has one. A plan that writes its outputs codes the last whole iteration of the range
-// once more otherwise, because writing a byte twice leaves the same byte. The portable kernel codes what
-// is left where neither serves.
+// code splits the range into whole passes and a rest. The rest goes to the masked kernel. Without one, a coding that
+// overwrites its outputs runs the last whole pass of the range again, which overlaps the pass before it and writes the
+// same bytes. The Go code does what is left.
 func (p *gf256Plan) code(inputs, outputs [][]byte, start, stop int) {
-	// A generated kernel checks no length, so a shard that is shorter than the range has to stop the call here.
+	// The kernels check no length. These expressions panic when a shard is too short.
 	for _, shard := range inputs {
 		_ = shard[start:stop:len(shard)]
 	}
@@ -75,10 +61,7 @@ func (p *gf256Plan) code(inputs, outputs [][]byte, start, stop int) {
 	}
 }
 
-// run runs the parts over the n bytes from start on, which are whole iterations of every part.
-//
-// A part with a wide kernel codes the head of the range with that kernel, over the largest multiple of
-// its pass that the range holds. The narrow kernel of the part codes the rest.
+// run codes n bytes, a multiple of every pass. A wide kernel takes as much as it can.
 func (p *gf256Plan) run(inputs, outputs [][]byte, start, n int) {
 	for i := range p.parts {
 		part := &p.parts[i]
@@ -97,8 +80,7 @@ func (p *gf256Plan) run(inputs, outputs [][]byte, start, n int) {
 	}
 }
 
-// gf256CallPlanOf returns the plan of the coding of coefs over inputs and outputs shards, from the first of the tables
-// that holds a row of the shape or the kernel pairs that cover it. The answer is nil where none does.
+// gf256CallPlanOf builds the plan from the first table that has kernels for the shape. It returns nil when none has.
 func gf256CallPlanOf(tables []*gf256Dispatch, inputs, outputs int, coefs []byte, clear bool) *gf256Plan {
 	for _, d := range tables {
 		p := gf256PlanOfRow(d, inputs, outputs, coefs, clear)
@@ -114,11 +96,7 @@ func gf256CallPlanOf(tables []*gf256Dispatch, inputs, outputs int, coefs []byte,
 	return nil
 }
 
-// gf256PlanOfRow returns the plan that codes the whole shape with one call of a row of the table, or nil where no row
-// serves the coding. The caller fills in what every plan holds.
-//
-// The rows of a shape stand in the order of preference. A coefficient-bit row serves only the coding that writes
-// exactly the parity it holds inside itself, and no such row has a kernel that adds.
+// gf256PlanOfRow builds a plan of one call, or returns nil. The rows of a shape are in order of preference.
 func gf256PlanOfRow(d *gf256Dispatch, inputs, outputs int, coefs []byte, clear bool) *gf256Plan {
 	for i := range d.rows {
 		r := &d.rows[i]
@@ -144,12 +122,8 @@ func gf256PlanOfRow(d *gf256Dispatch, inputs, outputs int, coefs []byte, clear b
 	return nil
 }
 
-// gf256PlanOfGroups returns the plan that codes a shape with the kernel pairs of the grid, or nil where
-// the table holds none. The caller fills in what every plan holds.
-//
-// The plan cuts the inputs and the outputs into groups of at most gf256GroupMax, and every group of inputs
-// and group of outputs is one call of the pair of that shape. Where the coding writes its outputs, the
-// first group of inputs writes them. Every other group XORs into them.
+// gf256PlanOfGroups builds a plan from kernel pairs, or returns nil. It cuts the matrix into parts of at most
+// gf256GroupMax inputs and outputs. The first part of an output overwrites it, and the others add to it.
 func gf256PlanOfGroups(d *gf256Dispatch, inputs, outputs int, coefs []byte, clear bool) *gf256Plan {
 	p := new(gf256Plan)
 	for outFrom := 0; outFrom < outputs; outFrom += gf256GroupMax {
@@ -175,26 +149,21 @@ func gf256PlanOfGroups(d *gf256Dispatch, inputs, outputs int, coefs []byte, clea
 	return p
 }
 
-// The table of plans. A coding call looks its plan up by the coding it is: the coefficients, the shape,
-// the clear form, and the table the encoders of the run were chosen from. The table is open addressed
-// and of fixed size, so a call reads one word per slot it probes and writes nothing at all on a hit.
+// gf256PlanTable is a hash table with open addressing. A lookup takes no lock and writes nothing.
 const (
-	// gf256PlanSlots is the count of slots of the table, a power of two.
 	gf256PlanSlots = 256
-	// gf256PlanProbe is the count of consecutive slots a lookup reads before it builds the plan again.
+	// gf256PlanProbe is the count of slots that a lookup tries.
 	gf256PlanProbe = 4
-	// gf256PlanMaxCoefs is the widest matrix the table holds a plan for. A coding wider than that is not
-	// one a storage server repeats, so its argument is cheaper to build per call than to hold.
+	// gf256PlanMaxCoefs is the size of the largest matrix that is kept. MinIO needs at most 64 coefficients.
 	gf256PlanMaxCoefs = 256
 
 	gf256PlanMask = gf256PlanSlots - 1
 )
 
-// gf256PlanTable holds the plans the package built, one per coding.
 var gf256PlanTable [gf256PlanSlots]atomic.Pointer[gf256Plan]
 
-// gf256PlanCached returns the plan of a coding on the tables of isa, from the table of plans where it stands there. It
-// builds the plan of a coding wider than gf256PlanMaxCoefs coefficients per call.
+// gf256PlanCached finds or builds a plan. When all probed slots are taken, the new plan replaces the one in the first
+// slot. Two goroutines may build the same plan, which is harmless.
 func gf256PlanCached(isa isaMask, inputs, outputs int, coefs []byte, clear bool) *gf256Plan {
 	if len(coefs) > gf256PlanMaxCoefs {
 		return gf256CallPlanOf(gf256Tables(isa), inputs, outputs, coefs, clear)
@@ -221,8 +190,7 @@ func gf256PlanCached(isa isaMask, inputs, outputs int, coefs []byte, clear bool)
 	return plan
 }
 
-// gf256PlanHash is the hash of a coding. The hash covers the coefficients, the shape, the form the
-// outputs are in, and the instruction sets, which decide the tables a plan was built from.
+// gf256PlanHash is FNV-1a over the key.
 func gf256PlanHash(inputs, outputs int, clear bool, isa isaMask, coefs []byte) uint64 {
 	const (
 		offset uint64 = 0xcbf29ce484222325

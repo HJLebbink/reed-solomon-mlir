@@ -1,4 +1,4 @@
-//! The codec of one shape, which every call of a caller goes through.
+//! The matrix codec, and the public type that calls it or a Leopard codec.
 
 use crate::cache::{Cache, Pattern, pattern};
 use crate::layout::{AlignedShards, Layout};
@@ -10,27 +10,23 @@ use crate::{CodecKind, Error, Kernel, MAX_SHARDS, Options};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::Builder;
 
-/// The encoder and decoder of one shape: a number of data shards and a number of parity shards.
+/// Codes blocks of one shape, which is a count of data shards and a count of parity shards.
 ///
-/// Building the value costs more than coding a small block, so build it once per shape and reuse it. It
-/// is `Send` and `Sync`, so several threads can code with one value.
+/// Build one value per shape and keep it, because building takes longer than coding a small block. Several threads can
+/// use it at the same time.
 ///
-/// A codec keeps the scratch memory of its finished calls for the next ones, up to 64 MiB.
+/// A codec keeps the scratch memory of finished calls for the next ones, up to 64 MiB.
 #[derive(Debug)]
 pub struct ReedSolomon {
     data_shards: usize,
     parity_shards: usize,
-    /// Whether [`ReedSolomon::split`] may move the data shards.
     spaced_shards: bool,
     codec: Codec,
-    /// The scratch memory of finished calls.
     pool: Pool,
 }
 
-/// The most bytes of scratch memory that a codec keeps between its calls.
 const MAX_POOL: usize = 64 << 20;
 
-/// The codec that codes the blocks of a shape.
 #[derive(Debug)]
 enum Codec {
     Matrix(MatrixCodec),
@@ -38,27 +34,24 @@ enum Codec {
     Leopard16(Leopard<u16>),
 }
 
-/// The codec that multiplies with a coding matrix.
 #[derive(Debug)]
 struct MatrixCodec {
     data_shards: usize,
-    /// The coding matrix flat and row-major, the data rows above the parity rows. A row is
-    /// `data_shards` bytes wide.
+    /// The coding matrix row by row. A row has `data_shards` bytes.
     matrix: Vec<u8>,
     kernel: Box<dyn Kernel>,
-    /// The matrices this codec inverted, or `None` where the caller turned the cache off.
+    /// `None` when the caller turned the cache off.
     inverses: Option<Cache<Pattern, Matrix>>,
     max_threads: usize,
-    /// The bytes of each shard that a thread gets at least, or 0 for [`THREAD_BLOCK`].
+    /// 0 stands for the rule of [`THREAD_BLOCK`].
     min_split_size: usize,
 }
 
-/// The bytes of a block that a thread codes at least. On an Intel Core i9-11900K with Linux, the start and the end of
-/// one thread take the time of coding 1.6 MiB, and the threads share the bandwidth of the memory.
+/// The least count of bytes of a block, over all its shards, per thread. On an Intel Core i9-11900K with Linux,
+/// starting and joining one thread takes as long as coding 1.6 MiB, and the threads also share the memory bandwidth.
 const THREAD_BLOCK: usize = 4 << 20;
 
-/// The bytes of a shard that a thread codes are a multiple of this. One pass of every kernel divides it,
-/// so only the last thread codes a rest below one pass.
+/// A multiple of the pass of every kernel, so that only the last thread has a rest to code.
 const THREAD_UNIT: usize = 4096;
 
 impl ReedSolomon {
@@ -139,23 +132,22 @@ impl ReedSolomon {
         })
     }
 
-    /// The number of data shards of the shape.
+    /// The count of data shards.
     pub fn data_shards(&self) -> usize {
         self.data_shards
     }
 
-    /// The number of parity shards of the shape.
+    /// The count of parity shards.
     pub fn parity_shards(&self) -> usize {
         self.parity_shards
     }
 
-    /// The number of data and parity shards together.
+    /// The count of data shards and parity shards together.
     pub fn total_shards(&self) -> usize {
         self.data_shards + self.parity_shards
     }
 
-    /// The number of bytes that a shard size has to be a multiple of: 64 for a Leopard codec, and 1 for
-    /// the matrix codec.
+    /// The number that the length of a shard must be a multiple of: 64 for a Leopard codec, and 1 for the matrix codec.
     pub fn shard_size_multiple(&self) -> usize {
         match self.codec {
             Codec::Matrix(_) => 1,
@@ -163,12 +155,11 @@ impl ReedSolomon {
         }
     }
 
-    /// The coding matrix row of shard `index`, which is the row that produces that shard. A Leopard codec
-    /// has no matrix and answers `None`.
+    /// The row of the coding matrix that computes shard `index`, or `None` for a Leopard codec.
     ///
     /// # Panics
     ///
-    /// When `index` is not a shard of the shape.
+    /// When the shape has no shard `index`.
     pub fn matrix_row(&self, index: usize) -> Option<&[u8]> {
         assert!(
             index < self.total_shards(),
@@ -177,7 +168,7 @@ impl ReedSolomon {
         self.matrix_codec().ok().map(|codec| codec.row(index))
     }
 
-    /// The name of the code that codes the blocks of this encoder.
+    /// The name of the code that the codec runs, for logs and benchmarks.
     pub fn kernel_name(&self) -> &'static str {
         match &self.codec {
             Codec::Matrix(codec) => codec.kernel.name(),
@@ -194,14 +185,14 @@ impl ReedSolomon {
         }
     }
 
-    /// Fills the parity shards of `shards`, which holds the data shards followed by the parity
-    /// shards, all of one block and all the same length. The data shards do not change.
+    /// Computes the parity shards and writes them over the last shards of the list. `shards` holds the data shards and
+    /// then the parity shards, all of one length. The call only reads the data shards.
     ///
     /// # Errors
     ///
-    /// - [`Error::TooFewShards`] when `shards` does not hold exactly the shards of the shape.
+    /// - [`Error::TooFewShards`] when the list has another length than the shape.
     /// - [`Error::NoShardData`] when every shard is empty.
-    /// - [`Error::ShardSizeMismatch`] when the shards are not all the same length.
+    /// - [`Error::ShardSizeMismatch`] when two shards differ in length.
     /// - [`Error::InvalidShardSize`] when that length is not a multiple of
     ///   [`ReedSolomon::shard_size_multiple`].
     pub fn encode(&self, shards: &mut [&mut [u8]]) -> Result<(), Error> {
@@ -212,7 +203,7 @@ impl ReedSolomon {
         Ok(())
     }
 
-    /// Fills `parity` from the data shards of a block that [`ReedSolomon::check_block`] accepted.
+    /// `data` and `parity` belong to a block that [`ReedSolomon::check_block`] accepted.
     fn encode_parity(&self, data: &[&[u8]], parity: &mut [&mut [u8]]) {
         if parity.is_empty() {
             return;
@@ -224,17 +215,17 @@ impl ReedSolomon {
         }
     }
 
-    /// Adds the parity of one data shard into `parity`, so a caller can encode a block as its data shards
-    /// arrive. The call multiplies `data_shard`, which is data shard `index` of the block, and adds the
-    /// products into the parity shards. The caller zeroes the parity shards before the first call and
-    /// hands every data shard exactly once, in any order.
+    /// Adds the share of one data shard to the parity shards. `index` is the index of `data_shard`.
+    ///
+    /// The parity is complete after one call per data shard, in any order. The caller zeros the parity shards before
+    /// the first call. The call cannot notice a data shard that comes twice or never.
     ///
     /// # Errors
     ///
-    /// - [`Error::TooFewShards`] when `parity` does not hold exactly the parity shards of the shape.
-    /// - [`Error::InvalidShardCount`] when `index` is not a data shard.
+    /// - [`Error::TooFewShards`] when `parity` does not hold exactly the parity shards.
+    /// - [`Error::InvalidShardCount`] when the shape has no data shard `index`.
     /// - [`Error::NoShardData`] when every parity shard is empty.
-    /// - [`Error::ShardSizeMismatch`] when the shards are not all the same length.
+    /// - [`Error::ShardSizeMismatch`] when two shards differ in length.
     /// - [`Error::NotSupported`] for a Leopard codec.
     pub fn encode_idx(
         &self,
@@ -264,19 +255,16 @@ impl ReedSolomon {
         Ok(())
     }
 
-    /// Changes `parity` for the data shards of the block that changed. `old_data` and `new_data` hold one
-    /// entry per data shard: the bytes the block had and the bytes it has now. A shard that did not change
-    /// is empty in `new_data`, and the call then ignores its entry in `old_data`.
-    ///
-    /// The call reads both versions and leaves them as they are.
+    /// Brings `parity` up to date after some data shards changed, without reading the others. `old_data` and `new_data`
+    /// have one entry per data shard. A shard that did not change is empty in `new_data`, and its entry in `old_data`
+    /// does not matter.
     ///
     /// # Errors
     ///
-    /// - [`Error::TooFewShards`] when a list does not hold exactly the shards of the shape.
-    /// - [`Error::NoShardData`] when every shard of `parity` or of `new_data` is empty.
-    /// - [`Error::ShardSizeMismatch`] when a shard that the call uses has another length than the first
-    ///   parity shard with bytes.
-    /// - [`Error::InvalidInput`] when a changed shard is empty in `old_data`.
+    /// - [`Error::TooFewShards`] when a list has another length than the shape asks for.
+    /// - [`Error::NoShardData`] when all of `parity` or all of `new_data` is empty.
+    /// - [`Error::ShardSizeMismatch`] when two shards that the call uses differ in length.
+    /// - [`Error::InvalidInput`] when the old version of a changed shard is empty.
     /// - [`Error::NotSupported`] for a Leopard codec.
     pub fn update(
         &self,
@@ -294,13 +282,12 @@ impl ReedSolomon {
         if new_data.iter().all(|shard| shard.is_empty()) {
             return Err(Error::NoShardData);
         }
-        // A shape without parity shards still gets its lists checked.
+        // Without parity shards there is nothing to update, but wrong lists are still an error.
         let size = match parity.is_empty() {
             true => old_data.iter().map(|shard| shard.len()).max().unwrap_or(0),
             false => check_shards(parity)?,
         };
-        // The parity of a block is linear, so adding the parity of the old and of the new version of a
-        // shard takes the old one out and puts the new one in.
+        // Adding is the XOR, so adding the share of the old version again takes it out.
         let mut columns = Vec::new();
         let mut inputs = Vec::new();
         for (index, (&old, &new)) in old_data.iter().zip(new_data).enumerate() {
@@ -322,12 +309,11 @@ impl ReedSolomon {
         Ok(())
     }
 
-    /// Reports whether the parity shards of `shards` are the parity bytes of its data shards, which
-    /// is how a reader finds out that a block it read is intact.
+    /// Reports whether the parity shards match the data shards.
     ///
     /// # Errors
     ///
-    /// The same errors as [`ReedSolomon::encode`].
+    /// The errors of [`ReedSolomon::encode`].
     pub fn verify(&self, shards: &[&[u8]]) -> Result<bool, Error> {
         let size = self.check_block(shards)?;
         let (data, parity) = shards.split_at(self.data_shards);
@@ -338,45 +324,41 @@ impl ReedSolomon {
         Ok(is_equal)
     }
 
-    /// Rebuilds every shard of `shards` that is missing, which is `None` or an empty `Vec`. A
-    /// rebuilt shard is filled with the bytes of the block, so it comes back as `Some` with the
-    /// shard size. `shards` holds the data shards followed by the parity shards, as in
-    /// [`ReedSolomon::encode`]. An empty `Vec` with room for a shard keeps its memory.
+    /// Rebuilds every missing shard, which is `None` or an empty `Vec`. A `Vec` with the capacity for a shard keeps its
+    /// memory. `shards` holds the data shards and then the parity shards.
     ///
-    /// The shards that are present are not changed, and their integrity is not checked. Call
-    /// [`ReedSolomon::verify`] afterwards for that.
+    /// The call does not check the shards that are present. [`ReedSolomon::verify`] does that afterwards.
     ///
     /// # Errors
     ///
-    /// - [`Error::TooFewShards`] when `shards` does not hold exactly the shards of the shape, or when
-    ///   fewer shards are present than there are data shards.
+    /// - [`Error::TooFewShards`] when the list has another length than the shape, or when fewer shards are
+    ///   present than there are data shards.
     /// - [`Error::NoShardData`] when every shard is empty.
-    /// - [`Error::ShardSizeMismatch`] when the present shards are not all the same length.
+    /// - [`Error::ShardSizeMismatch`] when two present shards differ in length.
     /// - [`Error::InvalidShardSize`] when that length is not a multiple of
     ///   [`ReedSolomon::shard_size_multiple`].
-    /// - [`Error::SingularMatrix`] when the present shards cannot produce the missing ones.
+    /// - [`Error::SingularMatrix`] when the present shards do not determine the missing ones. That can happen
+    ///   with [`MatrixKind::Par1`](crate::MatrixKind::Par1) and with [`Options::custom_matrix`].
     pub fn reconstruct(&self, shards: &mut [Option<Vec<u8>>]) -> Result<(), Error> {
         fill_lost(shards, |_| true, |list| self.rebuild(list))
     }
 
-    /// Rebuilds the missing data shards of `shards` and leaves the missing parity shards empty,
-    /// which is what a reader that only wants the object needs.
+    /// Rebuilds the missing data shards and leaves missing parity shards empty.
     ///
     /// # Errors
     ///
-    /// The same errors as [`ReedSolomon::reconstruct`].
+    /// The errors of [`ReedSolomon::reconstruct`].
     pub fn reconstruct_data(&self, shards: &mut [Option<Vec<u8>>]) -> Result<(), Error> {
         let is_data = |index| index < self.data_shards;
         fill_lost(shards, is_data, |list| self.rebuild(list))
     }
 
-    /// Rebuilds the missing shards of `shards` that `required` names, and leaves every other missing shard
-    /// empty. `required` holds one entry per shard of the shape, or one entry per data shard.
+    /// Rebuilds the missing shards that `required` marks and leaves the others empty. `required` has one entry per
+    /// shard, or one entry per data shard to leave out the parity.
     ///
     /// # Errors
     ///
-    /// The same errors as [`ReedSolomon::reconstruct`], and [`Error::InvalidInput`] when `required` has
-    /// another length.
+    /// The errors of [`ReedSolomon::reconstruct`], and [`Error::InvalidInput`] when `required` has another length.
     pub fn reconstruct_some(
         &self,
         shards: &mut [Option<Vec<u8>>],
@@ -389,11 +371,11 @@ impl ReedSolomon {
         fill_lost(shards, is_required, |list| self.rebuild(list))
     }
 
-    /// Rebuilds the [`Shard::Wanted`] shards of a block in the buffers of the caller, from the
-    /// [`Shard::Present`] ones. `shards` holds the data shards followed by the parity shards.
+    /// Rebuilds the [`Shard::Wanted`] shards from the [`Shard::Present`] ones, in buffers of the caller. `shards` holds
+    /// the data shards and then the parity shards.
     ///
-    /// This is the call behind the other rebuilds, for a caller that keeps its own buffers. It codes fastest
-    /// where every buffer starts on a cache line, as the ones of [`ReedSolomon::alloc_aligned`] do.
+    /// This is the fastest rebuild when every buffer starts on a cache line, as those of [`ReedSolomon::alloc_aligned`]
+    /// do.
     ///
     /// ```
     /// use reedsolomon::{ReedSolomon, Shard};
@@ -410,7 +392,7 @@ impl ReedSolomon {
     ///
     /// # Errors
     ///
-    /// The same errors as [`ReedSolomon::reconstruct`]. A call that fails writes to no buffer.
+    /// The errors of [`ReedSolomon::reconstruct`]. A call that fails writes to no buffer.
     pub fn rebuild(&self, shards: &mut [Shard]) -> Result<(), Error> {
         if shards.len() != self.total_shards() {
             return Err(Error::TooFewShards);
@@ -440,22 +422,22 @@ impl ReedSolomon {
         Ok(())
     }
 
-    /// Adds the shards of `input` to the partial decoding in `dst`, so a reader can rebuild shards as the
-    /// shards of a block arrive.
+    /// Rebuilds shards step by step, while the shards of the block arrive.
     ///
-    /// Every list holds one entry per shard of the shape. `expected` names the shards that the caller will
-    /// hand in, each exactly once, in one call or in several. `dst` holds a shard, zeroed before the first
-    /// call, for every shard to rebuild. It holds `None` elsewhere, and always for an expected shard.
-    /// The first shards of `expected`, as many as the shape has data shards, determine the block. The call
-    /// ignores the ones behind them.
+    /// Every list has one entry per shard. `expected` marks the shards that will arrive, at least as many as there are
+    /// data shards. `dst` holds a zeroed shard for every shard to rebuild, and `None` for the others. `input` holds the
+    /// shards that this call adds. `dst` is complete after every marked shard came exactly once, in any order and in
+    /// any number of calls.
+    ///
+    /// The first marked shards, as many as there are data shards, determine the block. The call ignores the rest.
     ///
     /// # Errors
     ///
     /// - [`Error::InvalidInput`] when a list has another length, when `input` holds a shard that is not
-    ///   expected, or when `dst` holds an expected one.
-    /// - [`Error::TooFewShards`] when `expected` names fewer shards than there are data shards.
-    /// - [`Error::ShardSizeMismatch`] when the shards are not all the same length.
-    /// - [`Error::SingularMatrix`] when the expected shards do not determine the block.
+    ///   marked, or when `dst` holds one that is.
+    /// - [`Error::TooFewShards`] when `expected` marks fewer shards than there are data shards.
+    /// - [`Error::ShardSizeMismatch`] when two shards differ in length.
+    /// - [`Error::SingularMatrix`] when the marked shards do not determine the block.
     /// - [`Error::NotSupported`] for a Leopard codec.
     pub fn decode_idx(
         &self,
@@ -486,8 +468,7 @@ impl ReedSolomon {
             return Err(Error::ShardSizeMismatch);
         }
 
-        // Only the shards that this call carries are inputs, so the coefficient rows keep the columns of
-        // those shards.
+        // A shard that comes in another call adds its part there.
         let (columns, inputs): (Vec<usize>, Vec<&[u8]>) = valid
             .iter()
             .enumerate()
@@ -512,8 +493,8 @@ impl ReedSolomon {
         Ok(())
     }
 
-    /// Adds the shards of `input` into the shards of `dst`, which joins two partial decodings of
-    /// [`ReedSolomon::decode_idx`] that each took some shards of one block.
+    /// Joins two partial decodings of [`ReedSolomon::decode_idx`] that took different shards of one block with the same
+    /// `expected`: it adds the shards of `input` to those of `dst`.
     ///
     /// # Errors
     ///
@@ -547,21 +528,20 @@ impl ReedSolomon {
         Ok(())
     }
 
-    /// Allocates the shards of one block of the shape, each of `each` zeros and each at the start of a
-    /// cache line.
+    /// Allocates the shards of one block, each with `each` zeros. Every shard starts on a cache line, where the kernels
+    /// are fastest.
     pub fn alloc_aligned(&self, each: usize) -> AlignedShards {
         AlignedShards::new(self.total_shards(), each)
     }
 
-    /// The bytes one shard of a block of `block_len` bytes holds.
     fn per_shard(&self, block_len: usize) -> usize {
         block_len
             .div_ceil(self.data_shards)
             .next_multiple_of(self.shard_size_multiple())
     }
 
-    /// The length a buffer needs so that [`ReedSolomon::split`] can lay a block of `block_len` bytes
-    /// and its parity inside it at the places that code fastest.
+    /// The length of a buffer in which [`ReedSolomon::split`] can lay out a block of `block_len` bytes and its parity
+    /// for the best speed.
     pub fn split_buffer_len(&self, block_len: usize) -> usize {
         Layout::wanted_len(
             self.data_shards,
@@ -571,24 +551,18 @@ impl ReedSolomon {
         )
     }
 
-    /// Cuts the first `block_len` bytes of `buf` into the shards of the shape and returns them, the
-    /// data shards followed by the parity shards. The shards are views into `buf`, which the caller
-    /// must therefore keep unchanged while it holds them.
+    /// Cuts the first `block_len` bytes of `buf` into data shards and adds parity shards of zeros, all inside `buf`. A
+    /// shard has the length of the block divided by the count of data shards, rounded up to a multiple of
+    /// [`ReedSolomon::shard_size_multiple`]. Zeros fill the last data shard.
     ///
-    /// Every shard holds the length of the block divided by the data shards, rounded up to a multiple of
-    /// [`ReedSolomon::shard_size_multiple`]. The call writes zeros behind the last byte of the block and
-    /// into every parity shard.
-    ///
-    /// The shards of some sizes compete for the same sets of the cache, or start in the middle of a cache
-    /// line. The call then moves the parity shards apart, which copies nothing.
-    /// [`Options::spaced_shards`] lets it move the data shards too. That needs the room that
-    /// [`ReedSolomon::split_buffer_len`] reports. Without that room the shards stay back to back. The call
-    /// may write to every byte of `buf` behind the block.
+    /// With a buffer of [`ReedSolomon::split_buffer_len`] bytes, large shards are laid out for the caches: there is a
+    /// gap in front of each parity shard. [`Options::spaced_shards`] adds gaps between the data shards, which copies
+    /// them. A shorter buffer gets shards without gaps. The call may write to all of `buf` behind the block.
     ///
     /// # Errors
     ///
-    /// [`Error::ShortData`] when `block_len` is 0, and [`Error::BufferTooSmall`] when `buf` is
-    /// shorter than the block or has no room for the shards.
+    /// - [`Error::ShortData`] when `block_len` is 0.
+    /// - [`Error::BufferTooSmall`] when `buf` has no room for the shards.
     pub fn split<'a>(
         &self,
         buf: &'a mut [u8],
@@ -611,22 +585,21 @@ impl ReedSolomon {
         Ok(layout.ok_or(Error::BufferTooSmall)?.cut(buf, block_len))
     }
 
-    /// Copies the data shards of `shards` to the front of `dst`, up to `out_size` bytes, and returns
-    /// how many bytes it wrote. This is the inverse of [`ReedSolomon::split`].
+    /// Writes the first `out_size` bytes of the block to `dst` and returns that count. This is the inverse of
+    /// [`ReedSolomon::split`] and reads only the data shards.
     ///
     /// # Errors
     ///
-    /// - [`Error::TooFewShards`] when `shards` holds fewer than the data shards of the shape.
+    /// - [`Error::TooFewShards`] when `shards` holds fewer shards than there are data shards.
     /// - [`Error::BufferTooSmall`] when `dst` is shorter than `out_size`.
-    /// - [`Error::ReconstructRequired`] when a data shard with bytes of the block is empty.
-    ///   [`ReedSolomon::reconstruct_data`] fills such a shard in.
-    /// - [`Error::ShortData`] when the data shards together hold fewer than `out_size` bytes.
+    /// - [`Error::ReconstructRequired`] when a data shard that the call needs is empty.
+    /// - [`Error::ShortData`] when the data shards hold fewer than `out_size` bytes.
     pub fn join(&self, dst: &mut [u8], shards: &[&[u8]], out_size: usize) -> Result<usize, Error> {
         if shards.len() < self.data_shards {
             return Err(Error::TooFewShards);
         }
         let mut out = dst.get_mut(..out_size).ok_or(Error::BufferTooSmall)?;
-        // A call that fails writes nothing, so the lengths come first.
+        // All checks come first, because a call that fails writes nothing.
         let mut left = out_size;
         for shard in &shards[..self.data_shards] {
             if left > 0 && shard.is_empty() {
@@ -649,7 +622,7 @@ impl ReedSolomon {
         Ok(out_size)
     }
 
-    /// The shard size of a call that hands every shard of a block.
+    /// The length of the shards of a complete block.
     fn check_block<Shard: AsRef<[u8]>>(&self, shards: &[Shard]) -> Result<usize, Error> {
         if shards.len() != self.total_shards() {
             return Err(Error::TooFewShards);
@@ -663,17 +636,16 @@ impl ReedSolomon {
 }
 
 impl MatrixCodec {
-    /// The coding matrix row of shard `index`.
     fn row(&self, index: usize) -> &[u8] {
         &self.matrix[index * self.data_shards..][..self.data_shards]
     }
 
-    /// The rows below the identity, which are the coefficients of an encode.
+    /// The rows below the identity.
     fn parity_coefs(&self) -> &[u8] {
         &self.matrix[self.data_shards * self.data_shards..]
     }
 
-    /// The columns of the parity rows that `indices` names, one row per parity shard.
+    /// The columns `indices` of the parity rows, one row per parity shard.
     fn parity_columns(&self, indices: &[usize]) -> Vec<u8> {
         self.parity_coefs()
             .chunks(self.data_shards)
@@ -681,7 +653,7 @@ impl MatrixCodec {
             .collect()
     }
 
-    /// The inverse of the rows of the shards that `valid` names, one per data shard.
+    /// The matrix that computes the data shards from the shards `valid`.
     fn decode_matrix(&self, valid: &[usize]) -> Result<Arc<Matrix>, Error> {
         let inverse = || {
             let rows: Vec<&[u8]> = valid.iter().map(|&index| self.row(index)).collect();
@@ -697,8 +669,8 @@ impl MatrixCodec {
         decode.ok_or(Error::SingularMatrix)
     }
 
-    /// The coefficient rows that turn the shards behind `decode` into the shards of `targets`. A data shard
-    /// takes its row of the inverse, and a parity shard takes its coding row times the inverse.
+    /// The coefficients that compute the shards `targets` from the shards behind `decode`. `decode` gives the data
+    /// shards. A parity shard is its row of the coding matrix times those.
     fn rebuild_coefs(&self, decode: &Matrix, targets: &[usize]) -> Vec<u8> {
         let mut coefs = vec![0u8; targets.len() * self.data_shards];
         for (row, &index) in coefs.chunks_mut(self.data_shards).zip(targets) {
@@ -711,7 +683,7 @@ impl MatrixCodec {
         coefs
     }
 
-    /// Rebuilds the wanted shards of a list with at least as many present shards as the shape has data shards.
+    /// The list has at least as many present shards as there are data shards.
     fn rebuild(&self, shards: &mut [Shard]) -> Result<(), Error> {
         let mut present = Vec::with_capacity(shards.len());
         let mut inputs: Vec<&[u8]> = Vec::with_capacity(shards.len());
@@ -719,7 +691,7 @@ impl MatrixCodec {
         let mut outputs: Vec<&mut [u8]> = Vec::with_capacity(shards.len());
         for (index, shard) in shards.iter_mut().enumerate() {
             match shard {
-                // The first present shards, as many as there are data shards, are the inputs.
+                // Any `data_shards` shards determine the block. The first ones that are present serve.
                 Shard::Present(bytes) if inputs.len() < self.data_shards => {
                     present.push(index);
                     inputs.push(bytes);
@@ -737,12 +709,12 @@ impl MatrixCodec {
         Ok(())
     }
 
-    /// Multiplies `coefs` with `inputs` into `outputs`, on as many threads as the options and the size of
-    /// the block allow. Every shard has the same length. See [`Kernel::code`] for the arguments.
+    /// Multiplies `coefs` with `inputs` into `outputs`, on one or more threads. All shards have one length.
+    /// [`Kernel::code`] describes the arguments.
     fn code(&self, coefs: &[u8], inputs: &[&[u8]], outputs: &mut [&mut [u8]], clear: bool) {
         let kernel = &*self.kernel;
         if let ([input], true) = (inputs, clear && coefs.iter().all(|&coef| coef == 1)) {
-            // One input with coefficients of one is a copy, which beats every kernel.
+            // With one data shard, the default matrix holds only ones. A copy is faster than any kernel.
             for output in outputs {
                 output.copy_from_slice(input);
             }
@@ -781,7 +753,7 @@ impl MatrixCodec {
         };
         std::thread::scope(|scope| {
             for _ in 1..threads {
-                // The threads that run take the parts of a thread that the system refuses.
+                // When the system refuses a thread, the others do its part.
                 if Builder::new().spawn_scoped(scope, work).is_err() {
                     break;
                 }
@@ -790,7 +762,7 @@ impl MatrixCodec {
         });
     }
 
-    /// The bytes of each shard that one thread codes, for a call over `shards` shards of `size` bytes.
+    /// The bytes per shard for one thread, in a call over `shards` shards of `size` bytes.
     fn thread_chunk(&self, size: usize, shards: usize) -> usize {
         if self.max_threads <= 1 || size == 0 {
             return size;
@@ -806,7 +778,7 @@ impl MatrixCodec {
     }
 }
 
-/// The two counts together, for a shape with a data shard and a sum that does not overflow.
+/// The sum of the two counts, checked for a data shard and for an overflow.
 fn check_counts(data_shards: usize, parity_shards: usize) -> Result<usize, Error> {
     if data_shards == 0 {
         return Err(Error::InvalidShardCount);
@@ -816,12 +788,7 @@ fn check_counts(data_shards: usize, parity_shards: usize) -> Result<usize, Error
         .ok_or(Error::TooManyShards)
 }
 
-/// The one shard length of a call, which is the length of the first shard that holds a byte.
-///
-/// # Errors
-///
-/// [`Error::NoShardData`] when every shard is empty, and [`Error::ShardSizeMismatch`] when a shard
-/// has another length than that first one.
+/// The length that all shards have. It is an error when they are all empty or differ in length.
 fn check_shards<Shard: AsRef<[u8]>>(shards: &[Shard]) -> Result<usize, Error> {
     let lengths = || shards.iter().map(|shard| shard.as_ref().len());
     let size = lengths().find(|&len| len != 0).ok_or(Error::NoShardData)?;

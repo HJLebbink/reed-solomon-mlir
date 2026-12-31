@@ -6,9 +6,8 @@ import (
 	"testing"
 )
 
-// TestXorKernelsFollowTheDefinition compares every kernel of this CPU, and the call without one, with the XOR of single
-// bytes. The buffers start at every offset within a cache line. The guard bytes around them and the source stay as
-// they are.
+// TestXorKernelsFollowTheDefinition starts the buffers at every offset in a cache line, with guard bytes around them
+// that must not change.
 func TestXorKernelsFollowTheDefinition(t *testing.T) {
 	const guard = 64
 	names, ways := []string{"the loops"}, []*xorKernel{nil}
@@ -24,7 +23,7 @@ func TestXorKernelsFollowTheDefinition(t *testing.T) {
 			for i := at; i < at+n; i++ {
 				want[i] ^= src[i]
 			}
-			// The call covers the shorter of the two buffers.
+			// The longer buffer must not change behind the end of the shorter one.
 			if n%2 == 0 {
 				xorSlices(kernel, dst[at:at+n], src[at:])
 			} else {
@@ -37,8 +36,7 @@ func TestXorKernelsFollowTheDefinition(t *testing.T) {
 	}
 }
 
-// TestXorKernelFollowsTheOptions guards that a codec adds two buffers with the first kernel of the CPU that needs no
-// instruction set its options took away.
+// TestXorKernelFollowsTheOptions checks that a codec uses the fastest kernel that its options allow.
 func TestXorKernelFollowsTheOptions(t *testing.T) {
 	for _, c := range []struct {
 		off  isaMask

@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// TestNewAnswersTheCodecThatTheCountsAndOptionsAskFor checks which of the three codecs [New] builds. The codec follows the
-// two shard counts, on both sides of the 256 shards of the field of eight bits, and the last Leopard option alone.
+// TestNewAnswersTheCodecThatTheCountsAndOptionsAskFor uses shapes on both sides of 256 shards. The last Leopard option
+// must win.
 func TestNewAnswersTheCodecThatTheCountsAndOptionsAskFor(t *testing.T) {
 	const matrix, gf8, gf16 = "*reedsolomon.reedSolomon", "*reedsolomon.leopard[uint8]", "*reedsolomon.leopard[uint16]"
 	on8, on16, off8, off16 := WithLeopardGF(true), WithLeopardGF16(true), WithLeopardGF(false), WithLeopardGF16(false)
@@ -29,7 +29,7 @@ func TestNewAnswersTheCodecThatTheCountsAndOptionsAskFor(t *testing.T) {
 		{12, 4, []Option{on8, on16}, gf16},
 		{12, 4, []Option{on16, off8}, matrix},
 		{12, 4, []Option{on8, off16}, matrix},
-		// A shape without a parity shard has nothing to code.
+		// Without parity, there is nothing for a Leopard codec to do.
 		{12, 0, []Option{on16}, matrix},
 		{12, 0, []Option{on8}, matrix},
 	} {

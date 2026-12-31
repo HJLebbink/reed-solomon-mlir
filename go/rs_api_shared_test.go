@@ -1,5 +1,5 @@
-// The records of every API method. The cases also name inputs that do not fit: a short list of shards, a shard of
-// another length, and a shard that holds nothing. record_shared_test.go says how this file runs.
+// The answers of upstream to every method of the API, also for arguments that do not fit. record_shared_test.go
+// explains the record tests.
 
 package reedsolomon
 
@@ -7,22 +7,11 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
-	"flag"
 	"fmt"
 	"reflect"
 	"testing"
 )
 
-// rsAPIOut names the record file that a run writes. Without it, the run compares the committed file.
-var rsAPIOut = flag.String("rs-api", "",
-	"the path of the API record file to write")
-
-// rsAPIMagic starts the record file, so that a reader can tell it from any other file. Version 2
-// carries the message of every error a call answers with, not only that of the ones the table of
-// sentinels does not name.
-const rsAPIMagic = "RSAPI002"
-
-// The methods a record names.
 const (
 	rsAPIEncode byte = iota + 1
 	rsAPIEncodeIdx
@@ -36,33 +25,26 @@ const (
 	rsAPIDecodeIdx
 )
 
-// rsAPIErrCase is the method of the records of a call that answers with an error of its own. No block of
-// a shape brings such an error about. Three cases bring it about.
-//   - The field refuses a construction.
-//   - A hand-written matrix does not fit the shape.
-//   - A pair of lists of a merge does not fit.
+// rsAPIErrCase is a call that fails without any block: a shape that cannot exist, a custom matrix of the wrong size, or
+// a merge of lists that do not fit. The field data of the case says which.
 const rsAPIErrCase byte = 11
 
-// rsAPIMethodNames names every method for a failure message, indexed by the constant above.
 var rsAPIMethodNames = []string{
 	"Encode", "EncodeIdx", "Verify", "Reconstruct", "ReconstructData",
 	"ReconstructSome", "Update", "Split", "Join", "DecodeIdx", "ErrCase",
 }
 
-// rsAPIMethods lists the methods of the records, in the order the file holds them.
 var rsAPIMethods = []byte{
 	rsAPIEncode, rsAPIEncodeIdx, rsAPIVerify, rsAPIReconstruct, rsAPIReconstructData,
 	rsAPIReconstructSome, rsAPIUpdate, rsAPISplit, rsAPIJoin, rsAPIDecodeIdx,
 }
 
-// rsAPICaseCount is the number of cases a method is recorded with, indexed by the constant above.
 var rsAPICaseCount = [...]int{
 	rsAPIEncode: 9, rsAPIEncodeIdx: 9, rsAPIVerify: 9,
 	rsAPIReconstruct: 8, rsAPIReconstructData: 8, rsAPIReconstructSome: 6,
 	rsAPIUpdate: 8, rsAPISplit: 7, rsAPIJoin: 8, rsAPIDecodeIdx: 11,
 }
 
-// The kinds of error case, which the data field of such a case names.
 const (
 	rsAPIErrNoDataShard = iota + 1
 	rsAPIErrNegativeParity
@@ -75,9 +57,6 @@ const (
 	rsAPIErrMergeSize
 )
 
-// rsAPIErrCases are the records of the calls that answer with an error no block of a shape brings
-// about, in the order the file holds them. The shape of these cases is fixed, because the error
-// follows from the input that does not fit rather than from the geometry of a block.
 var rsAPIErrCases = []rsAPICase{
 	{method: rsAPIErrCase, data: rsAPIErrNoDataShard},
 	{method: rsAPIErrCase, data: rsAPIErrNegativeParity},
@@ -90,8 +69,6 @@ var rsAPIErrCases = []rsAPICase{
 	{method: rsAPIErrCase, data: rsAPIErrMergeSize},
 }
 
-// rsAPIErrCaseNames names each error case of the list above, for a failure message and for the report
-// of a run.
 var rsAPIErrCaseNames = []string{
 	rsAPIErrNoDataShard - 1:     "a shape without a data shard",
 	rsAPIErrNegativeParity - 1:  "a shape with a negative count of parity shards",
@@ -104,39 +81,29 @@ var rsAPIErrCaseNames = []string{
 	rsAPIErrMergeSize - 1:       "a merge of two shards of another size",
 }
 
-// The matrix kinds a record names, which decide the coding matrix the encoder was built with.
 const (
 	rsAPIVandermonde byte = iota
 	rsAPICauchy
 )
 
-// rsAPIShapes and rsAPISizes are the table the records run over. Every shape has at least one data and one
-// parity shard. No shape has more than 16 shards in all, which is the most that the mask of a record can
-// hold. The sizes reach across a cache line and a page. 16384 is the smallest size that is both a multiple
-// of the page size and big enough to be worth padding apart. 16384 is the size where a layout that puts
-// the shards apart can show itself.
+// The sizes lie around a cache line and a page. 16384 is the smallest one whose shards Split lays apart. A record names
+// lost shards in a mask of 16 bits, so no shape has more shards.
 var (
 	rsAPIShapes = [][2]int{{1, 1}, {4, 2}, {5, 3}, {8, 4}, {12, 4}}
 	rsAPISizes  = []int{1, 63, 64, 4096, 16384}
 )
 
-// rsAPIBigShape and rsAPIBigSize name the records of a shape whose shards are too big to store as
-// bytes, which is where the file falls back to a digest.
+// One size that is no multiple of a cache line and larger than the first level cache.
 var (
 	rsAPIBigShape = [2]int{4, 2}
 	rsAPIBigSize  = 100003
 )
 
-// rsAPIErrSink is the error that the writer of a Join case reports for the shard it does not take,
-// and rsAPIKeptBytes is the number of bytes it takes in all. Both halves of the comparison hand the
-// very same writer, so the answer of the call is comparable.
+// The writer of a Join case takes rsAPIKeptBytes bytes and then fails with rsAPIErrSink.
 var rsAPIErrSink = errors.New("the sink took the shard back")
 
-// rsAPIKeptBytes is the number of bytes that the failing writer of a Join case takes in all.
 const rsAPIKeptBytes = 3
 
-// rsAPIErrSinkWriter is an io.Writer that takes rsAPIKeptBytes in all and reports rsAPIErrSink for
-// the rest of them.
 type rsAPIErrSinkWriter struct {
 	keeps int
 	taken []byte
@@ -155,7 +122,6 @@ func (w *rsAPIErrSinkWriter) Write(p []byte) (int, error) {
 	return n, nil
 }
 
-// rsAPICase names one call: a method of a shape with a matrix kind, a shard size and a case number.
 type rsAPICase struct {
 	method  byte
 	data    int
@@ -165,7 +131,6 @@ type rsAPICase struct {
 	caseIdx int
 }
 
-// name says the case in a failure message.
 func (c rsAPICase) name() string {
 	if c.method == rsAPIErrCase {
 		return fmt.Sprintf("ErrCase %s", rsAPIErrCaseNames[c.data-1])
@@ -181,39 +146,23 @@ func (c rsAPICase) name() string {
 	return fmt.Sprintf("%s %dx%d %s size %d case %d", name, c.data, c.parity, kind, c.size, c.caseIdx)
 }
 
-// rsAPISweep walks every case of the table, in the order the file holds them, and calls visit for
-// each. It stops when visit reports false. The error cases follow the table, because they answer with
-// an error rather than with a block.
-func rsAPISweep(visit func(rsAPICase) bool) {
-	kinds := []byte{rsAPIVandermonde, rsAPICauchy}
-	shapes := append(append([][2]int{}, rsAPIShapes...), rsAPIBigShape)
+func rsAPICases() []rsAPICase {
+	var cases []rsAPICase
 	for _, method := range rsAPIMethods {
-		for _, shape := range shapes {
-			for _, kind := range kinds {
+		for _, shape := range append(rsAPIShapes, rsAPIBigShape) {
+			for _, kind := range []byte{rsAPIVandermonde, rsAPICauchy} {
 				for _, size := range rsAPISizesWith(shape, method) {
-					for caseIdx := 0; caseIdx < rsAPICaseCount[method]; caseIdx++ {
-						c := rsAPICase{
-							method: method, data: shape[0], parity: shape[1],
-							matrix: kind, size: size, caseIdx: caseIdx,
-						}
-						if !visit(c) {
-							return
-						}
+					for caseIdx := range rsAPICaseCount[method] {
+						cases = append(cases, rsAPICase{method, shape[0], shape[1], kind, size, caseIdx})
 					}
 				}
 			}
 		}
 	}
-	for _, c := range rsAPIErrCases {
-		if !visit(c) {
-			return
-		}
-	}
+	return append(cases, rsAPIErrCases...)
 }
 
-// rsAPISizesWith is the shard sizes a method is recorded with for a shape. The big shape gets the big size
-// too, and that size is the digest case. The widest shape gets the small sizes for the method that codes
-// one shard at a time. The answer of that method does not depend on the length of a shard.
+// EncodeIdx makes a call per data shard, so the wide shape gets only short shards there.
 func rsAPISizesWith(shape [2]int, method byte) []int {
 	if shape[0] == rsAPIBigShape[0] && shape[1] == rsAPIBigShape[1] {
 		return append(append([]int{}, rsAPISizes...), rsAPIBigSize)
@@ -224,20 +173,17 @@ func rsAPISizesWith(shape [2]int, method byte) []int {
 	return rsAPISizes
 }
 
-// rsAPIResult is what a call left behind. The result holds the error that the call answered with, the
-// shard list as the caller sees it afterwards, and the memory that the call was allowed to write in.
 type rsAPIResult struct {
 	err    error
-	answer int      // the answer of Verify, and the bytes that the writer of a failing Join took
-	shards [][]byte // the list the call left behind
-	handed [][]byte // the very list as handed, for the rule of the memory; nil where the rule says nothing
-	buf    []byte   // the buffer whose bytes a call may have written, or nil
-	kept   []byte   // the bytes a writer took, or nil
+	answer int // of Verify, or the count of bytes that the writer took
+	shards [][]byte
+	handed [][]byte // the same list before the call, or nil
+	buf    []byte   // the buffer of a Split, or nil
+	kept   []byte   // what the writer took, or nil
 }
 
-// inPlace says whether shard i of the result still sits in the memory the caller handed for it,
-// which is the room a caller that reuses its buffers pays for. For Split the rule is looser: a
-// shard is in place where it lies inside the buffer the caller gave.
+// inPlace reports whether shard i is still in the memory that the caller gave. For Split, that is any place in its
+// buffer.
 func (r rsAPIResult) inPlace(i int) bool {
 	if i >= len(r.shards) {
 		return false
@@ -257,8 +203,7 @@ func (r rsAPIResult) inPlace(i int) bool {
 	return where == rsAPIPointer(r.handed[i])
 }
 
-// rsAPIPointer is the address of the first byte a slice could be written at, or 0 where the slice
-// holds no memory at all.
+// rsAPIPointer is the address of a slice, or 0 without capacity.
 func rsAPIPointer(b []byte) uintptr {
 	if cap(b) == 0 {
 		return 0
@@ -266,7 +211,6 @@ func rsAPIPointer(b []byte) uintptr {
 	return reflect.ValueOf(b[:1]).Pointer()
 }
 
-// rsAPINew builds the encoder of a case.
 func rsAPINew(data, parity int, matrix byte) Encoder {
 	var opts []Option
 	if matrix == rsAPICauchy {
@@ -279,7 +223,6 @@ func rsAPINew(data, parity int, matrix byte) Encoder {
 	return enc
 }
 
-// rsAPIExt is the extensions of a codec, which the records of DecodeIdx need.
 func rsAPIExt(enc Encoder) Extensions {
 	ext, ok := enc.(Extensions)
 	if !ok {
@@ -288,8 +231,7 @@ func rsAPIExt(enc Encoder) Extensions {
 	return ext
 }
 
-// seed is the seed of the stream of one shard of the case. The 16 label bytes hold the method, the
-// shape, the shard size, the matrix kind, the case number, the role of the shard and its index.
+// seed names the random bytes of one shard. Every field of the case is part of it, so no two calls share their input.
 func (c rsAPICase) seed(role byte, shardIdx int) uint64 {
 	var label [16]byte
 	label[0] = c.method
@@ -303,21 +245,18 @@ func (c rsAPICase) seed(role byte, shardIdx int) uint64 {
 	return recordSeed(label[:])
 }
 
-// The roles a generated shard plays, which keep the streams of the inputs of one call apart.
+// The role keeps the random inputs of one call apart.
 const (
-	rsAPIRoleShard byte = iota // a data shard of the block
-	rsAPIRoleFill              // the bytes of a buffer of Split
-	rsAPIRoleNew               // the new bytes of Update
-	rsAPIRoleExtra             // a shard that is of another length than the block
+	rsAPIRoleShard byte = iota // a data shard
+	rsAPIRoleFill              // the buffer of Split
+	rsAPIRoleNew               // the new version of a shard for Update
+	rsAPIRoleExtra             // a shard of the wrong length
 )
 
-// rsAPIBytes draws n bytes of one stream.
 func rsAPIBytes(c rsAPICase, role byte, shardIdx, n int) []byte {
 	return drawBytes(c.seed(role, shardIdx), n)
 }
 
-// rsAPIBlock returns the complete block of a case: the data shards that the generator fills and the
-// parity shards that the package computes for them.
 func rsAPIBlock(c rsAPICase) [][]byte {
 	shards := make([][]byte, c.data+c.parity)
 	for i := range c.data {
@@ -332,8 +271,7 @@ func rsAPIBlock(c rsAPICase) [][]byte {
 	return shards
 }
 
-// rsAPIList is the shard list of a case, which is the block of the case with the defect of its case
-// number applied. Case 0 hands the block unchanged.
+// rsAPIList returns the block of a case with one thing wrong. Case 0 is a correct call.
 func rsAPIList(c rsAPICase) [][]byte {
 	total := c.data + c.parity
 	block := rsAPIBlock(c)
@@ -364,13 +302,10 @@ func rsAPIList(c rsAPICase) [][]byte {
 	return list
 }
 
-// rsAPILostSet draws the lost shard set of a reconstruct case, count shards of the block.
 func rsAPILostSet(c rsAPICase, count int) []int {
 	return (&splitmix{state: c.seed(rsAPIRoleFill, 0)}).distinct(count, c.data+c.parity)
 }
 
-// rsAPIRun makes the call of a case and returns what it left behind. Both halves of the comparison
-// call this, so the inputs of a record are rebuilt rather than read.
 func rsAPIRun(c rsAPICase) rsAPIResult {
 	enc := rsAPINew(c.data, c.parity, c.matrix)
 	switch c.method {
@@ -448,17 +383,13 @@ func rsAPIRun(c rsAPICase) rsAPIResult {
 	panic(fmt.Sprintf("no method %d", c.method))
 }
 
-// rsAPICopy is a shallow copy of a shard list, which keeps the slices the caller handed, so that a
-// record can say whether a call wrote into them.
+// rsAPICopy copies the list but not the shards, so that a record can tell whether a call kept their memory.
 func rsAPICopy(list [][]byte) [][]byte {
 	out := make([][]byte, len(list))
 	copy(out, list)
 	return out
 }
 
-// rsAPIEncodeIdxArgs is the parity list and the data shard index of an EncodeIdx case. The clean
-// case hands the parity shards zeroed and the index of the last data shard, as a caller that adds
-// the parity of every data shard in turn does.
 func rsAPIEncodeIdxArgs(c rsAPICase) ([][]byte, int) {
 	idx := c.data - 1
 	parity := make([][]byte, c.parity)
@@ -486,24 +417,23 @@ func rsAPIEncodeIdxArgs(c rsAPICase) ([][]byte, int) {
 	return parity, idx
 }
 
-// rsAPIReconstructArgs is the shard list of a reconstruct case, with the lost shards cut out of the
-// block. Case 7 hands a lost shard as an empty slice that still holds the room of a whole shard. A caller
-// that reuses its shard buffers does the same. The room is where the shard has to come back.
+// rsAPIReconstructArgs returns a block with lost shards. In case 7, the lost shard is empty but has capacity, and the
+// call must rebuild it there.
 func rsAPIReconstructArgs(c rsAPICase) (list, handed [][]byte) {
 	block := rsAPIBlock(c)
 	list = rsAPICopy(block)
 	var lost []int
 	switch c.caseIdx {
-	case 0: // nothing is lost, which the call answers without touching a byte
+	case 0: // nothing is lost, so the call must change nothing
 	case 1:
 		lost = []int{1 % c.data}
 	case 2:
 		lost = []int{c.data + 1%c.parity}
 	case 3:
 		lost = []int{1 % c.data, c.data + 1%c.parity}
-	case 4: // as many shards as the shape can lose, drawn from the whole block
+	case 4: // as many shards as the shape can lose
 		lost = rsAPILostSet(c, c.parity)
-	case 5: // one shard more than the shape can lose
+	case 5: // one more than the shape can lose
 		lost = rsAPILostSet(c, c.parity+1)
 	case 6: // every shard is lost
 		lost = rsAPILostSet(c, c.data+c.parity)
@@ -523,45 +453,40 @@ func rsAPIReconstructArgs(c rsAPICase) (list, handed [][]byte) {
 	return list, list
 }
 
-// rsAPIRequired is the required list of a ReconstructSome case.
 func rsAPIRequired(c rsAPICase) []bool {
 	total := c.data + c.parity
 	list := make([]bool, total)
 	switch c.caseIdx {
-	case 0: // one entry per shard of the shape, every one of them asked for
+	case 0: // every shard, with an entry per shard
 		return allTrue(total)
-	case 1: // one entry per data shard, every one of them asked for
+	case 1: // every data shard, with an entry per data shard
 		return allTrue(c.data)
-	case 2: // the lost data shard only, out of a list as long as the shape
+	case 2: // one lost shard, with an entry per shard
 		list[1%c.data] = true
-	case 3: // a list as long as the shape that asks for nothing
-	case 4: // a list of another length than the data shards and the shape
+	case 3: // nothing
+	case 4: // a list of the wrong length
 		return allTrue(total + 1)
-	case 5: // the lost data shard only, out of a list as long as the data shards
+	case 5: // one lost shard, with an entry per data shard
 		list = make([]bool, c.data)
 		list[1%c.data] = true
 	}
 	return list
 }
 
-// rsAPIUpdateArgs is the shard list of an Update case: the block of the case, with the defect of the
-// case number applied.
 func rsAPIUpdateArgs(c rsAPICase) (list, handed [][]byte) {
 	block := rsAPIBlock(c)
 	list = rsAPICopy(block)
 	switch c.caseIdx {
-	case 4: // the old shard of an index the call changes holds nothing
+	case 4: // the old version of a changed shard is missing
 		list[1%c.data] = nil
 	case 5: // the shard list is one shard short
 		list = list[:c.data+c.parity-1]
-	case 7: // a parity shard holds nothing
+	case 7: // a parity shard is missing
 		list[c.data+1%c.parity] = nil
 	}
 	return list, list
 }
 
-// rsAPINewData is the new data shard list of an Update case, which holds new bytes for the shards
-// the case changes and nothing for the rest.
 func rsAPINewData(c rsAPICase) [][]byte {
 	changed := rsAPIChanged(c)
 	out := make([][]byte, c.data)
@@ -577,7 +502,6 @@ func rsAPINewData(c rsAPICase) [][]byte {
 	return out
 }
 
-// rsAPIChanged names the data shards an Update case changes.
 func rsAPIChanged(c rsAPICase) []int {
 	if c.caseIdx == 2 { // nothing changed
 		return nil
@@ -589,23 +513,22 @@ func rsAPIChanged(c rsAPICase) []int {
 	return changed
 }
 
-// rsAPISplitBuffer is the buffer of a Split case: a block of the shape cut out of a buffer whose
-// length and capacity the case number decides. The bytes below the block are those of a block
-// before it, so that the record shows what the call left alone.
+// rsAPISplitBuffer returns the block of a Split case. The capacity behind it holds random bytes, which shows what Split
+// clears and what it leaves alone.
 func rsAPISplitBuffer(c rsAPICase) []byte {
 	per := (c.size*c.data + c.data - 1) / c.data
 	blockLen, capacity := c.size*c.data, c.size*c.data
 	switch c.caseIdx {
-	case 0: // the buffer holds the block and nothing else
-	case 1: // the buffer is the reuse buffer of a caller that encodes block after block
+	case 0: // no capacity behind the block
+	case 1: // capacity for the parity and more, as in MinIO
 		blockLen, capacity = shortBlock(c), 2*c.size*c.data+16
 	case 3: // the block is a single byte
 		blockLen, capacity = 1, 1
-	case 4: // there is no block at all
+	case 4: // nil
 		return nil
-	case 5: // the block holds no byte
+	case 5: // empty but not nil
 		return make([]byte, 0)
-	case 6: // the room behind the block is exactly the parity of the block
+	case 6: // capacity for exactly the parity
 		blockLen = shortBlock(c)
 		capacity = blockLen + c.parity*per
 	}
@@ -617,8 +540,7 @@ func rsAPISplitBuffer(c rsAPICase) []byte {
 	return buf
 }
 
-// shortBlock is the length of a block that falls a few bytes short of the shards it fills. The last data
-// shard is then short of a shard, and the bytes behind the block have to be zeroed.
+// shortBlock is a block that does not fill its last data shard.
 func shortBlock(c rsAPICase) int {
 	blockLen := c.size*c.data - 7
 	if blockLen < 1 {
@@ -627,36 +549,32 @@ func shortBlock(c rsAPICase) int {
 	return blockLen
 }
 
-// rsAPIJoinArgs is the shard list and the byte count of a Join case, and whether its writer takes
-// the shard it is handed back.
 func rsAPIJoinArgs(c rsAPICase) (list [][]byte, outSize int, fails bool) {
 	block := rsAPIBlock(c)
 	list = rsAPICopy(block)
 	outSize = c.size * c.data
 	switch c.caseIdx {
-	case 1: // half a shard, which stops inside the first shard
+	case 1: // the end is inside the first shard
 		outSize = c.size / 2
 	case 2: // no byte at all
 		outSize = 0
-	case 3: // more bytes than the shards hold between them
+	case 3: // more bytes than there are
 		outSize = c.size*c.data + 1
-	case 4: // a data shard the reader lost
+	case 4: // a missing shard that Join needs
 		list[1%c.data] = nil
-	case 5: // the last data shard is lost, and the bytes asked for never reach it
+	case 5: // a missing shard that Join does not need
 		list[c.data-1] = nil
 		outSize = c.size / 2
-	case 6: // the list is short of the data shards
+	case 6: // the list is too short
 		list = list[:c.data-1]
-	case 7: // the writer takes the shard it is handed back
+	case 7: // the writer fails
 		fails = true
 	}
 	return list, outSize, fails
 }
 
-// rsAPIDecodeIdxRun drives DecodeIdx through the calls of a case. Three kinds of call sit here.
-//   - The reader that rebuilds a block shard by shard.
-//   - The reader that merges two partial decodings.
-//   - The calls that hand a list that does not fit.
+// rsAPIDecodeIdxRun rebuilds a block shard by shard in cases 0 and 1, makes one wrong call in cases 2 to 9, and merges
+// two halves in case 10.
 func rsAPIDecodeIdxRun(c rsAPICase) rsAPIResult {
 	ext := rsAPIExt(rsAPINew(c.data, c.parity, c.matrix))
 	total := c.data + c.parity
@@ -664,26 +582,25 @@ func rsAPIDecodeIdxRun(c rsAPICase) rsAPIResult {
 	lost := []int{1 % c.data, c.data + 1%c.parity}
 	lostHere := func(index int) bool { return index == lost[0] || index == lost[1] }
 
-	// The cases from 2 up hand one call that does not fit and stop there.
 	all := allTrue(total)
 	switch c.caseIdx {
-	case 2: // the expected list is of another length than the shape
+	case 2: // an expectInput of the wrong length
 		return rsAPISingleDecode(ext, block, all[:total-1], nil, nil)
-	case 3: // the dst list is one shard short
+	case 3: // a dst that is too short
 		return rsAPISingleDecode(ext, block, all, make([][]byte, total-1), rsAPIInputAll(block, all))
-	case 4: // the input list is one shard short
+	case 4: // an input that is too short
 		return rsAPISingleDecode(ext, block, all, rsAPIDstFor(all, c.size), make([][]byte, total-1))
-	case 5: // an input that the expected list does not name
+	case 5: // a shard that expectInput does not mark
 		expect := allTrue(total)
 		expect[0] = false
 		input := rsAPIInputAll(block, expect)
 		input[0] = block[0]
 		return rsAPISingleDecode(ext, block, expect, rsAPIDstFor(expect, c.size), input)
-	case 6: // a shard that dst already holds although the call will be given it
+	case 6: // a dst that already holds a marked shard
 		dst := rsAPIDstFor(all, c.size)
 		dst[1%total] = block[1%total]
 		return rsAPISingleDecode(ext, block, all, dst, rsAPIInputAll(block, all))
-	case 7: // fewer expected shards than the shape has data shards
+	case 7: // too few marked shards
 		expect := make([]bool, total)
 		for i := 0; i < c.data-1; i++ {
 			expect[i] = true
@@ -704,12 +621,11 @@ func rsAPIDecodeIdxRun(c rsAPICase) rsAPIResult {
 		dst := rsAPIDstFor(expect, c.size)
 		dst[c.data] = make([]byte, c.size-1)
 		return rsAPISingleDecode(ext, block, expect, dst, rsAPIInputAll(block, expect))
-	case 10: // the block decoded in two halves and merged back together
+	case 10: // two halves and a merge
 		return rsAPIDecodeIdxMerge(c)
 	}
 
-	// The reader rebuilds the block one shard at a time. The order is the order of the shape, or that
-	// order turned round. The first call of the block then is not always the one that names both halves.
+	// Case 1 starts in the middle, so that the order of the shards differs from their index.
 	expect := allTrue(total)
 	order := make([]int, 0, total)
 	for i := range expect {
@@ -736,7 +652,7 @@ func rsAPIDecodeIdxRun(c rsAPICase) rsAPIResult {
 		}
 	}
 	if c.caseIdx == 0 && err == nil {
-		// A call that carries no shard at all is nothing to add.
+		// A call without any shard must change nothing.
 		for i := range input {
 			input[i] = nil
 		}
@@ -745,8 +661,7 @@ func rsAPIDecodeIdxRun(c rsAPICase) rsAPIResult {
 	return rsAPIResult{err: err, shards: dst, handed: handed}
 }
 
-// rsAPIDecodeIdxMerge is the record of the reader that decodes the block in two halves and merges
-// them, which is what DecodeIdx with no expected list is for.
+// rsAPIDecodeIdxMerge decodes the two halves of a block apart and joins them.
 func rsAPIDecodeIdxMerge(c rsAPICase) rsAPIResult {
 	ext := rsAPIExt(rsAPINew(c.data, c.parity, c.matrix))
 	total := c.data + c.parity
@@ -788,7 +703,6 @@ func rsAPIDecodeIdxMerge(c rsAPICase) rsAPIResult {
 	return rsAPIResult{err: err, shards: left, handed: handed}
 }
 
-// rsAPISingleDecode makes one DecodeIdx call with the lists a case hands and returns what it left.
 func rsAPISingleDecode(ext Extensions, block [][]byte, expect []bool, dst, input [][]byte) rsAPIResult {
 	size := len(block[0])
 	if dst == nil {
@@ -801,9 +715,6 @@ func rsAPISingleDecode(ext Extensions, block [][]byte, expect []bool, dst, input
 	return rsAPIResult{err: ext.DecodeIdx(dst, expect, input), shards: dst, handed: handed}
 }
 
-// rsAPIErrCaseRun makes the call of an error case and returns what it answered. These cases have no
-// block of their own: the error follows from an argument that does not fit, so the call is the shortest
-// one that reaches it.
 func rsAPIErrCaseRun(c rsAPICase) rsAPIResult {
 	switch c.data {
 	case rsAPIErrNoDataShard:
@@ -822,8 +733,7 @@ func rsAPIErrCaseRun(c rsAPICase) rsAPIResult {
 		_, err := New(4, 2, WithCustomMatrix([][]byte{{1, 1, 1}, {1, 1, 1}}))
 		return rsAPIResult{err: err}
 	case rsAPIErrSingularRebuild:
-		// Two parity rows that are the same leave the square that a rebuild of two lost data shards
-		// has to invert without a pivot it could put under the diagonal.
+		// Two equal parity rows cannot give two lost data shards back.
 		enc, err := New(4, 2, WithCustomMatrix([][]byte{{1, 1, 1, 1}, {1, 1, 1, 1}}))
 		if err != nil {
 			return rsAPIResult{err: err}
@@ -853,8 +763,7 @@ func rsAPIErrCaseRun(c rsAPICase) rsAPIResult {
 	panic(fmt.Sprintf("no error case %d", c.data))
 }
 
-// rsAPIErrMergeLists is the codec of a merge case, the list a merge call fills, and the list of the same
-// shards that the call adds into it. A reader that decoded the block in two halves hands such a pair.
+// rsAPIErrMergeLists returns two partial decodings that would merge. Each case then breaks one of them.
 func rsAPIErrMergeLists(c rsAPICase) (Extensions, [][]byte, [][]byte) {
 	ext := rsAPIExt(rsAPINew(4, 2, rsAPIVandermonde))
 	dst := make([][]byte, 6)
@@ -864,8 +773,7 @@ func rsAPIErrMergeLists(c rsAPICase) (Extensions, [][]byte, [][]byte) {
 	return ext, dst, append([][]byte(nil), dst...)
 }
 
-// rsAPIInputAll is the input list that an expected list allows: a shard of the block only where the
-// call is to be given one.
+// rsAPIInputAll returns the marked shards of a block.
 func rsAPIInputAll(block [][]byte, expect []bool) [][]byte {
 	input := make([][]byte, len(expect))
 	for i, expected := range expect {
@@ -876,8 +784,7 @@ func rsAPIInputAll(block [][]byte, expect []bool) [][]byte {
 	return input
 }
 
-// rsAPIDstFor is the dst list that an expected list asks for: nil for every shard that will be
-// handed in, and a zeroed shard for every shard to rebuild.
+// rsAPIDstFor returns zeroed shards where expect marks none.
 func rsAPIDstFor(expect []bool, size int) [][]byte {
 	dst := make([][]byte, len(expect))
 	for i, expected := range expect {
@@ -888,84 +795,22 @@ func rsAPIDstFor(expect []bool, size int) [][]byte {
 	return dst
 }
 
-// The tags of a stored shard.
-const (
-	rsAPITagNil   byte = 0
-	rsAPITagShard byte = 1
-)
-
-// The flags of a stored shard.
-const (
-	rsAPIFlagInPlace byte = 1 << 0
-	rsAPIFlagDigest  byte = 1 << 1
-)
-
-// TestRSAPIRecords makes every call of the table and compares the answers with those of upstream: the error of the call,
-// the shards it writes, their lengths and capacities, whether a shard still sits in the memory the caller handed, and
-// the bytes a call wrote outside the shards it returned.
+// TestRSAPIRecords compares everything that a caller can see: the error, the shards with their lengths and capacities,
+// whether they stayed in the memory of the caller, and the bytes that a call wrote around them.
 func TestRSAPIRecords(t *testing.T) {
-	w := &recordWriter{}
-	w.bytes([]byte(rsAPIMagic))
-	rsAPISweep(func(c rsAPICase) bool {
-		rsAPIWriteRecord(w, c, rsAPIRun(c))
-		return true
-	})
-	w.finish(t, *rsAPIOut, "testdata/rs_api.bin")
-}
-
-// rsAPIBufferOf answers the buffer of a call as its record holds it. A package that lays the shards of a Split apart
-// replaces it.
-var rsAPIBufferOf = func(c rsAPICase, res rsAPIResult) []byte { return res.buf }
-
-// rsAPIWriteRecord writes one case: what it was, and what the package answered.
-func rsAPIWriteRecord(w *recordWriter, c rsAPICase, res rsAPIResult) {
-	w.begin(c.name())
-	w.u8(c.method)
-	w.u16(c.data)
-	w.u16(c.parity)
-	w.u8(c.matrix)
-	w.u32(c.size)
-	w.u16(c.caseIdx)
-	code := recordErrCode(recordErrs, res.err)
-	w.u8(byte(code))
-	w.u32(res.answer)
-	if res.err != nil {
-		w.blob([]byte(res.err.Error()))
-	}
-	w.u16(len(res.shards))
-	for i, shard := range res.shards {
-		rsAPIWriteShard(w, shard, res.inPlace(i))
-	}
-	for _, run := range [][]byte{rsAPIBufferOf(c, res), res.kept} {
-		w.flag(run != nil)
-		if run != nil {
-			w.blob(run)
+	r := &recordCalls{}
+	for _, c := range rsAPICases() {
+		res := rsAPIRun(c)
+		var room []any
+		for i, shard := range res.shards {
+			room = append(room, cap(shard), res.inPlace(i))
 		}
+		buffer := rsAPIBufferOf(c, res)
+		r.add(c.name(), res.err, append(res.shards, buffer, res.kept), res.answer, room)
 	}
-	w.count(rsAPIMethodNames[c.method-1])
-	w.count("error: " + recordErrName(recordErrs, code))
+	r.finish(t, "rs_api.sum")
 }
 
-// rsAPIWriteShard writes the value of one shard of the list a call left behind.
-func rsAPIWriteShard(w *recordWriter, shard []byte, inPlace bool) {
-	if shard == nil {
-		w.u8(rsAPITagNil)
-		return
-	}
-	w.u8(rsAPITagShard)
-	flags := byte(0)
-	if inPlace {
-		flags |= rsAPIFlagInPlace
-	}
-	if len(shard) > recordInlineLimit {
-		flags |= rsAPIFlagDigest
-	}
-	w.u8(flags)
-	w.u32(len(shard))
-	w.u32(cap(shard))
-	if flags&rsAPIFlagDigest != 0 {
-		w.bytes(recordDigest(shard))
-		return
-	}
-	w.bytes(shard)
-}
+// rsAPIBufferOf returns the buffer to compare. api_layout_test.go replaces it, because this package puts gaps between
+// the shards of a Split and upstream does not.
+var rsAPIBufferOf = func(c rsAPICase, res rsAPIResult) []byte { return res.buf }

@@ -8,21 +8,18 @@ import (
 	"testing"
 )
 
-// The harness of the kernel search. `cargo xtask search gen` writes the variants worth timing into
-// galois_gf256search_<arch>_test.go, a name that the .gitignore of the package lists. The test checks them, the
-// benchmark times them, and `cargo xtask search pick` reads the output of the benchmark.
+// The test and the benchmark of the kernel search. `cargo xtask search gen` writes the variants into
+// galois_gf256search_<arch>_test.go, and `cargo xtask search pick` reads the output of the benchmark. docs/xtask.md
+// describes the steps.
 
-// searchVariants are the variants that gen kept, each as a dispatch table of one row. The variants of a shape stand one
-// behind the other.
+// searchVariants comes from the generated file: one table with one row per variant.
 var searchVariants []gf256Dispatch
 
-// gf256SearchCoefs are the parity coefficients of the default matrix of a shape. A coefficient-bit variant codes no
-// others.
+// gf256SearchCoefs returns the default matrix, the only one that a kernel with a built-in matrix can code.
 func gf256SearchCoefs(t testing.TB, r *gf256Row) []byte {
 	return codecOf(t, mustNew(t, r.inputs, r.outputs)).parityCoefs
 }
 
-// TestGF256Search checks every variant against the portable kernel.
 func TestGF256Search(t *testing.T) {
 	rnd := &xorshift{state: 0x9E3779B97F4A7C15}
 	for i := range searchVariants {
@@ -41,8 +38,8 @@ func TestGF256Search(t *testing.T) {
 	}
 }
 
-// BenchmarkGF256Search times every variant beside the kernel that an encoder of the shape runs today, which carries the
-// name base. A run is named BenchmarkGF256Search/<shape>/<variant>/<size>.
+// BenchmarkGF256Search also times today's kernel of the shape as base. A row has the name
+// BenchmarkGF256Search/<shape>/<variant>/<size>, which `search pick` reads.
 func BenchmarkGF256Search(b *testing.B) {
 	last := ""
 	for i := range searchVariants {
@@ -59,8 +56,7 @@ func BenchmarkGF256Search(b *testing.B) {
 	}
 }
 
-// gf256SearchBench times the plan that tables give for the shape of r, over a short call and over the shard of a 1 MiB
-// block. Every size is cut to 256 bytes, the widest block loop of all kernels, so that no variant runs a tail.
+// gf256SearchBench cuts the sizes to a multiple of 256, the longest pass, so that no variant pays for a rest.
 func gf256SearchBench(b *testing.B, name string, tables []*gf256Dispatch, r *gf256Row, coefs []byte) {
 	p := gf256CallPlanOf(tables, r.inputs, r.outputs, coefs, true)
 	for _, size := range []int{4096, benchShardSize(r.inputs)} {

@@ -1,20 +1,18 @@
-//! The calls of the codec that no record of the Go package covers: the layout of `split`, `join`, and the errors of
-//! a list or a shape that does not fit.
+//! What no record covers: where `split` puts the shards, `join`, and arguments that do not fit.
 
 mod common;
 
 use common::{Rand, refs, views};
 use reedsolomon::{CodecKind, Error, MatrixKind, Options, ReedSolomon};
 
-/// The page size that decides whether the shards of a block collide in the cache, and the distance
-/// padding then puts between two shards. These are the constants of `Split` in the Go package.
+/// The rule for the gaps, written down a second time, so that a mistake in the crate does not hide itself.
 const PAGE: usize = 4096;
 const SHARD_PAD: usize = PAGE + 64;
 
-/// The smallest shard size that gets that padding.
+/// The least shard length that gets a gap.
 const MIN_PADDED: usize = 16 * 1024;
 
-/// `verify` refuses a block with one byte flipped in any shard, on every codec.
+/// `verify` finds one wrong byte in any shard, on every codec.
 #[test]
 fn verify_is_false_after_a_flipped_byte() {
     for kind in [CodecKind::Auto, CodecKind::Leopard, CodecKind::Leopard16] {
@@ -34,9 +32,7 @@ fn verify_is_false_after_a_flipped_byte() {
     }
 }
 
-/// `split` starts every parity shard on a cache line where the shard size is large and the buffer has the
-/// room, wherever the buffer starts. The shard sizes are one that the line does not divide, a multiple of the
-/// page, and a multiple of the line alone.
+/// Large parity shards start on a cache line, wherever the buffer starts.
 #[test]
 fn split_starts_the_parity_shards_on_a_cache_line() {
     for (data, parity, block_len) in [(12, 4, 1usize << 20), (8, 4, 1 << 20), (8, 4, 8 * 16448)] {
@@ -53,13 +49,13 @@ fn split_starts_the_parity_shards_on_a_cache_line() {
                 assert!(shard.iter().all(|&byte| byte == 0));
             }
         }
-        // A buffer that holds only the shards keeps them back to back.
+        // Without room, there are no gaps.
         let per_shard = block_len.div_ceil(data);
         assert_split_layout(&rs, block_len, (data + parity) * per_shard, 0);
     }
 }
 
-/// With `spaced_shards`, `split` moves every shard and keeps the bytes of the block.
+/// `spaced_shards` moves the data shards without changing their bytes.
 #[test]
 fn split_moves_every_shard_apart_on_request() {
     let options = Options::new().spaced_shards(true);
@@ -84,45 +80,37 @@ fn split_moves_every_shard_apart_on_request() {
     assert!(joined == payload);
 }
 
-/// `split` keeps the shards back to back in three cases.
-///
-/// - The shape has no parity shard to move.
-/// - The shard size is not a multiple of the page size.
-/// - The buffer has no room for the padding.
+/// There are no gaps in three cases: without parity, with a shard length that is no multiple of the page size, and in a
+/// buffer without room.
 #[test]
 fn split_keeps_the_shards_back_to_back_without_padding() {
-    // The shards of this block are 16 KiB long, a size that gets padding where the shape has parity
-    // shards. The block is three bytes short of the four shards. The last data shard therefore has
-    // a tail that `split` zeroes.
+    // The shards have 16 KiB, which would give them gaps. The block is three bytes short, so that `split` has to clear
+    // the end of the last data shard.
     let per_shard = MIN_PADDED;
     let block_len = 4 * per_shard - 3;
 
-    // A shape without a parity shard has nothing to move, even in a buffer with room to spare.
+    // Without parity, there is nothing to move.
     let rs = ReedSolomon::new(4, 0).expect("the shape builds");
     assert_eq!(rs.split_buffer_len(block_len), 4 * per_shard);
     for buf_len in [4 * per_shard, 4 * per_shard + 3 * SHARD_PAD] {
         assert_split_layout(&rs, block_len, buf_len, 0);
     }
 
-    // The same block with parity shards is padded in a buffer of the reported length, which has room for the way
-    // to the next cache line. A buffer that holds only the shards keeps them back to back.
+    // With parity, there are gaps in a buffer of the length that the crate reports, and none in a shorter one.
     let rs = ReedSolomon::new(4, 2).expect("the shape builds");
     let padded = rs.split_buffer_len(block_len);
     assert_eq!(padded, 6 * per_shard + 2 * SHARD_PAD + 63);
     assert_split_layout(&rs, block_len, padded, SHARD_PAD);
     assert_split_layout(&rs, block_len, 6 * per_shard, 0);
 
-    // A shard size that is not a multiple of the page size gets no padding, whatever the room.
+    // A length that is no multiple of the page size needs no gap.
     let block_len = 4 * 1000 - 3;
     assert_eq!(rs.split_buffer_len(block_len), 6 * 1000);
     assert_split_layout(&rs, block_len, 6 * 1000 + 2 * SHARD_PAD, 0);
 }
 
-/// Splits a block of `block_len` bytes inside a buffer of `buf_len` bytes, and checks where the
-/// shards are. The data shards follow each other. The first parity shard starts on the first cache line
-/// `gap` bytes after the last data shard, and the parity shards are `gap` bytes apart. With a `gap` of 0
-/// every shard follows the one before it. The tail of the last data
-/// shard and every parity shard come back zeroed. No byte outside the shards changes.
+/// Splits a block and checks where every shard is. `gap` is the gap in front of each parity shard, behind the way to
+/// the next cache line. The unused end of the data and all parity shards must be zeros, and no other byte may change.
 fn assert_split_layout(rs: &ReedSolomon, block_len: usize, buf_len: usize, gap: usize) {
     let (data, parity) = (rs.data_shards(), rs.parity_shards());
     let name = format!("{data}x{parity} block {block_len} buffer {buf_len}");
@@ -131,7 +119,7 @@ fn assert_split_layout(rs: &ReedSolomon, block_len: usize, buf_len: usize, gap: 
     };
     let payload = rng.bytes(block_len);
 
-    // The bytes past the block are not zero, so that the check of the zeroed bytes means something.
+    // A buffer of zeros would hide a byte that `split` forgets to clear.
     let mut buf = vec![0xA5; buf_len];
     buf[..block_len].copy_from_slice(&payload);
     let before = buf.clone();
@@ -164,14 +152,13 @@ fn assert_split_layout(rs: &ReedSolomon, block_len: usize, buf_len: usize, gap: 
                 .all(|shard| shard.iter().all(|&b| b == 0)),
             "{name}: a parity shard is not zeroed"
         );
-        // Mark every shard with its own byte, so that the buffer shows where each one really is.
+        // Each shard gets a value of its own, so that the buffer shows where it is.
         for (index, shard) in shards.iter_mut().enumerate() {
             shard.fill(0x10 + index as u8);
         }
     }
 
-    // Every byte of a shard holds the mark of that shard. Every other byte keeps the value it had
-    // before the split.
+    // The bytes between the shards must not have changed.
     let mut expect = before;
     for (index, &start) in starts.iter().enumerate() {
         let mark = 0x10 + index as u8;
@@ -187,7 +174,7 @@ fn assert_split_layout(rs: &ReedSolomon, block_len: usize, buf_len: usize, gap: 
     assert_eq!(buf, expect, "{name}: split wrote outside its shards");
 }
 
-/// `join` puts the data shards back in order, and errors name what is missing.
+/// `join` returns the block, and its errors say what is missing.
 #[test]
 fn join_returns_the_block_and_reports_short_input() {
     for (data, parity) in [(1, 0), (1, 4), (4, 4), (17, 3)] {
@@ -207,7 +194,7 @@ fn join_returns_the_block_and_reports_short_input() {
         assert_eq!(rs.join(&mut out, &views, block_len), Ok(block_len));
         assert_eq!(out, payload, "{data}x{parity} did not join back");
 
-        // The call may ask for fewer bytes than the block holds, and stops inside a shard.
+        // The end can be inside a shard.
         let mut head = vec![0u8; block_len / 2];
         let written = rs
             .join(&mut head, &views, block_len / 2)
@@ -215,22 +202,19 @@ fn join_returns_the_block_and_reports_short_input() {
         assert_eq!(written, block_len / 2);
         assert_eq!(head, payload[..block_len / 2]);
 
-        // Fewer shards than the shape has data shards is too few.
         assert_eq!(
             rs.join(&mut out, &views[..data - 1], block_len),
             Err(Error::TooFewShards)
         );
-        // A shard the reader lost holds no bytes, which is what `reconstruct_data` is for.
+        // An empty shard is a missing one.
         let mut lost = views.clone();
         lost[0] = &[];
         assert_eq!(
             rs.join(&mut out, &lost, block_len),
             Err(Error::ReconstructRequired)
         );
-        // Shards that are too short together cannot hold the block.
         let short: Vec<&[u8]> = views.iter().map(|shard| &shard[..1]).collect();
         assert_eq!(rs.join(&mut out, &short, block_len), Err(Error::ShortData));
-        // The destination has to hold the bytes the call asks for.
         let mut tiny = vec![0u8; block_len - 1];
         assert_eq!(
             rs.join(&mut tiny, &views, block_len),
@@ -239,7 +223,7 @@ fn join_returns_the_block_and_reports_short_input() {
     }
 }
 
-/// The checks of a call refuse a shard list that does not fit the shape.
+/// A list that does not fit the shape is an error.
 #[test]
 fn calls_report_a_shard_list_that_does_not_fit() {
     let rs = ReedSolomon::new(4, 2).expect("the shape builds");
@@ -277,12 +261,12 @@ fn calls_report_a_shard_list_that_does_not_fit() {
         "a verify of nothing"
     );
 
-    // A reconstruct of nothing has no data to work from, as in the Go package.
+    // With every shard missing, there is nothing to rebuild from.
     let mut missing: Vec<Option<Vec<u8>>> = (0..6).map(|_| None).collect();
     assert_eq!(rs.reconstruct(&mut missing), Err(Error::NoShardData));
     assert_eq!(rs.reconstruct_data(&mut missing), Err(Error::NoShardData));
 
-    // A shard of another length is the size error, even where the count would not be enough.
+    // The wrong length is reported before the wrong count, as in the Go package.
     let mut uneven_missing: Vec<Option<Vec<u8>>> = (0..6).map(|_| Some(vec![7u8; 32])).collect();
     uneven_missing[1] = None;
     uneven_missing[2] = None;
@@ -293,7 +277,7 @@ fn calls_report_a_shard_list_that_does_not_fit() {
         "a reconstruct where a shard has another length"
     );
 
-    // Four of six shards are enough for a 4x2 shape, three are not.
+    // The shape needs four shards. Three are too few.
     let mut shards: Vec<Option<Vec<u8>>> = (0..6).map(|_| Some(vec![7u8; 32])).collect();
     shards[0] = None;
     shards[1] = None;
@@ -302,7 +286,7 @@ fn calls_report_a_shard_list_that_does_not_fit() {
     assert_eq!(rs.reconstruct(&mut shards), Err(Error::TooFewShards));
     assert_eq!(shards, before, "a rebuild that fails leaves the list alone");
 
-    // A missing shard that still has the capacity for the block is filled in that capacity.
+    // A shard with enough capacity is rebuilt in place.
     let mut roomy: Vec<Option<Vec<u8>>> = (0..6).map(|_| Some(vec![7u8; 32])).collect();
     let original = roomy.clone();
     roomy[4] = Some(Vec::with_capacity(64));
@@ -318,7 +302,6 @@ fn calls_report_a_shard_list_that_does_not_fit() {
         "the rebuild did not use the capacity the caller offered"
     );
 
-    // A buffer without room for the parity is too small, and the reported length is enough.
     let rs = ReedSolomon::new(4, 2).expect("the shape builds");
     let mut tight = vec![0u8; 4 * 32 + 1];
     assert_eq!(
@@ -331,7 +314,7 @@ fn calls_report_a_shard_list_that_does_not_fit() {
     assert_eq!(rs.split(&mut no_block, 0).err(), Some(Error::ShortData));
 }
 
-/// The constructors refuse the shapes the field cannot hold.
+/// Shapes that the field cannot hold are errors.
 #[test]
 fn new_refuses_the_shapes_the_field_cannot_hold() {
     assert_eq!(ReedSolomon::new(0, 1).err(), Some(Error::InvalidShardCount));
@@ -349,7 +332,7 @@ fn new_refuses_the_shapes_the_field_cannot_hold() {
             .err(),
         Some(Error::TooManyShards)
     );
-    // The sum of these two counts leaves the range of a usize.
+    // These sums do not fit a `usize`.
     for (data, parity) in [(1, usize::MAX), (4, usize::MAX - 3), (usize::MAX, 1)] {
         assert_eq!(
             ReedSolomon::new(data, parity).err(),
@@ -365,7 +348,7 @@ fn new_refuses_the_shapes_the_field_cannot_hold() {
     assert_eq!(rs.total_shards(), 256);
     assert_eq!(rs.data_shards(), 200);
     assert_eq!(rs.parity_shards(), 56);
-    // A shape with no parity shard encodes nothing and verifies a block of its own size.
+    // A shape without parity has nothing to encode, but its lists are still checked.
     let rs = ReedSolomon::new(3, 0).expect("no parity shard is a shape");
     let mut arrays = [[0u8; 16]; 3];
     let mut shards: Vec<&mut [u8]> = arrays.iter_mut().map(|a| &mut a[..]).collect();

@@ -30,10 +30,9 @@
 //! assert!(rs.verify(&shards.iter().map(|s| &s[..]).collect::<Vec<_>>()).unwrap());
 //! ```
 
-// The machine code of the generated kernels is called through `unsafe`, which the modules `machine` and
-// `machine_leo` allow themselves. Everywhere else the crate holds no `unsafe`.
+// Only the modules `machine` and `machine_leo` call machine code, and they allow `unsafe` for that.
 #![deny(unsafe_code)]
-// The list of kernels of a target without machine code is empty, so nothing there uses what reads the list.
+// Without machine code, nothing uses the code that chooses it.
 #![cfg_attr(
     not(any(
         all(
@@ -55,7 +54,7 @@ mod cache;
 mod codec;
 mod constant;
 mod error;
-/// The field tables the codec multiplies with, which a kernel of its own also needs.
+/// The tables of GF(2^8), for a caller that writes a [`Kernel`].
 pub mod gf256;
 pub mod gf65536;
 mod kernel;
@@ -70,15 +69,15 @@ mod stream;
 mod machine;
 mod machine_leo;
 
-// `arch` lists the generated kernels of the target. A Mach-O object names its symbols with a leading underscore,
-// which the generated labels lack, so macOS has none. The kernels read lists of 64-bit pointers.
+// macOS has no kernels: its object files name symbols with a leading underscore, which the generated labels lack. The
+// kernels read 64-bit pointers.
 #[cfg(all(
     target_arch = "aarch64",
     target_endian = "little",
     target_pointer_width = "64",
     target_os = "linux"
 ))]
-pub mod neon;
+mod neon;
 #[cfg(all(
     target_arch = "aarch64",
     target_endian = "little",
@@ -91,7 +90,7 @@ use neon as arch;
     target_pointer_width = "64",
     any(target_os = "linux", target_os = "windows")
 ))]
-pub mod x86;
+mod x86;
 #[cfg(all(
     target_arch = "x86_64",
     target_pointer_width = "64",
@@ -124,6 +123,5 @@ pub use options::{CodecKind, Options};
 pub use shard::Shard;
 pub use stream::{StreamEncoder, StreamError};
 
-/// The largest number of data and parity shards together that the matrix codec codes, which is the number
-/// of elements of its field. [`CodecKind`] names the codecs for more shards.
+/// The most shards of a matrix codec, data and parity together. [`CodecKind`] names the codecs for more.
 pub const MAX_SHARDS: usize = 256;

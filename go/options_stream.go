@@ -1,58 +1,39 @@
 package reedsolomon
 
-// The options of the streaming encoder of [NewStream]. A codec that is used as an [Encoder] ignores them.
-
-// streamSettings is what the options of this file choose for a streaming encoder. The zero value
-// asks for nothing, which [NewStream] reads as a request for its own defaults.
+// streamSettings holds the options that only a [StreamEncoder] reads.
 type streamSettings struct {
-	// blockSize is the number of bytes one round of a stream call fills in every shard buffer, or 0
-	// where no option asked for one.
-	blockSize int
-	// concReads asks that the shards of one round be read by one goroutine each.
-	concReads bool
-	// concWrites asks that the shards of one round be written by one goroutine each.
+	// blockSize is the count of bytes per shard that one round reads, or 0 for the default.
+	blockSize  int
+	concReads  bool
 	concWrites bool
 }
 
-// defaultStreamBlockSize is the number of bytes one round of a stream call fills in every shard
-// buffer, where no option asked for another count.
 const defaultStreamBlockSize = 4 << 20
 
-// WithStreamBlockSize asks that a streaming encoder read and write n bytes of every shard at a
-// time. The count decides how much memory one round of [StreamEncoder.Encode],
-// [StreamEncoder.Verify] or [StreamEncoder.Reconstruct] needs. The count also decides how many
-// blocks a stream of a given length is cut into. Where no option gives a count, a stream call reads
-// a block as long as the shard length [WithAutoGoroutines] expects, or [defaultStreamBlockSize]
-// where that option did not run either. A count of zero or less asks for that same default.
+// WithStreamBlockSize sets how many bytes of every shard a [StreamEncoder] holds in memory at a time. The default is
+// the size of [WithAutoGoroutines], or 4 MiB without that option. An n of 0 asks for the default.
 func WithStreamBlockSize(n int) Option {
 	return func(c *config) {
 		c.stream.blockSize = n
 	}
 }
 
-// WithConcurrentStreams asks that a streaming encoder hand every shard of one round its own
-// goroutine. The encoder does this both when it reads the shard buffers of a round and when it
-// writes them. [WithConcurrentStreamReads] and [WithConcurrentStreamWrites] choose the two one at a
-// time. A reader or a writer that blocks then holds up only its own goroutine. Sequential is the
-// default.
+// WithConcurrentStreams makes a [StreamEncoder] read and write all shards at the same time, one goroutine each. That
+// helps when the shards are on different disks or connections. By default it goes through them one by one.
 func WithConcurrentStreams(enabled bool) Option {
 	return func(c *config) {
 		c.stream.concReads, c.stream.concWrites = enabled, enabled
 	}
 }
 
-// WithConcurrentStreamReads asks that a streaming encoder read the shard buffers of one round with
-// one goroutine per shard, so that a reader that blocks holds up only its own goroutine. Sequential
-// is the default.
+// WithConcurrentStreamReads is the half of [WithConcurrentStreams] for reading.
 func WithConcurrentStreamReads(enabled bool) Option {
 	return func(c *config) {
 		c.stream.concReads = enabled
 	}
 }
 
-// WithConcurrentStreamWrites asks that a streaming encoder write the shard buffers of one round with
-// one goroutine per shard, so that a writer that blocks holds up only its own goroutine. Sequential
-// is the default.
+// WithConcurrentStreamWrites is the half of [WithConcurrentStreams] for writing.
 func WithConcurrentStreamWrites(enabled bool) Option {
 	return func(c *config) {
 		c.stream.concWrites = enabled

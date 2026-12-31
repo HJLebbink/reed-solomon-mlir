@@ -1,91 +1,63 @@
-// The records of the encode and the rebuild of the 64 MinIO shapes. record_shared_test.go says how this file runs.
+// The answers of upstream for the 64 shapes of a MinIO erasure set: encodes, and rebuilds after every loss of one or
+// two shards. record_shared_test.go explains the record tests.
 
 package reedsolomon
 
 import (
 	"crypto/sha256"
 	"encoding/binary"
-	"flag"
 	"fmt"
 	"math/bits"
 	"slices"
 	"testing"
 )
 
-// The constants of the record file:
-//
-//   - minioShapeMagic starts the file.
-//   - minioShapeInlineLimit is the largest shard that the file stores as whole bytes.
-//   - minioShapeSample is the count of triple loss patterns sampled per shape.
-const (
-	minioShapeMagic       = "RSMINIO1"
-	minioShapeInlineLimit = 64
-	minioShapeSample      = 4
-)
+// minioShapeSample is the count of losses of three shards per shape. All of them would be too many.
+const minioShapeSample = 4
 
-// minioShapeBlock is the size of one block of an object, in bytes. The block is what MinIO encodes at
-// a time, and its size sets the fifth shard size of a shape.
+// minioShapeBlock is the block of MinIO.
 const minioShapeBlock = 1 << 20
 
-// minioShapeDrawTries is the count of times a seeded draw repeats before it gives up on a pattern.
 const minioShapeDrawTries = 1000
 
-// The kinds of record the file holds.
 const (
 	minioKindEncode byte = iota + 1
 	minioKindRebuildData
 	minioKindRebuild
 	minioKindOverData
 	minioKindOver
-	minioKindBlock
 )
 
-// minioKindNames names every kind for a report and for a failure message.
 var minioKindNames = []string{
 	minioKindEncode:      "Encode",
 	minioKindRebuildData: "ReconstructData",
 	minioKindRebuild:     "Reconstruct",
 	minioKindOverData:    "ReconstructData over the loss limit",
 	minioKindOver:        "Reconstruct over the loss limit",
-	minioKindBlock:       "parity of the rebuild block",
 }
 
-// minioShapeKinds and minioShapeOverKinds are the rebuild kinds of a shape in the order the file
-// holds them. The first kind is the call that fills the data shards only, and the second is the call
-// that fills every shard.
+// A loss that the shape can repair, and one shard more.
 var (
 	minioShapeKinds     = []byte{minioKindRebuildData, minioKindRebuild}
 	minioShapeOverKinds = []byte{minioKindOverData, minioKindOver}
 )
 
-// minioShapeBaseSizes are the shard sizes every shape has besides the size of a block shard. The
-// pair 63 and 64 is one short of and exactly a whole vector of every target, and 65 is one past it.
+// 63, 64 and 65 lie around the widest vector. The size of a shard of a MinIO block comes on top.
 var minioShapeBaseSizes = []int{1, 63, 64, 65, 4096}
 
-// minioShapeRebuildSizes are the two shard sizes a rebuild is recorded with: one short of a whole
-// vector of every target and one that is a page.
 var minioShapeRebuildSizes = []int{63, 4096}
 
-// minioShapeOverSize is the shard size of the record that loses one shard more than the parity count.
 const minioShapeOverSize = 4096
 
-// The tags of a stored shard.
+// The role keeps the random choices of one shape apart.
 const (
-	minioTagNil    byte = 0
-	minioTagInline byte = 1
-	minioTagDigest byte = 2
+	minioRoleData   byte = iota + 1 // the bytes of a data shard
+	minioRoleTriple                 // a loss of three shards
+	minioRoleOver                   // a loss that is too large
 )
 
-// The roles a seeded stream of bytes plays, which keep the streams of the inputs of one shape apart.
-const (
-	minioRoleData   byte = iota + 1 // a data shard of a block
-	minioRoleTriple                 // one shard index of a sampled triple
-	minioRoleOver                   // one shard index of the over loss pattern
-)
-
-// minioShapeShapes lists the shapes of the set: 1 to 15 data shards, 1 to 8 parity shards, and never
-// more parity shards than data shards. The two counts together stay within the 16 drives of an
-// erasure set, which is what keeps the count of shapes at 64.
+// minioShapeShapes lists the shapes with at most 16 shards, and with no more parity shards than data shards and at most
+// 8.
 func minioShapeShapes() [][2]int {
 	var shapes [][2]int
 	for data := 1; data <= 15; data++ {
@@ -99,48 +71,11 @@ func minioShapeShapes() [][2]int {
 	return shapes
 }
 
-// minioShapeSizes are the shard sizes Encode is recorded with for a shape. The list holds the sizes that
-// every shape shares and the size of one shard of a 1 MiB block. The size of a block shard is the block
-// divided by the data shards and rounded up, which is how the split of a block computes it.
 func minioShapeSizes(data int) []int {
 	return append(slices.Clone(minioShapeBaseSizes), (minioShapeBlock+data-1)/data)
 }
 
-// minioShapeHeader is the start of the record file: the magic and the tables that the records follow.
-func minioShapeHeader() []byte {
-	w := &recordWriter{}
-	shapes := minioShapeShapes()
-	w.bytes([]byte(minioShapeMagic))
-	w.u32(minioShapeInlineLimit)
-	w.u32(minioShapeSample)
-	w.u32(len(shapes))
-	w.u32(len(minioShapeBaseSizes) + 1)
-	for _, sp := range shapes {
-		w.u16(sp[0])
-		w.u16(sp[1])
-		for _, size := range minioShapeSizes(sp[0]) {
-			w.u32(size)
-		}
-	}
-	w.u32(len(minioShapeRebuildSizes))
-	for _, size := range minioShapeRebuildSizes {
-		w.u32(size)
-	}
-	w.u32(minioShapeOverSize)
-	for s, sp := range shapes {
-		triples := minioShapeTriples(s, sp[0], sp[1])
-		w.u32(len(triples))
-		for _, mask := range triples {
-			w.u16(mask)
-		}
-	}
-	return w.buf
-}
-
-// minioShapeDraw is the candidate of one draw of a seeded stream: the value in [0, total) that the
-// label names. The 16 label bytes hold five fields. They hold the role of the stream, the index of the
-// shape, and the index of the draw within a pattern. They also hold the number of the attempt and the count
-// of shards of the block.
+// minioShapeDraw returns a random number below total. The arguments fix the number.
 func minioShapeDraw(role byte, shape, pick, attempt, total int) int {
 	var label [16]byte
 	label[0] = role
@@ -152,10 +87,7 @@ func minioShapeDraw(role byte, shape, pick, attempt, total int) int {
 	return int(binary.BigEndian.Uint64(sum[:8]) % uint64(total))
 }
 
-// minioShapeDrawSet draws want patterns in which count distinct shards of a block of total shards
-// are lost, with the seeded stream that role and shape name. It repeats the draw
-// minioShapeDrawTries times and answers nil when a pattern still held a shard twice. Its caller
-// then reports the record set as broken.
+// minioShapeDrawSet returns want different masks of count lost shards, or nil when it cannot find them.
 func minioShapeDrawSet(role byte, shape, total, count, want int) []int {
 	out := make([]int, 0, want)
 	seen := make(map[int]bool, want)
@@ -176,8 +108,6 @@ func minioShapeDrawSet(role byte, shape, total, count, want int) []int {
 	return out
 }
 
-// minioShapeTriples are the sampled loss patterns of three lost shards of a shape. A shape with
-// fewer than three parity shards loses at most two, so it has no triple.
 func minioShapeTriples(shape, data, parity int) []int {
 	if parity < 3 {
 		return nil
@@ -185,8 +115,6 @@ func minioShapeTriples(shape, data, parity int) []int {
 	return minioShapeDrawSet(minioRoleTriple, shape, data+parity, 3, minioShapeSample)
 }
 
-// minioShapeOverPattern is the loss pattern of the record that loses one shard more than the shape
-// has parity shards, drawn with the seeded stream of the shape.
 func minioShapeOverPattern(shape, data, parity int) int {
 	set := minioShapeDrawSet(minioRoleOver, shape, data+parity, parity+1, 1)
 	if len(set) != 1 {
@@ -195,9 +123,7 @@ func minioShapeOverPattern(shape, data, parity int) int {
 	return set[0]
 }
 
-// minioShapePatterns are the loss patterns a rebuild is recorded with for a shape, in the order the file
-// holds them. Every single shard of the block comes first, then every pair of shards, then the sampled
-// triples.
+// minioShapePatterns lists all losses of one shard, all of two, and a sample of those of three.
 func minioShapePatterns(shape, data, parity int) []int {
 	total := data + parity
 	patterns := make([]int, 0, total*(total+1)/2+minioShapeSample)
@@ -212,8 +138,7 @@ func minioShapePatterns(shape, data, parity int) []int {
 	return append(patterns, minioShapeTriples(shape, data, parity)...)
 }
 
-// minioShapeCase names one recorded call: its kind, the index of the shape in the shape table, the
-// shard size of the block and the bit mask of the lost shards.
+// pattern has a bit for every lost shard.
 type minioShapeCase struct {
 	kind    byte
 	shape   int
@@ -221,7 +146,6 @@ type minioShapeCase struct {
 	pattern int
 }
 
-// name says the case in a failure message.
 func (c minioShapeCase) name() string {
 	kind := "record"
 	if int(c.kind) < len(minioKindNames) && minioKindNames[c.kind] != "" {
@@ -232,46 +156,31 @@ func (c minioShapeCase) name() string {
 		shapes[c.shape][0], shapes[c.shape][1], c.size, c.pattern)
 }
 
-// minioShapeSweep walks every case of the record set, in the order the file holds them, and calls
-// visit for each. It stops when visit reports false.
-//
-// The order is part of the file.
-func minioShapeSweep(visit func(c minioShapeCase) bool) {
+// minioShapeCases keeps the cases of one block together, so that the test codes each block once.
+func minioShapeCases() []minioShapeCase {
+	var cases []minioShapeCase
 	shapes := minioShapeShapes()
 	for s, sp := range shapes {
 		for _, size := range minioShapeSizes(sp[0]) {
-			if !visit(minioShapeCase{kind: minioKindEncode, shape: s, size: size}) {
-				return
-			}
+			cases = append(cases, minioShapeCase{minioKindEncode, s, size, 0})
 		}
 	}
 	for s, sp := range shapes {
 		for _, size := range minioShapeRebuildSizes {
-			if !visit(minioShapeCase{kind: minioKindBlock, shape: s, size: size}) {
-				return
-			}
 			for _, kind := range minioShapeKinds {
 				for _, mask := range minioShapePatterns(s, sp[0], sp[1]) {
-					if !visit(minioShapeCase{kind: kind, shape: s, size: size, pattern: mask}) {
-						return
-					}
+					cases = append(cases, minioShapeCase{kind, s, size, mask})
 				}
 			}
 		}
-	}
-	for s, sp := range shapes {
 		for _, kind := range minioShapeOverKinds {
-			mask := minioShapeOverPattern(s, sp[0], sp[1])
-			if !visit(minioShapeCase{kind: kind, shape: s, size: minioShapeOverSize, pattern: mask}) {
-				return
-			}
+			cases = append(cases, minioShapeCase{kind, s, minioShapeOverSize, minioShapeOverPattern(s, sp[0], sp[1])})
 		}
 	}
+	return cases
 }
 
-// minioShapeFill fills dst with the bytes of the seeded stream that the role, the shape, the shard size
-// and the shard index name. The stream is the SHA-256 digest of the label with a block counter, one digest
-// per 32 bytes. Every run fills the input shards this way, so the file carries no input bytes.
+// minioShapeFill fills dst with random bytes that the other arguments fix.
 func minioShapeFill(dst []byte, role byte, shape, size, shardIdx int) {
 	var label [16]byte
 	label[0] = role
@@ -285,42 +194,15 @@ func minioShapeFill(dst []byte, role byte, shape, size, shardIdx int) {
 	}
 }
 
-// minioShapeImageDigest is the SHA-256 digest of a shard list as a caller sees it after a call. The
-// digest covers the count of shards, and then a marker of whether each shard holds anything, its
-// length, and its bytes. It leaves out the capacity of a shard, because a codec that reuses the room a
-// caller handed may hand back more room than the shard uses.
-func minioShapeImageDigest(list [][]byte) []byte {
-	h := sha256.New()
-	h.Write(binary.LittleEndian.AppendUint16(nil, uint16(len(list))))
-	for _, shard := range list {
-		var field [5]byte
-		if shard != nil {
-			field[0] = 1
-			binary.LittleEndian.PutUint32(field[1:], uint32(len(shard)))
-		}
-		h.Write(field[:])
-		h.Write(shard)
-	}
-	return h.Sum(nil)
-}
-
-// minioShapeRunner makes the calls of a sweep. It holds the codec of the shape the sweep is at and
-// the block of the group it is in, so that the bytes of one group are built once.
+// minioShapeRunner keeps the codec and the block of the case before.
 type minioShapeRunner struct {
-	// codecOf builds the codec of the shape of index shape, which has data data shards and parity
-	// parity shards.
 	codecOf func(shape, data, parity int) Encoder
-	// codec is the codec of the shape below, or nil before the first call of a sweep.
-	codec Encoder
-	// shape and size name the block, and size is -1 before the first block of a shape.
+	codec   Encoder
+	// size is -1 before the first block.
 	shape, size int
-	// block is the block of the group: the data shards that minioShapeFill fills and the parity
-	// shards that the codec computed for them.
-	block [][]byte
+	block       [][]byte
 }
 
-// use returns the codec of a case and the block of its group, and builds what the sweep has not
-// built yet for them.
 func (r *minioShapeRunner) use(c minioShapeCase) (Encoder, [][]byte) {
 	sp := minioShapeShapes()[c.shape]
 	if r.codec == nil || r.shape != c.shape {
@@ -345,17 +227,14 @@ func (r *minioShapeRunner) use(c minioShapeCase) (Encoder, [][]byte) {
 	return r.codec, r.block
 }
 
-// list is the shard list a case hands its call. The list is the block of the group with the shards that
-// the pattern lost left out, and with a copy of every shard that stays. One call therefore cannot write
-// into the block that the records of its group still read. An encode call gets parity shards that hold
-// nothing yet, because it writes all of them.
+// list copies the block, because the next cases need it unchanged. With freshParity, the parity shards are zeros.
 func (r *minioShapeRunner) list(c minioShapeCase, freshParity bool) [][]byte {
 	_, block := r.use(c)
 	sp := minioShapeShapes()[c.shape]
 	list := make([][]byte, sp[0]+sp[1])
 	for i, shard := range block {
 		if c.pattern>>i&1 != 0 {
-			continue // a shard the reader lost
+			continue // a lost shard
 		}
 		list[i] = make([]byte, len(shard))
 		if i < sp[0] || !freshParity {
@@ -365,12 +244,10 @@ func (r *minioShapeRunner) list(c minioShapeCase, freshParity bool) [][]byte {
 	return list
 }
 
-// run makes the call of a case and returns the error it answered with and the shard list as the
-// caller sees it afterwards.
 func (r *minioShapeRunner) run(c minioShapeCase) (error, [][]byte) {
 	enc, _ := r.use(c)
 	switch c.kind {
-	case minioKindEncode, minioKindBlock:
+	case minioKindEncode:
 		list := r.list(c, true)
 		return enc.Encode(list), list
 	case minioKindRebuildData, minioKindOverData:
@@ -383,10 +260,6 @@ func (r *minioShapeRunner) run(c minioShapeCase) (error, [][]byte) {
 	panic(fmt.Sprintf("no kind %d", c.kind))
 }
 
-// minioShapesOut is the path of the record file that a run inside a copy of upstream writes.
-var minioShapesOut = flag.String("minio-shapes", "", "the path of the MinIO shape record file to write")
-
-// TestMinIOShapeRecords compares the codecs of New with those of upstream.
 func TestMinIOShapeRecords(t *testing.T) {
 	minioShapeRecords(t, func(_, data, parity int) Encoder {
 		enc, err := New(data, parity)
@@ -397,63 +270,14 @@ func TestMinIOShapeRecords(t *testing.T) {
 	})
 }
 
-// minioShapeRecords makes every call of the shapes with the codecs of codecOf. For every shape of a MinIO erasure set,
-// the parity and the rebuilt shards are those of upstream, and a shard the call was not told to write keeps its bytes.
+// minioShapeRecords runs the cases on the codecs of codecOf. It also checks that a call changes no shard that it should
+// not.
 func minioShapeRecords(t *testing.T, codecOf func(shape, data, parity int) Encoder) {
-	shapes := minioShapeShapes()
-	w := &recordWriter{buf: minioShapeHeader()}
-	r := &minioShapeRunner{codecOf: codecOf}
-	minioShapeSweep(func(c minioShapeCase) bool {
-		data := shapes[c.shape][0]
-		err, list := r.run(c)
-		minioShapeWriteHead(w, c, err)
-		switch c.kind {
-		case minioKindEncode:
-			for _, shard := range list[data:] {
-				minioShapeWriteShard(w, shard)
-			}
-		case minioKindBlock:
-			for _, shard := range list[data:] {
-				w.bytes(recordDigest(shard))
-			}
-		default:
-			w.bytes(minioShapeImageDigest(list))
-		}
-		return true
-	})
-	w.finish(t, *minioShapesOut, "testdata/minio_shapes.bin")
-}
-
-// minioShapeWriteHead writes the coordinates of a case and the code of the error its call answered with.
-func minioShapeWriteHead(w *recordWriter, c minioShapeCase, err error) {
-	w.begin(c.name())
-	w.u8(c.kind)
-	w.u16(c.shape)
-	w.u32(c.size)
-	w.u16(c.pattern)
-	code := recordErrCode(recordErrs, err)
-	w.u8(byte(code))
-	if code == recordErrOther {
-		text := []byte(err.Error())
-		w.u32(len(text))
-		w.bytes(text)
+	r := &recordCalls{}
+	runner := &minioShapeRunner{codecOf: codecOf}
+	for _, c := range minioShapeCases() {
+		err, list := runner.run(c)
+		r.add(c.name(), err, list)
 	}
-	w.count(minioKindNames[c.kind])
-	w.count("error: " + recordErrName(recordErrs, code))
-}
-
-// minioShapeWriteShard writes one shard of a record: nothing where the list holds nothing, the bytes of
-// a shard that is short enough to read, and the digest of a shard that is too long to commit whole.
-func minioShapeWriteShard(w *recordWriter, shard []byte) {
-	switch {
-	case shard == nil:
-		w.u8(minioTagNil)
-	case len(shard) <= minioShapeInlineLimit:
-		w.u8(minioTagInline)
-		w.u32(len(shard))
-		w.bytes(shard)
-	default:
-		w.u8(minioTagDigest)
-		w.bytes(recordDigest(shard))
-	}
+	r.finish(t, "minio_shapes.sum")
 }

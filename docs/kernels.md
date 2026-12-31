@@ -56,7 +56,6 @@ The parts of a name:
 - `<P>` says where the kernel loads its coefficients:
   - `h`: all of them once, before the loop.
   - `l`: each of them inside the loop, right before its use.
-  - `p`: before the loop those that fit its vector registers, and the rest inside the loop.
 - `<B>` tells two kernels of one shape apart. It is the beta of every output, or empty. [Beta](#beta)
   explains the choice.
 - `<M>` is the scheduling model that orders the instructions, when a row names one. It ends the name,

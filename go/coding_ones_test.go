@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// TestOnesCodingGuard checks which codings the copy of coding_ones.go serves: those of one input, whose coefficients are
-// all 1, into outputs that the call clears.
+// TestOnesCodingGuard checks that a copy replaces a kernel only for one input, coefficients of 1 and outputs that are
+// overwritten.
 func TestOnesCodingGuard(t *testing.T) {
 	one, two := make([][]byte, 1), make([][]byte, 2)
 	for _, test := range []struct {

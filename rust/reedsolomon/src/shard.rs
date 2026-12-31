@@ -1,22 +1,20 @@
-//! The shards of a block in a call that rebuilds some of them.
-
 use crate::Error;
 
-/// One shard of a block in a call of [`ReedSolomon::rebuild`].
+/// One shard in a call of [`ReedSolomon::rebuild`].
 ///
 /// [`ReedSolomon::rebuild`]: crate::ReedSolomon::rebuild
 #[derive(Debug)]
 pub enum Shard<'a> {
-    /// The caller has the shard.
+    /// The shard is here.
     Present(&'a [u8]),
-    /// The caller lost the shard and wants its bytes here. The call writes over what the buffer holds.
+    /// The shard is lost and should be rebuilt in this buffer. Its old bytes do not matter.
     Wanted(&'a mut [u8]),
-    /// The caller lost the shard and does not want it.
+    /// The shard is lost and nobody wants it.
     Lost,
 }
 
 impl Shard<'_> {
-    /// The bytes of the buffer, or `None` for a shard without one.
+    /// `None` for a lost shard without a buffer.
     pub(crate) fn size(&self) -> Option<usize> {
         match self {
             Shard::Present(bytes) => Some(bytes.len()),
@@ -34,11 +32,11 @@ impl Shard<'_> {
     }
 }
 
-/// Gives every lost shard that `wanted` names the memory for its bytes, and hands the list to `rebuild`. `None` and
-/// an empty shard both mean a lost shard. A lost shard keeps the memory of an empty `Vec` that has the room.
+/// Turns the list of a caller into one of [`Shard`]s and hands it to `rebuild`. `None` and an empty `Vec` are lost
+/// shards. Those that `wanted` names get memory, and keep the memory of a `Vec` that has room.
 ///
-/// The first shard with bytes gives the size. `rebuild` checks the list, and a `rebuild` that fails leaves the lost
-/// shards lost.
+/// The first shard that is not empty gives the length. `rebuild` checks the rest. When it fails, the lost shards are
+/// lost again.
 pub(crate) fn fill_lost(
     shards: &mut [Option<Vec<u8>>],
     wanted: impl Fn(usize) -> bool,

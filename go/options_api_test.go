@@ -11,11 +11,10 @@ import (
 	"testing"
 )
 
-// The options of [New] beside the instruction sets: the matrix, the cache of inverses, and the byte ranges of the
-// goroutines. TestRSOptionsRecords holds the same options to the answers of upstream.
+// The options of New that are not about instruction sets. The records of rs_options.bin check their results. These
+// tests check what no result shows.
 
-// TestCustomMatrixDecidesOverTheMatrixOptions hands a custom matrix beside each of the other matrix options, and changes
-// the rows after New. The codec codes the rows it got.
+// TestCustomMatrixDecidesOverTheMatrixOptions also changes the rows after New, because the codec must have a copy.
 func TestCustomMatrixDecidesOverTheMatrixOptions(t *testing.T) {
 	for _, other := range []Option{WithCauchyMatrix(), WithJerasureMatrix(), WithPAR1Matrix(), WithFastOneParityMatrix()} {
 		row := []byte{3, 1, 4, 1}
@@ -27,8 +26,7 @@ func TestCustomMatrixDecidesOverTheMatrixOptions(t *testing.T) {
 	}
 }
 
-// TestInversionCacheStaysWithinItsBounds rebuilds every pattern of up to four lost shards of 16, which are more than the
-// cache keeps, and every pattern twice. The cache then holds as many as it may, and answers those without a build.
+// TestInversionCacheStaysWithinItsBounds rebuilds more different losses than the cache keeps, each twice.
 func TestInversionCacheStaysWithinItsBounds(t *testing.T) {
 	const data, parity = 12, 4
 	enc := codecOf(t, mustNew(t, data, parity))
@@ -59,13 +57,12 @@ func TestInversionCacheStaysWithinItsBounds(t *testing.T) {
 			return nil, nil
 		})
 	}
-	// An inverse of the widest shapes is large, so the bound of bytes decides there.
+	// For the widest shape, the limit of bytes counts and not that of entries.
 	if most := newPatternCache[matrix](255 * 255).most; most*255*255 > maxCacheBytes {
 		t.Errorf("a cache of 255 data shards keeps %d inverses, above the bound of %d bytes", most, maxCacheBytes)
 	}
 }
 
-// TestInversionCacheOff checks that the option leaves both caches off, and that the codec still rebuilds.
 func TestInversionCacheOff(t *testing.T) {
 	enc := codecOf(t, mustNew(t, 8, 4, WithInversionCache(false)))
 	leo := mustNew(t, 8, 4, WithInversionCache(false), WithLeopardGF(true)).(*leopard[uint8])
@@ -79,7 +76,7 @@ func TestInversionCacheOff(t *testing.T) {
 	}
 }
 
-// TestPatternCacheBuildsAPatternOnce asks for one new pattern from many goroutines, which wait for one build.
+// TestPatternCacheBuildsAPatternOnce asks for the same value from many goroutines at the same time.
 func TestPatternCacheBuildsAPatternOnce(t *testing.T) {
 	cache := newPatternCache[int](1)
 	var builds atomic.Int64
@@ -98,11 +95,9 @@ func TestPatternCacheBuildsAPatternOnce(t *testing.T) {
 	wg.Wait()
 }
 
-// TestRangesFollowTheTuningOfTheCodec checks the byte range that one goroutine codes, under every mix of the three options
-// that decide it. A range is no shorter than the byte minimum. The range of an update is the plain divide of the block,
-// and that of an encode is a whole count of rounds of the kernel. No call starts more goroutines than the codec allows,
-// and no more than the kernels allow. An auto codec leaves every goroutine [autoBlockFloor] bytes of the block, unless a
-// byte minimum lifts that floor.
+// TestRangesFollowTheTuningOfTheCodec checks how a call is cut into goroutines, for all combinations of the three
+// options about it: no range is shorter than the minimum, an encode gets whole passes, the limits of the codec and of
+// the kernels hold, and WithAutoGoroutines leaves each goroutine autoBlockFloor bytes unless a minimum is set.
 func TestRangesFollowTheTuningOfTheCodec(t *testing.T) {
 	for _, shape := range [][2]int{{1, 1}, {4, 2}, {8, 4}, {12, 4}, {12, 6}} {
 		total := shape[0] + shape[1]
@@ -138,8 +133,8 @@ func TestRangesFollowTheTuningOfTheCodec(t *testing.T) {
 	}
 }
 
-// TestAutoGoroutinesFollowTheMinimum pins that a 1 MiB block of 8+4 stays on one goroutine with [WithAutoGoroutines], and
-// that a byte minimum below its shard size shares it out.
+// TestAutoGoroutinesFollowTheMinimum checks the block of MinIO: 1 MiB stays on one goroutine unless a minimum asks for
+// more.
 func TestAutoGoroutinesFollowTheMinimum(t *testing.T) {
 	if runtime.GOMAXPROCS(0) < 2 {
 		t.Skip("one core codes every call")
@@ -154,8 +149,7 @@ func TestAutoGoroutinesFollowTheMinimum(t *testing.T) {
 	}
 }
 
-// TestEncodeIdxSharesItsBytesFromThreeParityShardsOn checks when EncodeIdx cuts its bytes: with generated kernels, at least
-// [indexParityMin] parity shards, and at least one round of a coding.
+// TestEncodeIdxSharesItsBytesFromThreeParityShardsOn checks when EncodeIdx starts goroutines.
 func TestEncodeIdxSharesItsBytesFromThreeParityShardsOn(t *testing.T) {
 	const size = 4 << 20
 	enc := codecOf(t, mustNew(t, 8, 4, WithMaxGoroutines(4)))
@@ -171,8 +165,7 @@ func TestEncodeIdxSharesItsBytesFromThreeParityShardsOn(t *testing.T) {
 	}
 }
 
-// TestGoroutinesWriteTheBytesOfOneGoroutine makes every call that shares its bytes out, on one goroutine and on several,
-// over a block whose last range is ragged.
+// TestGoroutinesWriteTheBytesOfOneGoroutine uses a length whose last range is shorter than the others.
 func TestGoroutinesWriteTheBytesOfOneGoroutine(t *testing.T) {
 	const data, parity, size = 12, 4, 87382
 	plain := mustNew(t, data, parity, WithMaxGoroutines(1))

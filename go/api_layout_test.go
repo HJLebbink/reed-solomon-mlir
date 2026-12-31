@@ -2,8 +2,8 @@ package reedsolomon
 
 import "bytes"
 
-// Upstream lays the shards of a Split back to back, and this package lays some of them apart. No shard reaches the bytes
-// of a gap. The buffer of such a Split is therefore compared by its own rule: the call writes no byte behind its layout.
+// Upstream puts no gaps between the shards of a Split, so the two buffers differ. This function takes the gaps out of
+// the comparison, and checks instead that nothing behind the last shard was written.
 func init() {
 	rsAPIBufferOf = func(c rsAPICase, res rsAPIResult) []byte {
 		end, padded := rsAPISplitLayout(res)
@@ -21,10 +21,7 @@ func init() {
 	}
 }
 
-// rsAPISplitLayout is the shape of the memory a Split took out of the buffer it was given. The first
-// answer is the byte one past the last of its shards that sits in that buffer. The second answer
-// says whether two of those shards are further apart than a shard is long. The second answer is the
-// mark of the padding of strideGap, which puts a gap between shards that no shard hands out.
+// rsAPISplitLayout returns the end of the last shard in the buffer, and whether there is a gap between two shards.
 func rsAPISplitLayout(res rsAPIResult) (end int, padded bool) {
 	if res.buf == nil || len(res.buf) == 0 {
 		return 0, false
@@ -39,7 +36,7 @@ func rsAPISplitLayout(res rsAPIResult) (end int, padded bool) {
 		}
 		off := int(where - base)
 		if off < 0 || off >= len(res.buf) {
-			// A shard the call allocated for itself, which sits outside the buffer of the caller.
+			// Split allocated this shard, because the buffer was full.
 			continue
 		}
 		if start >= 0 && shardSize > 0 && off-start > shardSize {
