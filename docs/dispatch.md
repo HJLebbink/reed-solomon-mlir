@@ -95,7 +95,7 @@ of the `avx2` or of the `neon` table.
 
 A MinIO erasure set has at most 16 drives, so MinIO uses shapes of at most 15 inputs and 8 outputs.
 Every such shape runs generated kernels for `Encode`, `Verify` and every rebuild.
-[COMPARISON.md](../COMPARISON.md) holds the speed of these calls against upstream.
+[comparison.md](comparison.md) holds the speed of these calls.
 
 ## Other limits
 

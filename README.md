@@ -4,8 +4,8 @@ A Reed-Solomon erasure codec for Go and for Rust, whose inner loops are written 
 machine code for x86-64 and arm64.
 
 - `go/` is a Go package with the API of
-  [`github.com/klauspost/reedsolomon`](https://github.com/klauspost/reedsolomon), called upstream
-  below. A program switches to it with one line in its `go.mod`.
+  [`github.com/klauspost/reedsolomon`](https://github.com/klauspost/reedsolomon). A program switches to
+  it with one line in its `go.mod`.
 - `rust/reedsolomon/` is a Rust crate with the same functions. It writes the same bytes as the Go
   package.
 - `kernels/` holds what the kernels are made of. The tool in `rust/xtask/` turns that into the machine code of
@@ -16,20 +16,16 @@ machine code for x86-64 and arm64.
 The package is tuned for the way MinIO stores an object: one block of 1 MiB at a time, cut into
 data shards and parity shards. [docs/workload.md](docs/workload.md) describes that path.
 
-On one core of an Intel Core i9-11900K, with one goroutine, against upstream v1.15.0:
+On one core of an Intel Core i9-11900K, with one goroutine:
 
-| Call on one 1 MiB block             | Upstream MB/s | `go/` MB/s | Ratio |
-| ----------------------------------- | ------------: | ---------: | ----: |
-| Encode, 8 data and 4 parity shards  |        53,614 |     54,565 |  1.02 |
-| Encode, 12 data and 4 parity shards |        51,860 |     66,035 |  1.27 |
-| Rebuild one lost data shard, 12+4   |       105,219 |    114,540 |  1.09 |
-| Rebuild four lost data shards, 12+4 |        61,896 |     79,827 |  1.29 |
+| Call on one 1 MiB block             |    MB/s |
+| ----------------------------------- | ------: |
+| Encode, 8 data and 4 parity shards  |  53,531 |
+| Encode, 12 data and 4 parity shards |  65,024 |
+| Rebuild one lost data shard, 12+4   | 119,561 |
+| Rebuild four lost data shards, 12+4 |  79,470 |
 
-A MinIO erasure set can have 64 shapes. Over all of them, the encode is 16% faster on average and a
-rebuild 8% faster. Of the 290 rows, five are more than 2% slower. The slowest is a rebuild of 9 data
-and 7 parity shards, at 0.92 of the speed of upstream.
-
-[COMPARISON.md](COMPARISON.md) holds every measured row and the commands that measure them.
+[docs/comparison.md](docs/comparison.md) describes how these numbers were measured.
 
 ## Use the Go package
 
@@ -38,23 +34,24 @@ Add a `replace` directive to the `go.mod` of your program:
     replace github.com/klauspost/reedsolomon => github.com/HJLebbink/reed-solomon-mlir/go v1.0.0
 
 A path to a checkout of this repository, as `../reed-solomon-mlir/go`, takes the place of the module and
-the version too.
+the version too. Go reads `replace` only in the `go.mod` of the program that you build. A library therefore
+cannot choose this package for its users, and `go install <program>@<version>` refuses a program whose
+`go.mod` holds a `replace`.
 
-The module keeps the upstream path, so no import changes. The generated kernels are committed in
-`go/`, so a build needs Go 1.25 or later and nothing else.
+The module keeps the path of the module that it replaces, so no import changes. The generated kernels
+are committed in `go/`, so a build needs Go 1.25 or later and nothing else.
 
-The package offers the API of upstream v1.14.2:
+The package offers the API of `klauspost/reedsolomon` v1.14.2, and it writes the same bytes:
 
 - the `Encoder` and `Extensions` interfaces, and the options of `New`;
 - the stream encoder;
 - the Leopard codecs of GF(2^8) and GF(2^16), which code with a fast Fourier transform;
 - the low level calls, such as `GalMulSlice`.
 
-Upstream v1.15.0 added the Cheetah codec (`WithCheetah`), which this package does not have. Every other
-exported name of v1.15.0 is here. The package writes the same bytes as v1.15.0.
+It also has every name that v1.15.0 exports, except the Cheetah codec (`WithCheetah`).
 
-`New` picks the fastest kernel for the CPU and the shape once. The instruction set options of
-upstream, such as `WithAVX2(false)`, take kernels away as upstream does.
+`New` picks the fastest kernel for the CPU and the shape once. The instruction set options, such as
+`WithAVX2(false)`, take kernels away.
 [docs/dispatch.md](docs/dispatch.md) lists which shapes have a kernel on which CPU.
 
 ## Use the Rust crate
@@ -118,7 +115,7 @@ byte, in GF(2^8). [docs/kernels.md](docs/kernels.md) explains that multiply.
    kernels.
 5. **Checks.** `cargo xtask lower --check` proves that the committed files match the sources. The
    tests compare every kernel byte by byte with a plain Go multiply, and the package with answers
-   that upstream recorded. [docs/testing.md](docs/testing.md) describes the tests.
+   that `klauspost/reedsolomon` recorded. [docs/testing.md](docs/testing.md) describes the tests.
 
 ```
 kernels/mlir/*.mlir  ->  cargo xtask lower  ->  MLIR and LLVM tools  ->  machine code
@@ -130,16 +127,15 @@ New  ->  dispatch table (CPU features, shape)  ->  kernel
 
 ## Repository layout
 
-| Path                | Holds                                                             |
-| ------------------- | ----------------------------------------------------------------- |
-| `go/`               | the Go package: the upstream API, the generated kernels, dispatch |
-| `rust/reedsolomon/` | the Rust codec                                                    |
-| `rust/xtask/`       | the developer tool, run as `cargo xtask`                          |
-| `kernels/mlir/`     | the kernel sources                                                |
-| `kernels/rows/`     | the dispatch tables: which kernel codes which shape               |
-| `kernels/nets/`     | XOR networks that a search found                                  |
-| `docs/`             | the reference documents listed below                              |
-| `COMPARISON.md`     | the kernels and the speed of `go/` against upstream               |
+| Path                | Holds                                                    |
+| ------------------- | -------------------------------------------------------- |
+| `go/`               | the Go package: the API, the generated kernels, dispatch |
+| `rust/reedsolomon/` | the Rust codec                                           |
+| `rust/xtask/`       | the developer tool, run as `cargo xtask`                 |
+| `kernels/mlir/`     | the kernel sources                                       |
+| `kernels/rows/`     | the dispatch tables: which kernel codes which shape      |
+| `kernels/nets/`     | XOR networks that a search found                         |
+| `docs/`             | the reference documents listed below                     |
 
 ## Change the kernels
 
@@ -150,7 +146,7 @@ committed bytes. Run these commands from `rust/`:
     cargo xtask lower --check            # fails when go/ differs from the sources
     cargo xtask test                     # checks the Rust workspace
     cargo xtask test --out ../go         # checks the Go package
-    cargo xtask bench --base upstream    # times go/ against upstream
+    cargo xtask bench --base <directory> # times go/ against another tree
 
 [docs/xtask.md](docs/xtask.md) describes every command, and the steps to change a kernel or add a
 shape.
@@ -161,21 +157,21 @@ or an argument carries every setting. [docs/xtask.md](docs/xtask.md) lists the e
 
 ## Documents
 
-| Document                                 | Explains                                                           |
-| ---------------------------------------- | ------------------------------------------------------------------ |
-| [docs/terms.md](docs/terms.md)           | the terms that the documents use                                   |
-| [docs/workload.md](docs/workload.md)     | the MinIO block path that the kernels are tuned for                |
-| [docs/kernels.md](docs/kernels.md)       | what a kernel computes, the two GF(2^8) families, kernel names     |
-| [docs/lowering.md](docs/lowering.md)     | the MLIR sources, and how `lower` turns them into Go assembly      |
-| [docs/dispatch.md](docs/dispatch.md)     | which kernel a call runs, and what still runs the portable code    |
-| [docs/nets.md](docs/nets.md)             | the XOR networks in `kernels/nets/` and the search that finds them |
-| [docs/leopard.md](docs/leopard.md)       | the Leopard codecs and their kernels                               |
-| [docs/testing.md](docs/testing.md)       | the checks, and the record files that the tests replay             |
-| [docs/xtask.md](docs/xtask.md)           | the commands of the tool, and how to change a kernel               |
-| [docs/code-style.md](docs/code-style.md) | the rules for the code, and the checks that hold them              |
-| [COMPARISON.md](COMPARISON.md)           | the kernels of `go/` against those of upstream, with speed         |
+| Document                                 | Explains                                                                             |
+| ---------------------------------------- | ------------------------------------------------------------------------------------ |
+| [docs/terms.md](docs/terms.md)           | the terms that the documents use                                                     |
+| [docs/workload.md](docs/workload.md)     | the MinIO block path that the kernels are tuned for                                  |
+| [docs/kernels.md](docs/kernels.md)       | what a kernel computes, the two GF(2^8) families, kernel names                       |
+| [docs/lowering.md](docs/lowering.md)     | the MLIR sources, and how `lower` turns them into Go assembly                        |
+| [docs/dispatch.md](docs/dispatch.md)     | which kernel a call runs, and what still runs the portable code                      |
+| [docs/nets.md](docs/nets.md)             | the XOR networks in `kernels/nets/` and the search that finds them                   |
+| [docs/leopard.md](docs/leopard.md)       | the Leopard codecs and their kernels                                                 |
+| [docs/testing.md](docs/testing.md)       | the checks, and the record files that the tests replay                               |
+| [docs/xtask.md](docs/xtask.md)           | the commands of the tool, and how to change a kernel                                 |
+| [docs/code-style.md](docs/code-style.md) | the rules for the code, and the checks that hold them                                |
+| [docs/comparison.md](docs/comparison.md) | how the kernels of `go/` and of the replaced module are built, and how fast they run |
 
 ## License
 
-MIT, see [LICENSE](LICENSE). It names Klaus Post and Backblaze for the upstream package, and
+MIT, see [LICENSE](LICENSE). It names Klaus Post and Backblaze for the original package, and
 Henk-Jan Lebbink and MinIO, Inc. for the work of this repository.

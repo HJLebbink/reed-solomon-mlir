@@ -49,7 +49,7 @@ func TestRSVectors(t *testing.T) {
 	w.digestSample()
 	w.encodeRecords()
 	w.reconstructRecords()
-	w.finish(t, *rsVectorsOut, "../rust/reedsolomon/testdata/vectors.bin")
+	w.finish(t, *rsVectorsOut, "testdata/vectors.bin")
 }
 
 type rsWriter struct{ recordWriter }

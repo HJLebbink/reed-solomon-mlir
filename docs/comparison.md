@@ -1,14 +1,15 @@
 # GF(2^8) kernels: avo and MLIR compared
 
 The upstream package `github.com/klauspost/reedsolomon` codes with avo kernels. The Go package in
-`go/` codes with MLIR kernels. Both sets write the same bytes from the same coefficients. The two
-sets come from different generators, and the two packages choose a kernel in a different way. The
-MLIR set adds a second method: the coefficient-bit kernel.
-[docs/kernels.md](docs/kernels.md) explains both methods.
+`go/` codes with MLIR kernels. This document describes upstream v1.15.0. Both sets write the same
+bytes from the same coefficients. The two sets come from different generators, and the two packages
+choose a kernel in a different way. The MLIR set adds a second method: the coefficient-bit kernel.
+[kernels.md](kernels.md) explains both methods.
 
 ## Terms
 
-- The avo kernels are in `galois_gen_*.s` of the upstream package.
+- The avo kernels are in `galois_gen_*.s` of the upstream package. This document also uses the name for
+  the NEON kernels in those files, which another generator writes.
 - The MLIR kernels are in `galois_gf256*.s` of `go/`. `xtask lower` writes these files.
 - A shape such as 12x4 means 12 input shards and 4 output shards.
 - A table kernel reads the coefficients from an array that the caller passes in. A table kernel works
@@ -40,8 +41,8 @@ MLIR set adds a second method: the coefficient-bit kernel.
 ### How the two sets are built
 
 - **Generator.** On amd64, `_gen/gen.go` of the upstream package writes the avo kernels with the avo
-  library. On arm64, `_gen/gen-arm-sve.go` translates the avo AVX2 kernels to SVE.
-  `_gen/gen-arm-neon.go` then translates the SVE kernels to NEON. `xtask lower` builds every MLIR
+  library. On arm64, `_gen/gen-arm-sve.go` translates the avo AVX2 kernels to SVE, and
+  `_gen/gen-arm-neon.go` writes the NEON kernels as assembly text. `xtask lower` builds every MLIR
   kernel from MLIR files and compiles the kernels with LLVM.
 - **Tools to regenerate.** The avo kernels need Go only. The MLIR kernels also need LLVM 23 with the
   MLIR tools.
@@ -56,21 +57,23 @@ MLIR set adds a second method: the coefficient-bit kernel.
   arm64 it holds about 132,000 lines in `galois_gf256_arm64.s` and about 5,800 lines in
   `galois_gf256cbit_arm64.s`. The two Leopard files of `go/`, `galois_leo_amd64.s` and
   `galois_leo_arm64.s`, add about 4,800 lines and about 1,800 lines.
+- **Size of a program.** A small Linux program that calls `New` and `Encode`, without debug information,
+  has 3.3 MB with upstream and 4.3 MB with `go/` on amd64. On arm64 it has 2.7 MB and 3.0 MB.
 
 ### How the two sets run
 
 - **Call from Go.** Go calls an avo kernel directly. Go calls an MLIR kernel through a glue function.
   The glue function loads the Go arguments into the registers of the C calling convention. The LLVM
   code reads the arguments from those registers.
-- **Data per loop pass.** An avo kernel on amd64 and a NEON kernel of upstream move a fixed 32 or 64
-  bytes per input on each loop pass. An SVE kernel of upstream moves one or two vectors of the
-  hardware: 16 or 32 bytes on a core with 128-bit SVE. An MLIR kernel moves one, two or four vectors
-  per input, chosen per shape.
-- **Coefficient loads.** An avo kernel loads as many coefficients into registers as fit before the
-  loop, and loads the rest inside the loop. An MLIR kernel loads all coefficients either before the
-  loop or inside the loop, chosen per shape.
-- **Ternary XOR.** Some avo kernels on amd64 use `vpternlogd`. The avo kernels on arm64 use none. In
-  the MLIR kernels, LLVM forms `vpternlogq` on AVX-512 and `eor3` on Arm cores with SHA3. AVX2 and
+- **Data per loop pass.** An avo kernel on amd64 moves a fixed 32 or 64 bytes per input on each loop
+  pass. An SVE kernel of upstream moves one or two vectors of the hardware. A NEON kernel of upstream
+  and an MLIR kernel move one, two or four vectors per input, chosen per shape.
+- **Coefficient loads.** An avo kernel on amd64 loads as many coefficients into registers as fit before
+  the loop, and loads the rest inside the loop. A NEON kernel of upstream and an MLIR kernel load all
+  coefficients either before the loop or inside the loop, chosen per shape.
+- **Ternary XOR.** Some avo kernels on amd64 use `vpternlogd`. Upstream has two sets of NEON kernels.
+  One set uses `eor3` and runs on Arm cores with SHA3. The SVE kernels of upstream use no ternary XOR.
+  In the MLIR kernels, LLVM forms `vpternlogq` on AVX-512 and `eor3` on Arm cores with SHA3. AVX2 and
   Arm cores without SHA3 have no such instruction. The MLIR kernels of those CPUs keep binary XORs.
 - **Last bytes of a call.** Upstream gives the bytes after the last whole loop pass to its multiply
   of one shard at a time. That multiply runs vector code over the longer pieces and a Go loop over
@@ -85,30 +88,31 @@ MLIR set adds a second method: the coefficient-bit kernel.
   kernels.
 - **Inputs per call.** An avo kernel takes up to 10 inputs. A call with more inputs runs the avo
   kernels on groups of 10 inputs. Each group after the first XORs into the outputs. An MLIR row
-  takes up to 14 inputs in one call, on both architectures. `go/` codes a shape without a row in
-  groups of at most 10 inputs and 10 outputs, in the same way.
-- **Shapes.** The avo set has every shape up to 10x10 on amd64. On arm64 the avo set has only 10x1 to
-  10x10. There, a call with fewer than 10 inputs gets zero coefficients for the missing inputs and
-  does the work of 10 inputs. [docs/dispatch.md](docs/dispatch.md) lists the shapes of the MLIR set.
+  takes up to 14 inputs in one call on amd64 and up to 15 on arm64. `go/` codes a shape without a
+  row in groups of at most 10 inputs and 10 outputs, in the same way.
+- **Shapes.** The avo set has every shape up to 10x10, on amd64 and with NEON on arm64. With SVE the
+  avo set has only 10x1 to 10x10. There, a call with fewer than 10 inputs gets zero coefficients for
+  the missing inputs and does the work of 10 inputs. The files of [kernels/rows/](../kernels/rows/) list
+  the shapes of the MLIR set.
 - **Fallback.** Upstream runs an avo kernel, or a group of them, on two conditions. Every shard of
   the call holds at least 64 bytes, and the call has at least three shards. Upstream runs the
   multiply of one shard at a time for the other calls. In `go/`, every shape has MLIR kernels, a row
   or a group of them, for every coding call.
-  [docs/dispatch.md](docs/dispatch.md) lists the few cases that run the portable kernel of `go/`, a
+  [dispatch.md](dispatch.md) lists the few cases that run the portable kernel of `go/`, a
   plain Go multiply that is many times slower.
-- **Calls.** Upstream runs vector code for every coding call: its avo kernels for encodes, rebuilds
-  and `EncodeIdx`, and a vector multiply of one shard at a time for `Update`. `go/` runs MLIR
-  kernels for the same calls.
+- **Calls.** Upstream runs vector code for every coding call. Its avo kernels run the encodes, the
+  rebuilds, and an `EncodeIdx` of large shards with at least three parity shards. A vector multiply of
+  one shard at a time runs `Update` and every other `EncodeIdx`. `go/` runs MLIR kernels for all of
+  these calls.
 - **Kernel choice.** Upstream picks an avo kernel by the count of inputs and outputs of each call.
   `go/` picks an MLIR kernel for `Encode` once per encoder, in `New`, from a dispatch table per CPU,
   by shape. A rebuild picks the kernels of its own shape from the same tables and keeps them per
-  matrix.
-  Each MLIR shape has the variant that measured fastest.
+  matrix. Each MLIR shape has the variant that measured fastest.
 - **CPUs without AVX-512 GFNI.** Each of these CPUs gets MLIR kernels of a separate target:
   - AVX-512 without GFNI: the avo set runs the AVX2 table kernels. The MLIR set has table kernels
-    for the 34 shapes that [dispatch.md](docs/dispatch.md) lists. Those are the shapes of the 8+4
-    and 12+4 layouts and the rebuild shapes that the block search measured faster than the AVX2
-    pairs. The set also has a coefficient-bit kernel for 12x4.
+    for the 34 shapes that [avx512bw.txt](../kernels/rows/avx512bw.txt) lists. Those are the shapes of
+    the 8+4 and 12+4 layouts and the rebuild shapes that the block search measured faster than the
+    AVX2 pairs. The set also has a coefficient-bit kernel for 12x4.
   - AVX2 only: the avo set runs the AVX2 table kernels. The MLIR set has table kernels for every
     shape of its grid and coefficient-bit kernels for 3x3, 5x3, 6x2, 6x3, 7x2 and 12x4, each with
     beta 2. The set has no table kernel of 12x4, so a rebuild of four lost shards of 12+4 runs the
@@ -116,41 +120,49 @@ MLIR set adds a second method: the coefficient-bit kernel.
   - GFNI on 256-bit registers only: the avo set runs the 256-bit GFNI table kernels. The MLIR set
     has table kernels and a coefficient-bit kernel for 12x4.
   - Arm cores: upstream runs its SVE kernels on a core whose SVE vectors hold more than 128 and at
-    most 256 bits, and its NEON kernels on every other Arm core. The MLIR set runs SVE kernels on a core whose
-    SVE vectors hold exactly 256 bits, and NEON kernels on every other Arm core. It has a second NEON
-    set, built without `eor3`, for the cores without SHA3.
+    most 256 bits, and its NEON kernels on every other Arm core. The MLIR set runs SVE kernels on a
+    core whose SVE vectors hold exactly 256 bits, and NEON kernels on every other Arm core. Both
+    packages have a second NEON set, built without `eor3`, for the cores without SHA3.
 
 ## Measured speed
 
-These rows time `go/` at `cbab3b3` against upstream v1.15.0 on one core of an Intel Core i9-11900K, with
+These rows time `go/` at `d992383` against upstream v1.15.0 on one core of an Intel Core i9-11900K, with
 one goroutine. That CPU has AVX-512 and GFNI. `go/` ran the `gfni512` table.
 
 | Benchmark                         | upstream MB/s | `go/` MB/s | Ratio |
 | --------------------------------- | ------------: | ---------: | ----: |
-| `BenchmarkBlock/8x4`              |        53,614 |     54,565 |  1.02 |
-| `BenchmarkBlock/12x4`             |        51,860 |     66,035 |  1.27 |
-| `BenchmarkReconstruct/8x4/data1`  |       112,290 |    120,931 |  1.08 |
-| `BenchmarkReconstruct/8x4/dataP`  |        71,739 |     78,889 |  1.10 |
-| `BenchmarkReconstruct/8x4/heal1`  |       112,082 |    117,548 |  1.05 |
-| `BenchmarkReconstruct/8x4/heal2`  |        98,906 |    101,460 |  1.03 |
-| `BenchmarkReconstruct/12x4/data1` |       105,219 |    114,540 |  1.09 |
-| `BenchmarkReconstruct/12x4/dataP` |        61,896 |     79,827 |  1.29 |
-| `BenchmarkReconstruct/12x4/heal1` |       103,777 |    113,618 |  1.09 |
-| `BenchmarkReconstruct/12x4/heal2` |        85,637 |     97,156 |  1.13 |
+| `BenchmarkBlock/8x4`              |        52,734 |     53,531 |  1.02 |
+| `BenchmarkBlock/12x4`             |        51,070 |     65,024 |  1.27 |
+| `BenchmarkReconstruct/8x4/data1`  |       114,580 |    120,211 |  1.05 |
+| `BenchmarkReconstruct/8x4/dataP`  |        70,601 |     77,454 |  1.10 |
+| `BenchmarkReconstruct/8x4/heal1`  |       111,212 |    117,139 |  1.05 |
+| `BenchmarkReconstruct/8x4/heal2`  |        97,086 |    100,619 |  1.04 |
+| `BenchmarkReconstruct/12x4/data1` |       103,020 |    119,561 |  1.16 |
+| `BenchmarkReconstruct/12x4/dataP` |        61,743 |     79,470 |  1.29 |
+| `BenchmarkReconstruct/12x4/heal1` |       101,374 |    118,316 |  1.17 |
+| `BenchmarkReconstruct/12x4/heal2` |        85,244 |    104,053 |  1.22 |
 
 Each value is the median of 6 runs: 2 runs in each of 3 function layouts, which the `-randlayout` flag
-of the Go linker made. The two trees ran in turn. The runs of one row spread by up to 5.3%. The Ratio
+of the Go linker made. The two trees ran in turn. The runs of one row spread by up to 3.8%. The Ratio
 column is the MB/s of `go/` divided by the MB/s of upstream.
 
 The same run timed all 64 shapes of a MinIO erasure set:
 
 | Benchmark              | Rows | Mean ratio | Lowest | Highest | Rows below 0.98 |
 | ---------------------- | ---: | ---------: | -----: | ------: | --------------: |
-| `BenchmarkBlock`       |   64 |       1.16 |   0.98 |    1.53 |               1 |
-| `BenchmarkReconstruct` |  226 |       1.08 |   0.92 |    1.54 |               4 |
+| `BenchmarkBlock`       |   64 |       1.18 |   0.98 |    1.50 |               0 |
+| `BenchmarkReconstruct` |  226 |       1.10 |   0.96 |    1.55 |               2 |
 
-The mean is the geometric mean. The rows below 0.98 are the encode of 7x7 and the `dataP` rebuild of
-9x7, 7x2, 9x3 and 5x3.
+The mean is the geometric mean. The rows below 0.98 are the `dataP` rebuild of 7x2 and of 9x7.
+
+`BenchmarkISA` takes instruction sets away with the options of `New`, on the same CPU. A ratio below 1
+means that upstream is faster:
+
+| Instruction set           | Encode 8x4 | Encode 12x4 | Rebuild 1 lost, 8x4 | Rebuild 1 lost, 12x4 | Rebuild 4 lost, 8x4 | Rebuild 4 lost, 12x4 |
+| ------------------------- | ---------: | ----------: | ------------------: | -------------------: | ------------------: | -------------------: |
+| GFNI on 256-bit registers |       0.93 |        1.12 |                1.03 |                 1.13 |                1.14 |                 1.11 |
+| AVX-512 without GFNI      |       1.67 |        2.06 |                1.42 |                 1.39 |                1.83 |                 1.95 |
+| AVX2                      |       1.03 |        1.42 |                1.04 |                 1.11 |                1.18 |                 1.02 |
 
 `BenchmarkBlock` times `Split` and `Encode` of one 1 MiB block on one goroutine, the path a storage
 server takes per block. A 12x4 shard of that block holds 87,382 bytes and an 8x4 shard holds
@@ -163,19 +175,19 @@ parity shard with one data shard. Every case counts the bytes of the whole block
 `go/` runs generated kernels for every coding call: `Encode`, `Verify`, every rebuild, `DecodeIdx`,
 `EncodeIdx` and `Update`. A rebuild builds the coefficient argument of its matrix once and keeps
 it, so a reader that loses the same shards in every block builds it once.
-[docs/dispatch.md](docs/dispatch.md) lists what still runs the portable kernel.
+[dispatch.md](dispatch.md) lists what still runs the portable kernel.
 
 `cargo xtask bench --base upstream` times `go/` against upstream at v1.15.0. The command copies that
 package to a work directory and adds `go/block_test.go` to the copy. It builds one test binary per
-tree and runs the two binaries in turn on one pinned core, so both trees time the same benchmarks under the same names. The command uses one
-function layout:
+tree and runs the two binaries in turn on one pinned core, so both trees time the same benchmarks
+under the same names. The command uses one function layout:
 
     cd rust
     cargo xtask bench --base upstream --grid --filter 'Benchmark(Block|Reconstruct)$' --count 6 --cpu 2
 
 The flag `--grid` times all 64 shapes of a MinIO erasure set. Each grid row carries the name of its
 shape. So `--filter 'BenchmarkBlock/(8x4|12x4)$'` times only the encode of those two shapes.
-[docs/xtask.md](docs/xtask.md), section `bench`, describes the grid.
+[xtask.md](xtask.md), section `bench`, describes the grid.
 
 ### Graviton 3 (guessed; to be determined)
 
@@ -191,36 +203,3 @@ cycles per byte of input are better.
 
 The `sve256` table runs the NEON coefficient-bit kernel for the encode of 12x4, so its two `go/` columns
 are equal.
-
-### The two NEON tables against each other
-
-`BenchmarkGF256Block` of `go/benchmark_gf256_test.go` times the block encode above once per
-dispatch table of the running architecture. The benchmark therefore times the kernels of one shape
-against each other in one test binary. The `neon` table and the `nosha3` table hold the same
-shapes and settings. They differ in two ways. The `neon` kernels use `eor3`, the ternary XOR of
-SHA3, and LLVM schedules them for the Cortex-X925. LLVM schedules the `nosha3` kernels for the
-Neoverse N1. With one goroutine, one second of work per run and 10 runs per core, the median of
-the 12x4 block was:
-
-| Table    | CPU core        | Median MB/s |
-| -------- | --------------- | ----------- |
-| `neon`   | Arm Cortex-X925 | 25,658.03   |
-| `nosha3` | Arm Cortex-X925 | 21,208.93   |
-| `neon`   | Arm Cortex-A725 | 10,187.85   |
-| `nosha3` | Arm Cortex-A725 | 8,586.84    |
-
-The rows are the `g1` cases, the ones of a single goroutine. The `nosha3` kernels are 17.3% slower
-than the `neon` kernels on the Cortex-X925 and 15.7% slower on the Cortex-A725. The commands below
-printed the runs of the Cortex-X925. Each pass of the loop times both tables once, so a slow period
-of the core slows both tables alike. `taskset -c 2` prints the runs of the Cortex-A725.
-
-    cd go
-    go test -c -o gf256.test .
-    for i in $(seq 10); do
-      taskset -c 8 ./gf256.test -test.run '^$' -test.benchtime=1s \
-        -test.bench 'BenchmarkGF256Block/12x4/(neon|nosha3)/g1'
-    done
-
-Each sub-benchmark pins one table before it builds its encoder. On a core without the SHA3
-extension the `neon` rows are left out and the `nosha3` rows are timed. The reason is that the
-`neon` table asks for that feature and the `nosha3` table asks for nothing.

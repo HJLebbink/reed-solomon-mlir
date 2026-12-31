@@ -1,5 +1,5 @@
-//! Compares the tables, encodes and rebuilds of the crate with `testdata/vectors.bin`, which holds those of the Go
-//! package. `go/vectors_test.go` describes the file.
+//! Compares the tables, encodes and rebuilds of the crate with `go/testdata/vectors.bin`, which holds those of
+//! the Go package. `go/vectors_test.go` describes the file.
 
 mod common;
 
@@ -7,7 +7,7 @@ use common::records::{Cursor, Expected};
 use common::{Rand, fnv1a, refs, views, without};
 use reedsolomon::{MatrixKind, Options, ReedSolomon, TableKernel, gf256};
 
-static FILE: &[u8] = include_bytes!("../testdata/vectors.bin");
+static FILE: &[u8] = include_bytes!("../../../go/testdata/vectors.bin");
 
 const MAGIC: &[u8] = b"RSVEC001";
 
