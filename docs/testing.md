@@ -66,28 +66,18 @@ file to write:
 | File            | Checks                                                                                                                        |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `vectors.rs`    | the encode and the rebuild of every case of `testdata/vectors.bin`, byte for byte up to 512 bytes and by SHA-256 digest above |
-| `properties.rs` | the round trips of the 12 shapes of its list, the errors, the layout `split` gives, and the kernel `new` picks                |
-| `kernels.rs`    | every row, kernel pair and masked tail of the dispatch tables that the CPU runs against the portable kernel                   |
+| `properties.rs` | the layout that `split` gives, `join`, and the errors of a list or a shape that does not fit                                  |
+| `kernels.rs`    | a 1 MiB block on every dispatch table that the CPU runs against the portable kernel                                           |
 | `options.rs`    | every option and every partial call against `go/testdata/rs_options.bin`, which holds the answers of upstream                 |
 | `partial.rs`    | `encode_idx`, `decode_idx`, `update` and calls on several threads against one call over the whole block                       |
 | `stream.rs`     | the stream codec against the codec in memory, and its answers to readers and writers that fail                                |
 | `leopard.rs`    | which codec a shape gets, and every call of a block on the Leopard codecs                                                     |
 | `cpu.rs`        | the table that the crate picks on a CPU of amd64 against the gate of the package                                              |
 
-The unit tests of the Leopard codecs stand beside the code. They replay the records of upstream in
-`go/testdata/`.
+The unit tests of the kernels stand beside the code. `src/machine/tests.rs` runs every row and every
+kernel pair of the dispatch tables that the CPU has against the portable kernel. The unit tests of the
+Leopard codecs replay the records of upstream in `go/testdata/`.
 
 `kernels.rs` runs on arm64 Linux, and on x86-64 Linux and Windows, because the machine code it calls
-exists on no other target. It logs the rows and the pairs it checked per table, and how many calls each of
-these builds coded:
-
-- the block loop of the kernel alone;
-- the block loop and the masked kernel of the row, which only the AVX-512 tables have;
-- the masked kernel alone;
-- the portable kernel alone.
-
-The two smallest
-sizes are below one pass of every block loop that is wider than they are. There the masked kernel of
-the row codes the whole call, or the portable kernel does when the row has none. `cpu.rs` reads
-CPUID and XGETBV the way `go/galois_cpu_amd64.go` does and compares the table at the head of the
-order of preference with the one the crate chose, naming both.
+exists on no other target. `cpu.rs` reads CPUID and XGETBV the way `go/galois_cpu_amd64.go` does, and
+compares the table at the head of the order of preference with the one the crate chose.

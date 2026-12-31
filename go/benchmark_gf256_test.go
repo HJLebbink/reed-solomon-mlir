@@ -22,24 +22,19 @@ func gf256BlockShapes() [][2]int {
 	return shapes
 }
 
-// BenchmarkGF256Block times the block path of BenchmarkBlock once per dispatch table of the running
-// architecture. Split cuts one reused buffer of 1 MiB into the shards of the shape, and Encode fills the
-// parity shards.
-//
-// Each sub-benchmark is named <shape>/<table>/<goroutines> over the shapes of gf256BlockShapes and the
-// goroutine settings of isaBenchGoroutines. A table whose features the CPU lacks is skipped. The bytes
-// counted are those of all the shards of the block, data and parity.
+// BenchmarkGF256Block times the write path of BenchmarkBlock once per dispatch table of the architecture. A run is named
+// BenchmarkGF256Block/<shape>/<table>/<goroutines>. A table whose features the CPU lacks is skipped.
 func BenchmarkGF256Block(b *testing.B) {
 	for _, sp := range gf256BlockShapes() {
-		data, parity := sp[0], sp[1]
-		shardSize := benchShardSize(data)
-		for _, tt := range gf256TestTables() {
-			for _, g := range isaBenchGoroutines {
-				b.Run(benchShapeName(data, parity)+"/"+tt.d.name+"/"+g.name, func(b *testing.B) {
+		b.Run(benchShapeName(sp[0], sp[1]), func(b *testing.B) {
+			for _, tt := range gf256TestTables() {
+				b.Run(tt.d.name, func(b *testing.B) {
 					tt.use(b)
-					benchmarkBlockWith(b, data, parity, shardSize, g.opt(shardSize))
+					for _, g := range benchGoroutines {
+						benchRow(b, g.name, sp[0], sp[1], benchSplitEncode, g.opt(sp[0]))
+					}
 				})
 			}
-		}
+		})
 	}
 }

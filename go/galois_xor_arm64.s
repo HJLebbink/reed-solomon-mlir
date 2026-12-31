@@ -4,61 +4,11 @@
 
 #include "textflag.h"
 
-// llc wrote the machine code below for the kernel xorNeon_to_16_u4 of the target neon.
-// The machine code holds 120 bytes and the constant pool holds 0 bytes.
-// The glue hands the arguments to the kernel in the argument registers of the Arm
-// procedure call standard.
-// The kernel reaches 0 bytes of stack below the stack pointer at entry.
-TEXT ·xorNeon_to_16_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
-	PCALIGN	$64
-	WORD	$0xd346fc68	// lsr x8, x3, #6
-	WORD	$0xb4000388	// cbz x8, 0x74 <.text+0x74>
-	WORD	$0x91008009	// add x9, x0, #0x20
-	WORD	$0x9100804a	// add x10, x2, #0x20
-	WORD	$0x9100802b	// add x11, x1, #0x20
-	WORD	$0xd503201f	// nop
-	WORD	$0xd503201f	// nop
-	WORD	$0xd503201f	// nop
-	WORD	$0x3cde0160	// ldur q0, [x11, #-0x20]
-	WORD	$0x3cde0141	// ldur q1, [x10, #-0x20]
-	WORD	$0xf1000508	// subs x8, x8, #0x1
-	WORD	$0x6e201c20	// eor v0.16b, v1.16b, v0.16b
-	WORD	$0x3c9e0120	// stur q0, [x9, #-0x20]
-	WORD	$0x3cdf0160	// ldur q0, [x11, #-0x10]
-	WORD	$0x3cdf0141	// ldur q1, [x10, #-0x10]
-	WORD	$0x6e201c20	// eor v0.16b, v1.16b, v0.16b
-	WORD	$0x3c9f0120	// stur q0, [x9, #-0x10]
-	WORD	$0x3dc00160	// ldr q0, [x11]
-	WORD	$0x3dc00141	// ldr q1, [x10]
-	WORD	$0x6e201c20	// eor v0.16b, v1.16b, v0.16b
-	WORD	$0x3d800120	// str q0, [x9]
-	WORD	$0x3dc00560	// ldr q0, [x11, #0x10]
-	WORD	$0x3dc00541	// ldr q1, [x10, #0x10]
-	WORD	$0x9101014a	// add x10, x10, #0x40
-	WORD	$0x9101016b	// add x11, x11, #0x40
-	WORD	$0x6e201c20	// eor v0.16b, v1.16b, v0.16b
-	WORD	$0x3d800520	// str q0, [x9, #0x10]
-	WORD	$0x91010129	// add x9, x9, #0x40
-	WORD	$0x54fffd81	// b.ne 0x20 <.text+0x20>
-	WORD	$0xd65f03c0	// ret
+// A function whose name ends in Kernel holds the machine code that llc wrote. The function of the same
+// name without that ending is its glue: it hands the Go arguments to the kernel in the registers of the C
+// calling convention. docs/lowering.md describes both, with the frame of the glue.
 
-// func xorNeon_to_16_u4(dst []byte, left []byte, right []byte)
-// The frame holds the 0 bytes of stack the kernel reaches below the stack
-// pointer at entry. The frame holds 128 more bytes for the return
-// address of the call, the register save of the prologue and the alignment.
-TEXT ·xorNeon_to_16_u4(SB), $128-72
-	MOVD	dst_base+0(FP), R0
-	MOVD	left_base+24(FP), R1
-	MOVD	right_base+48(FP), R2
-	MOVD	dst_len+8(FP), R3
-	CALL	·xorNeon_to_16_u4Kernel(SB)
-	RET
-
-// llc wrote the machine code below for the kernel xorNeon_into_16_u4 of the target neon.
-// The machine code holds 108 bytes and the constant pool holds 0 bytes.
-// The glue hands the arguments to the kernel in the argument registers of the Arm
-// procedure call standard.
-// The kernel reaches 0 bytes of stack below the stack pointer at entry.
+// 108 bytes of code of the target neon, 0 bytes of constants, 0 bytes of stack.
 TEXT ·xorNeon_into_16_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0xd346fc48	// lsr x8, x2, #6
@@ -90,9 +40,6 @@ TEXT ·xorNeon_into_16_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	WORD	$0xd65f03c0	// ret
 
 // func xorNeon_into_16_u4(dst []byte, src []byte)
-// The frame holds the 0 bytes of stack the kernel reaches below the stack
-// pointer at entry. The frame holds 128 more bytes for the return
-// address of the call, the register save of the prologue and the alignment.
 TEXT ·xorNeon_into_16_u4(SB), $128-48
 	MOVD	dst_base+0(FP), R0
 	MOVD	src_base+24(FP), R1

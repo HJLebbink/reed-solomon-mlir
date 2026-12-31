@@ -59,16 +59,16 @@ func leoGFNI256_fftDIT28_32_u1(x []byte, y []byte, table []uint64)
 func leoGFNI256_ifftDIT28_32_u1(x []byte, y []byte, table []uint64)
 
 //go:noescape
-func leoGFNI256_ifftDIT48_32_u1(shards [][]byte, n int, consts *[3 * 4]uint64)
+func leoGFNI256_ifftDIT48_32_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
 
 //go:noescape
-func leoGFNI256_ifftDIT48No12_32_u1(shards [][]byte, n int, consts *[3 * 4]uint64)
+func leoGFNI256_ifftDIT48No12_32_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
 
 //go:noescape
-func leoGFNI256_fftDIT48_32_u1(shards [][]byte, n int, consts *[3 * 4]uint64)
+func leoGFNI256_fftDIT48_32_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
 
 //go:noescape
-func leoGFNI256_fftDIT48No12_32_u1(shards [][]byte, n int, consts *[3 * 4]uint64)
+func leoGFNI256_fftDIT48No12_32_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
 
 //go:noescape
 func leoGFNI_fftDIT28_64_u1(x []byte, y []byte, table []uint64)
@@ -77,16 +77,16 @@ func leoGFNI_fftDIT28_64_u1(x []byte, y []byte, table []uint64)
 func leoGFNI_ifftDIT28_64_u1(x []byte, y []byte, table []uint64)
 
 //go:noescape
-func leoGFNI_ifftDIT48_64_u1(shards [][]byte, n int, consts *[3 * 4]uint64)
+func leoGFNI_ifftDIT48_64_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
 
 //go:noescape
-func leoGFNI_ifftDIT48No12_64_u1(shards [][]byte, n int, consts *[3 * 4]uint64)
+func leoGFNI_ifftDIT48No12_64_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
 
 //go:noescape
-func leoGFNI_fftDIT48_64_u1(shards [][]byte, n int, consts *[3 * 4]uint64)
+func leoGFNI_fftDIT48_64_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
 
 //go:noescape
-func leoGFNI_fftDIT48No12_64_u1(shards [][]byte, n int, consts *[3 * 4]uint64)
+func leoGFNI_fftDIT48No12_64_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
 
 //go:noescape
 func leoAvx2_fftDIT28_32_u1(x []byte, y []byte, table []uint64)
@@ -95,13 +95,13 @@ func leoAvx2_fftDIT28_32_u1(x []byte, y []byte, table []uint64)
 func leoAvx2_ifftDIT28_32_u1(x []byte, y []byte, table []uint64)
 
 //go:noescape
-func leoAvx2_ifftDIT48_32_u1(shards [][]byte, n int, consts *[3 * 4]uint64)
+func leoAvx2_ifftDIT48_32_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
 
 //go:noescape
-func leoAvx2_ifftDIT48No12_32_u1(shards [][]byte, n int, consts *[3 * 4]uint64)
+func leoAvx2_ifftDIT48No12_32_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
 
 //go:noescape
-func leoAvx2_fftDIT48_32_u1(shards [][]byte, n int, consts *[3 * 4]uint64)
+func leoAvx2_fftDIT48_32_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
 
 //go:noescape
-func leoAvx2_fftDIT48No12_32_u1(shards [][]byte, n int, consts *[3 * 4]uint64)
+func leoAvx2_fftDIT48No12_32_u1(shards [][]byte, n int, consts *[3 * 16]uint64)

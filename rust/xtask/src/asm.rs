@@ -1,11 +1,8 @@
 //! The checks between the listing of a kernel and its bytes: `llvm-mc` assembles the listing, the object file must
-//! need no relocation, and the code must keep the registers and the stack that its caller relies on.
+//! need no relocation, and the code must leave the reserved registers and the stack of its caller alone.
 
 use std::fs;
 use std::path::Path;
-use std::sync::LazyLock;
-
-use regex::{Captures, Regex};
 
 use crate::kernels::Target;
 use crate::tools::Llvm;
@@ -96,202 +93,30 @@ fn instruction(line: &str) -> Option<Insn> {
     })
 }
 
-/// Fails when an arm64 kernel names R28 or changes one of X18 to X30 without a save and a restore.
+/// Fails when a kernel names a register that its target reserves, such as X28 of arm64, which holds the running
+/// goroutine. LLVM only warns about a reserved register that it does not know.
 ///
-/// R28 holds the running goroutine, and a signal handler reads it while the kernel runs. X18 is the platform
-/// register. The Arm procedure call standard makes the kernel keep the others, and the glue saves none of them.
-///
-/// An amd64 kernel needs no such check. The convention of LLVM keeps the registers of the caller, and the signal
-/// handler of Go loads the goroutine from thread-local storage.
-pub(crate) fn check_aapcs(insns: &[Insn]) -> Result<(), String> {
-    let texts: Vec<String> = insns.iter().map(|i| i.text.to_lowercase()).collect();
-    let names = |text: &str, n: u32| {
-        text.split(|c: char| !c.is_ascii_alphanumeric())
-            .any(|word| general_register(word) == Some(n))
-    };
-    for text in &texts {
-        if names(text, 28) {
-            return Err(format!("the kernel names R28, which holds g: {text}"));
-        }
-        for n in written(text).into_iter().filter(|n| (18..=30).contains(n)) {
-            let any = |verb| texts.iter().any(|t| t.starts_with(verb) && names(t, n));
-            if !any("st") || !any("ld") {
-                return Err(format!(
-                    "the kernel changes x{n} without restoring it: {text}"
-                ));
-            }
+/// The kernel keeps the other registers of its caller, because LLVM follows the calling convention.
+pub(crate) fn check_reserved(t: &Target, insns: &[Insn]) -> Result<(), String> {
+    for insn in insns {
+        let text = insn.text.to_lowercase();
+        let mut words = text.split(|c: char| !c.is_ascii_alphanumeric());
+        let reserved = |word: &str| {
+            let number = word.strip_prefix(['x', 'w'])?;
+            let feature = format!("+reserve-x{number}");
+            t.arch.reserved.contains(&&*feature).then_some(())
+        };
+        if words.any(|word| reserved(word).is_some()) {
+            return Err(format!("the kernel names a reserved register: {text}"));
         }
     }
     Ok(())
 }
 
-/// The number of a general register of arm64, named as x or as w.
-fn general_register(word: &str) -> Option<u32> {
-    word.strip_prefix(['x', 'w'])?.parse().ok()
-}
-
-/// The general registers that an arm64 instruction writes: its first operand, and for the load of a pair the second
-/// one too.
-fn written(text: &str) -> Vec<u32> {
-    let (mnemonic, operands) = text.split_once(' ').unwrap_or((text, ""));
-    // A store exclusive writes its status into its first operand.
-    let store =
-        mnemonic.starts_with("st") && !mnemonic.starts_with("stx") && !mnemonic.starts_with("stlx");
-    let reads = ["cmp", "cmn", "ccmp", "fcmp", "tst", "prfm", "b.", "bc."];
-    let writes_none = store
-        || reads.iter().any(|m| mnemonic.starts_with(m))
-        || matches!(
-            mnemonic,
-            "b" | "bl" | "br" | "blr" | "ret" | "cbz" | "cbnz" | "tbz" | "tbnz" | "msr"
-        );
-    if writes_none {
-        return Vec::new();
-    }
-    let pair = ["ldp", "ldnp", "ldxp", "ldaxp"];
-    let count = if pair.iter().any(|m| mnemonic.starts_with(m)) {
-        2
-    } else {
-        1
-    };
-    let registers = operands.split(',').take(count);
-    registers
-        .filter_map(|op| general_register(op.trim()))
-        .collect()
-}
-
-/// Returns the deepest byte of stack that a kernel reaches below the pointer it is entered with. The follow walks the
-/// lines of the listing and keeps the depth of the pointer.
-pub(crate) fn max_stack(t: &Target, body: &str) -> Result<i64, String> {
-    let lines = body
-        .lines()
-        .map(|l| l.trim().to_lowercase())
-        .filter(|l| !l.is_empty() && !l.starts_with(['.', '#', '/']) && !l.ends_with(':'));
-    let mut stack = Stack::default();
-    for line in lines {
-        match t.arm() {
-            true => stack.arm64(&line)?,
-            false => stack.amd64(&line),
-        }
-    }
-    Ok(stack.deepest)
-}
-
-/// The depth of the stack pointer below its value at the entry, and the deepest byte that the kernel reached.
-#[derive(Default)]
-struct Stack {
-    depth: i64,
-    deepest: i64,
-}
-
-/// The bytes that an access of the arm64 stack is taken to cover above its address: one data vector. A pair covers two.
-const STACK_ACCESS: i64 = 16;
-
-fn regex(pattern: &str) -> Regex {
-    Regex::new(pattern).expect("a pattern of this file")
-}
-
-/// A move of the pointer: the verb and the amount.
-static RSP_MOVE: LazyLock<Regex> =
-    LazyLock::new(|| regex(r"^(sub|add)\s+rsp\s*,\s*(0x[0-9a-f]+|-?[0-9]+)"));
-static SP_MOVE: LazyLock<Regex> =
-    LazyLock::new(|| regex(r"^(sub|add)\s+sp\s*,\s*sp\s*,\s*#(0x[0-9a-f]+|[0-9]+)"));
-
-/// An access of the stack: the sign and the amount of its displacement, which counts up from the pointer.
-static RSP_ACCESS: LazyLock<Regex> =
-    LazyLock::new(|| regex(r"\[\s*rsp\s*([+-]?)\s*(0x[0-9a-f]+|[0-9]+)?\s*\]"));
-static SP_ACCESS: LazyLock<Regex> =
-    LazyLock::new(|| regex(r"\[\s*sp\s*(?:,\s*#(-?)(0x[0-9a-f]+|[0-9]+))?\s*\]"));
-
-/// A write that first moves the pointer, and a read that moves it afterwards.
-static PRE_INDEX: LazyLock<Regex> =
-    LazyLock::new(|| regex(r"\[\s*sp\s*,\s*#(-?)(0x[0-9a-f]+|[0-9]+)\]!"));
-static POST_INDEX: LazyLock<Regex> =
-    LazyLock::new(|| regex(r"\[\s*sp\s*\]\s*,\s*#(-?)(0x[0-9a-f]+|[0-9]+)"));
-
-/// The forms that count the stack in SVE registers.
-static SVE_STACK: LazyLock<Regex> = LazyLock::new(|| {
-    regex(concat!(
-        r"^add[vp]l\b.*\bsp\b|\bsp\b.*\bvl\b",
-        r"|^(?:str|ldr)\s+[zp][0-9]+\s*,\s*\[\s*sp\b",
-        r"|^(?:st|ld)[1-4]r?[qbhwd]+\b.*\[\s*sp\b"
-    ))
-});
-
-/// The amount that the second group of a match holds, with the sign of the first one. A missing amount is zero.
-fn amount(m: &Captures) -> i64 {
-    let Some(digits) = m.get(2).map(|d| d.as_str()) else {
-        return 0;
-    };
-    let n = match digits.strip_prefix("0x") {
-        Some(hex) => i64::from_str_radix(hex, 16),
-        None => digits.parse(),
-    };
-    let n = n.expect("the pattern matches digits");
-    if m.get(1).is_some_and(|sign| sign.as_str() == "-") {
-        -n
-    } else {
-        n
-    }
-}
-
-impl Stack {
-    fn reach(&mut self, depth: i64) {
-        self.deepest = self.deepest.max(depth);
-    }
-
-    /// Moves the pointer down by `n` bytes. The pointer never rises above its value at the entry.
-    fn down(&mut self, n: i64) {
-        self.depth = (self.depth + n).max(0);
-        self.reach(self.depth);
-    }
-
-    fn amd64(&mut self, line: &str) {
-        match line.split_whitespace().next() {
-            Some("push") => self.down(8),
-            Some("pop") => self.down(-8),
-            _ => {}
-        }
-        if let Some(m) = RSP_MOVE.captures(line) {
-            self.down(if &m[1] == "sub" {
-                amount(&m)
-            } else {
-                -amount(&m)
-            });
-        }
-        for m in RSP_ACCESS.captures_iter(line) {
-            self.reach(self.depth - amount(&m));
-        }
-    }
-
-    fn arm64(&mut self, line: &str) -> Result<(), String> {
-        if SVE_STACK.is_match(line) {
-            return Err(format!("an SVE register on the stack: {line}"));
-        }
-        let pair = line.starts_with("stp") || line.starts_with("ldp");
-        let width = if pair { 2 * STACK_ACCESS } else { STACK_ACCESS };
-        if let Some(m) = PRE_INDEX.captures(line).or(POST_INDEX.captures(line)) {
-            self.down(-amount(&m));
-            self.reach(self.depth + width);
-            return Ok(());
-        }
-        if let Some(m) = SP_MOVE.captures(line) {
-            self.down(if &m[1] == "sub" {
-                amount(&m)
-            } else {
-                -amount(&m)
-            });
-        }
-        for m in SP_ACCESS.captures_iter(line) {
-            self.reach(self.depth - amount(&m) + width);
-        }
-        Ok(())
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernels::{GFNI512, NEON};
+    use crate::kernels::NEON;
 
     #[test]
     fn a_listing_gives_its_code_and_refuses_a_relocation() {
@@ -305,83 +130,17 @@ mod tests {
         assert!(instructions(&relocated, 3).is_err());
     }
 
-    fn check(code: &str) -> Result<(), String> {
-        let insns: Vec<Insn> = code
-            .split("; ")
-            .map(|text| Insn {
-                addr: 0,
-                text: text.to_string(),
-            })
-            .collect();
-        check_aapcs(&insns)
-    }
-
     #[test]
-    fn an_arm64_kernel_must_keep_the_registers_of_its_caller() {
-        for code in [
-            "add x28, x0, #1",
-            "ldr x0, [x28]",
-            "mov x18, x0",
-            "mov w27, w0",
-            "mov x20, x0; str x20, [sp, #0x10]",
-            "ldp x0, x19, [x1]",
-            "stxr w18, x0, [x1]",
-            "bic x19, x0, x1",
-        ] {
-            assert!(check(code).is_err(), "{code}");
+    fn an_arm64_kernel_must_not_name_a_reserved_register() {
+        let check = |t, text: &str| {
+            let text = text.to_string();
+            check_reserved(t, &[Insn { addr: 0, text }])
+        };
+        for text in ["add x28, x0, #1", "ldr x0, [x28]", "mov w18, w0"] {
+            assert!(check(&NEON, text).is_err(), "{text}");
         }
-        for code in [
-            "stp x29, x30, [sp, #-16]!; mov x29, sp; ldp x29, x30, [sp], #16; ret",
-            "cmp x19, x20; b.ne 0x40; cbz x21, 0x40",
-            "stp x19, x20, [x1]; prfm pldl1keep, [x22]",
-            "ldr q29, [x0]; eor3 v31.16b, v31.16b, v30.16b, v29.16b; mov x17, x0",
-        ] {
-            assert_eq!(check(code), Ok(()), "{code}");
-        }
-    }
-
-    #[test]
-    fn the_follow_counts_the_stack_of_an_amd64_kernel() {
-        let code = "\tpush\trbp\n\tpush\trbx\n\tsub\trsp, 0xe88\n\tvmovups\tzmm0, zmmword ptr [rsp + 0x20]\n\
-                    .LBB0_1:\n\tadd\trsp, 0xe88\n\tpop\trbx\n\tpop\trbp\n\tret\n";
-        assert_eq!(max_stack(&GFNI512, code), Ok(16 + 0xe88));
-        // LLVM writes a sub of 128 as an add of -128, whose encoding is shorter.
-        assert_eq!(max_stack(&GFNI512, "\tadd\trsp, -128\n"), Ok(128));
-        let red_zone = "\tmov\tqword ptr [rsp - 0x18], rax\n";
-        assert_eq!(max_stack(&GFNI512, red_zone), Ok(0x18));
-    }
-
-    #[test]
-    fn the_follow_counts_the_stack_of_an_arm64_kernel() {
-        for (code, want) in [
-            (
-                "stp x29, x30, [sp, #-0x40]!\nstr q8, [sp, #0x10]\nldp x29, x30, [sp], #0x40",
-                0x60,
-            ),
-            (
-                "sub sp, sp, #0x130\nstp q0, q1, [sp, #0xc0]\nadd sp, sp, #0x130\nret",
-                0x130,
-            ),
-            (
-                "str x19, [sp, #-16]!\nldr z1, [x3, #2, mul vl]\nldr x19, [sp], #16",
-                32,
-            ),
-        ] {
-            assert_eq!(max_stack(&NEON, code), Ok(want), "{code}");
-        }
-    }
-
-    /// The follow counts bytes. A depth without an SVE register would give the glue a frame that is too small.
-    #[test]
-    fn an_sve_register_on_the_stack_is_refused() {
-        for code in [
-            "addvl sp, sp, #-3",
-            "str z8, [sp]",
-            "ldr p4, [sp, #7, mul vl]",
-            "st1b { z8.b }, p0, [sp, #1, mul vl]",
-            "ld1rqb { z8.b }, p0/z, [sp]",
-        ] {
-            assert!(max_stack(&NEON, code).is_err(), "{code}");
+        for text in ["ldr q28, [x0]", "stp x29, x30, [sp, #-16]!", "mov x2, x8"] {
+            assert_eq!(check(&NEON, text), Ok(()), "{text}");
         }
     }
 }

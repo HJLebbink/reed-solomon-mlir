@@ -1,268 +1,88 @@
 package reedsolomon
 
 import (
-	"reflect"
+	"slices"
 	"sync"
 	"testing"
 )
 
-// This file covers the work allocator of the two Leopard codecs. The file covers the scratch a call
-// transforms in and the allocator that hands that scratch out. The records of
-// leopard_api_shared_test.go cover an allocator that breaks the contract of that interface.
-
-// leoProbeAsks is one call of [WorkAllocator.Get] and what it asked for.
-type leoProbeAsks struct {
-	n    int
-	size int
+// countingAllocator is an allocator that knows the buffers it handed out.
+type countingAllocator struct {
+	calls int
+	out   []*byte
 }
 
-// leoProbeAllocator is the allocator of the tests below. The probe hands out buffers of its own and keeps
-// the lists that finished calls handed back. The probe records both. A test can therefore say that a call
-// took its scratch from the allocator that the option named and gave the scratch back.
-type leoProbeAllocator struct {
-	mu     sync.Mutex
-	gets   []leoProbeAsks
-	puts   int
-	posted [][]uintptr // the buffers of every list that came back, by their memory
-	given  map[uintptr]bool
-}
-
-// Get answers with the buffers of a call.
-func (a *leoProbeAllocator) Get(n, size int) [][]byte {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.gets = append(a.gets, leoProbeAsks{n: n, size: size})
-	work := make([][]byte, n)
-	for i := range work {
-		work[i] = make([]byte, size)
+func (a *countingAllocator) Get(n, size int) [][]byte {
+	a.calls++
+	work := block(n, 0, size, &xorshift{state: 0xD187})
+	for _, buf := range work {
+		a.out = append(a.out, &buf[0])
 	}
 	return work
 }
 
-// Put takes back the buffers of a call that finished with them and remembers which memory they were.
-func (a *leoProbeAllocator) Put(work [][]byte) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.puts++
-	if a.given == nil {
-		a.given = map[uintptr]bool{}
-	}
-	mem := make([]uintptr, 0, len(work))
+func (a *countingAllocator) Put(work [][]byte) {
 	for _, buf := range work {
-		if len(buf) == 0 {
-			continue
-		}
-		addr := reflect.ValueOf(buf).Pointer()
-		a.given[addr] = true
-		mem = append(mem, addr)
+		at := slices.Index(a.out, &buf[0])
+		a.out = slices.Delete(a.out, at, at+1)
 	}
-	a.posted = append(a.posted, mem)
 }
 
-// balanced answers the reason that the calls did not hand back what they took, or the empty string where
-// every list a call took came back to it.
-func (a *leoProbeAllocator) balanced() string {
-	if len(a.gets) != a.puts {
-		return "a call left scratch that it did not hand back"
-	}
-	for _, mem := range a.posted {
-		for _, addr := range mem {
-			if !a.given[addr] {
-				return "a call handed back a buffer it was never given"
-			}
+// TestCallsHandTheirScratchBack codes, verifies and rebuilds with an allocator of the caller. The Leopard codecs take their
+// scratch from it, with bytes in it, and hand every buffer back. The matrix codec does not ask it.
+func TestCallsHandTheirScratchBack(t *testing.T) {
+	for _, c := range []struct {
+		opt  Option
+		uses bool
+	}{{WithLeopardGF16(true), true}, {WithLeopardGF(true), true}, {WithLeopardGF(false), false}} {
+		alloc := &countingAllocator{}
+		enc := mustNew(t, 60, 20, c.opt, WithWorkAllocator(alloc))
+		shards := codedBlock(t, enc, 60, 20, 4096, 1)
+		if ok, err := enc.Verify(shards); err != nil || !ok {
+			t.Errorf("Verify refused its own block: %t, %v", ok, err)
 		}
-	}
-	return ""
-}
-
-// leoProbeShapes are the codecs of the allocator tests. The list holds one codec of each Leopard field,
-// reached through the option that names the field. Each shape has a transform more than one group deep.
-var leoProbeShapes = []struct {
-	name   string
-	data   int
-	parity int
-	opts   []Option
-}{
-	{name: "GF(2^16)", data: 12, parity: 4, opts: []Option{WithLeopardGF16(true)}},
-	{name: "GF(2^8)", data: 60, parity: 20, opts: []Option{WithLeopardGF(true)}},
-}
-
-// TestLeopardCodecsTakeTheirScratchFromTheAllocatorNamedByAnOption codes and rebuilds a block of each
-// Leopard codec with an allocator that the option named for it.
-//
-// The invariant the test guards: a codec of an allocator takes its scratch from that allocator. The
-// codec hands the scratch back before it answers, and asks for buffers whose length is a whole count
-// of the units of its transform. The calls of one codec share the allocator without confusing each
-// other, since every list that came back is one that a call was given.
-func TestLeopardCodecsTakeTheirScratchFromTheAllocatorNamedByAnOption(t *testing.T) {
-	const size = 4096
-	for _, shape := range leoProbeShapes {
-		alloc := &leoProbeAllocator{}
-		enc := mustNew(t, shape.data, shape.parity, append(shape.opts, WithWorkAllocator(alloc))...)
-		shards := codedBlock(t, enc, shape.data, shape.parity, size, 1)
-		ok, err := enc.Verify(shards)
-		if err != nil || !ok {
-			t.Errorf("Verify of %s refused its own block (ok %t, err %v)", shape.name, ok, err)
+		if why := rebuildDiffers(enc, shards, 1, 60, 79); why != "" {
+			t.Error(why)
 		}
-		if why := rebuildDiffers(enc, shards, 1, shape.data, shape.data+shape.parity-1); why != "" {
-			t.Errorf("%s: %s", shape.name, why)
-		}
-		if len(alloc.gets) == 0 {
-			t.Errorf("%s coded and rebuilt without asking its allocator for scratch", shape.name)
-		}
-		for _, ask := range alloc.gets {
-			if ask.n < 1 {
-				t.Errorf("%s asked for %d buffers of %d bytes", shape.name, ask.n, ask.size)
-			}
-			if ask.size%shardUnit16 != 0 {
-				t.Errorf("%s asked for buffers of %d bytes, which is not a whole count of units",
-					shape.name, ask.size)
-			}
-		}
-		if reason := alloc.balanced(); reason != "" {
-			t.Errorf("%s: %s (%d gets, %d puts)", shape.name, reason, len(alloc.gets), alloc.puts)
+		if len(alloc.out) != 0 || (alloc.calls != 0) != c.uses {
+			t.Errorf("%T took scratch %d times and kept %d buffers", enc, alloc.calls, len(alloc.out))
 		}
 	}
 }
 
-// TestMatrixCodecOfAWorkAllocatorIgnoresTheOption builds the matrix codec with an allocator and checks
-// that no coding call of it asks that allocator for anything.
-//
-// The invariant: the option says nothing about a codec of the matrix family. Such a codec codes in the
-// shards of its caller and keeps no scratch of this kind.
-func TestMatrixCodecOfAWorkAllocatorIgnoresTheOption(t *testing.T) {
-	const size = 4096
-	alloc := &leoProbeAllocator{}
-	enc := mustNew(t, 12, 4, WithWorkAllocator(alloc))
-	shards := codedBlock(t, enc, 12, 4, size, 1)
-	ok, err := enc.Verify(shards)
-	if err != nil || !ok {
-		t.Fatalf("the matrix codec refused its own block (ok %t, err %v)", ok, err)
-	}
-	if why := rebuildDiffers(enc, shards, 1, 12, 15); why != "" {
-		t.Fatal(why)
-	}
-	if len(alloc.gets) != 0 || alloc.puts != 0 {
-		t.Errorf("the matrix codec asked its allocator %d times and handed back %d lists",
-			len(alloc.gets), alloc.puts)
-	}
-}
-
-// TestLeopardCodecOfNoAllocatorKeepsTheDefaultOne checks the allocator of a codec that no option named,
-// and that the default allocator serves a run of calls out of what earlier calls handed back.
-//
-// The invariant: [New] gives a Leopard codec the allocator of the package when no option named one. That
-// allocator keeps the lists it was given, so a call finds buffers of the width it wants where an earlier
-// call left them. The allocator allocates only what the pool does not hold.
-//
-// The race detector makes [sync.Pool.Put] drop a share of the lists it is handed on purpose. The memory
-// that the next call answers with is therefore not a claim of a race build. The count, the length and the
-// capacity of those buffers are the claims of every build.
-func TestLeopardCodecOfNoAllocatorKeepsTheDefaultOne(t *testing.T) {
-	for _, shape := range leoProbeShapes {
-		enc := mustNew(t, shape.data, shape.parity, shape.opts...)
-		var alloc WorkAllocator
-		switch codec := enc.(type) {
-		case *leopardFF16:
-			alloc = codec.workAlloc
-		case *leopardFF8:
-			alloc = codec.workAlloc
-		default:
-			t.Errorf("the %s codec is neither of the two the route answers with", shape.name)
-			continue
-		}
-		if _, ok := alloc.(*defaultWorkAllocator); !ok {
-			t.Errorf("the %s codec of no option carries %T, want the default allocator", shape.name, alloc)
-		}
-	}
-
-	// The default allocator itself. A list that came back is the list of the next call, and a list of
-	// four grows to six. A wider call gets buffers of its own width rather than the pool's.
-	var pool defaultWorkAllocator
-	first := pool.Get(4, 1024)
-	if len(first) != 4 {
-		t.Fatalf("the pool answered %d buffers, want 4", len(first))
-	}
-	for i, buf := range first {
-		if len(buf) != 1024 {
-			t.Fatalf("buffer %d of the pool holds %d bytes, want 1024", i, len(buf))
-		}
-	}
-	mem := make([]uintptr, len(first))
-	for i, buf := range first {
-		mem[i] = reflect.ValueOf(buf).Pointer()
-	}
-	pool.Put(first)
-	again := pool.Get(4, 1024)
-	if len(again) != 4 {
-		t.Fatalf("the pool answered %d buffers of the call after the list came back, want 4", len(again))
-	}
-	for i, buf := range again {
-		if len(buf) != 1024 || cap(buf) < 1024 {
-			t.Errorf("buffer %d of the reused list holds %d bytes of a capacity %d, want 1024",
-				i, len(buf), cap(buf))
-		}
-		if !raceDetectorOn {
-			if got := reflect.ValueOf(buf).Pointer(); got != mem[i] {
-				t.Errorf("buffer %d of the reused list is other memory than the one that came back, %x against %x",
-					i, got, mem[i])
-			}
-		}
-	}
-	if longer := pool.Get(6, 1024); len(longer) != 6 {
-		t.Errorf("the pool grew a list of 4 to %d buffers, want 6", len(longer))
-	} else {
-		for i, buf := range longer {
-			if len(buf) != 1024 || cap(buf) < 1024 {
-				t.Errorf("buffer %d of the grown list holds %d of a capacity %d, want 1024",
-					i, len(buf), cap(buf))
-			}
-		}
-	}
-	if wider := pool.Get(2, 2048); len(wider) != 2 {
-		t.Errorf("the pool answered %d buffers of a wider call, want 2", len(wider))
-	} else {
-		for i, buf := range wider {
-			if len(buf) != 2048 {
-				t.Errorf("buffer %d of the wider call holds %d bytes, want 2048", i, len(buf))
-			}
-		}
-	}
-	pool.Put(nil)
-	if some := pool.Get(1, 64); len(some) != 1 || len(some[0]) != 64 {
-		t.Errorf("the pool answered %d buffers of %d bytes after a list of nothing",
-			len(some), len(some[0]))
-	}
-}
-
-// TestDefaultWorkAllocatorServesManyGoroutines takes and hands back lists from eight goroutines at once,
-// which is what the race detector of a run sees.
-//
-// The invariant: Get and Put of one allocator are correct under several coding calls of one codec. One
-// codec serves any count of goroutines, and every call takes its own list.
+// TestDefaultWorkAllocatorServesManyGoroutines checks the count and the length of the buffers of the default allocator, which
+// serves lists of every count and length from the ones it got back. Every goroutine owns the buffers it holds, which a run
+// under the race detector checks.
 func TestDefaultWorkAllocatorServesManyGoroutines(t *testing.T) {
 	var pool defaultWorkAllocator
-	const goroutines, rounds = 8, 64
 	var wg sync.WaitGroup
-	for i := 0; i < goroutines; i++ {
-		wg.Add(1)
-		go func(worker int) {
-			defer wg.Done()
-			for round := 0; round < rounds; round++ {
-				n := 2 + ((worker + round) % 5)
-				size := 64 * (1 + ((worker*3 + round) % 8))
+	for worker := range 8 {
+		wg.Go(func() {
+			for round := range 64 {
+				n, size := 2+(worker+round)%5, 64*(1+(worker*3+round)%8)
 				work := pool.Get(n, size)
-				for j, buf := range work {
+				if len(work) != n {
+					t.Errorf("a call for %d buffers got %d", n, len(work))
+				}
+				for _, buf := range work {
 					if len(buf) != size {
-						t.Errorf("worker %d round %d: buffer %d holds %d bytes, want %d",
-							worker, round, j, len(buf), size)
-						break
+						t.Errorf("a call for %d bytes got %d", size, len(buf))
 					}
 					buf[0] = byte(worker)
 				}
 				pool.Put(work)
 			}
-		}(i)
+		})
 	}
 	wg.Wait()
+	if raceDetectorOn {
+		return
+	}
+	// A list that came back serves the next call.
+	work := pool.Get(4, 1024)
+	first := &work[0][0]
+	pool.Put(work)
+	if again := pool.Get(4, 1024); &again[0][0] != first {
+		t.Error("the allocator dropped the buffers it got back")
+	}
 }

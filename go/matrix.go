@@ -83,13 +83,8 @@ func buildMatrixCauchy(dataShards, totalShards int) matrix {
 	return m
 }
 
-// multiplyRowWithMatrix writes into dst the product of one row with a matrix. Entry j of the
-// product is the sum over i of row[i] times m[i][j], and dst holds as many entries as the matrix
-// has columns. The reconstruction of a parity shard uses multiplyRowWithMatrix to fold the inverted
-// data matrix into a parity row. The caller takes both from one inverted data matrix, so the row is
-// as long as the matrix has rows. The caller also hands the memory that the caller owns, which lets
-// a rebuild write its coefficients where they will stay.
-func multiplyRowWithMatrix(dst, row []byte, m matrix) []byte {
+// multiplyRowWithMatrix writes the product of a row with a matrix into dst.
+func multiplyRowWithMatrix(dst, row []byte, m matrix) {
 	clear(dst)
 	for i, coef := range row {
 		table := &mulTable[coef]
@@ -98,7 +93,6 @@ func multiplyRowWithMatrix(dst, row []byte, m matrix) []byte {
 			dst[j] ^= table[rightRow[j]]
 		}
 	}
-	return dst
 }
 
 // invert returns the inverse of a square matrix over the field, by Gauss-Jordan elimination inside one

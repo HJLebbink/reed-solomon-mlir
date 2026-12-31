@@ -21,3 +21,12 @@ func leo8FieldTables() [][]byte {
 		bytes.Join(products, nil),
 	}
 }
+
+// leo8Bytes copies a field table into bytes, which is how the file carries it.
+func leo8Bytes[T ~uint8](in []T) []byte {
+	out := make([]byte, len(in))
+	for i, v := range in {
+		out[i] = byte(v)
+	}
+	return out
+}

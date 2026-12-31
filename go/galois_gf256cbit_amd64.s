@@ -4,11 +4,11 @@
 
 #include "textflag.h"
 
-// llc wrote the machine code below for the kernel mulGFNI_7x4_64_cbit_u2 of the target gfni512.
-// The machine code holds 959 bytes and the constant pool holds 9 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 32 bytes of stack below the stack pointer at entry.
+// A function whose name ends in Kernel holds the machine code that llc wrote. The function of the same
+// name without that ending is its glue: it hands the Go arguments to the kernel in the registers of the C
+// calling convention. docs/lowering.md describes both, with the frame of the glue.
+
+// 959 bytes of code of the target gfni512, 9 bytes of constants, 32 bytes of stack.
 TEXT ·mulGFNI_7x4_64_cbit_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	LONG	$0x07e8c149	// shr r8, 0x7
@@ -349,15 +349,11 @@ TEXT ·mulGFNI_7x4_64_cbit_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// The constant pool the kernel reads by loads relative to the instruction pointer.
+// The constant pool.
 	QUAD	$0x2c4e8b0102050b00
 	BYTE	$0x16
 
 // func mulGFNI_7x4_64_cbit_u2(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 32 bytes of stack the kernel reaches below the stack
-// pointer at entry. The glue moves the pointer up 64 bytes before the call.
-// The move puts all of the stack of the kernel inside the frame. The frame holds
-// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulGFNI_7x4_64_cbit_u2(SB), $192-88
 	MOVQ	matrix_base+0(FP), DI
 	MOVQ	in_base+24(FP), SI
@@ -371,11 +367,7 @@ TEXT ·mulGFNI_7x4_64_cbit_u2(SB), $192-88
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel mulGFNI_9x4_64_cbit_u2 of the target gfni512.
-// The machine code holds 1152 bytes and the constant pool holds 56 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 48 bytes of stack below the stack pointer at entry.
+// 1152 bytes of code of the target gfni512, 56 bytes of constants, 48 bytes of stack.
 TEXT ·mulGFNI_9x4_64_cbit_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	LONG	$0x07e8c149	// shr r8, 0x7
@@ -777,7 +769,7 @@ TEXT ·mulGFNI_9x4_64_cbit_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// The constant pool the kernel reads by loads relative to the instruction pointer.
+// The constant pool.
 	QUAD	$0x52a51863952a54a9
 	QUAD	$0x64c9f68976ecd9b2
 	QUAD	$0x8912acd02851a244
@@ -787,10 +779,6 @@ TEXT ·mulGFNI_9x4_64_cbit_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	QUAD	$0x952ac116b972e5ca
 
 // func mulGFNI_9x4_64_cbit_u2(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 48 bytes of stack the kernel reaches below the stack
-// pointer at entry. The glue moves the pointer up 80 bytes before the call.
-// The move puts all of the stack of the kernel inside the frame. The frame holds
-// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulGFNI_9x4_64_cbit_u2(SB), $208-88
 	MOVQ	matrix_base+0(FP), DI
 	MOVQ	in_base+24(FP), SI
@@ -804,11 +792,7 @@ TEXT ·mulGFNI_9x4_64_cbit_u2(SB), $208-88
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel mulGFNI_10x4_64_cbit_u2 of the target gfni512.
-// The machine code holds 1278 bytes and the constant pool holds 18 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 56 bytes of stack below the stack pointer at entry.
+// 1278 bytes of code of the target gfni512, 18 bytes of constants, 56 bytes of stack.
 TEXT ·mulGFNI_10x4_64_cbit_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	BYTE	$0x55	// push rbp
@@ -1256,16 +1240,12 @@ TEXT ·mulGFNI_10x4_64_cbit_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// The constant pool the kernel reads by loads relative to the instruction pointer.
+// The constant pool.
 	QUAD	$0xe8b2060c18310000
 	QUAD	$0x97fe2d5ab46862c5
 	WORD	$0xd1a3
 
 // func mulGFNI_10x4_64_cbit_u2(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 56 bytes of stack the kernel reaches below the stack
-// pointer at entry. The glue moves the pointer up 80 bytes before the call.
-// The move puts all of the stack of the kernel inside the frame. The frame holds
-// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulGFNI_10x4_64_cbit_u2(SB), $208-88
 	MOVQ	matrix_base+0(FP), DI
 	MOVQ	in_base+24(FP), SI
@@ -1279,11 +1259,7 @@ TEXT ·mulGFNI_10x4_64_cbit_u2(SB), $208-88
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel mulGFNI_11x4_64_cbit_u2 of the target gfni512.
-// The machine code holds 1379 bytes and the constant pool holds 21 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 104 bytes of stack below the stack pointer at entry.
+// 1379 bytes of code of the target gfni512, 21 bytes of constants, 104 bytes of stack.
 TEXT ·mulGFNI_11x4_64_cbit_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	BYTE	$0x55	// push rbp
@@ -1777,17 +1753,13 @@ TEXT ·mulGFNI_11x4_64_cbit_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// The constant pool the kernel reads by loads relative to the instruction pointer.
+// The constant pool.
 	QUAD	$0xa74f9f0000000000
 	QUAD	$0x5ab4683e7dc4b653
 	LONG	$0xa397fe2d
 	BYTE	$0xd1
 
 // func mulGFNI_11x4_64_cbit_u2(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 104 bytes of stack the kernel reaches below the stack
-// pointer at entry. The glue moves the pointer up 128 bytes before the call.
-// The move puts all of the stack of the kernel inside the frame. The frame holds
-// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulGFNI_11x4_64_cbit_u2(SB), $256-88
 	MOVQ	matrix_base+0(FP), DI
 	MOVQ	in_base+24(FP), SI
@@ -1801,11 +1773,7 @@ TEXT ·mulGFNI_11x4_64_cbit_u2(SB), $256-88
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel mulGFNI_11x4_64_cbit_tail of the target gfni512.
-// The machine code holds 910 bytes and the constant pool holds 18 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 112 bytes of stack below the stack pointer at entry.
+// 910 bytes of code of the target gfni512, 18 bytes of constants, 112 bytes of stack.
 TEXT ·mulGFNI_11x4_64_cbit_tailKernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0x8948	// mov rax, rsi
@@ -2164,16 +2132,12 @@ TEXT ·mulGFNI_11x4_64_cbit_tailKernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// The constant pool the kernel reads by loads relative to the instruction pointer.
+// The constant pool.
 	QUAD	$0xc4b653a74f9f0000
 	QUAD	$0x97fe2d5ab4683e7d
 	WORD	$0xd1a3
 
 // func mulGFNI_11x4_64_cbit_tail(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 112 bytes of stack the kernel reaches below the stack
-// pointer at entry. The glue moves the pointer up 144 bytes before the call.
-// The move puts all of the stack of the kernel inside the frame. The frame holds
-// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulGFNI_11x4_64_cbit_tail(SB), $272-88
 	MOVQ	matrix_base+0(FP), DI
 	MOVQ	in_base+24(FP), SI
@@ -2187,11 +2151,7 @@ TEXT ·mulGFNI_11x4_64_cbit_tail(SB), $272-88
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel mulGFNI_12x4_64_cbit145_u2 of the target gfni512.
-// The machine code holds 1485 bytes and the constant pool holds 19 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 112 bytes of stack below the stack pointer at entry.
+// 1485 bytes of code of the target gfni512, 19 bytes of constants, 112 bytes of stack.
 TEXT ·mulGFNI_12x4_64_cbit145_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	BYTE	$0x55	// push rbp
@@ -2736,17 +2696,13 @@ TEXT ·mulGFNI_12x4_64_cbit145_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// The constant pool the kernel reads by loads relative to the instruction pointer.
+// The constant pool.
 	QUAD	$0x8eefdebc79000000
 	QUAD	$0x2fbe7cf8f0f3e63e
 	WORD	$0xc367
 	BYTE	$0xe1
 
 // func mulGFNI_12x4_64_cbit145_u2(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 112 bytes of stack the kernel reaches below the stack
-// pointer at entry. The glue moves the pointer up 144 bytes before the call.
-// The move puts all of the stack of the kernel inside the frame. The frame holds
-// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulGFNI_12x4_64_cbit145_u2(SB), $272-88
 	MOVQ	matrix_base+0(FP), DI
 	MOVQ	in_base+24(FP), SI
@@ -2760,11 +2716,7 @@ TEXT ·mulGFNI_12x4_64_cbit145_u2(SB), $272-88
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel mulGFNI_12x4_64_cbit145_tail of the target gfni512.
-// The machine code holds 971 bytes and the constant pool holds 21 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 128 bytes of stack below the stack pointer at entry.
+// 971 bytes of code of the target gfni512, 21 bytes of constants, 128 bytes of stack.
 TEXT ·mulGFNI_12x4_64_cbit145_tailKernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	LONG	$0x3f788d49	// lea rdi, [r8 + 0x3f]
@@ -3146,17 +3098,13 @@ TEXT ·mulGFNI_12x4_64_cbit145_tailKernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// The constant pool the kernel reads by loads relative to the instruction pointer.
+// The constant pool.
 	QUAD	$0xdebc790000000000
 	QUAD	$0x7cf8f0f3e63e8eef
 	LONG	$0xc3672fbe
 	BYTE	$0xe1
 
 // func mulGFNI_12x4_64_cbit145_tail(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 128 bytes of stack the kernel reaches below the stack
-// pointer at entry. The glue moves the pointer up 160 bytes before the call.
-// The move puts all of the stack of the kernel inside the frame. The frame holds
-// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulGFNI_12x4_64_cbit145_tail(SB), $288-88
 	MOVQ	matrix_base+0(FP), DI
 	MOVQ	in_base+24(FP), SI
@@ -3170,11 +3118,7 @@ TEXT ·mulGFNI_12x4_64_cbit145_tail(SB), $288-88
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel mulGFNI_14x2_64_cbit_u2 of the target gfni512.
-// The machine code holds 939 bytes and the constant pool holds 13 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 128 bytes of stack below the stack pointer at entry.
+// 939 bytes of code of the target gfni512, 13 bytes of constants, 128 bytes of stack.
 TEXT ·mulGFNI_14x2_64_cbit_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	BYTE	$0x55	// push rbp
@@ -3494,16 +3438,12 @@ TEXT ·mulGFNI_14x2_64_cbit_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// The constant pool the kernel reads by loads relative to the instruction pointer.
+// The constant pool.
 	QUAD	$0x3060c00000000000
 	LONG	$0x03868c98
 	BYTE	$0x81
 
 // func mulGFNI_14x2_64_cbit_u2(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 128 bytes of stack the kernel reaches below the stack
-// pointer at entry. The glue moves the pointer up 160 bytes before the call.
-// The move puts all of the stack of the kernel inside the frame. The frame holds
-// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulGFNI_14x2_64_cbit_u2(SB), $288-88
 	MOVQ	matrix_base+0(FP), DI
 	MOVQ	in_base+24(FP), SI
@@ -3517,11 +3457,7 @@ TEXT ·mulGFNI_14x2_64_cbit_u2(SB), $288-88
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel mulGFNI256_12x4_32_cbit_u2 of the target gfni256.
-// The machine code holds 1747 bytes and the constant pool holds 13 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 488 bytes of stack below the stack pointer at entry.
+// 1747 bytes of code of the target gfni256, 13 bytes of constants, 488 bytes of stack.
 TEXT ·mulGFNI256_12x4_32_cbit_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	BYTE	$0x55	// push rbp
@@ -4067,16 +4003,12 @@ TEXT ·mulGFNI256_12x4_32_cbit_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// The constant pool the kernel reads by loads relative to the instruction pointer.
+// The constant pool.
 	QUAD	$0x1020400000000000
 	LONG	$0x01828488
 	BYTE	$0x80
 
 // func mulGFNI256_12x4_32_cbit_u2(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 488 bytes of stack the kernel reaches below the stack
-// pointer at entry. The glue moves the pointer up 512 bytes before the call.
-// The move puts all of the stack of the kernel inside the frame. The frame holds
-// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulGFNI256_12x4_32_cbit_u2(SB), $640-88
 	MOVQ	matrix_base+0(FP), DI
 	MOVQ	in_base+24(FP), SI
@@ -4090,11 +4022,7 @@ TEXT ·mulGFNI256_12x4_32_cbit_u2(SB), $640-88
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel mulAvx2_12x4_cbit_u4 of the target avx2.
-// The machine code holds 4273 bytes and the constant pool holds 7 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 616 bytes of stack below the stack pointer at entry.
+// 4273 bytes of code of the target avx2, 7 bytes of constants, 616 bytes of stack.
 TEXT ·mulAvx2_12x4_cbit_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	BYTE	$0x55	// push rbp
@@ -5329,16 +5257,12 @@ TEXT ·mulAvx2_12x4_cbit_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// The constant pool the kernel reads by loads relative to the instruction pointer.
+// The constant pool.
 	LONG	$0x1d000000
 	WORD	$0x1d1d
 	BYTE	$0x1d
 
 // func mulAvx2_12x4_cbit_u4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 616 bytes of stack the kernel reaches below the stack
-// pointer at entry. The glue moves the pointer up 640 bytes before the call.
-// The move puts all of the stack of the kernel inside the frame. The frame holds
-// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulAvx2_12x4_cbit_u4(SB), $768-88
 	MOVQ	matrix_base+0(FP), DI
 	MOVQ	in_base+24(FP), SI
@@ -5352,11 +5276,7 @@ TEXT ·mulAvx2_12x4_cbit_u4(SB), $768-88
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel mulAvx2_3x3_cbit2_u4 of the target avx2.
-// The machine code holds 567 bytes and the constant pool holds 5 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 0 bytes of stack below the stack pointer at entry.
+// 567 bytes of code of the target avx2, 5 bytes of constants, 0 bytes of stack.
 TEXT ·mulAvx2_3x3_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	LONG	$0x07e8c149	// shr r8, 0x7
@@ -5526,14 +5446,11 @@ TEXT ·mulAvx2_3x3_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// The constant pool the kernel reads by loads relative to the instruction pointer.
+// The constant pool.
 	LONG	$0x1d1d1d00
 	BYTE	$0x1d
 
 // func mulAvx2_3x3_cbit2_u4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 0 bytes of stack the kernel reaches below the stack
-// pointer at entry. The frame holds 128 more bytes for the return
-// address of the call, the register save of the prologue and the alignment.
 TEXT ·mulAvx2_3x3_cbit2_u4(SB), $128-88
 	MOVQ	matrix_base+0(FP), DI
 	MOVQ	in_base+24(FP), SI
@@ -5546,11 +5463,7 @@ TEXT ·mulAvx2_3x3_cbit2_u4(SB), $128-88
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel mulAvx2_5x3_cbit2_u1 of the target avx2.
-// The machine code holds 282 bytes and the constant pool holds 6 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 8 bytes of stack below the stack pointer at entry.
+// 282 bytes of code of the target avx2, 6 bytes of constants, 8 bytes of stack.
 TEXT ·mulAvx2_5x3_cbit2_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	LONG	$0x05e8c149	// shr r8, 0x5
@@ -5641,15 +5554,11 @@ TEXT ·mulAvx2_5x3_cbit2_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// The constant pool the kernel reads by loads relative to the instruction pointer.
+// The constant pool.
 	LONG	$0x1d1d0000
 	WORD	$0x1d1d
 
 // func mulAvx2_5x3_cbit2_u1(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 8 bytes of stack the kernel reaches below the stack
-// pointer at entry. The glue moves the pointer up 32 bytes before the call.
-// The move puts all of the stack of the kernel inside the frame. The frame holds
-// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulAvx2_5x3_cbit2_u1(SB), $160-88
 	MOVQ	matrix_base+0(FP), DI
 	MOVQ	in_base+24(FP), SI
@@ -5663,11 +5572,7 @@ TEXT ·mulAvx2_5x3_cbit2_u1(SB), $160-88
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel mulAvx2_6x2_cbit2_u2 of the target avx2.
-// The machine code holds 396 bytes and the constant pool holds 4 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 8 bytes of stack below the stack pointer at entry.
+// 396 bytes of code of the target avx2, 4 bytes of constants, 8 bytes of stack.
 TEXT ·mulAvx2_6x2_cbit2_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	LONG	$0x06e8c149	// shr r8, 0x6
@@ -5789,14 +5694,10 @@ TEXT ·mulAvx2_6x2_cbit2_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// The constant pool the kernel reads by loads relative to the instruction pointer.
+// The constant pool.
 	LONG	$0x1d1d1d1d
 
 // func mulAvx2_6x2_cbit2_u2(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 8 bytes of stack the kernel reaches below the stack
-// pointer at entry. The glue moves the pointer up 32 bytes before the call.
-// The move puts all of the stack of the kernel inside the frame. The frame holds
-// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulAvx2_6x2_cbit2_u2(SB), $160-88
 	MOVQ	matrix_base+0(FP), DI
 	MOVQ	in_base+24(FP), SI
@@ -5810,11 +5711,7 @@ TEXT ·mulAvx2_6x2_cbit2_u2(SB), $160-88
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel mulAvx2_6x3_cbit2_u4 of the target avx2.
-// The machine code holds 1458 bytes and the constant pool holds 6 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 16 bytes of stack below the stack pointer at entry.
+// 1458 bytes of code of the target avx2, 6 bytes of constants, 16 bytes of stack.
 TEXT ·mulAvx2_6x3_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	LONG	$0x07e8c149	// shr r8, 0x7
@@ -6315,15 +6212,11 @@ TEXT ·mulAvx2_6x3_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// The constant pool the kernel reads by loads relative to the instruction pointer.
+// The constant pool.
 	LONG	$0x1d1d0000
 	WORD	$0x1d1d
 
 // func mulAvx2_6x3_cbit2_u4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 16 bytes of stack the kernel reaches below the stack
-// pointer at entry. The glue moves the pointer up 48 bytes before the call.
-// The move puts all of the stack of the kernel inside the frame. The frame holds
-// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulAvx2_6x3_cbit2_u4(SB), $176-88
 	MOVQ	matrix_base+0(FP), DI
 	MOVQ	in_base+24(FP), SI
@@ -6337,11 +6230,7 @@ TEXT ·mulAvx2_6x3_cbit2_u4(SB), $176-88
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel mulAvx2_7x2_cbit2_u4 of the target avx2.
-// The machine code holds 1107 bytes and the constant pool holds 5 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 16 bytes of stack below the stack pointer at entry.
+// 1107 bytes of code of the target avx2, 5 bytes of constants, 16 bytes of stack.
 TEXT ·mulAvx2_7x2_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	LONG	$0x07e8c149	// shr r8, 0x7
@@ -6660,15 +6549,11 @@ TEXT ·mulAvx2_7x2_cbit2_u4Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// The constant pool the kernel reads by loads relative to the instruction pointer.
+// The constant pool.
 	LONG	$0x1d1d1d00
 	BYTE	$0x1d
 
 // func mulAvx2_7x2_cbit2_u4(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 16 bytes of stack the kernel reaches below the stack
-// pointer at entry. The glue moves the pointer up 48 bytes before the call.
-// The move puts all of the stack of the kernel inside the frame. The frame holds
-// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulAvx2_7x2_cbit2_u4(SB), $176-88
 	MOVQ	matrix_base+0(FP), DI
 	MOVQ	in_base+24(FP), SI
@@ -6682,11 +6567,7 @@ TEXT ·mulAvx2_7x2_cbit2_u4(SB), $176-88
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel mulAvx512BW_12x4_cbit_u2 of the target avx512bw.
-// The machine code holds 2279 bytes and the constant pool holds 5 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 96 bytes of stack below the stack pointer at entry.
+// 2279 bytes of code of the target avx512bw, 5 bytes of constants, 96 bytes of stack.
 TEXT ·mulAvx512BW_12x4_cbit_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	BYTE	$0x55	// push rbp
@@ -7472,15 +7353,11 @@ TEXT ·mulAvx512BW_12x4_cbit_u2Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// The constant pool the kernel reads by loads relative to the instruction pointer.
+// The constant pool.
 	LONG	$0x1d1d1d00
 	BYTE	$0x1d
 
 // func mulAvx512BW_12x4_cbit_u2(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 96 bytes of stack the kernel reaches below the stack
-// pointer at entry. The glue moves the pointer up 128 bytes before the call.
-// The move puts all of the stack of the kernel inside the frame. The frame holds
-// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulAvx512BW_12x4_cbit_u2(SB), $256-88
 	MOVQ	matrix_base+0(FP), DI
 	MOVQ	in_base+24(FP), SI
@@ -7494,11 +7371,7 @@ TEXT ·mulAvx512BW_12x4_cbit_u2(SB), $256-88
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel mulAvx512BW_12x4_cbit_tail of the target avx512bw.
-// The machine code holds 1372 bytes and the constant pool holds 4 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 120 bytes of stack below the stack pointer at entry.
+// 1372 bytes of code of the target avx512bw, 4 bytes of constants, 120 bytes of stack.
 TEXT ·mulAvx512BW_12x4_cbit_tailKernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	BYTE	$0x55	// push rbp
@@ -8007,14 +7880,10 @@ TEXT ·mulAvx512BW_12x4_cbit_tailKernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// The constant pool the kernel reads by loads relative to the instruction pointer.
+// The constant pool.
 	LONG	$0x1d1d1d1d
 
 // func mulAvx512BW_12x4_cbit_tail(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
-// The frame holds the 120 bytes of stack the kernel reaches below the stack
-// pointer at entry. The glue moves the pointer up 144 bytes before the call.
-// The move puts all of the stack of the kernel inside the frame. The frame holds
-// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·mulAvx512BW_12x4_cbit_tail(SB), $272-88
 	MOVQ	matrix_base+0(FP), DI
 	MOVQ	in_base+24(FP), SI

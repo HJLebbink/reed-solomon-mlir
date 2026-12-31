@@ -34,7 +34,9 @@ instructions. The generator allows LLVM only the features of the gate, so no ker
 instruction that its gate leaves out.
 
 The instruction set options, such as `WithAVX2(false)`, take tables out of the list for one codec.
-`go/options_isa.go` names the tables that each option takes away.
+An option takes away every table that needs its instruction set. The field `isa` of a table in
+`go/galois_gf256_dispatch_rows_amd64.go` or `go/galois_gf256_dispatch_rows_arm64.go` names the sets that
+the table needs.
 
 ## When a call runs a generated kernel
 
@@ -52,7 +54,6 @@ A call runs the generated kernels when all of these conditions hold:
 
 - The CPU has the features of one of the tables, and the options of the codec left that table in.
 - That table holds a row of the shape of the call, or the kernel pairs that cover the shape.
-- Every input and every output holds the bytes the call codes.
 
 A coefficient-bit row has the default parity matrix of its shape built into its code. It serves only an
 encoder with that matrix. Every other call of the shape takes the table row, or the pairs.
@@ -90,7 +91,6 @@ of the `avx2` or of the `neon` table.
 
 - A CPU that has the features of none of the tables.
 - A codec whose options took away every table of its CPU, such as `WithNEON(false)` on arm64.
-- A coding call whose shards are shorter than the bytes it is told to code.
 - The bytes after the last whole pass of a row that has no masked kernel, and of groups.
 
 A MinIO erasure set has at most 16 drives, so MinIO uses shapes of at most 15 inputs and 8 outputs.

@@ -5,22 +5,6 @@ import (
 	"fmt"
 )
 
-// DecodeIdx adds the shards that input holds to the partial decoding in dst. A reader uses DecodeIdx to
-// rebuild the shards of a block as the shards arrive, instead of in one call.
-//
-// expectInput names the shards that will be handed in, one entry per shard of the shape. The caller
-// hands every one of those shards exactly once, in any order, in one call or in several. dst holds a
-// shard for every shard to rebuild, filled with zeros before the first call, and nil elsewhere. Where
-// expectInput is nil, the call merges instead. input then holds the very slices that dst holds, and the call adds
-// each pair together.
-//
-// DecodeIdx reports:
-//
-//   - a joined [ErrInvalidInput] where an argument does not have the shape the call was told to be
-//     given.
-//   - a joined [ErrTooFewShards] where expectInput marks fewer shards than the shape has data shards.
-//   - a joined [ErrInvalidShardSize] where the shards of one call are not all as long as each other.
-//   - the error of [invert] where the expected shards do not determine the block.
 func (rs *reedSolomon) DecodeIdx(dst [][]byte, expectInput []bool, input [][]byte) error {
 	if expectInput == nil {
 		return rs.mergeDecoded(dst, input)
@@ -48,14 +32,12 @@ func (rs *reedSolomon) DecodeIdx(dst [][]byte, expectInput []bool, input [][]byt
 		}
 	}
 
-	// The lists of the coding come from the pool of the package. A reader that decodes block after block
-	// of one pattern therefore allocates nothing for the coding of a block.
 	scratch := gf256ScratchTake(rs.totalShards, rs.totalShards*rs.dataShards)
 	defer scratch.put()
 
 	// The first dataShards of the expected shards determine the block, and the decoder inverts their
 	// rows. The shards behind them add nothing, so the coding leaves them out.
-	valid := scratch.valid[:0]
+	valid := scratch.valid
 	for i, expected := range expectInput {
 		if expected {
 			valid = append(valid, i)
@@ -99,52 +81,38 @@ func (rs *reedSolomon) DecodeIdx(dst [][]byte, expectInput []bool, input [][]byt
 		}
 	}
 
-	// Only the shards this call carries are inputs. The rows of the coding therefore keep the columns of
-	// those inputs and drop the rest. One call can then add one shard of the block.
-	inputs := scratch.inputs[:0]
-	columns := scratch.columns[:0]
-	for col, index := range valid {
+	// Only the shards this call carries are inputs. One call can then add one shard of the block.
+	inputs := scratch.inputs
+	for _, index := range valid {
 		if carried := input[index]; carried != nil {
 			inputs = append(inputs, carried)
-			columns = append(columns, col)
 		}
 	}
 	if len(inputs) == 0 {
 		return nil
 	}
 
-	// Every input the call carries is one column of the matrix of the coding. The coefficients of the
-	// coding are the kept columns of one row per shard dst wants to hold, laid out one row behind the
-	// other. row holds one of those rows at its full width while the kept columns of it are copied.
-	toWrite := 0
-	for _, shard := range dst {
-		if shard != nil {
-			toWrite++
-		}
-	}
-	if toWrite == 0 {
-		return nil
-	}
-	coefs := scratch.coefs[:toWrite*len(inputs)]
-	row := scratch.row[:rs.dataShards]
-	outputs := scratch.outputs[:toWrite]
-	for written, i := 0, 0; i < len(dst); i++ {
-		if dst[i] == nil {
+	// The coefficients of the coding are one row per shard dst wants to hold, one row behind the other. Each
+	// row is written at its full width, and then keeps the columns of the inputs this call carries.
+	coefs, outputs := scratch.coefs, scratch.outputs
+	for i, shard := range dst {
+		if shard == nil {
 			continue
 		}
-		if i < rs.dataShards {
-			copy(row, decode[i])
-		} else {
-			multiplyRowWithMatrix(row, rs.parity[i-rs.dataShards], decode)
+		row := coefs[len(outputs)*len(inputs):][:rs.dataShards]
+		rs.rebuildRow(row, i, decode)
+		kept := 0
+		for col, index := range valid {
+			if input[index] != nil {
+				row[kept] = row[col]
+				kept++
+			}
 		}
-		kept := coefs[written*len(inputs) : (written+1)*len(inputs)]
-		for j, col := range columns {
-			kept[j] = row[col]
-		}
-		outputs[written] = dst[i]
-		written++
+		outputs = append(outputs, shard)
 	}
-	rs.code(coefs, inputs, outputs, size, false, rs.splitRange)
+	if len(outputs) > 0 {
+		rs.code(coefs[:len(outputs)*len(inputs)], inputs, outputs, size, rs.splitRange(size), false)
+	}
 	return nil
 }
 

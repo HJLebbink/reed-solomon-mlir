@@ -1,42 +1,6 @@
-//! The XOR kernels: one adds a buffer into another, and one writes the XOR of two buffers into a third.
-//! `kernels/mlir/xor-body.mlir` holds their loop.
+//! The XOR kernels, which add a buffer into another one. `kernels/mlir/xor.mlir` holds their loop.
 
 use crate::kernels::{AVX2, AVX512BW, Kernel, NEON, Target, bound};
-
-/// One form of the kernel.
-struct XorForm {
-    /// The part of the names of its kernels that names the form.
-    name: &'static str,
-    file: &'static str,
-    params: &'static str,
-    args: &'static [(&'static str, i32)],
-    frame: i32,
-    rust: Option<&'static str>,
-}
-
-static XOR_FORMS: [XorForm; 2] = [
-    XorForm {
-        name: "to",
-        file: "xor-to.mlir",
-        params: "(dst []byte, left []byte, right []byte)",
-        args: &[
-            ("dst_base", 0),
-            ("left_base", 24),
-            ("right_base", 48),
-            ("dst_len", 8),
-        ],
-        frame: 72,
-        rust: None,
-    },
-    XorForm {
-        name: "into",
-        file: "xor-into.mlir",
-        params: "(dst []byte, src []byte)",
-        args: &[("dst_base", 0), ("src_base", 24), ("dst_len", 8)],
-        frame: 48,
-        rust: Some("dst: *mut u8, src: *const u8, bytes: usize"),
-    },
-];
 
 /// One target: the start of its names and the data vectors per pass.
 struct XorFamily {
@@ -68,23 +32,27 @@ static XOR_FAMILIES: [XorFamily; 3] = [
     },
 ];
 
-/// Both forms of every family.
-pub(crate) fn xor_kernels() -> Vec<Kernel> {
-    XOR_FAMILIES
-        .iter()
-        .flat_map(|f| XOR_FORMS.iter().map(|form| xor_kernel(f, form)))
-        .collect()
+/// The kernel that a dispatch table of the target `t` holds, which is the one of the same register width. The SVE target
+/// has none, because a CPU that runs its table runs the next one too.
+pub(crate) fn xor_kernel_of(t: &Target) -> Option<Kernel> {
+    let same = |f: &&XorFamily| (f.target.arch.go, f.target.width) == (t.arch.go, t.width);
+    XOR_FAMILIES.iter().find(same).map(xor_kernel)
 }
 
-fn xor_kernel(f: &'static XorFamily, form: &'static XorForm) -> Kernel {
+/// The kernel of every family.
+pub(crate) fn xor_kernels() -> Vec<Kernel> {
+    XOR_FAMILIES.iter().map(xor_kernel).collect()
+}
+
+fn xor_kernel(f: &'static XorFamily) -> Kernel {
     let width = f.target.width;
-    let name = format!("{}_{}_{width}_u{}", f.prefix, form.name, f.vectors);
+    let name = format!("{}_into_{width}_u{}", f.prefix, f.vectors);
     let mut k = Kernel::new(f.target, name, f.vectors * width);
     k.aliases += &bound("U", f.vectors);
-    k.files = vec!["access.mlir", "xor-body.mlir", form.file];
-    k.params = form.params.to_string();
-    k.args = form.args;
-    k.frame = form.frame;
-    k.rust = form.rust;
+    k.files = vec!["access.mlir", "xor.mlir"];
+    k.params = "(dst []byte, src []byte)".to_string();
+    k.args = &[("dst_base", 0), ("src_base", 24), ("dst_len", 8)];
+    k.frame = 48;
+    k.rust = Some("dst: *mut u8, src: *const u8, bytes: usize");
     k
 }

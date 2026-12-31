@@ -10,14 +10,21 @@ use crate::kernels::{AVX2, GFNI256, GFNI512, Kernel, NEON, NEON_NOSHA3, Target, 
 struct LeoForm {
     /// The part of the names of its kernels that names the form.
     name: &'static str,
+    /// The operation that the kernel does. The lists of both libraries are built by it.
+    field: &'static str,
     /// The bits of an element of the field.
     bits: i32,
     /// The file that codes one step of the form.
     file: &'static str,
 }
 
-const fn form(name: &'static str, bits: i32, file: &'static str) -> LeoForm {
-    LeoForm { name, bits, file }
+const fn form(name: &'static str, field: &'static str, bits: i32, file: &'static str) -> LeoForm {
+    LeoForm {
+        name,
+        field,
+        bits,
+        file,
+    }
 }
 
 impl LeoForm {
@@ -28,36 +35,54 @@ impl LeoForm {
 }
 
 static LEO_FORMS: [LeoForm; 14] = [
-    form("fftDIT2", 16, "leo-fft2.mlir"),
-    form("ifftDIT2", 16, "leo-ifft2.mlir"),
-    form("mulgf16Xor", 16, "leo-muladd.mlir"),
-    form("mulgf16", 16, "leo-mul.mlir"),
-    form("fftDIT28", 8, "leo-fft2.mlir"),
-    form("ifftDIT28", 8, "leo-ifft2.mlir"),
-    form("ifftDIT4", 16, "leo-ifft4.mlir"),
-    form("ifftDIT4No12", 16, "leo-ifft4-no12.mlir"),
-    form("fftDIT4", 16, "leo-fft4.mlir"),
-    form("fftDIT4No12", 16, "leo-fft4-no12.mlir"),
-    form("ifftDIT48", 8, "leo-ifft4.mlir"),
-    form("ifftDIT48No12", 8, "leo-ifft4-no12.mlir"),
-    form("fftDIT48", 8, "leo-fft4.mlir"),
-    form("fftDIT48No12", 8, "leo-fft4-no12.mlir"),
+    form("fftDIT2", "fft", 16, "leo-fft2.mlir"),
+    form("ifftDIT2", "ifft", 16, "leo-ifft2.mlir"),
+    form("mulgf16Xor", "mulXor", 16, "leo-muladd.mlir"),
+    form("mulgf16", "mul", 16, "leo-mul.mlir"),
+    form("fftDIT28", "fft", 8, "leo-fft2.mlir"),
+    form("ifftDIT28", "ifft", 8, "leo-ifft2.mlir"),
+    form("ifftDIT4", "ifft4", 16, "leo-ifft4.mlir"),
+    form("ifftDIT4No12", "ifft4No12", 16, "leo-ifft4-no12.mlir"),
+    form("fftDIT4", "fft4", 16, "leo-fft4.mlir"),
+    form("fftDIT4No12", "fft4No12", 16, "leo-fft4-no12.mlir"),
+    form("ifftDIT48", "ifft4", 8, "leo-ifft4.mlir"),
+    form("ifftDIT48No12", "ifft4No12", 8, "leo-ifft4-no12.mlir"),
+    form("fftDIT48", "fft4", 8, "leo-fft4.mlir"),
+    form("fftDIT48No12", "fft4No12", 8, "leo-fft4-no12.mlir"),
 ];
 
 /// The bytes of one side of a block of a GF(2^16) shard: the low or the high bytes of 32 elements.
 const SIDE: i32 = 32;
 
-/// The Leopard kernels of every target. On GF(2^16), only the AVX-512 set of the package runs forms of four buffers.
+/// The targets with Leopard kernels.
+const LEO_TARGETS: [&Target; 5] = [&GFNI256, &GFNI512, &AVX2, &NEON, &NEON_NOSHA3];
+
+/// The Leopard kernels of every target.
 pub(crate) fn leo_kernels() -> Vec<Kernel> {
     let mut all = Vec::new();
     for bits in [16, 8] {
-        for t in [&GFNI256, &GFNI512, &AVX2, &NEON, &NEON_NOSHA3] {
-            let forms = LEO_FORMS.iter().filter(|f| f.bits == bits);
-            let runs = |f: &&LeoForm| !f.four() || bits == 8 || t.name == GFNI512.name;
-            all.extend(forms.filter(runs).map(|f| leo_kernel(t, f)));
+        for t in LEO_TARGETS {
+            all.extend(leo_set(t, bits).into_iter().map(|(_, kernel)| kernel));
         }
     }
     all
+}
+
+/// The kernels of the target `t` for the field of `bits` bits, each behind its operation.
+///
+/// On GF(2^16), only the 512-bit target has the butterflies of four buffers. On 256-bit registers and on NEON, they
+/// were 6 to 13% slower than those of two buffers on shards of 4096 bytes, on an Intel Core i9-11900K and on an NVIDIA
+/// GB10.
+pub(crate) fn leo_set(t: &Target, bits: i32) -> Vec<(&'static str, Kernel)> {
+    let Some(t) = LEO_TARGETS.into_iter().find(|of| of.name == t.name) else {
+        return Vec::new();
+    };
+    let forms = LEO_FORMS.iter().filter(|f| f.bits == bits);
+    let runs = |f: &&LeoForm| !f.four() || bits == 8 || t.name == GFNI512.name;
+    forms
+        .filter(runs)
+        .map(|f| (f.field, leo_kernel(t, f)))
+        .collect()
 }
 
 /// The kernel of the form `f` on the target `t`.
@@ -103,22 +128,19 @@ fn leo_kernel(t: &'static Target, f: &'static LeoForm) -> Kernel {
         (false, true) => ["leo-nibble.mlir", "leo-nibble16.mlir"],
         (false, false) => ["leo-nibble.mlir", "leo-nibble8.mlir"],
     });
-    let slice = if t.arm() { 8 } else { 24 };
     if f.four() {
         k.files.push("leo-body4.mlir");
-        k.params = format!(
-            "(shards [][]byte, n int, consts *{})",
-            constants_type(t, f.bits)
-        );
+        // One Go type serves every target, so it holds the widest constants: eight tables of 16 bytes each.
+        k.params = "(shards [][]byte, n int, consts *[3 * 16]uint64)".to_string();
         // The four buffers are a list of slice headers, so the arguments fit the registers of both conventions.
         k.args = &[("shards_base", 0), ("consts", 32), ("n", 24)];
         k.frame = 40;
         k.rust = Some("buffers: *const [*mut u8; 3], constants: *const u64, bytes: usize");
     } else {
         k.files.push("leo-body.mlir");
-        k.params = format!("(x []byte, y []byte, table {})", constant_type(t, f.bits));
+        k.params = "(x []byte, y []byte, table []uint64)".to_string();
         k.args = &[("x_base", 0), ("y_base", 24), ("table", 48), ("x_len", 8)];
-        k.frame = 48 + slice;
+        k.frame = 72;
         k.rust = Some("x: *mut u8, y: *mut u8, constant: *const u64, bytes: usize");
     }
     k.files.push(f.file);
@@ -140,45 +162,9 @@ fn words(t: &Target, bits: i32) -> i32 {
     tables(t, bits) * if t.affine() { 1 } else { 2 }
 }
 
-/// The Go type of the constant of a kernel of two buffers.
-fn constant_type(t: &Target, bits: i32) -> String {
-    match t.arm() {
-        true => format!("*[{} * 16]byte", tables(t, bits)),
-        false => "[]uint64".to_string(),
-    }
-}
-
-/// The Go type of the three constants of a kernel of four buffers. The kernels of one architecture and field share
-/// the type, so it holds the widest constants of them, which are those of a target without GFNI.
-fn constants_type(t: &Target, bits: i32) -> String {
-    let tables = if bits == 16 { 8 } else { 2 };
-    match t.arm() {
-        true => format!("[3 * {tables} * 16]byte"),
-        false => format!("[3 * {}]uint64", 2 * tables),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// One set of kernels of an architecture and field names one Go type for the constants of a kernel, so the type
-    /// must hold the widest constant of the set.
-    #[test]
-    fn the_type_of_three_constants_holds_the_widest_ones() {
-        let count = |text: String| {
-            let factors = text.trim_start_matches('[').split(']').next().unwrap();
-            let factors = factors.split(" * ").map(|n| n.parse::<i32>().unwrap());
-            factors.product::<i32>()
-        };
-        for bits in [8, 16] {
-            for t in [&GFNI256, &GFNI512, &AVX2, &NEON] {
-                let bytes = count(constants_type(t, bits)) * if t.arm() { 1 } else { 8 };
-                assert!(bytes >= 3 * 8 * words(t, bits), "{} {bits}", t.name);
-            }
-            assert_eq!(count(constants_type(&AVX2, bits)), 3 * words(&AVX2, bits));
-        }
-    }
 
     /// Only the AVX-512 set of GF(2^16) runs the forms of four buffers. Every set of GF(2^8) runs them.
     #[test]

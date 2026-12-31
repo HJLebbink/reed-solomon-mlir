@@ -145,7 +145,7 @@ New  ->  dispatch table (CPU features, shape)  ->  kernel
 
 ## Change the kernels
 
-A change to a kernel needs Go, Rust and the LLVM and MLIR tools. LLVM 23.1.6 and 23.1.7 write the
+A change to a kernel needs Go, Rust and the LLVM and MLIR tools. LLVM 23.1.7 and 23.1.8 write the
 committed bytes. Run these commands from `rust/`:
 
     cargo xtask lower                    # writes the generated files into go/

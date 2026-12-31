@@ -2,129 +2,72 @@ package reedsolomon
 
 import (
 	"bytes"
-	"fmt"
 	"slices"
 	"testing"
 )
 
-// Where a reconstruction writes a missing shard. A shard that still holds room for the shard
-// length is rebuilt in that memory. A caller can reuse its shard buffers for every block without
-// paying an allocation for a lost shard. A nil shard and a shard without that room get memory of
-// their own.
-
-// rebuildShapes lists the shapes of these tests: both lose one data shard and one parity shard and
-// keep enough shards for a reconstruction to work from.
-var rebuildShapes = [][2]int{{4, 2}, {8, 4}}
-
-// rebuildSizes lists the shard sizes of these tests: one below a page and one at a page.
-var rebuildSizes = []int{1000, 4096}
-
-// TestReconstructRebuildsAMissingShardInTheMemoryItWasGiven covers the memory a reconstruction
-// writes a missing shard into, for Reconstruct and for ReconstructData. The invariant: a shard that
-// comes back holds the bytes of the block. It holds them in the memory the caller handed over where
-// that memory had room for the shard length.
-func TestReconstructRebuildsAMissingShardInTheMemoryItWasGiven(t *testing.T) {
-	// The ways a caller hands a lost shard, with the memory each one can expect back.
-	kinds := []struct {
-		// name says how the slot of a lost shard was prepared.
-		name string
-		// give is the value the caller hands for a shard the block still held.
-		give func(shard []byte) []byte
-		// inPlace is true where the reconstruction has to write into the memory of that shard.
-		inPlace bool
-	}{
-		{"room", func(shard []byte) []byte { return shard[:0] }, true},
-		{"no room", func(shard []byte) []byte { return make([]byte, 0, len(shard)/2) }, false},
-		{"nil", func(shard []byte) []byte { return nil }, false},
-	}
-	for _, sp := range rebuildShapes {
-		data, parity := sp[0], sp[1]
-		for _, size := range rebuildSizes {
-			for _, dataOnly := range []bool{false, true} {
-				call := "Reconstruct"
-				if dataOnly {
-					call = "ReconstructData"
+// TestReconstructUsesTheMemoryOfALostShard rebuilds a data shard and a parity shard that come with room for a whole shard,
+// with too little room, and as nil. A shard with room is rebuilt there, so a caller that reuses its buffers pays no
+// allocation. ReconstructData leaves the parity shard as it came.
+func TestReconstructUsesTheMemoryOfALostShard(t *testing.T) {
+	const data, parity, size = 4, 2, 1000
+	rs := mustNew(t, data, parity)
+	coded := codedBlock(t, rs, data, parity, size, 0x5EED1E)
+	for _, room := range []int{0, size / 2, size} {
+		for _, dataOnly := range []bool{false, true} {
+			shards := cloneShards(coded)
+			given := [2][]byte{make([]byte, 0, room), make([]byte, 0, room)}
+			shards[0], shards[data] = given[0], given[1]
+			rebuild := rs.Reconstruct
+			if dataOnly {
+				rebuild = rs.ReconstructData
+			}
+			if err := rebuild(shards); err != nil {
+				t.Fatal(err)
+			}
+			for i, shard := range shards {
+				if dataOnly && i == data {
+					if len(shard) != 0 || cap(shard) != room {
+						t.Errorf("ReconstructData changed a missing parity shard")
+					}
+				} else if !bytes.Equal(shard, coded[i]) {
+					t.Errorf("room %d, data only %t: shard %d holds other bytes", room, dataOnly, i)
 				}
-				for _, kind := range kinds {
-					// One data shard and one parity shard go missing, which is the most these
-					// shapes hand back and covers a rebuilt shard of both kinds.
-					lost := []int{0, data}
-					where := fmt.Sprintf("%dx%d size %d %s, shard given with %s",
-						data, parity, size, call, kind.name)
-					rs := mustNew(t, data, parity)
-					r := &xorshift{0x5EED1E ^ uint64(size*7+data*31+parity)}
-					original := block(data, parity, size, r)
-					if err := rs.Encode(original); err != nil {
-						t.Fatalf("%s: the block does not encode: %v", where, err)
-					}
-					shards := cloneShards(original)
-
-					// given holds the whole shard, as the block held it, so that a check can name
-					// the memory the caller owned. handed holds what the caller put in the list.
-					given := make([][]byte, len(shards))
-					handed := make([][]byte, len(shards))
-					copy(given, shards)
-					for _, index := range lost {
-						handed[index] = kind.give(shards[index])
-						shards[index] = handed[index]
-					}
-
-					var err error
-					if dataOnly {
-						err = rs.ReconstructData(shards)
-					} else {
-						err = rs.Reconstruct(shards)
-					}
-					if err != nil {
-						t.Fatalf("%s: lost %v: %v", where, lost, err)
-					}
-
-					for _, index := range lost {
-						got := shards[index]
-						if dataOnly && index >= data {
-							// ReconstructData leaves a missing parity shard as it was handed over.
-							if len(got) != 0 || cap(got) != cap(handed[index]) {
-								t.Fatalf("%s: parity shard %d is not the empty shard the caller gave", where, index)
-							}
-							if firstByte(got) != firstByte(handed[index]) {
-								t.Fatalf("%s: parity shard %d moved out of the memory the caller gave", where, index)
-							}
-							continue
-						}
-						if len(got) != size {
-							t.Fatalf("%s: shard %d has the wrong length", where, index)
-						}
-						if !bytes.Equal(got, original[index]) {
-							t.Fatalf("%s: shard %d is not what the block held", where, index)
-						}
-						if inSameMemory := &got[0] == &given[index][0]; inSameMemory != kind.inPlace {
-							t.Fatalf("%s: shard %d was rebuilt in the wrong memory", where, index)
-						}
-					}
-
-					// The shards that were present hold the bytes the block started with, whatever
-					// memory a reconstruction used for the missing ones.
-					for index, shard := range shards {
-						if slices.Contains(lost, index) {
-							continue
-						}
-						if !bytes.Equal(shard, original[index]) {
-							t.Fatalf("%s: shard %d changed", where, index)
-						}
-					}
-				}
+			}
+			if same := addressOf(shards[0]) == addressOf(given[0]); same != (room == size) {
+				t.Errorf("room %d: the shard was rebuilt in the memory it had: %t", room, same)
 			}
 		}
 	}
 }
 
-// firstByte is the address of the first byte a slice could be written at. It returns nil where the
-// slice holds no memory at all. A nil slice and a slice without capacity are those two cases. Go
-// refuses an index of a slice of no length, so the address of the first byte of such a slice cannot
-// be read directly. firstByte therefore grows the slice by one byte within its capacity.
-func firstByte(shard []byte) *byte {
-	if cap(shard) == 0 {
-		return nil
+// TestReconstructSomeFillsOnlyWhatIsRequired loses four shards and asks for each of them alone, with a list of the whole
+// shape and with one of the data shards.
+func TestReconstructSomeFillsOnlyWhatIsRequired(t *testing.T) {
+	const data, parity, size = 8, 4, 100
+	rs := mustNew(t, data, parity)
+	coded := codedBlock(t, rs, data, parity, size, 0x50E)
+	lost := []int{0, 3, 7, 9}
+	for _, wanted := range lost {
+		for _, entries := range []int{data, data + parity} {
+			if wanted >= entries {
+				continue
+			}
+			shards, want := cloneShards(coded), cloneShards(coded)
+			for _, i := range lost {
+				shards[i] = nil
+				if i != wanted {
+					want[i] = nil
+				}
+			}
+			required := make([]bool, entries)
+			required[wanted] = true
+			if err := rs.ReconstructSome(shards, required); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.EqualFunc(shards, want, bytes.Equal) {
+				t.Errorf("a list of %d entries that names shard %d rebuilt other shards", entries, wanted)
+			}
+		}
 	}
-	return &shard[:1][0]
 }

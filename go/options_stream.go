@@ -1,9 +1,6 @@
 package reedsolomon
 
-// The options of the streaming encoder of [NewStream]. One option sets how many bytes one round of a
-// call fills in every shard buffer. The others choose whether the shards of a round are gone through one
-// at a time or by one goroutine each. A codec that is built with these options and used as an [Encoder]
-// ignores them.
+// The options of the streaming encoder of [NewStream]. A codec that is used as an [Encoder] ignores them.
 
 // streamSettings is what the options of this file choose for a streaming encoder. The zero value
 // asks for nothing, which [NewStream] reads as a request for its own defaults.
@@ -26,8 +23,7 @@ const defaultStreamBlockSize = 4 << 20
 // [StreamEncoder.Verify] or [StreamEncoder.Reconstruct] needs. The count also decides how many
 // blocks a stream of a given length is cut into. Where no option gives a count, a stream call reads
 // a block as long as the shard length [WithAutoGoroutines] expects, or [defaultStreamBlockSize]
-// where that option did not run either. A count of zero or less asks for that same default. The
-// option is ignored by a codec that is used as an [Encoder].
+// where that option did not run either. A count of zero or less asks for that same default.
 func WithStreamBlockSize(n int) Option {
 	return func(c *config) {
 		c.stream.blockSize = n
@@ -38,7 +34,7 @@ func WithStreamBlockSize(n int) Option {
 // goroutine. The encoder does this both when it reads the shard buffers of a round and when it
 // writes them. [WithConcurrentStreamReads] and [WithConcurrentStreamWrites] choose the two one at a
 // time. A reader or a writer that blocks then holds up only its own goroutine. Sequential is the
-// default. The option is ignored by a codec that is used as an [Encoder].
+// default.
 func WithConcurrentStreams(enabled bool) Option {
 	return func(c *config) {
 		c.stream.concReads, c.stream.concWrites = enabled, enabled
@@ -47,7 +43,7 @@ func WithConcurrentStreams(enabled bool) Option {
 
 // WithConcurrentStreamReads asks that a streaming encoder read the shard buffers of one round with
 // one goroutine per shard, so that a reader that blocks holds up only its own goroutine. Sequential
-// is the default. The option is ignored by a codec that is used as an [Encoder].
+// is the default.
 func WithConcurrentStreamReads(enabled bool) Option {
 	return func(c *config) {
 		c.stream.concReads = enabled
@@ -56,7 +52,7 @@ func WithConcurrentStreamReads(enabled bool) Option {
 
 // WithConcurrentStreamWrites asks that a streaming encoder write the shard buffers of one round with
 // one goroutine per shard, so that a writer that blocks holds up only its own goroutine. Sequential
-// is the default. The option is ignored by a codec that is used as an [Encoder].
+// is the default.
 func WithConcurrentStreamWrites(enabled bool) Option {
 	return func(c *config) {
 		c.stream.concWrites = enabled

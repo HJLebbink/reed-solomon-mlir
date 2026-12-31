@@ -2430,17 +2430,3 @@ func mulAvx512BW_9x7_mlir_u2l_znver4_xor(matrix []uint64, in [][]byte, out [][]b
 
 //go:noescape
 func mulAvx512BW_8x8_mlir_u2l_znver4_xor(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
-
-// gf256SliceOf1x1 holds the slice entry of every generated kernel of the shape 1x1 of this
-// architecture, keyed on the entry point of the list entry of the same kernel. The lowering
-// writes a kernel of the shape and its slice entry in one run. A dispatch table therefore
-// never names a kernel whose slice entry is missing from gf256SliceOf1x1. This is why a low
-// level call holds no name of a kernel.
-var gf256SliceOf1x1 = map[uintptr]gf256SliceFunc{
-	gf256FuncEntry(mulGFNI_1x1_64_mlir_u1h):        mulGFNI_1x1_64_mlir_u1h_slice,
-	gf256FuncEntry(mulGFNI_1x1_64_mlir_u1h_xor):    mulGFNI_1x1_64_mlir_u1h_xor_slice,
-	gf256FuncEntry(mulGFNI256_1x1_32_mlir_u1h):     mulGFNI256_1x1_32_mlir_u1h_slice,
-	gf256FuncEntry(mulGFNI256_1x1_32_mlir_u1h_xor): mulGFNI256_1x1_32_mlir_u1h_xor_slice,
-	gf256FuncEntry(mulAvx2_1x1_mlir_u1h):           mulAvx2_1x1_mlir_u1h_slice,
-	gf256FuncEntry(mulAvx2_1x1_mlir_u1h_xor):       mulAvx2_1x1_mlir_u1h_xor_slice,
-}

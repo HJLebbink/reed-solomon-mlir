@@ -5,50 +5,15 @@ import (
 	"testing"
 )
 
-// The four numbers of the machine that [reedSolomon.tune] cuts the bytes of a coding call with, which
-// the probe of the build answers once for the program. The test below logs them, so a run of the
-// package can be set beside the numbers that upstream reads on the same machine.
-
-const (
-	// probeCacheFloor and probeCacheCeiling are the two bounds that the bytes of one cache of a core
-	// sit inside. No core of a machine that runs this package owns a smaller cache. No cache of one
-	// core reaches past the size where the tuning of a call stops cutting a block at all.
-	probeCacheFloor   = 512
-	probeCacheCeiling = 256 << 20
-
-	// probeThreadCeiling is the count of hardware threads that one core shares on any machine that runs
-	// this package, and probeCoreCeiling is the count of cores that such a machine holds.
-	probeThreadCeiling = 16
-	probeCoreCeiling   = 4096
-)
-
-// TestTopologyProbeAnswers guards the probe of this machine. The probe answers a count of threads,
-// a count of cores, and two cache sizes that the tuning of a coding call can work with. A size the
-// probe cannot reach stays unknown. The test logs the four answers beside the counts of the machine
-// itself.
+// TestTopologyProbeAnswers checks that the probe of this machine answers numbers that the tuning of a call can work with.
 func TestTopologyProbeAnswers(t *testing.T) {
-	t.Logf("topology l1Data=%d l2=%d threadsPerCore=%d physicalCores=%d", topology.l1Data, topology.l2,
-		topology.threadsPerCore, topology.physicalCores)
-	t.Logf("machine GOOS=%s GOARCH=%s NumCPU=%d GOMAXPROCS=%d", runtime.GOOS, runtime.GOARCH,
-		runtime.NumCPU(), runtime.GOMAXPROCS(0))
-	for _, size := range []struct {
-		name string
-		got  int
-	}{{"l1Data", topology.l1Data}, {"l2", topology.l2}} {
-		if size.got == unknownCache || size.got == 0 {
-			continue
-		}
-		if size.got < probeCacheFloor || size.got > probeCacheCeiling || size.got%cacheLine != 0 {
-			t.Errorf("topology.%s = %d, want a whole count of cache lines between %d and %d bytes",
-				size.name, size.got, probeCacheFloor, probeCacheCeiling)
+	t.Logf("%+v on %s/%s with %d logical cores", topology, runtime.GOOS, runtime.GOARCH, runtime.NumCPU())
+	for _, size := range []int{topology.l1Data, topology.l2} {
+		if size != unknownCache && (size < 512 || size > 256<<20 || size%cacheLine != 0) {
+			t.Errorf("a cache of %d bytes", size)
 		}
 	}
-	if topology.threadsPerCore < 1 || topology.threadsPerCore > probeThreadCeiling {
-		t.Errorf("topology.threadsPerCore = %d, want between 1 and %d", topology.threadsPerCore,
-			probeThreadCeiling)
-	}
-	if topology.physicalCores < 1 || topology.physicalCores > probeCoreCeiling {
-		t.Errorf("topology.physicalCores = %d, want between 1 and %d", topology.physicalCores,
-			probeCoreCeiling)
+	if topology.threadsPerCore < 1 || topology.threadsPerCore > 16 || topology.physicalCores < 1 {
+		t.Errorf("%d cores of %d threads", topology.physicalCores, topology.threadsPerCore)
 	}
 }

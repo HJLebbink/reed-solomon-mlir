@@ -5,7 +5,4 @@
 package reedsolomon
 
 //go:noescape
-func xorNeon_to_16_u4(dst []byte, left []byte, right []byte)
-
-//go:noescape
 func xorNeon_into_16_u4(dst []byte, src []byte)

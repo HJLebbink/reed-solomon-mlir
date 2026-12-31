@@ -5,13 +5,7 @@
 package reedsolomon
 
 //go:noescape
-func xorAvx512_to_64_u1(dst []byte, left []byte, right []byte)
-
-//go:noescape
 func xorAvx512_into_64_u1(dst []byte, src []byte)
-
-//go:noescape
-func xorAvx2_to_32_u4(dst []byte, left []byte, right []byte)
 
 //go:noescape
 func xorAvx2_into_32_u4(dst []byte, src []byte)

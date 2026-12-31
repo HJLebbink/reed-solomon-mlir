@@ -237,8 +237,8 @@ impl Options {
     }
 }
 
-/// A set of instruction sets. [`Options`] holds the ones a caller took away, and a table of kernels
-/// names the ones it is built with.
+/// A set of instruction sets. [`Options`] holds the ones a caller took away, a table of kernels names the ones it needs,
+/// and `cpu` of the module of an architecture answers the ones of the CPU.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct IsaSet(u8);
 
@@ -249,16 +249,31 @@ impl IsaSet {
     pub(crate) const GFNI512: Self = Self(1 << 2);
     pub(crate) const GFNI256: Self = Self(1 << 3);
     pub(crate) const NEON: Self = Self(1 << 4);
+    /// SVE with registers of 256 bits.
     pub(crate) const SVE: Self = Self(1 << 5);
+    /// The ternary XOR of arm64. No option names it.
+    pub(crate) const SHA3: Self = Self(1 << 6);
 
     /// The sets of `self` and of `other` together.
     pub(crate) const fn with(self, other: Self) -> Self {
         Self(self.0 | other.0)
     }
 
-    /// Whether the two hold a set in common. A codec may run a table only where the sets the table needs
-    /// and the sets the caller took away hold none in common.
-    pub(crate) const fn meets(self, other: Self) -> bool {
-        self.0 & other.0 != 0
+    /// The sets of `self` that `other` does not hold.
+    pub(crate) const fn without(self, other: Self) -> Self {
+        Self(self.0 & !other.0)
+    }
+
+    /// Whether `self` holds every set of `other`.
+    pub(crate) const fn holds(self, other: Self) -> bool {
+        self.without(other).0 | other.0 == self.0
+    }
+}
+
+/// The sets whose condition holds.
+impl<const N: usize> From<[(bool, IsaSet); N]> for IsaSet {
+    fn from(sets: [(bool, IsaSet); N]) -> Self {
+        let held = sets.into_iter().filter(|(holds, _)| *holds);
+        held.fold(Self::default(), |all, (_, set)| all.with(set))
     }
 }

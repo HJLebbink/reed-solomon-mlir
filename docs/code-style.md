@@ -34,8 +34,8 @@ Before a commit, a change passes `cargo xtask test`, `cargo xtask test --out ../
 - **Never edit a generated file by hand.** Change the MLIR or `xtask`, then run
   `cargo xtask lower`. `lower --check` fails on any difference.
 - **A kernel stays inside its own code.** `cargo xtask lower` rejects a kernel that holds a
-  relocation or a branch out of its code, that writes x28 on arm64, or that changes a register
-  from x18 to x30 on arm64 without restoring it ([lowering.md](lowering.md)).
+  relocation or a branch out of its code, or that names a reserved register of arm64 such as x28
+  ([lowering.md](lowering.md)).
 - **A refactor changes no instruction.** When only the shape of the MLIR or of `xtask` changes,
   `cargo xtask lower` writes the same bytes, and `git diff` shows no generated file.
 - **A toolchain update gets its own commit**, which holds only the regenerated files, so the

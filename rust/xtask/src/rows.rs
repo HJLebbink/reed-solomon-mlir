@@ -12,7 +12,8 @@
 //! A setting is the one of [`Knob`], such as `u2l`. It may end in the short name of a scheduling model, as `u2l_spr`.
 //! That is the text behind the name of the target in the name of a search variant. A coefficient-bit kernel is
 //! written `cbit145_u2`: the tag of its shape and the data vectors per input. `xor` gives the row a kernel that XORs
-//! into its outputs, and `tail` gives it a masked kernel for the last bytes of a call.
+//! into its outputs, and `tail` gives it a masked kernel for the last bytes of a call. `plain` lowers the kernels of a
+//! row or of a pair without the `llc` flags of the target.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -44,13 +45,14 @@ pub(crate) struct Row {
     pub model: Option<&'static Model>,
     pub xor: bool,
     pub tail: bool,
+    pub plain: bool,
 }
 
 /// The lines of one file.
 #[derive(Default)]
 struct Table {
     rows: Vec<Row>,
-    pairs: HashMap<Shape, (Knob, Option<&'static Model>)>,
+    pairs: HashMap<Shape, (Knob, Option<&'static Model>, bool)>,
 }
 
 /// The files of all targets, in the order of `KERNEL_TARGETS`.
@@ -89,25 +91,29 @@ fn parse_line(t: &Target, line: &'static str, table: &mut Table) -> Option<()> {
     let shape = Shape::parse(words.next()?)?;
     let (setting, model) = parse_setting(t, words.next()?)?;
     let model = model.filter(|_| t.row_models);
-    let flags: Vec<&str> = words.collect();
+    let mut flags: Vec<&str> = words.collect();
+    let mut take = |flag| {
+        let count = flags.len();
+        flags.retain(|f| *f != flag);
+        flags.len() < count
+    };
+    let plain = take("plain");
     if pair {
         let Setting::Table(kn) = setting else {
             return None;
         };
-        table.pairs.insert(shape, (kn, model));
+        table.pairs.insert(shape, (kn, model, plain));
         return flags.is_empty().then_some(());
     }
     table.rows.push(Row {
         shape,
         setting,
         model,
-        xor: flags.contains(&"xor"),
-        tail: flags.contains(&"tail"),
+        xor: take("xor"),
+        tail: take("tail"),
+        plain,
     });
-    flags
-        .iter()
-        .all(|f| ["xor", "tail"].contains(f))
-        .then_some(())
+    flags.is_empty().then_some(())
 }
 
 /// Reads one setting with the scheduling model it may end in.
@@ -177,6 +183,7 @@ pub(crate) struct DispatchPair {
     /// The setting itself, where it is wider and the target keeps a build of it. A coding runs the wide pair over
     /// the largest multiple of its pass and the slim pair over the rest.
     pub wide: Option<Knob>,
+    pub plain: bool,
 }
 
 /// The kernel pairs of a target, by the count of outputs and then of inputs.
@@ -190,14 +197,14 @@ pub(crate) fn dispatch_pairs(t: &Target) -> Vec<DispatchPair> {
     let table = table_of(t);
     let row = |sh| {
         table.rows.iter().find_map(|r| match r.setting {
-            Setting::Table(kn) if r.shape == sh => Some((kn, r.model)),
+            Setting::Table(kn) if r.shape == sh => Some((kn, r.model, r.plain)),
             _ => None,
         })
     };
     let grid = (1..=GRID).flat_map(|outputs| (1..=GRID).map(move |inputs| shape(inputs, outputs)));
     grid.map(|sh| {
         let pinned = table.pairs.get(&sh).copied().or_else(|| row(sh));
-        let (kn, model) = pinned.unwrap_or_else(|| (settings(t, sh, false)[0], None));
+        let (kn, model, plain) = pinned.unwrap_or_else(|| (settings(t, sh, false)[0], None, false));
         let slim = Knob {
             vectors: kn.vectors.min(GRID_BLOCK / t.width),
             hoist: kn.hoist,
@@ -207,6 +214,7 @@ pub(crate) fn dispatch_pairs(t: &Target) -> Vec<DispatchPair> {
             model,
             slim,
             wide: (t.wide_pairs && slim != kn).then_some(kn),
+            plain,
         }
     })
     .collect()
@@ -231,15 +239,15 @@ mod tests {
 
     #[test]
     fn a_line_gives_its_shape_setting_model_and_flags() {
-        let text =
-            "# a comment\n12x4 cbit145_u2 tail\n\n8x1 u2l_spr xor tail # why\npair 10x4 u1h\n";
+        let text = "# a comment\n12x4 cbit145_u2 tail\n\n8x1 u2l_spr xor tail # why\npair 10x4 u1h plain\n";
         let table = parse(&AVX2, text).unwrap();
         assert_eq!(table.rows[0].setting, Setting::Cbit("145", 2));
         assert!(table.rows[0].tail && !table.rows[0].xor);
         assert_eq!(table.rows[1].shape, shape(8, 1));
         assert_eq!(table.rows[1].setting, Setting::Table(knob("u2l")));
         assert_eq!(table.rows[1].model.unwrap().short, "spr");
-        assert_eq!(table.pairs[&shape(10, 4)].0, knob("u1h"));
+        assert!(!table.rows[1].plain);
+        assert_eq!(table.pairs[&shape(10, 4)], (knob("u1h"), None, true));
     }
 
     #[test]

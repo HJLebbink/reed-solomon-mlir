@@ -1,15 +1,17 @@
 package reedsolomon
 
-import "runtime"
+import (
+	"cmp"
+	"runtime"
+)
 
 // The options here decide the work of a call. [WithInversionCache] decides what a rebuild keeps of the
 // matrices it made. [WithMaxGoroutines] and [WithAutoGoroutines] decide how many goroutines one coding
 // call starts, and [WithMinSplitSize] decides how small a byte range one goroutine codes.
 
 // defaultMaxGoroutines is the count of goroutines one coding call may start where no option asks for a
-// count. The cap of the kernel family the codec runs narrows that count; see [WithMaxGoroutines].
-// defaultMaxGoroutines sits far above the count of cores of any machine the package runs on. The split
-// of the bytes decides how many goroutines a call starts.
+// count. It sits far above the count of cores of any machine the package runs on, so the kernel family and
+// the split of the bytes decide how many goroutines a call starts.
 const defaultMaxGoroutines = 384
 
 const (
@@ -26,11 +28,8 @@ const (
 	minSplitFloor = 1 << 10
 
 	// autoBlockFloor is the least count of bytes of the whole block that a goroutine of a codec built
-	// with [WithAutoGoroutines] has to have to code. A coding call is worth sharing out only where every
-	// goroutine gets that many bytes of the block. A goroutine that codes a slice of a block rather than
-	// the whole block works on bytes the core of its own does not hold. One core codes a block that fits
-	// the caches of that core faster than several cores each coding a slice of the block. The count of
-	// goroutines of an auto codec is capped so no goroutine is left below this count of block bytes.
+	// with [WithAutoGoroutines] codes. One core codes a block that fits the caches of that core faster than
+	// several cores each coding a slice of the block.
 	autoBlockFloor = 1 << 20
 )
 
@@ -42,8 +41,8 @@ const (
 // unless this option turns it off, and the cache is per codec, because its entries are inverses of that
 // codec's matrix.
 //
-// The Leopard codec of GF(2^8) inverts no matrix. It keeps the error locators of at most
-// [maxCachePatterns] lost shard patterns instead, and this option turns that cache off too.
+// A Leopard codec inverts no matrix. A codec of at most [maxShards] shards keeps the error locators of its
+// rebuilds instead, within the same two bounds, and this option turns that cache off too.
 func WithInversionCache(enabled bool) Option {
 	return func(c *config) {
 		c.inversionCache = enabled
@@ -105,14 +104,8 @@ func defaultConfig() config {
 	return config{maxGoroutines: defaultMaxGoroutines, inversionCache: true}
 }
 
-// tune sets the largest count of goroutines one coding call of the codec starts and the smallest byte
-// range one goroutine codes. The tuning follows the numbers of the machine that [topology] holds and
-// the kernel that codes the blocks of the codec. [New] calls tune once, after [New] chose that kernel
-// and before [New] hands the codec out. cfg is what the options left in the configuration of the
-// codec. Where cfg names a shard size, the count of goroutines follows that shard size. The count stays
-// below the whole block of the codec divided by [autoBlockFloor]. That bound leaves every goroutine of
-// a coding call a block floor of its bytes to code. Where cfg also names a byte minimum, that minimum
-// rules the width of a range and the bound of [autoBlockFloor] stays out of the tuning.
+// tune sets how the coding calls of the codec share their bytes out, from the options in cfg, the numbers of
+// the machine that [topology] holds, and the kernel that codes the blocks.
 func (rs *reedSolomon) tune(cfg *config) {
 	goroutines := cfg.maxGoroutines
 	spread := rs.kern.spread()
@@ -120,14 +113,11 @@ func (rs *reedSolomon) tune(cfg *config) {
 	round := max(topology.l2, fallbackL2)
 	divide := rs.parityShards + 1
 
-	// A kernel of the machine codes a multiply of at most groupMax inputs and groupMax outputs in one
-	// call. A wider shape codes the same bytes with several of those calls. The bytes of the shape are
-	// then read once per call and go to the smaller cache of the core rather than staying in the bigger
-	// one.
-	if spread.goroutineLimit > 0 &&
-		(rs.dataShards > spread.groupMax || rs.parityShards > spread.groupMax) {
+	// A shape wider than one call of the generated kernels reads its bytes once per call. The bytes therefore
+	// go to the smaller cache of the core rather than staying in the bigger one.
+	if spread.goroutineLimit > 0 && (rs.dataShards > gf256GroupMax || rs.parityShards > gf256GroupMax) {
 		round = max(topology.l1Data, fallbackL1Data)
-		divide = min(rs.dataShards, spread.groupMax) + min(rs.parityShards, spread.groupMax)
+		divide = min(rs.dataShards, gf256GroupMax) + min(rs.parityShards, gf256GroupMax)
 	}
 
 	// Where the threads of a core share its caches, the ranges of a call have to leave each thread bytes
@@ -135,120 +125,69 @@ func (rs *reedSolomon) tune(cfg *config) {
 	if topology.threadsPerCore > 1 && goroutines > topology.physicalCores {
 		round /= topology.threadsPerCore
 	}
-	round = max(round/divide, minRoundBytes)
-	round = alignUp(round, cacheLine)
+	round = alignUp(max(round/divide, minRoundBytes), cacheLine)
 
-	if minSplit := cfg.minSplitSize; minSplit <= 0 {
-		// The smallest range is as large as it can be and still leave a shard of the bytes one
-		// goroutine codes in the data cache of the core. The parity bytes of every parity shard of the
-		// shape have to stay in that cache too.
-		cacheSize := topology.l1Data
-		if cacheSize <= 0 {
-			cacheSize = fallbackL1Data
-		}
-		rs.minSplitSize = max(cacheSize/(rs.parityShards+1), minSplitFloor)
-	} else {
-		rs.minSplitSize = minSplit
+	rs.minSplitSize = cfg.minSplitSize
+	if rs.minSplitSize == 0 {
+		// The smallest range is as large as it can be and still leave the bytes of that range of one input
+		// and of every parity shard in the data cache of the core.
+		rs.minSplitSize = max(cmp.Or(topology.l1Data, fallbackL1Data)/(rs.parityShards+1), minSplitFloor)
 	}
 
 	// A caller that names a shard size gets the count of goroutines that codes a shard of that size, one
-	// round each. The count is rounded up to a whole count of the cores of the program. The count never
-	// goes above the count that leaves every goroutine a block floor of the whole block to code. Where
-	// the caller named a byte minimum with [WithMinSplitSize], that minimum rules the ranges on its own
-	// and the block floor stays out of it.
+	// round each, rounded up to a whole count of the cores of the program.
 	if cfg.shardSize > 0 {
 		cores := runtime.GOMAXPROCS(0)
-		switch {
-		case cores == 1 || cfg.shardSize <= rs.minSplitSize*2:
+		if cores == 1 || cfg.shardSize <= rs.minSplitSize*2 {
 			// One core runs the call itself, and a shard that fills fewer than two ranges is not
 			// worth sharing out at all.
 			goroutines = 1
-		default:
-			n := cfg.shardSize / round
-			if n < cores*2 && round > rs.minSplitSize*2 {
+		} else {
+			goroutines = cfg.shardSize / round
+			if goroutines < cores*2 && round > rs.minSplitSize*2 {
 				// The rounds are long enough to be cut in half, which gives every core of the
 				// program two goroutines instead of one.
-				n = cores * 2
+				goroutines = cores * 2
 				round /= 2
 			}
-			n += cores - 1
-			n -= n % cores
-			goroutines = n
-			if cfg.minSplitSize <= 0 {
-				// The whole block of the codec holds the bytes the call shares out. The whole block is
-				// the two shard counts times the shard size, so a goroutine count above this one leaves
-				// a goroutine below a block floor of those bytes.
-				block := rs.totalShards * cfg.shardSize
-				goroutines = min(goroutines, max(1, block/autoBlockFloor))
+			goroutines = ceilDiv(goroutines, cores) * cores
+			if cfg.minSplitSize == 0 {
+				goroutines = min(goroutines, max(1, rs.totalShards*cfg.shardSize/autoBlockFloor))
 			}
 		}
 	}
-
-	// A kernel family caps the goroutine count of a coding call at the count of the family.
-	if spread.goroutineLimit > 0 && goroutines > spread.goroutineLimit {
-		goroutines = spread.goroutineLimit
+	if spread.goroutineLimit > 0 {
+		goroutines = min(goroutines, spread.goroutineLimit)
 	}
 	rs.maxGoroutines = goroutines
 	rs.codeRound = round
 }
 
-// splitRange is the byte range one goroutine codes when a coding call works on shards that hold size
-// bytes, and whether the call is worth sharing out at all. The range is at least the byte minimum of
-// the codec. The range is rounded up to a whole count of the rounds of the kernel of the codec. A
-// goroutine therefore codes whole iterations of its kernel and no bytes beside those iterations.
-func (rs *reedSolomon) splitRange(size int) (chunk int, split bool) {
-	return rs.splitBytes(size, true)
+// splitUpdate is the count of bytes one goroutine codes when an update works on shards of size bytes. The
+// answer reaches size where the call is not worth sharing out. The count is at least the byte minimum of the
+// codec, and [codingCall.spread] gives the bytes behind the whole ranges a goroutine of their own.
+func (rs *reedSolomon) splitUpdate(size int) int {
+	if rs.maxGoroutines <= 1 || size <= rs.minSplitSize {
+		return size
+	}
+	return max(size/rs.maxGoroutines, rs.minSplitSize)
 }
 
-// splitUpdate is the rule the parity of an update is cut by. splitUpdate uses the same goroutine count
-// and the same byte minimum as [reedSolomon.splitRange]. A range of splitUpdate keeps the bytes the
-// divide left it rather than the bytes of a whole count of kernel rounds. Where the bytes of the block
-// do not fill a whole last range, a goroutine of its own codes the bytes behind the whole ranges.
-func (rs *reedSolomon) splitUpdate(size int) (chunk int, split bool) {
-	return rs.splitBytes(size, false)
+// splitRange is the count of [reedSolomon.splitUpdate] rounded up to a whole count of the rounds of the
+// kernel, so that a goroutine leaves no bytes to the loops behind the last iteration.
+func (rs *reedSolomon) splitRange(size int) int {
+	return alignUp(rs.splitUpdate(size), rs.roundBytes)
 }
 
-// splitIndex is the rule EncodeIdx cuts its bytes by. The call codes one data shard into the parity
-// shards with the generated kernel of the shape. The call runs from goroutines of its own only where
-// four conditions hold:
-//
-//   - The codec may start more than one goroutine.
-//   - The codec codes with generated kernels.
-//   - The shape has at least [indexParityMin] parity shards.
-//   - The block is as long as one round of a coding.
-//
-// A block no longer than the byte minimum of the codec goes to one goroutine, because a range of its own
-// is a whole call of that kernel.
-func (rs *reedSolomon) splitIndex(size int) (chunk int, split bool) {
-	if rs.maxGoroutines <= 1 || rs.kern.spread().goroutineLimit == 0 ||
-		rs.parityShards < indexParityMin || size < rs.codeRound {
-		return 0, false
+// splitIndex is the rule EncodeIdx cuts its bytes by. It shares out only where generated kernels code a shape
+// of at least [indexParityMin] parity shards, over at least one round of a coding.
+func (rs *reedSolomon) splitIndex(size int) int {
+	if rs.kern.spread().goroutineLimit == 0 || rs.parityShards < indexParityMin || size < rs.codeRound {
+		return size
 	}
-	// A range never passes the block, so the rounding below stays inside an int.
-	chunk = min(max(size/rs.maxGoroutines, rs.minSplitSize), size)
-	if rs.roundBytes > 1 {
-		chunk = alignUp(chunk, rs.roundBytes)
-	}
-	return chunk, true
+	return rs.splitRange(size)
 }
 
 // indexParityMin is the count of parity shards from which the generated kernels of the dispatch tables
 // code the parity of one data shard from a goroutine of their own.
 const indexParityMin = 3
-
-// splitBytes is the byte range one goroutine codes for a call over size bytes, and whether that leaves
-// a call to share out at all. The range follows the goroutine count and the byte minimum of the codec.
-// A range is rounded up to a whole count of the rounds of the kernel where align asks for it.
-func (rs *reedSolomon) splitBytes(size int, align bool) (chunk int, split bool) {
-	if rs.maxGoroutines <= 1 || size <= rs.minSplitSize {
-		return 0, false
-	}
-	chunk = size / rs.maxGoroutines
-	if chunk < rs.minSplitSize {
-		chunk = rs.minSplitSize
-	}
-	if align && rs.roundBytes > 1 {
-		chunk = alignUp(chunk, rs.roundBytes)
-	}
-	return chunk, true
-}

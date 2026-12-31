@@ -5,7 +5,9 @@
 //! Each kernel here is the machine code that `xtask lower` took out of LLVM, the same bytes the
 //! Go assembly of the package got. docs/lowering.md says how a caller enters a kernel.
 
-use crate::machine::{Row, SliceHeader};
+use crate::constant::Form;
+use crate::machine::{KernelSet, Row, SliceHeader};
+use crate::options::IsaSet;
 #[rustfmt::skip]
 use super::neon_sha3::{mulNeon_2x1_cbit2_u4, mulNeon_2x2_cbit2_u4, mulNeon_3x1_cbit2_u4, mulNeon_3x2_cbit2_u4, mulNeon_3x3_cbit2_u2, mulNeon_5x1_cbit2_u4, mulNeon_5x2_cbit2_u4, mulNeon_5x3_cbit2_u4, mulNeon_6x1_cbit2_u2, mulNeon_6x2_cbit2_u4, mulNeon_7x1_cbit2_u4, mulNeon_11x1_cbit2_u4, mulNeon_11x3_cbit2_u1, mulNeon_11x5_cbit2_u1, mulNeon_12x3_cbit2_u1, mulNeon_13x1_cbit2_u1, mulNeon_13x2_cbit2_u1, mulNeon_14x1_cbit2_u1, mulNeon_15x1_cbit2_u1, mulNeon_12x4_cbit_u1, mulNeon_14x2_cbit_u1, mulNeon_13x3_cbit_u1};
 
@@ -594,3 +596,13 @@ pub(crate) static ROWS: [Row; 86] = [
     Row { inputs: 8, outputs: 8, bytes: 32, fixed: None, kernel: mulSve256_8x8_mlir_u1l, add: None, tail: None },
     Row { inputs: 14, outputs: 3, bytes: 32, fixed: None, kernel: mulSve256_14x3_mlir_u1l, add: None, tail: None },
 ];
+
+#[rustfmt::skip]
+pub(crate) static SET: KernelSet = KernelSet {
+    name: "sve256",
+    rows: &ROWS,
+    pairs: &[],
+    form: Form::Nibbles(32),
+    needs: IsaSet::SVE.with(IsaSet::NEON).with(IsaSet::SHA3),
+    leopard: None,
+};

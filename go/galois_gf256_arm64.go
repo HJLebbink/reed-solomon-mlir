@@ -1497,15 +1497,3 @@ func mulSve256_8x8_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start in
 
 //go:noescape
 func mulSve256_14x3_mlir_u1l(matrix []uint64, in [][]byte, out [][]byte, start int, n int)
-
-// gf256SliceOf1x1 holds the slice entry of every generated kernel of the shape 1x1 of this
-// architecture, keyed on the entry point of the list entry of the same kernel. The lowering
-// writes a kernel of the shape and its slice entry in one run. A dispatch table therefore
-// never names a kernel whose slice entry is missing from gf256SliceOf1x1. This is why a low
-// level call holds no name of a kernel.
-var gf256SliceOf1x1 = map[uintptr]gf256SliceFunc{
-	gf256FuncEntry(mulNeon_1x1_mlir_u2h):           mulNeon_1x1_mlir_u2h_slice,
-	gf256FuncEntry(mulNeon_1x1_mlir_u2h_xor):       mulNeon_1x1_mlir_u2h_xor_slice,
-	gf256FuncEntry(mulNeonNoSHA3_1x1_mlir_u2h):     mulNeonNoSHA3_1x1_mlir_u2h_slice,
-	gf256FuncEntry(mulNeonNoSHA3_1x1_mlir_u2h_xor): mulNeonNoSHA3_1x1_mlir_u2h_xor_slice,
-}

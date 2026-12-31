@@ -33,9 +33,7 @@ and the fastest run of every benchmark.
 
 `--base upstream` takes a writable copy of upstream at the commit that `rust/xtask/src/upstream.rs`
 pins. The go command downloads it. On a machine without network, `--package <dir>` names a local copy.
-The command adds
-`go/block_test.go`, `go/api_bench_test.go` and `go/isa_bench_test.go` to the copy. These files call
-only the API that both packages share.
+The command adds `go/block_test.go` to the copy, which calls only the API that both packages share.
 
 `--grid` makes the block benchmarks walk the 64 shapes of a MinIO erasure set that
 [workload.md](workload.md) counts, on one goroutine. A row carries the name of its shape:
@@ -50,7 +48,6 @@ case that loses more shards than the shape has parity, and a case that repeats a
    and writes those worth timing into `go/` under the build tag `gf256search`.
 2. In `go/`, `go test -tags gf256search -run TestGF256Search` checks the variants against the portable
    kernel. `go test -tags gf256search -run - -bench BenchmarkGF256Search` times them.
-   `BenchmarkGF256SearchBlock` times them at 4096 bytes and at the shard of a 1 MiB block.
 3. `search pick <file>` reads the output of a benchmark. It prints every variant beside the kernel that
    the dispatch runs today, and the winner per shape.
 4. `search clean` removes the files that `gen` wrote.
@@ -82,7 +79,7 @@ shape, because such a kernel codes one matrix only.
 ## Requirements
 
 `lower` needs `mlir-opt`, `mlir-translate`, `opt`, `llc`, `llvm-mc`, `llvm-objcopy` and `llvm-objdump`. `search gen`
-also needs `llvm-mca`. LLVM 23.1.6 and 23.1.7 write the committed bytes. Another version may write
+also needs `llvm-mca`. LLVM 23.1.7 and 23.1.8 write the committed bytes. Another version may write
 other bytes, and `lower --check` then fails.
 
 ## Change a kernel or add a shape

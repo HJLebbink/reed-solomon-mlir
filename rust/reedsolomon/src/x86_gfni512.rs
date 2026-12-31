@@ -5,7 +5,11 @@
 //! Each kernel here is the machine code that `xtask lower` took out of LLVM, the same bytes the
 //! Go assembly of the package got. docs/lowering.md says how a caller enters a kernel.
 
-use crate::machine::{Pair, Row, SliceHeader};
+use super::{leo, xor};
+use crate::constant::Form;
+use crate::machine::{KernelSet, Pair, Row, SliceHeader};
+use crate::machine_leo::{FieldKernels, Fours, LeopardKernels};
+use crate::options::IsaSet;
 
 #[rustfmt::skip]
 #[unsafe(naked)]
@@ -1908,3 +1912,18 @@ pub(crate) static PAIRS: [Pair; 100] = [
     Pair { inputs: 9, outputs: 10, bytes: 64, kernel: mulGFNI_9x10_64_mlir_u1l, add: mulGFNI_9x10_64_mlir_u1l_xor, wide: None },
     Pair { inputs: 10, outputs: 10, bytes: 64, kernel: mulGFNI_10x10_64_mlir_u1l, add: mulGFNI_10x10_64_mlir_u1l_xor, wide: None },
 ];
+
+#[rustfmt::skip]
+pub(crate) static SET: KernelSet = KernelSet {
+    name: "gfni512",
+    rows: &ROWS,
+    pairs: &PAIRS,
+    form: Form::Matrix,
+    needs: IsaSet::GFNI512.with(IsaSet::AVX512).with(IsaSet::AVX2),
+    leopard: Some(LeopardKernels {
+        bytes: 128,
+        add: (64, xor::xorAvx512_into_64_u1),
+        gf8: FieldKernels { ifft: leo::leoGFNI_ifftDIT28_64_u1, fft: leo::leoGFNI_fftDIT28_64_u1, four: Some(Fours { ifft: leo::leoGFNI_ifftDIT48_64_u1, ifft_no12: leo::leoGFNI_ifftDIT48No12_64_u1, fft: leo::leoGFNI_fftDIT48_64_u1, fft_no12: leo::leoGFNI_fftDIT48No12_64_u1 }), multiply: None },
+        gf16: FieldKernels { ifft: leo::leoGFNI_ifftDIT2_64_u1, fft: leo::leoGFNI_fftDIT2_64_u1, four: Some(Fours { ifft: leo::leoGFNI_ifftDIT4_64_u1, ifft_no12: leo::leoGFNI_ifftDIT4No12_64_u1, fft: leo::leoGFNI_fftDIT4_64_u1, fft_no12: leo::leoGFNI_fftDIT4No12_64_u1 }), multiply: Some([leo::leoGFNI_mulgf16_64_u1, leo::leoGFNI_mulgf16Xor_64_u1]) },
+    }),
+};

@@ -8,26 +8,15 @@ use std::collections::HashMap;
 
 use crate::gf::gf_encode_matrix;
 use crate::goasm::hex_list;
-use crate::kernels::{
-    AVX2, AVX512BW, GFNI256, GFNI512, Kernel, NEON, NEON_NOSHA3, SVE256, Shape, Target,
-};
+use crate::kernels::{DISPATCH_ORDER, Kernel, Shape, Target};
+use crate::leo::leo_set;
 use crate::lower::{Code, GENERATOR};
 use crate::rows::{DispatchRow, dispatch_pairs, dispatch_rows};
+use crate::xor::xor_kernel_of;
 
 /// The most bytes of stack that an x86 kernel may reach. Windows commits a stack page by page, when code touches the
 /// guard page below the committed part. A kernel does not probe the stack, so a deeper one could skip that page.
 const WINDOWS_GUARD: i64 = 4096;
-
-/// The files that hold a dispatch table.
-const TABLES: [(&Target, &str); 7] = [
-    (&NEON, "neon_sha3"),
-    (&NEON_NOSHA3, "neon_nosha3"),
-    (&SVE256, "neon_sve256"),
-    (&GFNI512, "x86_gfni512"),
-    (&GFNI256, "x86_gfni256"),
-    (&AVX512BW, "x86_avx512bw"),
-    (&AVX2, "x86_avx2"),
-];
 
 /// Every kernel of the run by its name.
 pub(crate) type Kernels<'a> = HashMap<&'a str, (&'a Kernel, &'a Code)>;
@@ -35,8 +24,8 @@ pub(crate) type Kernels<'a> = HashMap<&'a str, (&'a Kernel, &'a Code)>;
 /// The generated files of the crate that hold a dispatch table, with the names of the files.
 pub(crate) fn table_files(kernels: &Kernels) -> Result<Vec<(String, String)>, String> {
     let mut files = Vec::new();
-    for (t, module) in TABLES {
-        files.push((format!("{module}.rs"), table_file(t, kernels)?));
+    for t in DISPATCH_ORDER {
+        files.push((format!("{}.rs", t.module), table_file(t, kernels)?));
     }
     Ok(files)
 }
@@ -99,7 +88,8 @@ fn function(k: &Kernel, code: &Code) -> Result<String, String> {
     ))
 }
 
-/// The file of a dispatch table: its kernels, the coefficients of its coefficient-bit rows, its rows and its pairs.
+/// The file of a dispatch table: its kernels, the coefficients of its coefficient-bit rows, its rows and its pairs, and
+/// the set that names them all.
 fn table_file(t: &'static Target, kernels: &Kernels) -> Result<String, String> {
     let rows = dispatch_rows(t);
     let (mut held, mut borrowed): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
@@ -115,21 +105,30 @@ fn table_file(t: &'static Target, kernels: &Kernels) -> Result<String, String> {
     let pairs = pairs_table(t, &mut held);
 
     let imports = if t.pairs {
-        "Pair, Row, SliceHeader"
+        "KernelSet, Pair, Row, SliceHeader"
     } else {
-        "Row, SliceHeader"
+        "KernelSet, Row, SliceHeader"
     };
     let mut s = head(
         &format!("kernels of the `gf256{}Rows` dispatch table", t.go_name),
         t.arm(),
     );
-    s += &format!("\nuse crate::machine::{{{imports}}};\n");
-    if let Some((_, module)) = TABLES
-        .iter()
-        .find(|(of, _)| t.cbit_of.is_some_and(|l| l.name == of.name))
-    {
+    let leopard = leopard(t);
+    s += "\n";
+    if leopard != "None" {
+        s += "use super::{leo, xor};\n";
+    }
+    s += &format!("use crate::constant::Form;\nuse crate::machine::{{{imports}}};\n");
+    if leopard != "None" {
+        s += "use crate::machine_leo::{FieldKernels, Fours, LeopardKernels};\n";
+    }
+    s += "use crate::options::IsaSet;\n";
+    if let Some(lender) = t.cbit_of {
         let names = borrowed.join(", ");
-        s += &format!("#[rustfmt::skip]\nuse super::{module}::{{{names}}};\n");
+        s += &format!(
+            "#[rustfmt::skip]\nuse super::{}::{{{names}}};\n",
+            lender.module
+        );
     }
     for (at, name) in held.iter().enumerate() {
         if !held[..at].contains(name) {
@@ -151,7 +150,66 @@ fn table_file(t: &'static Target, kernels: &Kernels) -> Result<String, String> {
             );
         }
     }
-    Ok(s + &rows_table(&rows) + &pairs)
+    Ok(s + &rows_table(&rows) + &pairs + &set(t, &leopard))
+}
+
+/// The set of a target: everything that a codec reads of it.
+fn set(t: &'static Target, leopard: &str) -> String {
+    let form = match t.affine() {
+        true => "Form::Matrix".to_string(),
+        false => format!("Form::Nibbles({})", t.table_bytes()),
+    };
+    let mut needs = t.isa.iter().map(|set| format!("IsaSet::{set}"));
+    let first = needs.next().unwrap_or_default();
+    let needs = needs.fold(first, |all, set| format!("{all}.with({set})"));
+    format!(
+        "\n#[rustfmt::skip]\npub(crate) static SET: KernelSet = KernelSet {{\n    \
+         name: \"{}\",\n    rows: &ROWS,\n    pairs: {},\n    form: {form},\n    needs: {needs},\n    \
+         leopard: {leopard},\n}};\n",
+        t.table(),
+        if t.pairs { "&PAIRS" } else { "&[]" },
+    )
+}
+
+/// The kernels of a target for the Leopard codecs, or `None` for a target without them.
+fn leopard(t: &'static Target) -> String {
+    let Some(add) = xor_kernel_of(t) else {
+        return "None".into();
+    };
+    let field = |bits| {
+        let set = leo_set(t, bits);
+        let name = |field| {
+            let kernel = set.iter().find(|(of, _)| *of == field);
+            kernel.map(|(_, k)| format!("leo::{}", k.name))
+        };
+        let of = |field| name(field).unwrap_or_default();
+        let four = name("ifft4").map(|ifft4| {
+            format!(
+                "Fours {{ ifft: {ifft4}, ifft_no12: {}, fft: {}, fft_no12: {} }}",
+                of("ifft4No12"),
+                of("fft4"),
+                of("fft4No12")
+            )
+        });
+        let multiply = name("mul").map(|mul| format!("[{mul}, {}]", of("mulXor")));
+        let bytes = set.first().map(|(_, k)| k.bytes);
+        let text = format!(
+            "FieldKernels {{ ifft: {}, fft: {}, four: {}, multiply: {} }}",
+            of("ifft"),
+            of("fft"),
+            option(four.as_ref()),
+            option(multiply.as_ref()),
+        );
+        bytes.map(|bytes| (bytes, text))
+    };
+    let (Some((bytes, gf8)), Some((_, gf16))) = (field(8), field(16)) else {
+        return "None".into();
+    };
+    format!(
+        "Some(LeopardKernels {{\n        bytes: {bytes},\n        add: ({}, xor::{}),\n        gf8: {gf8},\n        \
+         gf16: {gf16},\n    }})",
+        add.bytes, add.name
+    )
 }
 
 fn fixed(sh: Shape) -> String {
@@ -219,7 +277,7 @@ fn pairs_table(t: &'static Target, held: &mut Vec<String>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kernels::{Form, Knob, shape, table_kernel};
+    use crate::kernels::{AVX2, Form, GFNI512, Knob, NEON, shape, table_kernel};
 
     fn kernel(t: &'static Target) -> Kernel {
         table_kernel(

@@ -21,7 +21,7 @@ const (
 // WithJerasureMatrix asks for the coding matrix of the Jerasure library. The matrix is a Vandermonde
 // matrix scaled into the identity by column operations. Its parity part starts with an all one row, and
 // its first parity column holds ones. The first parity shard of the shape is the binary exclusive-or of
-// every data shard. WithJerasureMatrix decides the matrix over [WithPAR1Matrix] and [WithCauchyMatrix].
+// every data shard.
 func WithJerasureMatrix() Option {
 	return func(c *config) {
 		c.matrix = matrixKindJerasure
@@ -31,8 +31,7 @@ func WithJerasureMatrix() Option {
 // WithPAR1Matrix asks for the coding matrix of the PAR1 format: the identity on top of a transposed
 // Vandermonde matrix whose bases start at one. The first parity shard of the shape is the binary
 // exclusive-or of every data shard. A square part of the parity rows can be singular. A rebuild of some
-// shard sets therefore reports [errSingular], even where enough shards survived. WithPAR1Matrix decides
-// the matrix over [WithJerasureMatrix] and [WithCauchyMatrix].
+// shard sets therefore reports [errSingular], even where enough shards survived.
 func WithPAR1Matrix() Option {
 	return func(c *config) {
 		c.matrix = matrixKindPAR1
@@ -42,8 +41,7 @@ func WithPAR1Matrix() Option {
 // WithCauchyMatrix asks for the Cauchy matrix: the identity on top of a Cauchy matrix, whose entry at
 // r and c is 1 over the exclusive-or of r and c. WithCauchyMatrix decides the parity bytes and the
 // recovery of a shape. Every square part of the Cauchy matrix can be inverted, so a shape of this matrix
-// can lose any of its shards. WithCauchyMatrix decides the matrix over [WithJerasureMatrix] and
-// [WithPAR1Matrix].
+// can lose any of its shards.
 func WithCauchyMatrix() Option {
 	return func(c *config) {
 		c.matrix = matrixKindCauchy

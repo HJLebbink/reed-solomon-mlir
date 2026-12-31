@@ -22,7 +22,7 @@ MLIR set adds a second method: the coefficient-bit kernel.
 ## What is the same
 
 - **Result.** Both sets write the same output bytes. The row tests of `go/`
-  (`galois_gf256_dispatch_*_test.go`) compare every row with the portable kernel. The vector and API
+  (`galois_gf256_dispatch_test.go`) compare every row with the portable kernel. The vector and API
   tests of `go/` compare its output with records that upstream wrote.
 - **Table method.** Both sets compute a table kernel with the same GFNI matrices and lookup tables.
   Both sets XOR each product into a register per output and store each output once per loop pass.
@@ -52,10 +52,10 @@ MLIR set adds a second method: the coefficient-bit kernel.
 - **Size.** The avo assembly of upstream v1.15.0 has 148,985 lines in `galois_gen_amd64.s` and
   72,599 lines in `galois_gen_nopshufb_amd64.s`, the file a build with the `nopshufb` tag uses. On
   arm64 it has 109,362 lines in `galois_gen_arm64.s`. The MLIR assembly of `go/` holds about
-  370,000 lines in `galois_gf256_amd64.s` and about 8,000 lines in `galois_gf256cbit_amd64.s`. On
-  arm64 it holds about 136,000 lines in `galois_gf256_arm64.s` and about 6,100 lines in
+  364,000 lines in `galois_gf256_amd64.s` and about 7,900 lines in `galois_gf256cbit_amd64.s`. On
+  arm64 it holds about 132,000 lines in `galois_gf256_arm64.s` and about 5,800 lines in
   `galois_gf256cbit_arm64.s`. The two Leopard files of `go/`, `galois_leo_amd64.s` and
-  `galois_leo_arm64.s`, add about 5,100 lines and about 2,000 lines.
+  `galois_leo_arm64.s`, add about 4,800 lines and about 1,800 lines.
 
 ### How the two sets run
 
@@ -166,9 +166,8 @@ it, so a reader that loses the same shards in every block builds it once.
 [docs/dispatch.md](docs/dispatch.md) lists what still runs the portable kernel.
 
 `cargo xtask bench --base upstream` times `go/` against upstream at v1.15.0. The command copies that
-package to a work directory and adds `go/block_test.go`, `go/api_bench_test.go` and
-`go/isa_bench_test.go` to the copy. It builds one test binary per tree and runs the two binaries in turn
-on one pinned core, so both trees time the same benchmarks under the same names. The command uses one
+package to a work directory and adds `go/block_test.go` to the copy. It builds one test binary per
+tree and runs the two binaries in turn on one pinned core, so both trees time the same benchmarks under the same names. The command uses one
 function layout:
 
     cd rust

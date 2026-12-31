@@ -4,7 +4,8 @@
 
 package reedsolomon
 
-// gf256Gfni512Small are the kernel pairs of the grid of the target gfni512. docs/dispatch.md says how a call runs them.
+// gf256Gfni512Small are the kernel pairs of the grid of the target gfni512. docs/dispatch.md says how a call runs
+// them.
 var gf256Gfni512Small = []gf256Small{
 	{1, 1, 64, mulGFNI_1x1_64_mlir_u1h, mulGFNI_1x1_64_mlir_u1h_xor, 0, nil, nil},
 	{2, 1, 64, mulGFNI_2x1_64_mlir_u1l, mulGFNI_2x1_64_mlir_u1l_xor, 0, nil, nil},
@@ -108,7 +109,8 @@ var gf256Gfni512Small = []gf256Small{
 	{10, 10, 64, mulGFNI_10x10_64_mlir_u1l, mulGFNI_10x10_64_mlir_u1l_xor, 0, nil, nil},
 }
 
-// gf256Gfni256Small are the kernel pairs of the grid of the target gfni256. docs/dispatch.md says how a call runs them.
+// gf256Gfni256Small are the kernel pairs of the grid of the target gfni256. docs/dispatch.md says how a call runs
+// them.
 var gf256Gfni256Small = []gf256Small{
 	{1, 1, 32, mulGFNI256_1x1_32_mlir_u1h, mulGFNI256_1x1_32_mlir_u1h_xor, 0, nil, nil},
 	{2, 1, 64, mulGFNI256_2x1_32_mlir_u2h, mulGFNI256_2x1_32_mlir_u2h_xor, 0, nil, nil},
@@ -212,7 +214,8 @@ var gf256Gfni256Small = []gf256Small{
 	{10, 10, 32, mulGFNI256_10x10_32_mlir_u1l, mulGFNI256_10x10_32_mlir_u1l_xor, 0, nil, nil},
 }
 
-// gf256Avx2Small are the kernel pairs of the grid of the target avx2. docs/dispatch.md says how a call runs them.
+// gf256Avx2Small are the kernel pairs of the grid of the target avx2. docs/dispatch.md says how a call runs
+// them.
 var gf256Avx2Small = []gf256Small{
 	{1, 1, 32, mulAvx2_1x1_mlir_u1h, mulAvx2_1x1_mlir_u1h_xor, 0, nil, nil},
 	{2, 1, 64, mulAvx2_2x1_mlir_u2h, mulAvx2_2x1_mlir_u2h_xor, 128, mulAvx2_2x1_mlir_u4h, mulAvx2_2x1_mlir_u4h_xor},

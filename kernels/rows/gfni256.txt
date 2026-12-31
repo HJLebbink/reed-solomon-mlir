@@ -6,7 +6,7 @@
 #
 # A row with a model was timed with the two models of x86 at the shard of a 1 MiB block. It names the faster one.
 
-12x4 cbit_u2
+12x4 cbit_u2 plain
 4x4 u1l
 10x4 u2l_spr
 12x4 u2l
@@ -34,11 +34,11 @@
 1x4 u2h
 2x4 u2h
 3x4 u2h
-6x4 u2h
+6x4 u2h plain
 1x5 u2h
 2x5 u2h
 3x5 u2h
-5x5 u2h
+5x5 u2h plain
 1x6 u2h
 2x6 u2h
 1x7 u2h

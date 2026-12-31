@@ -1,6 +1,9 @@
 package reedsolomon
 
-import "sync"
+import (
+	"slices"
+	"sync"
+)
 
 // The kernel that turns input shards into output shards, and the portable kernel that does it without a
 // generated kernel.
@@ -36,8 +39,9 @@ type kernel interface {
 	// output therefore starts empty, and the caller does not have to zero the output. With
 	// clear and no input at all, an output keeps the bytes it came with.
 	//
-	// A kernel reads the bytes two slices share within the range, up to the shorter of an input
-	// and the output it codes, and writes no byte outside the range.
+	// Every input and every output has to hold the bytes up to stop. A plan of generated kernels
+	// panics on a shorter shard before it codes a byte, because no generated kernel checks a length.
+	// A kernel writes no byte outside the range.
 	code(coefs []byte, inputs [][]byte, outputs [][]byte, start, stop int, clear bool)
 
 	// spread tells how the coding calls of a codec that runs this kernel share their bytes out. The
@@ -52,15 +56,15 @@ type kernelSpread struct {
 	// range that is a whole count of iterations needs no tail of bytes coded by the portable loops.
 	roundBytes int
 
-	// groupMax is the widest multiply the family codes in one call, counting the inputs of the multiply
-	// and its outputs separately. A shape wider than that is coded by several calls over the same bytes.
-	// Those bytes then have to reach the smaller cache rather than stay in the bigger one.
-	groupMax int
-
 	// goroutineLimit is the largest count of goroutines one coding call of the family may start, or
 	// zero where the family sets no limit.
 	goroutineLimit int
 }
+
+// gf256GroupMax is the largest count of inputs, and of outputs, that one call of a generated kernel codes. A
+// wider shape is coded by several calls over the same bytes. The count is the width of the grid of shapes that
+// the dispatch tables hold a kernel pair for.
+const gf256GroupMax = 10
 
 // tableKernel is the portable kernel: one 256-entry multiplication table per coefficient, which is
 // the table method. It needs no instruction set beyond the base of the target.
@@ -74,24 +78,15 @@ func (tableKernel) name() string {
 // code multiplies one row of coefficients per output into that output. The method walks the bytes
 // through the table of each coefficient, over the range that the shorter shard of the pair reaches.
 func (tableKernel) code(coefs []byte, inputs [][]byte, outputs [][]byte, start, stop int, clear bool) {
-	// The loops below start at the offset of the range. The compiler can see that such an index is
-	// never negative, so the loops cost no bounds check per byte of the block. That is what keeps the
-	// portable kernel as fast as a kernel that takes whole shards.
-	if start < 0 {
-		start = 0
-	}
+	// The compiler can see that an index from here on is never negative, so the loops below cost no bounds
+	// check per byte.
+	start = max(start, 0)
 	width := len(inputs)
 	for o, output := range outputs {
 		row := coefs[o*width : o*width+width]
 		for c, input := range inputs {
 			table := &mulTable[row[c]]
-			n := stop
-			if len(output) < n {
-				n = len(output)
-			}
-			if len(input) < n {
-				n = len(input)
-			}
+			n := min(stop, len(output), len(input))
 			if c == 0 && clear {
 				for i := start; i < n; i++ {
 					output[i] = table[input[i]]
@@ -105,74 +100,40 @@ func (tableKernel) code(coefs []byte, inputs [][]byte, outputs [][]byte, start, 
 	}
 }
 
-// spread is the sharing out of a coding call of the portable kernel. A range has to reach a whole cache
-// line, and one multiply of the portable kernel takes one input and one output. The loops of the family
-// set no limit on the count of goroutines, because no cache of the machine is shared between the
-// goroutines.
+// spread sets no limit on the count of goroutines, because the loops share no cache of the machine.
 func (tableKernel) spread() kernelSpread {
-	return kernelSpread{roundBytes: cacheLine, groupMax: 1}
+	return kernelSpread{roundBytes: cacheLine}
 }
 
-// gf256Scratch is the memory one coding call of a rebuild borrows from the pool of the package. The
-// scratch holds the shard lists that the call hands the kernel and the coefficient row the call
-// builds. The scratch also holds the coefficients flat and the two index lists of the shards the
-// call counts. One value serves one call, for the length of that call and nothing else. A caller
-// that rebuilds the same pattern of lost shards for every block of an object therefore allocates no
-// memory for the coding of a block.
+// gf256Scratch is the memory one coding call borrows from the pool of the package, for the length of that
+// call. A caller that rebuilds the same pattern of lost shards for every block of an object therefore
+// allocates no memory for the coding of a block.
 type gf256Scratch struct {
 	// inputs and outputs are the shard lists of the coding.
 	inputs, outputs [][]byte
-	// coefs are the coefficients of the coding, flat and row-major. The bytes of the list are those the
-	// last call left in them until the caller writes them, so a caller takes the length it fills.
+	// coefs are the coefficients of the coding, flat and row-major.
 	coefs []byte
-	// row is one coefficient row a call builds on its own, for a coding whose rows are not rows of a
-	// matrix the codec already holds.
-	row []byte
-	// valid and columns are the shard indices the call counts: the shards a reader still has, and the
-	// inputs of the call among them.
-	valid, columns []int
+	// valid holds the indices of the shards a reader still has.
+	valid []int
 }
 
-// gf256ScratchTake returns the scratch of one coding call: every shard list and index list and the row
-// of shards entries, and the coefficients of coefs bytes. The lists of indices and the row come back
-// zeroed. A caller takes the length of each list it uses and writes every coefficient it hands to a
-// kernel.
+// gf256ScratchTake returns the scratch of one coding call: empty lists with room for the given count of
+// shards, and coefs bytes of coefficients, which hold what the last call left in them.
 func gf256ScratchTake(shards, coefs int) *gf256Scratch {
 	s := gf256ScratchPool.Get().(*gf256Scratch)
-	s.inputs = gf256Grow(s.inputs, shards)
-	s.outputs = gf256Grow(s.outputs, shards)
-	s.valid = gf256Grow(s.valid, shards)
-	s.columns = gf256Grow(s.columns, shards)
-	s.row = gf256Grow(s.row, shards)
-	if cap(s.coefs) < coefs {
-		s.coefs = make([]byte, coefs)
-	} else {
-		s.coefs = s.coefs[:coefs]
-	}
+	s.inputs = slices.Grow(s.inputs[:0], shards)
+	s.outputs = slices.Grow(s.outputs[:0], shards)
+	s.valid = slices.Grow(s.valid[:0], shards)
+	s.coefs = slices.Grow(s.coefs[:0], coefs)[:coefs]
 	return s
 }
 
-// put returns the scratch to the pool. The pool keeps one piece of memory for the widest coding of a
-// program, rather than one piece per coding. put drops a scratch that holds more than 1<<16 coefficient
-// bytes.
+// put returns the scratch to the pool, which keeps none that holds more than 1<<16 coefficient bytes.
 func (s *gf256Scratch) put() {
-	if cap(s.coefs) > 1<<16 {
-		return
+	if cap(s.coefs) <= 1<<16 {
+		gf256ScratchPool.Put(s)
 	}
-	gf256ScratchPool.Put(s)
 }
 
-// gf256ScratchPool holds the scratch of the coding calls of this package. One value serves one call, so
-// a call that codes its ranges in parallel takes one piece per goroutine.
+// gf256ScratchPool holds the scratch of the coding calls of this package.
 var gf256ScratchPool = sync.Pool{New: func() any { return new(gf256Scratch) }}
-
-// gf256Grow returns a list of n zeroed elements of the element type of list. gf256Grow keeps the memory
-// a caller gave back to the pool and empties the list of what the coding call before left in it.
-func gf256Grow[T any](list []T, n int) []T {
-	if cap(list) < n {
-		return make([]T, n)
-	}
-	list = list[:n]
-	clear(list)
-	return list
-}

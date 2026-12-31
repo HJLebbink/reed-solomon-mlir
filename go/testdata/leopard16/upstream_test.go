@@ -12,3 +12,10 @@ func leo16FieldTables() [][]ffe {
 	initConstants()
 	return [][]ffe{logLUT[:], expLUT[:], fftSkew[:], logWalsh[:]}
 }
+
+func leo16MulRow(exponent int) (row [512]uint16) {
+	for b := range 256 {
+		row[b], row[256+b] = uint16(mul16LUTs[exponent].Lo[b]), uint16(mul16LUTs[exponent].Hi[b])
+	}
+	return row
+}

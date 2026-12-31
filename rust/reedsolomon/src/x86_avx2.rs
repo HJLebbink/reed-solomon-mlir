@@ -5,7 +5,11 @@
 //! Each kernel here is the machine code that `xtask lower` took out of LLVM, the same bytes the
 //! Go assembly of the package got. docs/lowering.md says how a caller enters a kernel.
 
-use crate::machine::{Pair, Row, SliceHeader};
+use super::{leo, xor};
+use crate::constant::Form;
+use crate::machine::{KernelSet, Pair, Row, SliceHeader};
+use crate::machine_leo::{FieldKernels, Fours, LeopardKernels};
+use crate::options::IsaSet;
 
 #[rustfmt::skip]
 #[unsafe(naked)]
@@ -1567,3 +1571,18 @@ pub(crate) static PAIRS: [Pair; 100] = [
     Pair { inputs: 9, outputs: 10, bytes: 32, kernel: mulAvx2_9x10_mlir_u1l, add: mulAvx2_9x10_mlir_u1l_xor, wide: None },
     Pair { inputs: 10, outputs: 10, bytes: 32, kernel: mulAvx2_10x10_mlir_u1l, add: mulAvx2_10x10_mlir_u1l_xor, wide: None },
 ];
+
+#[rustfmt::skip]
+pub(crate) static SET: KernelSet = KernelSet {
+    name: "avx2",
+    rows: &ROWS,
+    pairs: &PAIRS,
+    form: Form::Nibbles(32),
+    needs: IsaSet::AVX2,
+    leopard: Some(LeopardKernels {
+        bytes: 64,
+        add: (128, xor::xorAvx2_into_32_u4),
+        gf8: FieldKernels { ifft: leo::leoAvx2_ifftDIT28_32_u1, fft: leo::leoAvx2_fftDIT28_32_u1, four: Some(Fours { ifft: leo::leoAvx2_ifftDIT48_32_u1, ifft_no12: leo::leoAvx2_ifftDIT48No12_32_u1, fft: leo::leoAvx2_fftDIT48_32_u1, fft_no12: leo::leoAvx2_fftDIT48No12_32_u1 }), multiply: None },
+        gf16: FieldKernels { ifft: leo::leoAvx2_ifftDIT2_32_u1, fft: leo::leoAvx2_fftDIT2_32_u1, four: None, multiply: Some([leo::leoAvx2_mulgf16_32_u1, leo::leoAvx2_mulgf16Xor_32_u1]) },
+    }),
+};

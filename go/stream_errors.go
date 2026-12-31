@@ -19,11 +19,11 @@ type StreamReadError struct {
 	Stream int
 }
 
-// Error returns the error as a string, naming the shard and carrying the text of the error of the
-// reader.
-func (e StreamReadError) Error() string { return streamFaultText(readFaultWord, e.Stream, e.Err) }
+func (e StreamReadError) Error() string {
+	return fmt.Sprintf("error reading stream %d: %s", e.Stream, e.Err)
+}
 
-// String is the error as a string, which is what the [StreamReadError.Error] of the type answers.
+// String is the text of [StreamReadError.Error].
 func (e StreamReadError) String() string { return e.Error() }
 
 // StreamWriteError is the error of a call that wrote a shard whose writer failed, or took fewer
@@ -38,26 +38,12 @@ type StreamWriteError struct {
 	Stream int
 }
 
-// Error returns the error as a string, naming the shard and carrying the text of the error of the
-// writer.
-func (e StreamWriteError) Error() string { return streamFaultText(writeFaultWord, e.Stream, e.Err) }
-
-// String is the error as a string, which is what the [StreamWriteError.Error] of the type answers.
-func (e StreamWriteError) String() string { return e.Error() }
-
-// The words that name the two directions a stream call works in, which the message of a fault is
-// built around.
-const (
-	readFaultWord  = "reading"
-	writeFaultWord = "writing"
-)
-
-// streamFaultText is the message of a fault of one stream of a call. The message holds the direction
-// the call was working in, the index of the shard, and the text of the error that stream answered
-// with.
-func streamFaultText(direction string, stream int, err error) string {
-	return fmt.Sprintf("error %s stream %d: %s", direction, stream, err)
+func (e StreamWriteError) Error() string {
+	return fmt.Sprintf("error writing stream %d: %s", e.Stream, e.Err)
 }
+
+// String is the text of [StreamWriteError.Error].
+func (e StreamWriteError) String() string { return e.Error() }
 
 // zeroBytes answers every Read with as many zero bytes as the caller asked for and never comes to an
 // end. A stream call pads a block with zeroBytes behind the last byte of an object. An

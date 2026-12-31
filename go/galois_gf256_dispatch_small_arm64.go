@@ -4,7 +4,8 @@
 
 package reedsolomon
 
-// gf256NeonSmall are the kernel pairs of the grid of the target neon. docs/dispatch.md says how a call runs them.
+// gf256NeonSmall are the kernel pairs of the grid of the target neon. docs/dispatch.md says how a call runs
+// them.
 var gf256NeonSmall = []gf256Small{
 	{1, 1, 32, mulNeon_1x1_mlir_u2h, mulNeon_1x1_mlir_u2h_xor, 0, nil, nil},
 	{2, 1, 32, mulNeon_2x1_mlir_u2l, mulNeon_2x1_mlir_u2l_xor, 0, nil, nil},
@@ -108,7 +109,8 @@ var gf256NeonSmall = []gf256Small{
 	{10, 10, 16, mulNeon_10x10_mlir_u1l, mulNeon_10x10_mlir_u1l_xor, 0, nil, nil},
 }
 
-// gf256NeonNoSHA3Small are the kernel pairs of the grid of the target neonnosha3. docs/dispatch.md says how a call runs them.
+// gf256NeonNoSHA3Small are the kernel pairs of the grid of the target neonnosha3. docs/dispatch.md says how a call runs
+// them.
 var gf256NeonNoSHA3Small = []gf256Small{
 	{1, 1, 32, mulNeonNoSHA3_1x1_mlir_u2h, mulNeonNoSHA3_1x1_mlir_u2h_xor, 0, nil, nil},
 	{2, 1, 32, mulNeonNoSHA3_2x1_mlir_u2l, mulNeonNoSHA3_2x1_mlir_u2l_xor, 0, nil, nil},

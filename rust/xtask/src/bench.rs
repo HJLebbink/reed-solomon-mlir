@@ -16,12 +16,8 @@ use crate::tools::output;
 use crate::upstream::Source;
 use crate::work::{RunDir, package_dir};
 
-/// The benchmark files of `go/` that join the copy of upstream. They call only the API that both packages share.
-const BENCHMARK_FILES: [&str; 3] = [
-    "go/block_test.go",
-    "go/api_bench_test.go",
-    "go/isa_bench_test.go",
-];
+/// The benchmark file of `go/` that joins the copy of upstream. It calls only the API that both packages share.
+const BENCHMARK_FILE: &str = "go/block_test.go";
 
 /// The command `bench`.
 #[derive(clap::Args)]
@@ -71,7 +67,7 @@ impl BenchCmd {
         let work = RunDir::new(self.work.as_deref(), "bench")?;
         let dirs = if self.base.eq_ignore_ascii_case("upstream") {
             let copy = work.join("upstream");
-            self.source.copy(&copy, &BENCHMARK_FILES)?;
+            self.source.copy(&copy, &[BENCHMARK_FILE])?;
             [("upstream", copy), ("go/", go)]
         } else {
             [

@@ -5,10 +5,10 @@
 
 12x4 cbit_u4
 6x2 cbit2_u2
-7x2 cbit2_u4
+7x2 cbit2_u4 plain
 3x3 cbit2_u4
 5x3 cbit2_u1
-6x3 cbit2_u4
+6x3 cbit2_u4 plain
 # The table kernels. 6x2 and 7x2 also have a coefficient-bit row, and a rebuild brings a matrix of its own.
 2x1 u4h
 3x1 u4h
@@ -48,5 +48,7 @@
 1x10 u1l
 12x1 u4l_znver4 xor
 12x2 u2l_znver4 xor
-# The pair of a shape without a row.
+# Pairs of shapes without a row.
 pair 8x4 u1l_znver4
+pair 9x4 u1l plain
+pair 10x5 u1l plain

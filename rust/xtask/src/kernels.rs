@@ -18,8 +18,6 @@ pub(crate) struct Arch {
     pub triple: &'static str,
     /// The registers of the C calling convention that hold the arguments of a kernel, in order.
     pub regs: [&'static str; 5],
-    /// Says in the comment of a kernel which convention that is.
-    pub entry: &'static str,
     /// The registers of the platform and of the Go runtime that LLVM must not allocate.
     pub reserved: &'static [&'static str],
     /// The models that a line of `kernels/rows/` may name and that the search times.
@@ -30,7 +28,6 @@ pub(crate) static AMD64: Arch = Arch {
     go: "amd64",
     triple: "x86_64-unknown-linux-gnu",
     regs: ["DI", "SI", "DX", "CX", "R8"],
-    entry: "The glue hands the arguments to the kernel in the registers of the System V\n// calling convention.",
     reserved: &[],
     models: &[
         Model {
@@ -48,7 +45,6 @@ pub(crate) static ARM64: Arch = Arch {
     go: "arm64",
     triple: "aarch64-unknown-linux-gnu",
     regs: ["R0", "R1", "R2", "R3", "R4"],
-    entry: "The glue hands the arguments to the kernel in the argument registers of the Arm\n// procedure call standard.",
     reserved: &[
         "+reserve-x18",
         "+reserve-x26",
@@ -106,16 +102,17 @@ pub(crate) struct Target {
     pub attrs: &'static [&'static str],
     /// The flags of the target that both `opt` and `llc` get.
     pub flags: &'static [&'static str],
-    /// The flags that only `llc` gets.
+    /// The flags that only `llc` gets. A row with the word `plain` does without them.
     pub llc: &'static [&'static str],
-    /// The kernels that `llc` lowers without the flags of `llc`, by the name of the form that overwrites.
-    pub llc_skip: &'static [&'static str],
     /// The start of the names of the kernels.
     pub prefix: &'static str,
     /// The name of the target inside the names of its Go tables.
     pub go_name: &'static str,
-    /// The instruction sets that the kernels need, as an expression of the Go package.
-    pub isa: &'static str,
+    /// The instruction sets that a CPU needs for the dispatch table of the target. Both languages have a bit of this
+    /// name for each: `isaAVX2` in Go and `IsaSet::AVX2` in Rust.
+    pub isa: &'static [&'static str],
+    /// The file of the crate that holds the kernels.
+    pub module: &'static str,
     /// The text of the file of `kernels/rows/` that lists the kernels of the target.
     pub rows: &'static str,
     /// Whether the kernels follow the models that the rows name. Without it, `mcpu` orders all of them.
@@ -144,10 +141,10 @@ const BASE: Target = Target {
     attrs: &[],
     flags: &[],
     llc: &[],
-    llc_skip: &[],
     prefix: "",
     go_name: "",
-    isa: "",
+    isa: &[],
+    module: "",
     rows: "",
     row_models: true,
     cbit_of: None,
@@ -174,7 +171,8 @@ pub(crate) static GFNI512: Target = Target {
     ],
     prefix: "mulGFNI",
     go_name: "Gfni512",
-    isa: "isaTargetGfni512",
+    isa: &["GFNI512", "AVX512", "AVX2"],
+    module: "x86_gfni512",
     rows: include_str!("../../../kernels/rows/gfni512.txt"),
     ..BASE
 };
@@ -182,8 +180,8 @@ pub(crate) static GFNI512: Target = Target {
 /// The machine combiner regroups the XOR chain of an output to shorten it, which keeps the products of early inputs
 /// alive across the later ones. With 16 vector registers the sums then spill to the stack in every pass.
 ///
-/// A kernel of an `llc_skip` list runs faster with the combiner. The flag slowed the rows of those kernels by 2.5 to
-/// 6% on an Intel Core i9-11900K.
+/// A row with the word `plain` runs faster with the combiner. The flag slowed those rows by 2.5 to 6% on an Intel Core
+/// i9-11900K.
 const MACHINE_COMBINER_OFF: &[&str] = &["-x86-machine-combiner=false"];
 
 /// 256-bit AVX with GFNI and no AVX-512, as Alder Lake has it.
@@ -195,14 +193,10 @@ pub(crate) static GFNI256: Target = Target {
     mcpu: "alderlake",
     attrs: &["+avx2", "+gfni"],
     llc: MACHINE_COMBINER_OFF,
-    llc_skip: &[
-        "mulGFNI256_5x5_32_mlir_u2h",
-        "mulGFNI256_6x4_32_mlir_u2h",
-        "mulGFNI256_12x4_32_cbit_u2",
-    ],
     prefix: "mulGFNI256",
     go_name: "Gfni256",
-    isa: "isaTargetGfni256",
+    isa: &["GFNI256", "AVX2"],
+    module: "x86_gfni256",
     rows: include_str!("../../../kernels/rows/gfni256.txt"),
     ..BASE
 };
@@ -216,15 +210,10 @@ pub(crate) static AVX2: Target = Target {
     mcpu: "haswell",
     attrs: &["+avx2"],
     llc: MACHINE_COMBINER_OFF,
-    llc_skip: &[
-        "mulAvx2_9x4_mlir_u1l",
-        "mulAvx2_10x5_mlir_u1l",
-        "mulAvx2_6x3_cbit2_u4",
-        "mulAvx2_7x2_cbit2_u4",
-    ],
     prefix: "mulAvx2",
     go_name: "Avx2",
-    isa: "isaTargetAvx2",
+    isa: &["AVX2"],
+    module: "x86_avx2",
     rows: include_str!("../../../kernels/rows/avx2.txt"),
     wide_pairs: true,
     ..BASE
@@ -240,7 +229,8 @@ pub(crate) static AVX512BW: Target = Target {
     attrs: &["+avx512f", "+avx512bw", "+avx512vl", "+bmi", "+bmi2"],
     prefix: "mulAvx512BW",
     go_name: "Avx512BW",
-    isa: "isaTargetAvx512",
+    isa: &["AVX512", "AVX2"],
+    module: "x86_avx512bw",
     rows: include_str!("../../../kernels/rows/avx512bw.txt"),
     pairs: false,
     ..BASE
@@ -270,7 +260,8 @@ pub(crate) static NEON: Target = Target {
     attrs: &["+neon", "-sve", "-sve2", "-sme", "+sha3"],
     prefix: "mulNeon",
     go_name: "Neon",
-    isa: "isaNEON | isaSHA3",
+    isa: &["NEON", "SHA3"],
+    module: "neon_sha3",
     ..NEON_BASE
 };
 
@@ -281,7 +272,8 @@ pub(crate) static NEON_NOSHA3: Target = Target {
     attrs: &["+neon", "-sve", "-sve2", "-sme", "-sha3"],
     prefix: "mulNeonNoSHA3",
     go_name: "NeonNoSHA3",
-    isa: "isaNEON",
+    isa: &["NEON"],
+    module: "neon_nosha3",
     row_models: false,
     ..NEON_BASE
 };
@@ -303,12 +295,24 @@ pub(crate) static SVE256: Target = Target {
     llc: TOP_DOWN,
     prefix: "mulSve256",
     go_name: "Sve256",
-    isa: "isaSVE",
+    isa: &["SVE", "NEON", "SHA3"],
+    module: "neon_sve256",
     rows: include_str!("../../../kernels/rows/sve256.txt"),
     cbit_of: Some(&NEON),
     pairs: false,
     ..BASE
 };
+
+/// The targets in the order in which a coding prefers them, one architecture behind the other.
+pub(crate) static DISPATCH_ORDER: [&Target; 7] = [
+    &GFNI512,
+    &GFNI256,
+    &AVX512BW,
+    &AVX2,
+    &SVE256,
+    &NEON,
+    &NEON_NOSHA3,
+];
 
 /// The targets in the order in which a generated file holds their kernels.
 pub(crate) static KERNEL_TARGETS: &[&Target] = &[
@@ -377,14 +381,11 @@ impl Target {
         on.join(",")
     }
 
-    /// The flags that only `llc` lowers the kernel `name` with.
-    pub(crate) fn llc_flags(&self, name: &str) -> &'static [&'static str] {
-        match self
-            .llc_skip
-            .contains(&name.strip_suffix("_xor").unwrap_or(name))
-        {
-            true => &[],
-            false => self.llc,
+    /// The name of the dispatch table, which a codec reports.
+    pub(crate) fn table(&self) -> &'static str {
+        match self.name {
+            "neonnosha3" => "nosha3",
+            name => name,
         }
     }
 }
@@ -405,6 +406,8 @@ pub(crate) struct Kernel {
     pub target: &'static Target,
     /// The model that orders the instructions, where it is not the one of the target.
     pub model: Option<&'static Model>,
+    /// Whether `llc` lowers the kernel without the `llc` flags of its target.
+    pub plain: bool,
     /// The bytes that one pass of the block loop codes.
     pub bytes: i32,
     /// The values of the kernel, which stand in front of its MLIR files.
@@ -448,6 +451,7 @@ impl Kernel {
             name,
             target,
             model: None,
+            plain: false,
             bytes,
             aliases: target.aliases() + &index("pass", bytes),
             files: Vec::new(),
@@ -654,11 +658,18 @@ pub(crate) fn table_kernels() -> Vec<Kernel> {
                 let Setting::Table(kn) = r.setting else {
                     continue;
                 };
+                let mut push = |form| {
+                    let kernel = table_kernel(t, r.shape, kn, r.model, form);
+                    wanted.push(Kernel {
+                        plain: r.plain,
+                        ..kernel
+                    });
+                };
                 if form == Form::Overwrite || r.xor {
-                    wanted.push(table_kernel(t, r.shape, kn, r.model, form));
+                    push(form);
                 }
                 if form == Form::Overwrite && r.tail {
-                    wanted.push(table_kernel(t, r.shape, kn, r.model, Form::Masked));
+                    push(Form::Masked);
                 }
             }
         }
@@ -666,7 +677,10 @@ pub(crate) fn table_kernels() -> Vec<Kernel> {
         for form in [Form::Overwrite, Form::Xor] {
             for p in &pairs {
                 for kn in [Some(p.slim), p.wide].into_iter().flatten() {
-                    wanted.push(table_kernel(t, p.shape, kn, p.model, form));
+                    wanted.push(Kernel {
+                        plain: p.plain,
+                        ..table_kernel(t, p.shape, kn, p.model, form)
+                    });
                 }
             }
         }
@@ -687,21 +701,6 @@ mod tests {
         vectors: 2,
         hoist: Hoist::None,
     };
-
-    /// A renamed kernel cannot drop out of an `llc_skip` list unseen.
-    #[test]
-    fn every_kernel_of_an_llc_skip_list_is_written() {
-        let mut names: Vec<String> = table_kernels().into_iter().map(|k| k.name).collect();
-        names.extend(crate::cbit::cbit_kernel_names());
-        for t in KERNEL_TARGETS {
-            for skipped in t.llc_skip {
-                assert!(names.iter().any(|n| n == skipped), "{skipped}");
-                assert!(t.llc_flags(skipped).is_empty());
-                assert!(t.llc_flags(&format!("{skipped}_xor")).is_empty());
-            }
-            assert_eq!(t.llc_flags("another kernel"), t.llc);
-        }
-    }
 
     #[test]
     fn a_setting_reads_back_from_its_text() {

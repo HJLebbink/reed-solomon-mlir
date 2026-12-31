@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use crate::asm::{Insn, assemble, check_aapcs, max_stack};
+use crate::asm::{Insn, assemble, check_reserved};
 use crate::cbit::cbit_kernels;
 use crate::cli::Out;
 use crate::extract::extract;
@@ -197,23 +197,41 @@ impl Lowering {
             self.llvm.tool(tool, &args, input)
         };
         let ir = run("opt", &["-O3", "-force-attribute=noredzone"], &ir)?;
-        let own = [&["-O3", "-asm-verbose=false"], t.llc_flags(&k.name)].concat();
+        let usage = self.work.join(&k.name).with_extension("su");
+        let report = format!("--stack-usage-file={}", usage.display());
+        let mut own = vec!["-O3", "-asm-verbose=false", &report];
+        if !k.plain {
+            own.extend(t.llc);
+        }
         let listing = run("llc", &own, &ir)?;
 
         let listing = String::from_utf8_lossy(&listing).into_owned();
         let body = extract(&listing, "kernel")?;
         let (bytes, len, insns) = assemble(&self.llvm, &body, &self.work.join(&k.name), t)?;
-        if t.arm() {
-            check_aapcs(&insns)?;
-        }
+        check_reserved(t, &insns)?;
+        let report = fs::read_to_string(&usage).map_err(|e| format!("{}: {e}", usage.display()))?;
         Ok(Code {
             bytes,
             len,
             insns,
-            depth: max_stack(t, &body)?,
+            depth: stack_depth(&report, &listing)?,
             listing,
         })
     }
+}
+
+/// The deepest byte of stack that the function `kernel` reaches, from the report of `llc`. A line of the report reads
+/// `<stdin>:kernel`, the bytes and `static`, with tabs between them. The forced attribute `noredzone` keeps the code
+/// from writing below the bytes that it takes.
+///
+/// The report leaves out the part of a frame that holds SVE registers, so a kernel with such a part is an error.
+fn stack_depth(report: &str, listing: &str) -> Result<i64, String> {
+    if listing.contains("addvl\tsp") {
+        return Err("the kernel keeps an SVE register on the stack".into());
+    }
+    let line = report.lines().find_map(|l| l.split_once(":kernel\t"));
+    line.and_then(|(_, rest)| rest.strip_suffix("\tstatic")?.parse().ok())
+        .ok_or_else(|| format!("llc reports no fixed stack of the kernel:\n{report}"))
 }
 
 /// The MLIR of a kernel: its aliases, its files and its own body.
@@ -273,6 +291,15 @@ mod tests {
             let name = entry.unwrap().file_name().into_string().unwrap();
             assert!(used.contains(&name.as_str()), "no kernel reads {name}");
         }
+    }
+
+    #[test]
+    fn the_report_of_llc_gives_the_stack_of_the_kernel() {
+        let report = "<stdin>:at\t8\tstatic\n<stdin>:kernel\t168\tstatic\n";
+        assert_eq!(stack_depth(report, ""), Ok(168));
+        assert!(stack_depth("<stdin>:kernel\t168\tdynamic\n", "").is_err());
+        assert!(stack_depth("", "").is_err());
+        assert!(stack_depth(report, "\taddvl\tsp, sp, #-1\n").is_err());
     }
 
     #[test]

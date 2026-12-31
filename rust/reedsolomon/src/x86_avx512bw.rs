@@ -5,7 +5,9 @@
 //! Each kernel here is the machine code that `xtask lower` took out of LLVM, the same bytes the
 //! Go assembly of the package got. docs/lowering.md says how a caller enters a kernel.
 
-use crate::machine::{Row, SliceHeader};
+use crate::constant::Form;
+use crate::machine::{KernelSet, Row, SliceHeader};
+use crate::options::IsaSet;
 
 #[rustfmt::skip]
 #[unsafe(naked)]
@@ -676,3 +678,13 @@ pub(crate) static ROWS: [Row; 35] = [
     Row { inputs: 9, outputs: 7, bytes: 128, fixed: None, kernel: mulAvx512BW_9x7_mlir_u2l_znver4, add: Some(mulAvx512BW_9x7_mlir_u2l_znver4_xor), tail: Some(mulAvx512BW_9x7_tail_l_znver4) },
     Row { inputs: 8, outputs: 8, bytes: 128, fixed: None, kernel: mulAvx512BW_8x8_mlir_u2l_znver4, add: Some(mulAvx512BW_8x8_mlir_u2l_znver4_xor), tail: Some(mulAvx512BW_8x8_tail_l_znver4) },
 ];
+
+#[rustfmt::skip]
+pub(crate) static SET: KernelSet = KernelSet {
+    name: "avx512bw",
+    rows: &ROWS,
+    pairs: &[],
+    form: Form::Nibbles(64),
+    needs: IsaSet::AVX512.with(IsaSet::AVX2),
+    leopard: None,
+};

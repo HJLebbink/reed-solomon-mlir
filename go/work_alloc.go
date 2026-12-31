@@ -2,18 +2,12 @@ package reedsolomon
 
 import (
 	"fmt"
+	"slices"
 	"sync"
 )
 
-// The scratch memory of the two Leopard codecs. A transform of one of these codecs holds a whole
-// block of buffers at once. The transform walks a shard through the buffers chunk by chunk, so the
-// buffers of a call match the chunk in width and the depth of the transform in count. The buffers are
-// private to the call that took them. The call hands them back when that call returns, which keeps a
-// run of encodes from asking the allocator for the block again per call.
-//
-// A caller that recycles buffers of its own, or that wants the buffers aligned by its own rules,
-// names an allocator with [WithWorkAllocator]. The codecs of the matrix family keep no scratch of
-// this kind and ignore the option.
+// The scratch memory of the two Leopard codecs. A transform walks a shard through a block of buffers, chunk by chunk.
+// The buffers are private to the call that took them, and the call hands them back when it returns.
 
 // WorkAllocator hands out and takes back the scratch buffers a Leopard call transforms in.
 //
@@ -43,10 +37,8 @@ func WithWorkAllocator(alloc WorkAllocator) Option {
 	}
 }
 
-// getWork takes n buffers of size bytes each from a. The buffers go straight into the kernels of a
-// transform, and those kernels never look at a length. getWork therefore reports an allocator that
-// breaks the contract of [WorkAllocator], instead of writing through it. A list that breaks the contract
-// goes back to a before getWork returns the error.
+// getWork takes n buffers of size bytes each from a. The kernels of a transform never look at a length, so getWork
+// reports an allocator that breaks the contract of [WorkAllocator], and hands its list back first.
 func getWork(a WorkAllocator, n, size int) ([][]byte, error) {
 	work := a.Get(n, size)
 	if len(work) > n {
@@ -59,9 +51,8 @@ func getWork(a WorkAllocator, n, size int) ([][]byte, error) {
 	return work, nil
 }
 
-// workFault reports how the list work breaks the contract of [WorkAllocator] for a call that asked for
-// n buffers of size bytes. workFault answers nil where the list keeps the contract. The texts are those
-// of upstream, which the records of leopard_api.bin compare byte for byte.
+// workFault reports how the list work breaks the contract of [WorkAllocator] for a call that asked for n buffers of size
+// bytes. The texts are those of upstream, which the records of leopard_api.bin compare byte for byte.
 func workFault(work [][]byte, n, size int) error {
 	have := len(work)
 	if have < n {
@@ -75,43 +66,25 @@ func workFault(work [][]byte, n, size int) error {
 	return nil
 }
 
-// defaultWorkAllocator is the allocator of a Leopard codec that no option named one for.
-// defaultWorkAllocator keeps the lists of buffers that finished calls handed back. The next call of the
-// same shape therefore takes its block from the pool and writes it again.
-//
-// The allocator keeps a buffer whenever the buffer is already as wide as the call wants. One pool
-// can therefore serve the chunk widths of one codec instead of one pool per width. A list that is
-// shorter than a call wants grows, and the allocator then allocates the buffers the grown list
-// lacks. That is the only case where a call takes memory from the runtime rather than from the
-// pool.
+// defaultWorkAllocator is the allocator of a Leopard codec that no option named one for. It keeps the buffers that
+// finished calls handed back. One pool serves all chunk widths of a codec, because a wide buffer serves a narrow
+// chunk.
 type defaultWorkAllocator struct {
 	pool sync.Pool
 }
 
-// Get answers with n buffers of size bytes each, taking whatever a finished call left in the pool and
-// allocating what the pool does not hold.
 func (a *defaultWorkAllocator) Get(n, size int) [][]byte {
 	work, _ := a.pool.Get().([][]byte)
-	if cap(work) >= n {
-		work = work[:n]
-	} else {
+	if cap(work) < n {
 		work = make([][]byte, n)
 	}
+	work = work[:n]
 	for i, buf := range work {
-		if cap(buf) < size {
-			work[i] = make([]byte, size)
-			continue
-		}
-		work[i] = buf[:size]
+		work[i] = slices.Grow(buf[:0], size)[:size]
 	}
 	return work
 }
 
-// Put takes back the buffers of a call that finished with them. The list is kept as it came, so the
-// next call of the same shape finds the block where it left it.
 func (a *defaultWorkAllocator) Put(work [][]byte) {
-	if work == nil {
-		return
-	}
 	a.pool.Put(work)
 }

@@ -5,9 +5,7 @@
 //! the kernels. arm64 has no masked tail kernel, so the portable kernel codes the bytes a block loop leaves below its
 //! last whole pass.
 
-use crate::constant::Form;
-use crate::machine::{KernelSet, sve_bytes};
-use crate::machine_leo::{FieldKernels, Fours, LeopardKernels};
+use crate::machine::{self, KernelSet, sve_bytes};
 use crate::options::IsaSet;
 
 pub use crate::machine::MachineKernel as NeonKernel;
@@ -16,7 +14,7 @@ pub use crate::machine::MachineKernel as NeonKernel;
 // rejects such functions, so these modules allow it. The kernels keep the names that they have in the Go package.
 #[path = "neon_leo.rs"]
 #[allow(unsafe_code, non_snake_case)]
-mod neon_leo;
+mod leo;
 #[path = "neon_nosha3.rs"]
 #[allow(unsafe_code, non_snake_case)]
 mod neon_nosha3;
@@ -28,7 +26,7 @@ mod neon_sha3;
 mod neon_sve256;
 #[path = "neon_xor.rs"]
 #[allow(unsafe_code, non_snake_case)]
-mod neon_xor;
+mod xor;
 
 /// The name of the table of a CPU whose SVE registers hold 256 bits.
 pub const NAME_SVE256: &str = "sve256";
@@ -39,93 +37,22 @@ pub const NAME_SHA3: &str = "neon";
 /// The name of the table of a core without SHA3.
 pub const NAME_NO_SHA3: &str = "nosha3";
 
-/// The form of a coefficient. The block holds each 16-byte nibble table twice. An SVE kernel loads both copies, and a
-/// NEON kernel loads one.
-const NIBBLES: Form = Form::Nibbles(32);
-
 /// The bytes an SVE register holds on every CPU that may run the SVE kernels.
 const SVE_VECTOR: usize = 32;
 
-/// The kernels of the three targets of arm64 in the order of preference, which is the order of [`Table::ALL`].
-///
-/// On GF(2^16) no target runs the butterflies of four buffers, which were slower than those of two buffers on shards
-/// of 4096 bytes. `go/leopard16_kernel_arm64.go` describes the measurement.
-pub(crate) static SETS: [KernelSet; 3] = [
-    // The coefficient-bit rows of this table are those of the SHA3 table, so it needs NEON too. A grouped coding runs
-    // the pairs of the SHA3 table.
-    KernelSet {
-        name: NAME_SVE256,
-        rows: &neon_sve256::ROWS,
-        pairs: &[],
-        form: NIBBLES,
-        needs: IsaSet::NEON.with(IsaSet::SVE),
-        leopard: None,
-    },
-    // The kernels use the ternary XOR of SHA3.
-    KernelSet {
-        name: NAME_SHA3,
-        rows: &neon_sha3::ROWS,
-        pairs: &neon_sha3::PAIRS,
-        form: NIBBLES,
-        needs: IsaSet::NEON,
-        leopard: Some(LeopardKernels {
-            bytes: 64,
-            add: (64, neon_xor::xorNeon_into_16_u4),
-            gf8: FieldKernels {
-                ifft: neon_leo::leoNeon_ifftDIT28_16_u2,
-                fft: neon_leo::leoNeon_fftDIT28_16_u2,
-                four: Some(Fours {
-                    ifft: neon_leo::leoNeon_ifftDIT48_16_u2,
-                    ifft_no12: neon_leo::leoNeon_ifftDIT48No12_16_u2,
-                    fft: neon_leo::leoNeon_fftDIT48_16_u2,
-                    fft_no12: neon_leo::leoNeon_fftDIT48No12_16_u2,
-                }),
-                multiply: None,
-            },
-            gf16: FieldKernels {
-                ifft: neon_leo::leoNeon_ifftDIT2_16_u2,
-                fft: neon_leo::leoNeon_fftDIT2_16_u2,
-                four: None,
-                multiply: Some([
-                    neon_leo::leoNeon_mulgf16_16_u2,
-                    neon_leo::leoNeon_mulgf16Xor_16_u2,
-                ]),
-            },
-        }),
-    },
-    // The kernels use binary XOR where those of the SHA3 table use `eor3`.
-    KernelSet {
-        name: NAME_NO_SHA3,
-        rows: &neon_nosha3::ROWS,
-        pairs: &neon_nosha3::PAIRS,
-        form: NIBBLES,
-        needs: IsaSet::NEON,
-        leopard: Some(LeopardKernels {
-            bytes: 64,
-            add: (64, neon_xor::xorNeon_into_16_u4),
-            gf8: FieldKernels {
-                ifft: neon_leo::leoNeonNoSHA3_ifftDIT28_16_u2,
-                fft: neon_leo::leoNeonNoSHA3_fftDIT28_16_u2,
-                four: Some(Fours {
-                    ifft: neon_leo::leoNeonNoSHA3_ifftDIT48_16_u2,
-                    ifft_no12: neon_leo::leoNeonNoSHA3_ifftDIT48No12_16_u2,
-                    fft: neon_leo::leoNeonNoSHA3_fftDIT48_16_u2,
-                    fft_no12: neon_leo::leoNeonNoSHA3_fftDIT48No12_16_u2,
-                }),
-                multiply: None,
-            },
-            gf16: FieldKernels {
-                ifft: neon_leo::leoNeonNoSHA3_ifftDIT2_16_u2,
-                fft: neon_leo::leoNeonNoSHA3_fftDIT2_16_u2,
-                four: None,
-                multiply: Some([
-                    neon_leo::leoNeonNoSHA3_mulgf16_16_u2,
-                    neon_leo::leoNeonNoSHA3_mulgf16Xor_16_u2,
-                ]),
-            },
-        }),
-    },
-];
+/// The kernels of the three targets of arm64 in the order of preference, which is the order of [`Table::ALL`]. A
+/// grouped coding of the SVE table runs the pairs of the SHA3 table.
+pub(crate) static SETS: [&KernelSet; 3] = [&neon_sve256::SET, &neon_sha3::SET, &neon_nosha3::SET];
+
+/// The instruction sets of the CPU. An SVE kernel steps 32 bytes per register. On registers of another length it would
+/// code wrong bytes without a fault, so the length is part of the check.
+pub(crate) fn cpu() -> IsaSet {
+    IsaSet::from([
+        (true, IsaSet::NEON),
+        (sve_bytes() == SVE_VECTOR, IsaSet::SVE),
+        (have_sha3(), IsaSet::SHA3),
+    ])
+}
 
 /// The table of machine code a [`NeonKernel`] runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -146,15 +73,8 @@ impl Table {
 
     /// Whether the CPU can run this table. Every arm64 core runs the table without SHA3, and [`Table::Auto`]
     /// picks tables the CPU runs.
-    ///
-    /// An SVE kernel steps 32 bytes per register. On registers of another length it would code wrong bytes
-    /// without a fault, so the length is part of the check.
     pub fn ready(self) -> bool {
-        match self {
-            Table::Sve256 => have_sha3() && sve_bytes() == SVE_VECTOR,
-            Table::Sha3 => have_sha3(),
-            Table::Auto | Table::NoSha3 => true,
-        }
+        self == Table::Auto || machine::ready(self)
     }
 }
 

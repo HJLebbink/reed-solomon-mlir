@@ -26,7 +26,7 @@
 #![allow(unsafe_code)]
 
 use crate::Kernel;
-use crate::arch::{SETS, Table};
+use crate::arch::{SETS, Table, cpu};
 use crate::cache::Cache;
 use crate::constant::Form;
 use crate::gf256::MUL_TABLE;
@@ -135,7 +135,7 @@ pub(crate) struct KernelSet {
     pub pairs: &'static [Pair],
     /// The form in which the rows and the pairs read a coefficient.
     pub form: Form,
-    /// The instruction sets the kernels are built with. A codec whose caller took one of them away skips the set.
+    /// The instruction sets that a CPU needs for the set. A codec whose caller took one of them away skips the set.
     pub needs: IsaSet,
     /// `None` leaves the Leopard codecs to a later set.
     pub leopard: Option<LeopardKernels>,
@@ -152,9 +152,15 @@ impl KernelSet {
 /// The sets that the CPU runs and that need no instruction set of `isa_off`, in the order of preference from the set
 /// at `first` on.
 pub(crate) fn sets(first: usize, isa_off: IsaSet) -> impl Iterator<Item = &'static KernelSet> {
-    let sets = Table::ALL.into_iter().zip(&SETS).skip(first);
-    sets.filter(move |(table, set)| table.ready() && !set.needs.meets(isa_off))
-        .map(|(_, set)| set)
+    let isa = cpu().without(isa_off);
+    let sets = SETS.into_iter().skip(first);
+    sets.filter(move |set| isa.holds(set.needs))
+}
+
+/// Whether the CPU runs the set of `table`, which [`Table::Auto`] does not have.
+#[allow(dead_code)] // A target without generated machine code has no table to ask for.
+pub(crate) fn ready(table: Table) -> bool {
+    place(table).is_some_and(|at| cpu().holds(SETS[at].needs))
 }
 
 /// The place of the set that `table` names, or `None` for [`Table::Auto`].
@@ -207,8 +213,7 @@ struct Part {
 /// The coding of one matrix by the generated kernels of its shape. A plan holds nothing a call changes, so one
 /// plan serves every call of that coding from any thread.
 struct Plan {
-    /// The kernel calls, in order. A coding that keeps what its outputs hold and has only zero coefficients has
-    /// no part.
+    /// The kernel calls, in order.
     parts: Vec<Part>,
     /// The bytes one pass of the widest block loop covers.
     bytes: usize,
@@ -361,11 +366,6 @@ impl Kernel for MachineKernel {
             TableKernel.code(coefs, inputs, outputs, clear);
             return;
         };
-        if plan.parts.is_empty() {
-            // The coding adds nothing to its outputs, which is the whole of what it does.
-            debug_assert!(!clear, "a coding that writes its outputs runs one kernel");
-            return;
-        }
         run_plan(plan, coefs, inputs, outputs, width);
     }
 }
@@ -570,8 +570,7 @@ fn builds(pair: &Pair, writes: bool) -> (KernelFn, Option<(KernelFn, usize)>) {
 /// cut into groups of at most [`GROUP_MAX`], and one kernel call runs per pair of groups.
 ///
 /// The head group of inputs writes an output group. The later groups binary XOR into that output group, as
-/// they do where the coding keeps what the outputs hold. The plan leaves out a group of only zero coefficients,
-/// so a coding of only zero coefficients runs no kernel.
+/// they do where the coding keeps what the outputs hold.
 fn plan_of_groups(
     set: &KernelSet,
     coefs: &[u8],
@@ -588,9 +587,6 @@ fn plan_of_groups(
             let pair = set.pair(i, o)?;
             bytes = bytes.max(pair.bytes);
             let writes = clear && in_from == 0;
-            if !writes && coefs_zero(coefs, inputs, i, in_from, o, out_from) {
-                continue;
-            }
             let (kernel, wide) = builds(pair, writes);
             parts.push(Part {
                 kernel,
@@ -608,22 +604,6 @@ fn plan_of_groups(
         bytes,
         clear,
         tail: None,
-    })
-}
-
-/// Whether one corner of a coding multiplies nothing. `coefs` is flat and row-major, with `stride` coefficients
-/// per row. The corner covers `inputs` coefficients of each of `outputs` rows, from `in_from` and `out_from`.
-fn coefs_zero(
-    coefs: &[u8],
-    stride: usize,
-    inputs: usize,
-    in_from: usize,
-    outputs: usize,
-    out_from: usize,
-) -> bool {
-    (0..outputs).all(|i| {
-        let head = (out_from + i) * stride + in_from;
-        coefs[head..head + inputs].iter().all(|coef| *coef == 0)
     })
 }
 

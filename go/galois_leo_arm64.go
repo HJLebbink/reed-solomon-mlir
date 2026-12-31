@@ -5,61 +5,61 @@
 package reedsolomon
 
 //go:noescape
-func leoNeon_fftDIT2_16_u2(x []byte, y []byte, table *[8 * 16]byte)
+func leoNeon_fftDIT2_16_u2(x []byte, y []byte, table []uint64)
 
 //go:noescape
-func leoNeon_ifftDIT2_16_u2(x []byte, y []byte, table *[8 * 16]byte)
+func leoNeon_ifftDIT2_16_u2(x []byte, y []byte, table []uint64)
 
 //go:noescape
-func leoNeon_mulgf16Xor_16_u2(x []byte, y []byte, table *[8 * 16]byte)
+func leoNeon_mulgf16Xor_16_u2(x []byte, y []byte, table []uint64)
 
 //go:noescape
-func leoNeon_mulgf16_16_u2(x []byte, y []byte, table *[8 * 16]byte)
+func leoNeon_mulgf16_16_u2(x []byte, y []byte, table []uint64)
 
 //go:noescape
-func leoNeonNoSHA3_fftDIT2_16_u2(x []byte, y []byte, table *[8 * 16]byte)
+func leoNeonNoSHA3_fftDIT2_16_u2(x []byte, y []byte, table []uint64)
 
 //go:noescape
-func leoNeonNoSHA3_ifftDIT2_16_u2(x []byte, y []byte, table *[8 * 16]byte)
+func leoNeonNoSHA3_ifftDIT2_16_u2(x []byte, y []byte, table []uint64)
 
 //go:noescape
-func leoNeonNoSHA3_mulgf16Xor_16_u2(x []byte, y []byte, table *[8 * 16]byte)
+func leoNeonNoSHA3_mulgf16Xor_16_u2(x []byte, y []byte, table []uint64)
 
 //go:noescape
-func leoNeonNoSHA3_mulgf16_16_u2(x []byte, y []byte, table *[8 * 16]byte)
+func leoNeonNoSHA3_mulgf16_16_u2(x []byte, y []byte, table []uint64)
 
 //go:noescape
-func leoNeon_fftDIT28_16_u2(x []byte, y []byte, table *[2 * 16]byte)
+func leoNeon_fftDIT28_16_u2(x []byte, y []byte, table []uint64)
 
 //go:noescape
-func leoNeon_ifftDIT28_16_u2(x []byte, y []byte, table *[2 * 16]byte)
+func leoNeon_ifftDIT28_16_u2(x []byte, y []byte, table []uint64)
 
 //go:noescape
-func leoNeon_ifftDIT48_16_u2(shards [][]byte, n int, consts *[3 * 2 * 16]byte)
+func leoNeon_ifftDIT48_16_u2(shards [][]byte, n int, consts *[3 * 16]uint64)
 
 //go:noescape
-func leoNeon_ifftDIT48No12_16_u2(shards [][]byte, n int, consts *[3 * 2 * 16]byte)
+func leoNeon_ifftDIT48No12_16_u2(shards [][]byte, n int, consts *[3 * 16]uint64)
 
 //go:noescape
-func leoNeon_fftDIT48_16_u2(shards [][]byte, n int, consts *[3 * 2 * 16]byte)
+func leoNeon_fftDIT48_16_u2(shards [][]byte, n int, consts *[3 * 16]uint64)
 
 //go:noescape
-func leoNeon_fftDIT48No12_16_u2(shards [][]byte, n int, consts *[3 * 2 * 16]byte)
+func leoNeon_fftDIT48No12_16_u2(shards [][]byte, n int, consts *[3 * 16]uint64)
 
 //go:noescape
-func leoNeonNoSHA3_fftDIT28_16_u2(x []byte, y []byte, table *[2 * 16]byte)
+func leoNeonNoSHA3_fftDIT28_16_u2(x []byte, y []byte, table []uint64)
 
 //go:noescape
-func leoNeonNoSHA3_ifftDIT28_16_u2(x []byte, y []byte, table *[2 * 16]byte)
+func leoNeonNoSHA3_ifftDIT28_16_u2(x []byte, y []byte, table []uint64)
 
 //go:noescape
-func leoNeonNoSHA3_ifftDIT48_16_u2(shards [][]byte, n int, consts *[3 * 2 * 16]byte)
+func leoNeonNoSHA3_ifftDIT48_16_u2(shards [][]byte, n int, consts *[3 * 16]uint64)
 
 //go:noescape
-func leoNeonNoSHA3_ifftDIT48No12_16_u2(shards [][]byte, n int, consts *[3 * 2 * 16]byte)
+func leoNeonNoSHA3_ifftDIT48No12_16_u2(shards [][]byte, n int, consts *[3 * 16]uint64)
 
 //go:noescape
-func leoNeonNoSHA3_fftDIT48_16_u2(shards [][]byte, n int, consts *[3 * 2 * 16]byte)
+func leoNeonNoSHA3_fftDIT48_16_u2(shards [][]byte, n int, consts *[3 * 16]uint64)
 
 //go:noescape
-func leoNeonNoSHA3_fftDIT48No12_16_u2(shards [][]byte, n int, consts *[3 * 2 * 16]byte)
+func leoNeonNoSHA3_fftDIT48No12_16_u2(shards [][]byte, n int, consts *[3 * 16]uint64)

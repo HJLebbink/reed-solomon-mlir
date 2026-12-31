@@ -10,55 +10,39 @@
 
 mod common;
 
-use common::{Rand, fnv1a};
+use common::{Rand, without};
 #[cfg(target_arch = "aarch64")]
 use reedsolomon::neon::{NeonKernel as Generated, Table};
 #[cfg(target_arch = "x86_64")]
 use reedsolomon::x86::{Table, X86Kernel as Generated};
-use reedsolomon::{Options, ReedSolomon, TableKernel};
+use reedsolomon::{Kernel, Options, ReedSolomon, TableKernel};
 
-/// The size of the block of the codec test, in bytes.
+/// The size of the block, in bytes.
 const BLOCK: usize = 1 << 20;
 
-/// The shapes of the codec test: the two that a storage server encodes.
-const SHAPES: [(usize, usize); 2] = [(8, 4), (12, 4)];
-
-/// The invariant this guards: the generated machine code of every table the CPU runs gives the same bytes as the
-/// portable kernel. Both the encode of a 1 MiB block and the rebuild of one lost data shard of it are checked.
+/// The encode of a 1 MiB block and the rebuild of a lost data shard give the bytes of the portable kernel, for the two
+/// shapes of a storage server. A codec without options runs machine code where the CPU has a table.
 #[test]
 fn a_mebiblock_encodes_and_rebuilds_like_the_portable_kernel() {
-    let mut random = Rand {
-        state: fnv1a(b"mebiblock of the block path"),
-    };
-    let payload = random.bytes(BLOCK);
-    for (data, parity) in SHAPES {
-        let portable =
-            ReedSolomon::with_kernel(data, parity, &Options::new(), Box::new(TableKernel))
-                .expect("the shape builds");
-        let want = encode_of(&portable, &payload);
-
+    let payload = Rand { state: 0x4D1B }.bytes(BLOCK);
+    let options = Options::new();
+    for (data, parity) in [(8, 4), (12, 4)] {
+        let codec = |kernel| ReedSolomon::with_kernel(data, parity, &options, kernel).unwrap();
+        let want = encode_of(&codec(Box::new(TableKernel)), &payload);
         for table in Table::ALL.into_iter().filter(|table| table.ready()) {
-            let kernel = Box::new(Generated::pinned(table));
-            let rs = ReedSolomon::with_kernel(data, parity, &Options::new(), kernel)
-                .expect("the shape builds");
-            let at = format!(
-                "{} block of {data}+{parity}, table {table:?}",
-                rs.kernel_name()
-            );
-
-            let got = encode_of(&rs, &payload);
+            let rs = codec(Box::new(Generated::pinned(table)));
             assert!(
-                got == want,
-                "{at}: the parity is not that of the portable kernel"
+                encode_of(&rs, &payload) == want,
+                "{table:?} {data}x{parity}"
             );
-
-            let mut lost = common::without(&want, &[0]);
-            rs.reconstruct_data(&mut lost).expect("rebuild");
+            let mut lost = without(&want, &[0]);
+            rs.reconstruct_data(&mut lost).unwrap();
             assert!(
-                lost[0].as_deref() == Some(want[0].as_slice()),
-                "{at}: the rebuild of data shard 0 is not the shard the block held"
+                lost[0].as_ref() == Some(&want[0]),
+                "{table:?} {data}x{parity}"
             );
-            eprintln!("ok {at}: {BLOCK} bytes encoded and data shard 0 rebuilt");
+            let default = ReedSolomon::new(data, parity).unwrap();
+            assert_ne!(default.kernel_name(), TableKernel.name());
         }
     }
 }

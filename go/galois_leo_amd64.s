@@ -4,11 +4,11 @@
 
 #include "textflag.h"
 
-// llc wrote the machine code below for the kernel leoGFNI256_fftDIT2_32_u1 of the target gfni256.
-// The machine code holds 350 bytes and the constant pool holds 0 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 0 bytes of stack below the stack pointer at entry.
+// A function whose name ends in Kernel holds the machine code that llc wrote. The function of the same
+// name without that ending is its glue: it hands the Go arguments to the kernel in the registers of the C
+// calling convention. docs/lowering.md describes both, with the frame of the glue.
+
+// 350 bytes of code of the target gfni256, 0 bytes of constants, 0 bytes of stack.
 TEXT ·leoGFNI256_fftDIT2_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0x8949	// mov r8, rcx
@@ -133,9 +133,6 @@ TEXT ·leoGFNI256_fftDIT2_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0xc3	// ret
 
 // func leoGFNI256_fftDIT2_32_u1(x []byte, y []byte, table []uint64)
-// The frame holds the 0 bytes of stack the kernel reaches below the stack
-// pointer at entry. The frame holds 128 more bytes for the return
-// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoGFNI256_fftDIT2_32_u1(SB), $128-72
 	MOVQ	x_base+0(FP), DI
 	MOVQ	y_base+24(FP), SI
@@ -147,11 +144,7 @@ TEXT ·leoGFNI256_fftDIT2_32_u1(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI256_ifftDIT2_32_u1 of the target gfni256.
-// The machine code holds 354 bytes and the constant pool holds 0 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 0 bytes of stack below the stack pointer at entry.
+// 354 bytes of code of the target gfni256, 0 bytes of constants, 0 bytes of stack.
 TEXT ·leoGFNI256_ifftDIT2_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0x8949	// mov r8, rcx
@@ -280,9 +273,6 @@ TEXT ·leoGFNI256_ifftDIT2_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0xc3	// ret
 
 // func leoGFNI256_ifftDIT2_32_u1(x []byte, y []byte, table []uint64)
-// The frame holds the 0 bytes of stack the kernel reaches below the stack
-// pointer at entry. The frame holds 128 more bytes for the return
-// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoGFNI256_ifftDIT2_32_u1(SB), $128-72
 	MOVQ	x_base+0(FP), DI
 	MOVQ	y_base+24(FP), SI
@@ -294,11 +284,7 @@ TEXT ·leoGFNI256_ifftDIT2_32_u1(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI256_mulgf16Xor_32_u1 of the target gfni256.
-// The machine code holds 510 bytes and the constant pool holds 0 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 0 bytes of stack below the stack pointer at entry.
+// 510 bytes of code of the target gfni256, 0 bytes of constants, 0 bytes of stack.
 TEXT ·leoGFNI256_mulgf16Xor_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0x8949	// mov r8, rcx
@@ -474,9 +460,6 @@ TEXT ·leoGFNI256_mulgf16Xor_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0xc3	// ret
 
 // func leoGFNI256_mulgf16Xor_32_u1(x []byte, y []byte, table []uint64)
-// The frame holds the 0 bytes of stack the kernel reaches below the stack
-// pointer at entry. The frame holds 128 more bytes for the return
-// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoGFNI256_mulgf16Xor_32_u1(SB), $128-72
 	MOVQ	x_base+0(FP), DI
 	MOVQ	y_base+24(FP), SI
@@ -488,11 +471,7 @@ TEXT ·leoGFNI256_mulgf16Xor_32_u1(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI256_mulgf16_32_u1 of the target gfni256.
-// The machine code holds 451 bytes and the constant pool holds 0 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 0 bytes of stack below the stack pointer at entry.
+// 451 bytes of code of the target gfni256, 0 bytes of constants, 0 bytes of stack.
 TEXT ·leoGFNI256_mulgf16_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0x8949	// mov r8, rcx
@@ -649,9 +628,6 @@ TEXT ·leoGFNI256_mulgf16_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0xc3	// ret
 
 // func leoGFNI256_mulgf16_32_u1(x []byte, y []byte, table []uint64)
-// The frame holds the 0 bytes of stack the kernel reaches below the stack
-// pointer at entry. The frame holds 128 more bytes for the return
-// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoGFNI256_mulgf16_32_u1(SB), $128-72
 	MOVQ	x_base+0(FP), DI
 	MOVQ	y_base+24(FP), SI
@@ -663,11 +639,7 @@ TEXT ·leoGFNI256_mulgf16_32_u1(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI_fftDIT2_64_u1 of the target gfni512.
-// The machine code holds 255 bytes and the constant pool holds 0 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 0 bytes of stack below the stack pointer at entry.
+// 255 bytes of code of the target gfni512, 0 bytes of constants, 0 bytes of stack.
 TEXT ·leoGFNI_fftDIT2_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	LONG	$0x07e9c148	// shr rcx, 0x7
@@ -762,9 +734,6 @@ TEXT ·leoGFNI_fftDIT2_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0xc3	// ret
 
 // func leoGFNI_fftDIT2_64_u1(x []byte, y []byte, table []uint64)
-// The frame holds the 0 bytes of stack the kernel reaches below the stack
-// pointer at entry. The frame holds 128 more bytes for the return
-// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoGFNI_fftDIT2_64_u1(SB), $128-72
 	MOVQ	x_base+0(FP), DI
 	MOVQ	y_base+24(FP), SI
@@ -776,11 +745,7 @@ TEXT ·leoGFNI_fftDIT2_64_u1(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI_ifftDIT2_64_u1 of the target gfni512.
-// The machine code holds 283 bytes and the constant pool holds 0 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 0 bytes of stack below the stack pointer at entry.
+// 283 bytes of code of the target gfni512, 0 bytes of constants, 0 bytes of stack.
 TEXT ·leoGFNI_ifftDIT2_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	LONG	$0x07e9c148	// shr rcx, 0x7
@@ -889,9 +854,6 @@ TEXT ·leoGFNI_ifftDIT2_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0xc3	// ret
 
 // func leoGFNI_ifftDIT2_64_u1(x []byte, y []byte, table []uint64)
-// The frame holds the 0 bytes of stack the kernel reaches below the stack
-// pointer at entry. The frame holds 128 more bytes for the return
-// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoGFNI_ifftDIT2_64_u1(SB), $128-72
 	MOVQ	x_base+0(FP), DI
 	MOVQ	y_base+24(FP), SI
@@ -903,11 +865,7 @@ TEXT ·leoGFNI_ifftDIT2_64_u1(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI_mulgf16Xor_64_u1 of the target gfni512.
-// The machine code holds 508 bytes and the constant pool holds 0 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 0 bytes of stack below the stack pointer at entry.
+// 508 bytes of code of the target gfni512, 0 bytes of constants, 0 bytes of stack.
 TEXT ·leoGFNI_mulgf16Xor_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0x8949	// mov r8, rcx
@@ -1075,9 +1033,6 @@ TEXT ·leoGFNI_mulgf16Xor_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0xc3	// ret
 
 // func leoGFNI_mulgf16Xor_64_u1(x []byte, y []byte, table []uint64)
-// The frame holds the 0 bytes of stack the kernel reaches below the stack
-// pointer at entry. The frame holds 128 more bytes for the return
-// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoGFNI_mulgf16Xor_64_u1(SB), $128-72
 	MOVQ	x_base+0(FP), DI
 	MOVQ	y_base+24(FP), SI
@@ -1089,11 +1044,7 @@ TEXT ·leoGFNI_mulgf16Xor_64_u1(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI_mulgf16_64_u1 of the target gfni512.
-// The machine code holds 404 bytes and the constant pool holds 0 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 0 bytes of stack below the stack pointer at entry.
+// 404 bytes of code of the target gfni512, 0 bytes of constants, 0 bytes of stack.
 TEXT ·leoGFNI_mulgf16_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0x8949	// mov r8, rcx
@@ -1231,9 +1182,6 @@ TEXT ·leoGFNI_mulgf16_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0xc3	// ret
 
 // func leoGFNI_mulgf16_64_u1(x []byte, y []byte, table []uint64)
-// The frame holds the 0 bytes of stack the kernel reaches below the stack
-// pointer at entry. The frame holds 128 more bytes for the return
-// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoGFNI_mulgf16_64_u1(SB), $128-72
 	MOVQ	x_base+0(FP), DI
 	MOVQ	y_base+24(FP), SI
@@ -1245,11 +1193,7 @@ TEXT ·leoGFNI_mulgf16_64_u1(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI_ifftDIT4_64_u1 of the target gfni512.
-// The machine code holds 619 bytes and the constant pool holds 0 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 0 bytes of stack below the stack pointer at entry.
+// 619 bytes of code of the target gfni512, 0 bytes of constants, 0 bytes of stack.
 TEXT ·leoGFNI_ifftDIT4_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	LONG	$0x07eac148	// shr rdx, 0x7
@@ -1450,9 +1394,6 @@ TEXT ·leoGFNI_ifftDIT4_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0xc3	// ret
 
 // func leoGFNI_ifftDIT4_64_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
-// The frame holds the 0 bytes of stack the kernel reaches below the stack
-// pointer at entry. The frame holds 128 more bytes for the return
-// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoGFNI_ifftDIT4_64_u1(SB), $128-40
 	MOVQ	shards_base+0(FP), DI
 	MOVQ	consts+32(FP), SI
@@ -1463,11 +1404,7 @@ TEXT ·leoGFNI_ifftDIT4_64_u1(SB), $128-40
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI_ifftDIT4No12_64_u1 of the target gfni512.
-// The machine code holds 450 bytes and the constant pool holds 0 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 0 bytes of stack below the stack pointer at entry.
+// 450 bytes of code of the target gfni512, 0 bytes of constants, 0 bytes of stack.
 TEXT ·leoGFNI_ifftDIT4No12_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	LONG	$0x07eac148	// shr rdx, 0x7
@@ -1634,9 +1571,6 @@ TEXT ·leoGFNI_ifftDIT4No12_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0xc3	// ret
 
 // func leoGFNI_ifftDIT4No12_64_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
-// The frame holds the 0 bytes of stack the kernel reaches below the stack
-// pointer at entry. The frame holds 128 more bytes for the return
-// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoGFNI_ifftDIT4No12_64_u1(SB), $128-40
 	MOVQ	shards_base+0(FP), DI
 	MOVQ	consts+32(FP), SI
@@ -1647,11 +1581,7 @@ TEXT ·leoGFNI_ifftDIT4No12_64_u1(SB), $128-40
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI_fftDIT4_64_u1 of the target gfni512.
-// The machine code holds 617 bytes and the constant pool holds 0 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 0 bytes of stack below the stack pointer at entry.
+// 617 bytes of code of the target gfni512, 0 bytes of constants, 0 bytes of stack.
 TEXT ·leoGFNI_fftDIT4_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	LONG	$0x07eac148	// shr rdx, 0x7
@@ -1856,9 +1786,6 @@ TEXT ·leoGFNI_fftDIT4_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0xc3	// ret
 
 // func leoGFNI_fftDIT4_64_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
-// The frame holds the 0 bytes of stack the kernel reaches below the stack
-// pointer at entry. The frame holds 128 more bytes for the return
-// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoGFNI_fftDIT4_64_u1(SB), $128-40
 	MOVQ	shards_base+0(FP), DI
 	MOVQ	consts+32(FP), SI
@@ -1869,11 +1796,7 @@ TEXT ·leoGFNI_fftDIT4_64_u1(SB), $128-40
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI_fftDIT4No12_64_u1 of the target gfni512.
-// The machine code holds 432 bytes and the constant pool holds 0 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 0 bytes of stack below the stack pointer at entry.
+// 432 bytes of code of the target gfni512, 0 bytes of constants, 0 bytes of stack.
 TEXT ·leoGFNI_fftDIT4No12_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	LONG	$0x07eac148	// shr rdx, 0x7
@@ -2029,9 +1952,6 @@ TEXT ·leoGFNI_fftDIT4No12_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0xc3	// ret
 
 // func leoGFNI_fftDIT4No12_64_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
-// The frame holds the 0 bytes of stack the kernel reaches below the stack
-// pointer at entry. The frame holds 128 more bytes for the return
-// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoGFNI_fftDIT4No12_64_u1(SB), $128-40
 	MOVQ	shards_base+0(FP), DI
 	MOVQ	consts+32(FP), SI
@@ -2042,11 +1962,7 @@ TEXT ·leoGFNI_fftDIT4No12_64_u1(SB), $128-40
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoAvx2_fftDIT2_32_u1 of the target avx2.
-// The machine code holds 259 bytes and the constant pool holds 5 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 40 bytes of stack below the stack pointer at entry.
+// 259 bytes of code of the target avx2, 5 bytes of constants, 40 bytes of stack.
 TEXT ·leoAvx2_fftDIT2_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	LONG	$0x06e9c148	// shr rcx, 0x6
@@ -2144,15 +2060,11 @@ TEXT ·leoAvx2_fftDIT2_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// The constant pool the kernel reads by loads relative to the instruction pointer.
+// The constant pool.
 	LONG	$0x0f0f0f00
 	BYTE	$0x0f
 
 // func leoAvx2_fftDIT2_32_u1(x []byte, y []byte, table []uint64)
-// The frame holds the 40 bytes of stack the kernel reaches below the stack
-// pointer at entry. The glue moves the pointer up 64 bytes before the call.
-// The move puts all of the stack of the kernel inside the frame. The frame holds
-// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·leoAvx2_fftDIT2_32_u1(SB), $192-72
 	MOVQ	x_base+0(FP), DI
 	MOVQ	y_base+24(FP), SI
@@ -2165,11 +2077,7 @@ TEXT ·leoAvx2_fftDIT2_32_u1(SB), $192-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoAvx2_ifftDIT2_32_u1 of the target avx2.
-// The machine code holds 282 bytes and the constant pool holds 6 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 104 bytes of stack below the stack pointer at entry.
+// 282 bytes of code of the target avx2, 6 bytes of constants, 104 bytes of stack.
 TEXT ·leoAvx2_ifftDIT2_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	LONG	$0x06e9c148	// shr rcx, 0x6
@@ -2271,15 +2179,11 @@ TEXT ·leoAvx2_ifftDIT2_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// The constant pool the kernel reads by loads relative to the instruction pointer.
+// The constant pool.
 	LONG	$0x0f0f0000
 	WORD	$0x0f0f
 
 // func leoAvx2_ifftDIT2_32_u1(x []byte, y []byte, table []uint64)
-// The frame holds the 104 bytes of stack the kernel reaches below the stack
-// pointer at entry. The glue moves the pointer up 128 bytes before the call.
-// The move puts all of the stack of the kernel inside the frame. The frame holds
-// 128 more bytes for the register save of the prologue and the alignment.
 TEXT ·leoAvx2_ifftDIT2_32_u1(SB), $256-72
 	MOVQ	x_base+0(FP), DI
 	MOVQ	y_base+24(FP), SI
@@ -2292,11 +2196,7 @@ TEXT ·leoAvx2_ifftDIT2_32_u1(SB), $256-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoAvx2_mulgf16Xor_32_u1 of the target avx2.
-// The machine code holds 232 bytes and the constant pool holds 4 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 0 bytes of stack below the stack pointer at entry.
+// 232 bytes of code of the target avx2, 4 bytes of constants, 0 bytes of stack.
 TEXT ·leoAvx2_mulgf16Xor_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	LONG	$0x06e9c148	// shr rcx, 0x6
@@ -2385,13 +2285,10 @@ TEXT ·leoAvx2_mulgf16Xor_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// The constant pool the kernel reads by loads relative to the instruction pointer.
+// The constant pool.
 	LONG	$0x0f0f0f0f
 
 // func leoAvx2_mulgf16Xor_32_u1(x []byte, y []byte, table []uint64)
-// The frame holds the 0 bytes of stack the kernel reaches below the stack
-// pointer at entry. The frame holds 128 more bytes for the return
-// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoAvx2_mulgf16Xor_32_u1(SB), $128-72
 	MOVQ	x_base+0(FP), DI
 	MOVQ	y_base+24(FP), SI
@@ -2403,11 +2300,7 @@ TEXT ·leoAvx2_mulgf16Xor_32_u1(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoAvx2_mulgf16_32_u1 of the target avx2.
-// The machine code holds 221 bytes and the constant pool holds 7 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 0 bytes of stack below the stack pointer at entry.
+// 221 bytes of code of the target avx2, 7 bytes of constants, 0 bytes of stack.
 TEXT ·leoAvx2_mulgf16_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	LONG	$0x06e9c148	// shr rcx, 0x6
@@ -2492,15 +2385,12 @@ TEXT ·leoAvx2_mulgf16_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// The constant pool the kernel reads by loads relative to the instruction pointer.
+// The constant pool.
 	LONG	$0x0f000000
 	WORD	$0x0f0f
 	BYTE	$0x0f
 
 // func leoAvx2_mulgf16_32_u1(x []byte, y []byte, table []uint64)
-// The frame holds the 0 bytes of stack the kernel reaches below the stack
-// pointer at entry. The frame holds 128 more bytes for the return
-// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoAvx2_mulgf16_32_u1(SB), $128-72
 	MOVQ	x_base+0(FP), DI
 	MOVQ	y_base+24(FP), SI
@@ -2512,11 +2402,7 @@ TEXT ·leoAvx2_mulgf16_32_u1(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI256_fftDIT28_32_u1 of the target gfni256.
-// The machine code holds 274 bytes and the constant pool holds 0 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 0 bytes of stack below the stack pointer at entry.
+// 274 bytes of code of the target gfni256, 0 bytes of constants, 0 bytes of stack.
 TEXT ·leoGFNI256_fftDIT28_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0x8949	// mov r8, rcx
@@ -2618,9 +2504,6 @@ TEXT ·leoGFNI256_fftDIT28_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0xc3	// ret
 
 // func leoGFNI256_fftDIT28_32_u1(x []byte, y []byte, table []uint64)
-// The frame holds the 0 bytes of stack the kernel reaches below the stack
-// pointer at entry. The frame holds 128 more bytes for the return
-// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoGFNI256_fftDIT28_32_u1(SB), $128-72
 	MOVQ	x_base+0(FP), DI
 	MOVQ	y_base+24(FP), SI
@@ -2632,11 +2515,7 @@ TEXT ·leoGFNI256_fftDIT28_32_u1(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI256_ifftDIT28_32_u1 of the target gfni256.
-// The machine code holds 274 bytes and the constant pool holds 0 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 0 bytes of stack below the stack pointer at entry.
+// 274 bytes of code of the target gfni256, 0 bytes of constants, 0 bytes of stack.
 TEXT ·leoGFNI256_ifftDIT28_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0x8949	// mov r8, rcx
@@ -2738,9 +2617,6 @@ TEXT ·leoGFNI256_ifftDIT28_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0xc3	// ret
 
 // func leoGFNI256_ifftDIT28_32_u1(x []byte, y []byte, table []uint64)
-// The frame holds the 0 bytes of stack the kernel reaches below the stack
-// pointer at entry. The frame holds 128 more bytes for the return
-// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoGFNI256_ifftDIT28_32_u1(SB), $128-72
 	MOVQ	x_base+0(FP), DI
 	MOVQ	y_base+24(FP), SI
@@ -2752,11 +2628,7 @@ TEXT ·leoGFNI256_ifftDIT28_32_u1(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI256_ifftDIT48_32_u1 of the target gfni256.
-// The machine code holds 267 bytes and the constant pool holds 0 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 0 bytes of stack below the stack pointer at entry.
+// 267 bytes of code of the target gfni256, 0 bytes of constants, 0 bytes of stack.
 TEXT ·leoGFNI256_ifftDIT48_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	LONG	$0x06eac148	// shr rdx, 0x6
@@ -2854,10 +2726,7 @@ TEXT ·leoGFNI256_ifftDIT48_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// func leoGFNI256_ifftDIT48_32_u1(shards [][]byte, n int, consts *[3 * 4]uint64)
-// The frame holds the 0 bytes of stack the kernel reaches below the stack
-// pointer at entry. The frame holds 128 more bytes for the return
-// address of the call, the register save of the prologue and the alignment.
+// func leoGFNI256_ifftDIT48_32_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
 TEXT ·leoGFNI256_ifftDIT48_32_u1(SB), $128-40
 	MOVQ	shards_base+0(FP), DI
 	MOVQ	consts+32(FP), SI
@@ -2868,11 +2737,7 @@ TEXT ·leoGFNI256_ifftDIT48_32_u1(SB), $128-40
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI256_ifftDIT48No12_32_u1 of the target gfni256.
-// The machine code holds 470 bytes and the constant pool holds 0 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 0 bytes of stack below the stack pointer at entry.
+// 470 bytes of code of the target gfni256, 0 bytes of constants, 0 bytes of stack.
 TEXT ·leoGFNI256_ifftDIT48No12_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0x8949	// mov r9, rdx
@@ -3048,10 +2913,7 @@ TEXT ·leoGFNI256_ifftDIT48No12_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// func leoGFNI256_ifftDIT48No12_32_u1(shards [][]byte, n int, consts *[3 * 4]uint64)
-// The frame holds the 0 bytes of stack the kernel reaches below the stack
-// pointer at entry. The frame holds 128 more bytes for the return
-// address of the call, the register save of the prologue and the alignment.
+// func leoGFNI256_ifftDIT48No12_32_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
 TEXT ·leoGFNI256_ifftDIT48No12_32_u1(SB), $128-40
 	MOVQ	shards_base+0(FP), DI
 	MOVQ	consts+32(FP), SI
@@ -3062,11 +2924,7 @@ TEXT ·leoGFNI256_ifftDIT48No12_32_u1(SB), $128-40
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI256_fftDIT48_32_u1 of the target gfni256.
-// The machine code holds 268 bytes and the constant pool holds 0 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 0 bytes of stack below the stack pointer at entry.
+// 268 bytes of code of the target gfni256, 0 bytes of constants, 0 bytes of stack.
 TEXT ·leoGFNI256_fftDIT48_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	LONG	$0x06eac148	// shr rdx, 0x6
@@ -3165,10 +3023,7 @@ TEXT ·leoGFNI256_fftDIT48_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// func leoGFNI256_fftDIT48_32_u1(shards [][]byte, n int, consts *[3 * 4]uint64)
-// The frame holds the 0 bytes of stack the kernel reaches below the stack
-// pointer at entry. The frame holds 128 more bytes for the return
-// address of the call, the register save of the prologue and the alignment.
+// func leoGFNI256_fftDIT48_32_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
 TEXT ·leoGFNI256_fftDIT48_32_u1(SB), $128-40
 	MOVQ	shards_base+0(FP), DI
 	MOVQ	consts+32(FP), SI
@@ -3179,11 +3034,7 @@ TEXT ·leoGFNI256_fftDIT48_32_u1(SB), $128-40
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI256_fftDIT48No12_32_u1 of the target gfni256.
-// The machine code holds 470 bytes and the constant pool holds 0 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 0 bytes of stack below the stack pointer at entry.
+// 470 bytes of code of the target gfni256, 0 bytes of constants, 0 bytes of stack.
 TEXT ·leoGFNI256_fftDIT48No12_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0x8949	// mov r9, rdx
@@ -3359,10 +3210,7 @@ TEXT ·leoGFNI256_fftDIT48No12_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// func leoGFNI256_fftDIT48No12_32_u1(shards [][]byte, n int, consts *[3 * 4]uint64)
-// The frame holds the 0 bytes of stack the kernel reaches below the stack
-// pointer at entry. The frame holds 128 more bytes for the return
-// address of the call, the register save of the prologue and the alignment.
+// func leoGFNI256_fftDIT48No12_32_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
 TEXT ·leoGFNI256_fftDIT48No12_32_u1(SB), $128-40
 	MOVQ	shards_base+0(FP), DI
 	MOVQ	consts+32(FP), SI
@@ -3373,11 +3221,7 @@ TEXT ·leoGFNI256_fftDIT48No12_32_u1(SB), $128-40
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI_fftDIT28_64_u1 of the target gfni512.
-// The machine code holds 342 bytes and the constant pool holds 0 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 0 bytes of stack below the stack pointer at entry.
+// 342 bytes of code of the target gfni512, 0 bytes of constants, 0 bytes of stack.
 TEXT ·leoGFNI_fftDIT28_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0x8949	// mov r8, rcx
@@ -3484,9 +3328,6 @@ TEXT ·leoGFNI_fftDIT28_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0xc3	// ret
 
 // func leoGFNI_fftDIT28_64_u1(x []byte, y []byte, table []uint64)
-// The frame holds the 0 bytes of stack the kernel reaches below the stack
-// pointer at entry. The frame holds 128 more bytes for the return
-// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoGFNI_fftDIT28_64_u1(SB), $128-72
 	MOVQ	x_base+0(FP), DI
 	MOVQ	y_base+24(FP), SI
@@ -3498,11 +3339,7 @@ TEXT ·leoGFNI_fftDIT28_64_u1(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI_ifftDIT28_64_u1 of the target gfni512.
-// The machine code holds 342 bytes and the constant pool holds 0 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 0 bytes of stack below the stack pointer at entry.
+// 342 bytes of code of the target gfni512, 0 bytes of constants, 0 bytes of stack.
 TEXT ·leoGFNI_ifftDIT28_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0x8949	// mov r8, rcx
@@ -3609,9 +3446,6 @@ TEXT ·leoGFNI_ifftDIT28_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0xc3	// ret
 
 // func leoGFNI_ifftDIT28_64_u1(x []byte, y []byte, table []uint64)
-// The frame holds the 0 bytes of stack the kernel reaches below the stack
-// pointer at entry. The frame holds 128 more bytes for the return
-// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoGFNI_ifftDIT28_64_u1(SB), $128-72
 	MOVQ	x_base+0(FP), DI
 	MOVQ	y_base+24(FP), SI
@@ -3623,11 +3457,7 @@ TEXT ·leoGFNI_ifftDIT28_64_u1(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI_ifftDIT48_64_u1 of the target gfni512.
-// The machine code holds 319 bytes and the constant pool holds 0 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 0 bytes of stack below the stack pointer at entry.
+// 319 bytes of code of the target gfni512, 0 bytes of constants, 0 bytes of stack.
 TEXT ·leoGFNI_ifftDIT48_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	LONG	$0x07eac148	// shr rdx, 0x7
@@ -3738,10 +3568,7 @@ TEXT ·leoGFNI_ifftDIT48_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// func leoGFNI_ifftDIT48_64_u1(shards [][]byte, n int, consts *[3 * 4]uint64)
-// The frame holds the 0 bytes of stack the kernel reaches below the stack
-// pointer at entry. The frame holds 128 more bytes for the return
-// address of the call, the register save of the prologue and the alignment.
+// func leoGFNI_ifftDIT48_64_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
 TEXT ·leoGFNI_ifftDIT48_64_u1(SB), $128-40
 	MOVQ	shards_base+0(FP), DI
 	MOVQ	consts+32(FP), SI
@@ -3752,11 +3579,7 @@ TEXT ·leoGFNI_ifftDIT48_64_u1(SB), $128-40
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI_ifftDIT48No12_64_u1 of the target gfni512.
-// The machine code holds 542 bytes and the constant pool holds 0 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 0 bytes of stack below the stack pointer at entry.
+// 542 bytes of code of the target gfni512, 0 bytes of constants, 0 bytes of stack.
 TEXT ·leoGFNI_ifftDIT48No12_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0x8949	// mov r9, rdx
@@ -3916,10 +3739,7 @@ TEXT ·leoGFNI_ifftDIT48No12_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// func leoGFNI_ifftDIT48No12_64_u1(shards [][]byte, n int, consts *[3 * 4]uint64)
-// The frame holds the 0 bytes of stack the kernel reaches below the stack
-// pointer at entry. The frame holds 128 more bytes for the return
-// address of the call, the register save of the prologue and the alignment.
+// func leoGFNI_ifftDIT48No12_64_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
 TEXT ·leoGFNI_ifftDIT48No12_64_u1(SB), $128-40
 	MOVQ	shards_base+0(FP), DI
 	MOVQ	consts+32(FP), SI
@@ -3930,11 +3750,7 @@ TEXT ·leoGFNI_ifftDIT48No12_64_u1(SB), $128-40
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI_fftDIT48_64_u1 of the target gfni512.
-// The machine code holds 319 bytes and the constant pool holds 0 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 0 bytes of stack below the stack pointer at entry.
+// 319 bytes of code of the target gfni512, 0 bytes of constants, 0 bytes of stack.
 TEXT ·leoGFNI_fftDIT48_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	LONG	$0x07eac148	// shr rdx, 0x7
@@ -4045,10 +3861,7 @@ TEXT ·leoGFNI_fftDIT48_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// func leoGFNI_fftDIT48_64_u1(shards [][]byte, n int, consts *[3 * 4]uint64)
-// The frame holds the 0 bytes of stack the kernel reaches below the stack
-// pointer at entry. The frame holds 128 more bytes for the return
-// address of the call, the register save of the prologue and the alignment.
+// func leoGFNI_fftDIT48_64_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
 TEXT ·leoGFNI_fftDIT48_64_u1(SB), $128-40
 	MOVQ	shards_base+0(FP), DI
 	MOVQ	consts+32(FP), SI
@@ -4059,11 +3872,7 @@ TEXT ·leoGFNI_fftDIT48_64_u1(SB), $128-40
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoGFNI_fftDIT48No12_64_u1 of the target gfni512.
-// The machine code holds 542 bytes and the constant pool holds 0 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 0 bytes of stack below the stack pointer at entry.
+// 542 bytes of code of the target gfni512, 0 bytes of constants, 0 bytes of stack.
 TEXT ·leoGFNI_fftDIT48No12_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	WORD	$0x8949	// mov r9, rdx
@@ -4217,10 +4026,7 @@ TEXT ·leoGFNI_fftDIT48No12_64_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// func leoGFNI_fftDIT48No12_64_u1(shards [][]byte, n int, consts *[3 * 4]uint64)
-// The frame holds the 0 bytes of stack the kernel reaches below the stack
-// pointer at entry. The frame holds 128 more bytes for the return
-// address of the call, the register save of the prologue and the alignment.
+// func leoGFNI_fftDIT48No12_64_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
 TEXT ·leoGFNI_fftDIT48No12_64_u1(SB), $128-40
 	MOVQ	shards_base+0(FP), DI
 	MOVQ	consts+32(FP), SI
@@ -4231,11 +4037,7 @@ TEXT ·leoGFNI_fftDIT48No12_64_u1(SB), $128-40
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoAvx2_fftDIT28_32_u1 of the target avx2.
-// The machine code holds 167 bytes and the constant pool holds 5 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 0 bytes of stack below the stack pointer at entry.
+// 167 bytes of code of the target avx2, 5 bytes of constants, 0 bytes of stack.
 TEXT ·leoAvx2_fftDIT28_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	LONG	$0x06e9c148	// shr rcx, 0x6
@@ -4296,14 +4098,11 @@ TEXT ·leoAvx2_fftDIT28_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// The constant pool the kernel reads by loads relative to the instruction pointer.
+// The constant pool.
 	LONG	$0x0f0f0f00
 	BYTE	$0x0f
 
 // func leoAvx2_fftDIT28_32_u1(x []byte, y []byte, table []uint64)
-// The frame holds the 0 bytes of stack the kernel reaches below the stack
-// pointer at entry. The frame holds 128 more bytes for the return
-// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoAvx2_fftDIT28_32_u1(SB), $128-72
 	MOVQ	x_base+0(FP), DI
 	MOVQ	y_base+24(FP), SI
@@ -4315,11 +4114,7 @@ TEXT ·leoAvx2_fftDIT28_32_u1(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoAvx2_ifftDIT28_32_u1 of the target avx2.
-// The machine code holds 168 bytes and the constant pool holds 4 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 0 bytes of stack below the stack pointer at entry.
+// 168 bytes of code of the target avx2, 4 bytes of constants, 0 bytes of stack.
 TEXT ·leoAvx2_ifftDIT28_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	LONG	$0x06e9c148	// shr rcx, 0x6
@@ -4381,13 +4176,10 @@ TEXT ·leoAvx2_ifftDIT28_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// The constant pool the kernel reads by loads relative to the instruction pointer.
+// The constant pool.
 	LONG	$0x0f0f0f0f
 
 // func leoAvx2_ifftDIT28_32_u1(x []byte, y []byte, table []uint64)
-// The frame holds the 0 bytes of stack the kernel reaches below the stack
-// pointer at entry. The frame holds 128 more bytes for the return
-// address of the call, the register save of the prologue and the alignment.
 TEXT ·leoAvx2_ifftDIT28_32_u1(SB), $128-72
 	MOVQ	x_base+0(FP), DI
 	MOVQ	y_base+24(FP), SI
@@ -4399,11 +4191,7 @@ TEXT ·leoAvx2_ifftDIT28_32_u1(SB), $128-72
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoAvx2_ifftDIT48_32_u1 of the target avx2.
-// The machine code holds 535 bytes and the constant pool holds 5 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 136 bytes of stack below the stack pointer at entry.
+// 535 bytes of code of the target avx2, 5 bytes of constants, 136 bytes of stack.
 TEXT ·leoAvx2_ifftDIT48_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	LONG	$0x06eac148	// shr rdx, 0x6
@@ -4589,15 +4377,11 @@ TEXT ·leoAvx2_ifftDIT48_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// The constant pool the kernel reads by loads relative to the instruction pointer.
+// The constant pool.
 	LONG	$0x0f0f0f00
 	BYTE	$0x0f
 
-// func leoAvx2_ifftDIT48_32_u1(shards [][]byte, n int, consts *[3 * 4]uint64)
-// The frame holds the 136 bytes of stack the kernel reaches below the stack
-// pointer at entry. The glue moves the pointer up 160 bytes before the call.
-// The move puts all of the stack of the kernel inside the frame. The frame holds
-// 128 more bytes for the register save of the prologue and the alignment.
+// func leoAvx2_ifftDIT48_32_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
 TEXT ·leoAvx2_ifftDIT48_32_u1(SB), $288-40
 	MOVQ	shards_base+0(FP), DI
 	MOVQ	consts+32(FP), SI
@@ -4609,11 +4393,7 @@ TEXT ·leoAvx2_ifftDIT48_32_u1(SB), $288-40
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoAvx2_ifftDIT48No12_32_u1 of the target avx2.
-// The machine code holds 255 bytes and the constant pool holds 5 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 0 bytes of stack below the stack pointer at entry.
+// 255 bytes of code of the target avx2, 5 bytes of constants, 0 bytes of stack.
 TEXT ·leoAvx2_ifftDIT48No12_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	LONG	$0x06eac148	// shr rdx, 0x6
@@ -4705,14 +4485,11 @@ TEXT ·leoAvx2_ifftDIT48No12_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// The constant pool the kernel reads by loads relative to the instruction pointer.
+// The constant pool.
 	LONG	$0x0f0f0f00
 	BYTE	$0x0f
 
-// func leoAvx2_ifftDIT48No12_32_u1(shards [][]byte, n int, consts *[3 * 4]uint64)
-// The frame holds the 0 bytes of stack the kernel reaches below the stack
-// pointer at entry. The frame holds 128 more bytes for the return
-// address of the call, the register save of the prologue and the alignment.
+// func leoAvx2_ifftDIT48No12_32_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
 TEXT ·leoAvx2_ifftDIT48No12_32_u1(SB), $128-40
 	MOVQ	shards_base+0(FP), DI
 	MOVQ	consts+32(FP), SI
@@ -4723,11 +4500,7 @@ TEXT ·leoAvx2_ifftDIT48No12_32_u1(SB), $128-40
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoAvx2_fftDIT48_32_u1 of the target avx2.
-// The machine code holds 583 bytes and the constant pool holds 5 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 200 bytes of stack below the stack pointer at entry.
+// 583 bytes of code of the target avx2, 5 bytes of constants, 200 bytes of stack.
 TEXT ·leoAvx2_fftDIT48_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	LONG	$0x06eac148	// shr rdx, 0x6
@@ -4926,15 +4699,11 @@ TEXT ·leoAvx2_fftDIT48_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// The constant pool the kernel reads by loads relative to the instruction pointer.
+// The constant pool.
 	LONG	$0x0f0f0f00
 	BYTE	$0x0f
 
-// func leoAvx2_fftDIT48_32_u1(shards [][]byte, n int, consts *[3 * 4]uint64)
-// The frame holds the 200 bytes of stack the kernel reaches below the stack
-// pointer at entry. The glue moves the pointer up 224 bytes before the call.
-// The move puts all of the stack of the kernel inside the frame. The frame holds
-// 128 more bytes for the register save of the prologue and the alignment.
+// func leoAvx2_fftDIT48_32_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
 TEXT ·leoAvx2_fftDIT48_32_u1(SB), $352-40
 	MOVQ	shards_base+0(FP), DI
 	MOVQ	consts+32(FP), SI
@@ -4946,11 +4715,7 @@ TEXT ·leoAvx2_fftDIT48_32_u1(SB), $352-40
 	MOVQ	BX, SP
 	RET
 
-// llc wrote the machine code below for the kernel leoAvx2_fftDIT48No12_32_u1 of the target avx2.
-// The machine code holds 252 bytes and the constant pool holds 4 bytes.
-// The glue hands the arguments to the kernel in the registers of the System V
-// calling convention.
-// The kernel reaches 0 bytes of stack below the stack pointer at entry.
+// 252 bytes of code of the target avx2, 4 bytes of constants, 0 bytes of stack.
 TEXT ·leoAvx2_fftDIT48No12_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	PCALIGN	$64
 	LONG	$0x06eac148	// shr rdx, 0x6
@@ -5041,13 +4806,10 @@ TEXT ·leoAvx2_fftDIT48No12_32_u1Kernel(SB), NOSPLIT|NOFRAME, $0-0
 	BYTE	$0x77
 	BYTE	$0xc3	// ret
 
-// The constant pool the kernel reads by loads relative to the instruction pointer.
+// The constant pool.
 	LONG	$0x0f0f0f0f
 
-// func leoAvx2_fftDIT48No12_32_u1(shards [][]byte, n int, consts *[3 * 4]uint64)
-// The frame holds the 0 bytes of stack the kernel reaches below the stack
-// pointer at entry. The frame holds 128 more bytes for the return
-// address of the call, the register save of the prologue and the alignment.
+// func leoAvx2_fftDIT48No12_32_u1(shards [][]byte, n int, consts *[3 * 16]uint64)
 TEXT ·leoAvx2_fftDIT48No12_32_u1(SB), $128-40
 	MOVQ	shards_base+0(FP), DI
 	MOVQ	consts+32(FP), SI

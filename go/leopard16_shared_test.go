@@ -23,14 +23,8 @@ const (
 	leoRecordCall   byte = 4
 )
 
-// The table kinds of a table record: the tables a codec has to share to encode the same bytes.
-const (
-	leoTableLog byte = iota
-	leoTableExp
-	leoTableSkew
-	leoTableWalsh
-	leoTableMul16
-)
+// leoTableMul16 is the kind of the record of the multiply table. The kinds below it are those of leo16FieldTables.
+const leoTableMul16 byte = 4
 
 // The methods of a call record, which name the call the record replayed.
 const (
@@ -75,12 +69,9 @@ var leoMethodName = map[byte]string{
 func leoMulTableDigest() []byte {
 	h := sha256.New()
 	var scratch [1024]byte
-	for _, lut := range mul16LUTs[:] {
-		for i, e := range lut.Lo {
-			binary.LittleEndian.PutUint16(scratch[i*2:], uint16(e))
-		}
-		for i, e := range lut.Hi {
-			binary.LittleEndian.PutUint16(scratch[512+i*2:], uint16(e))
+	for exponent := range 1 << 16 {
+		for i, product := range leo16MulRow(exponent) {
+			binary.LittleEndian.PutUint16(scratch[i*2:], product)
 		}
 		h.Write(scratch[:])
 	}

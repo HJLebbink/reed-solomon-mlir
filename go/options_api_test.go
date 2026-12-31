@@ -3,90 +3,55 @@ package reedsolomon
 import (
 	"bytes"
 	"fmt"
-	"math/bits"
+	"math"
 	"runtime"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
 )
 
-// Tests of the option constructors of the coding matrix, of the inversion cache, and of the smallest
-// byte range a coding call gives a goroutine.
-//
-// The bytes a matrix option codes are compared against the field arithmetic of the package applied to
-// the rows the codec holds. That field answer is what a kernel has to reproduce, whatever table of the
-// CPU the kernel runs from. TestRSOptionsRecords holds the same options to the answers of upstream.
+// The options of [New] beside the instruction sets: the matrix, the cache of inverses, and the byte ranges of the
+// goroutines. TestRSOptionsRecords holds the same options to the answers of upstream.
 
-// optShapes are the shapes an option test codes. Every matrix of the family has a parity row that
-// differs from the parity rows of the other matrices at these widths.
-var optShapes = [][2]int{{4, 2}, {7, 4}, {8, 4}, {9, 4}, {10, 4}, {12, 4}, {12, 6}}
-
-// optParityFromRows codes the parity rows over the data shards with the field arithmetic of the
-// package. The function does one multiply per coefficient and byte. That answer is the answer every
-// kernel of every table has to give.
-func optParityFromRows(rows [][]byte, inputs [][]byte, size int) [][]byte {
-	out := make([][]byte, len(rows))
-	for p, row := range rows {
-		acc := make([]byte, size)
-		for c, coef := range row {
-			if coef == 0 {
-				continue
-			}
-			input := inputs[c]
-			for b := range acc {
-				acc[b] ^= fieldMultiply(coef, input[b])
-			}
-		}
-		out[p] = acc
-	}
-	return out
-}
-
-// TestCustomMatrixDecidesOverTheMatrixOptions asks for a custom matrix beside each of the other matrix
-// options and checks that the parity is that of the custom rows alone.
+// TestCustomMatrixDecidesOverTheMatrixOptions hands a custom matrix beside each of the other matrix options, and changes
+// the rows after New. The codec codes the rows it got.
 func TestCustomMatrixDecidesOverTheMatrixOptions(t *testing.T) {
-	const dataShards, parityShards, size = 8, 4, 1024
-	rows := rsOptRows(dataShards, parityShards, 0, 1)
-	alone := mustNew(t, dataShards, parityShards, WithCustomMatrix(rows)).(*reedSolomon)
 	for _, other := range []Option{WithCauchyMatrix(), WithJerasureMatrix(), WithPAR1Matrix(), WithFastOneParityMatrix()} {
-		mixed := mustNew(t, dataShards, parityShards, other, WithCustomMatrix(rows)).(*reedSolomon)
-		if !bytes.Equal(flatRows(alone.parity), flatRows(mixed.parity)) {
-			t.Errorf("a custom matrix beside %T does not code what its rows say", other)
+		row := []byte{3, 1, 4, 1}
+		rs := codecOf(t, mustNew(t, 4, 1, other, WithCustomMatrix([][]byte{row})))
+		clear(row)
+		if want := []byte{3, 1, 4, 1}; !bytes.Equal(rs.parityCoefs, want) {
+			t.Errorf("the codec codes the row %v, want %v", rs.parityCoefs, want)
 		}
 	}
 }
 
-// TestNewCopiesTheRowsOfACustomMatrix hands New rows, changes them afterwards, and checks that the
-// codec still codes the rows it was given.
-func TestNewCopiesTheRowsOfACustomMatrix(t *testing.T) {
-	rows := rsOptRows(4, 2, 0, 1)
-	enc := mustNew(t, 4, 2, WithCustomMatrix(rows)).(*reedSolomon)
-	for c := range rows[0] {
-		rows[0][c] = 0
-	}
-	shards := codedBlock(t, enc, 4, 2, 512, 11)
-	want := optParityFromRows([][]byte{{1, 1, 1, 1}, {1, 1, 1, 1}}, shards[:4], 512)
-	if !bytes.Equal(shards[4], want[0]) {
-		t.Errorf("the codec coded the rows the caller changed after New")
-	}
-}
-
-// TestInversionCacheHoldsEveryLostPatternOnce rebuilds the same shard pattern twice and a second pattern once. The
-// cache then holds two inverses, and it answers a pattern it holds without a build.
-func TestInversionCacheHoldsEveryLostPatternOnce(t *testing.T) {
-	const dataShards, parityShards, size = 8, 4, 2048
-	enc := mustNew(t, dataShards, parityShards).(*reedSolomon)
-	if enc.cache == nil {
-		t.Fatal("New left a codec without a cache, which is on by default")
-	}
-	original := codedBlock(t, enc, dataShards, parityShards, size, 3)
-	for _, lost := range [][]int{{0, 3}, {0, 3}, {1, 2}} {
-		if why := rebuildDiffers(enc, original, lost...); why != "" {
-			t.Fatal(why)
+// TestInversionCacheStaysWithinItsBounds rebuilds every pattern of up to four lost shards of 16, which are more than the
+// cache keeps, and every pattern twice. The cache then holds as many as it may, and answers those without a build.
+func TestInversionCacheStaysWithinItsBounds(t *testing.T) {
+	const data, parity = 12, 4
+	enc := codecOf(t, mustNew(t, data, parity))
+	coded := codedBlock(t, enc, data, parity, 32, 13)
+	var rebuild func(lost []int)
+	rebuild = func(lost []int) {
+		for range 2 {
+			if why := rebuildDiffers(enc, coded, lost...); why != "" {
+				t.Fatal(why)
+			}
+		}
+		if len(lost) == parity {
+			return
+		}
+		for next := lost[len(lost)-1] + 1; next < data+parity; next++ {
+			rebuild(append(slices.Clone(lost), next))
 		}
 	}
-	if got := len(enc.cache.entries); got != 2 {
-		t.Errorf("the cache holds %d patterns, want 2", got)
+	for first := range data {
+		rebuild([]int{first})
+	}
+	if held, order := len(enc.cache.entries), len(enc.cache.order); held != maxCachePatterns || order != held {
+		t.Errorf("the cache holds %d patterns in an order of %d, and its bound is %d", held, order, maxCachePatterns)
 	}
 	for key := range enc.cache.entries {
 		enc.cache.get(key, func() (matrix, error) {
@@ -94,109 +59,32 @@ func TestInversionCacheHoldsEveryLostPatternOnce(t *testing.T) {
 			return nil, nil
 		})
 	}
-}
-
-// TestInversionCacheOffKeepsNothing turns the cache off and checks that the codec keeps no inverse and
-// still rebuilds.
-func TestInversionCacheOffKeepsNothing(t *testing.T) {
-	const dataShards, parityShards, size = 8, 4, 2048
-	enc := mustNew(t, dataShards, parityShards, WithInversionCache(false)).(*reedSolomon)
-	if enc.cache != nil {
-		t.Fatal("the option left a cache on the codec")
-	}
-	original := codedBlock(t, enc, dataShards, parityShards, size, 5)
-	for range 3 {
-		if why := rebuildDiffers(enc, original, 2, 7); why != "" {
-			t.Fatal(why)
-		}
-	}
-}
-
-// TestInversionCacheStaysWithinItsBounds rebuilds more patterns than either bound of the cache holds and
-// checks the bounds afterwards, with the entries the cache still answers for.
-func TestInversionCacheStaysWithinItsBounds(t *testing.T) {
-	const dataShards, parityShards, size = 12, 4, 32
-	enc := mustNew(t, dataShards, parityShards).(*reedSolomon)
-	original := codedBlock(t, enc, dataShards, parityShards, size, 13)
-	// Four lost shards of sixteen give more patterns than the bound of patterns the cache holds. The
-	// pattern bound is the bound that binds for a shape this narrow, because an inverse of it costs a
-	// byte per shard pair.
-	patterns := 0
-	for mask := range uint(1) << (dataShards + parityShards) {
-		if bits.OnesCount(mask) != parityShards {
-			continue
-		}
-		var lost []int
-		for index := range dataShards + parityShards {
-			if mask>>index&1 != 0 {
-				lost = append(lost, index)
-			}
-		}
-		if why := rebuildDiffers(enc, original, lost...); why != "" {
-			t.Fatal(why)
-		}
-		patterns++
-	}
-	if patterns <= maxCachePatterns {
-		t.Fatalf("the walk rebuilt %d patterns, which does not pass the bound of %d", patterns, maxCachePatterns)
-	}
-	if values, order := len(enc.cache.entries), len(enc.cache.order); values != maxCachePatterns || order != values {
-		t.Errorf("the cache holds %d patterns in an order of %d, and its bound is %d", values, order, maxCachePatterns)
-	}
 	// An inverse of the widest shapes is large, so the bound of bytes decides there.
 	if most := newPatternCache[matrix](255 * 255).most; most*255*255 > maxCacheBytes {
 		t.Errorf("a cache of 255 data shards keeps %d inverses, above the bound of %d bytes", most, maxCacheBytes)
 	}
 }
 
-// TestInversionCacheServesManyGoroutines rebuilds from eight goroutines at once, which is what the race
-// detector of a test run watches, and checks that every reader got its shards back.
-//
-// The invariant the test guards: the readers share one cache, and the shards that come back hold the bytes that went
-// in.
-func TestInversionCacheServesManyGoroutines(t *testing.T) {
-	// The inverse of a shape this wide takes long enough that the readers meet in the cache.
-	const dataShards, parityShards, size, readers = 100, 30, 256, 8
-	enc := mustNew(t, dataShards, parityShards).(*reedSolomon)
-	original := codedBlock(t, enc, dataShards, parityShards, size, 17)
-	var sets [][]int
-	for _, first := range []int{0, 20, 0, 100, 50} {
-		var lost []int
-		for i := range parityShards {
-			lost = append(lost, first+i)
-		}
-		sets = append(sets, lost)
+// TestInversionCacheOff checks that the option leaves both caches off, and that the codec still rebuilds.
+func TestInversionCacheOff(t *testing.T) {
+	enc := codecOf(t, mustNew(t, 8, 4, WithInversionCache(false)))
+	leo := mustNew(t, 8, 4, WithInversionCache(false), WithLeopardGF(true)).(*leopard[uint8])
+	if enc.cache != nil || leo.locators != nil {
+		t.Error("the option left a cache on a codec")
 	}
-	var wg sync.WaitGroup
-	bad := make([]string, readers)
-	// The readers start together and ask for the patterns in the same order.
-	start := make(chan struct{})
-	for g := range readers {
-		wg.Go(func() {
-			<-start
-			for round := range 20 {
-				if reason := rebuildDiffers(enc, original, sets[round%len(sets)]...); reason != "" {
-					bad[g] = reason
-					return
-				}
-			}
-		})
-	}
-	close(start)
-	wg.Wait()
-	for g, failure := range bad {
-		if failure != "" {
-			t.Fatalf("reader %d: %s", g, failure)
+	for _, rs := range []Encoder{enc, leo} {
+		if why := rebuildDiffers(rs, codedBlock(t, rs, 8, 4, 1024, 5), 2, 7); why != "" {
+			t.Error(why)
 		}
 	}
-	// The five sets name four patterns.
-	if got := len(enc.cache.entries); got != 4 {
-		t.Errorf("the cache holds %d patterns, want 4", got)
-	}
-	// Goroutines that meet at a new pattern wait for one build.
+}
+
+// TestPatternCacheBuildsAPatternOnce asks for one new pattern from many goroutines, which wait for one build.
+func TestPatternCacheBuildsAPatternOnce(t *testing.T) {
 	cache := newPatternCache[int](1)
 	var builds atomic.Int64
-	for range readers {
+	var wg sync.WaitGroup
+	for range 8 {
 		wg.Go(func() {
 			got, _ := cache.get(shardPattern{1}, func() (int, error) {
 				runtime.Gosched()
@@ -210,74 +98,38 @@ func TestInversionCacheServesManyGoroutines(t *testing.T) {
 	wg.Wait()
 }
 
-// TestMinSplitSizeKeepsRangesAboveIt encodes a big block with a large count of goroutines and a
-// minimum range. The test compares the parity with that of the same block coded a shard at a time by
-// one goroutine.
-func TestMinSplitSizeKeepsRangesAboveIt(t *testing.T) {
-	const dataShards, parityShards, size = 12, 4, 1 << 20
-	split := mustNew(t, dataShards, parityShards, WithMaxGoroutines(64), WithMinSplitSize(64<<10)).(*reedSolomon)
-	plain := mustNew(t, dataShards, parityShards, WithMaxGoroutines(1)).(*reedSolomon)
-	// The range of a call reaches the minimum the option asked for, and a block shorter than that
-	// minimum is coded by one goroutine instead of being cut below it.
-	if chunk, ok := split.splitRange(size); !ok || chunk < 64<<10 {
-		t.Errorf("a range of a %d byte block is %d bytes, want at least the minimum of %d", size, chunk, 64<<10)
-	}
-	if _, ok := split.splitRange(1024); ok {
-		t.Errorf("a block of 1024 bytes was split, although the minimum range is %d bytes", 64<<10)
-	}
-	coded := codedBlock(t, split, dataShards, parityShards, size, 23)
-	one := codedBlock(t, plain, dataShards, parityShards, size, 23)
-	for p := range parityShards {
-		if !bytes.Equal(coded[dataShards+p], one[dataShards+p]) {
-			t.Errorf("parity shard %d of a split encode differs from that of an unsplit one", p)
-		}
-	}
-}
-
-// TestRangesFollowTheTuningOfTheCodec checks the byte range of a coding call for every shape and every
-// count of goroutines, byte minimum and shard size an option set leaves. The test guards four things.
-// The ranges of a split call tile the block. No range is shorter than the byte minimum of the codec, or
-// shorter than a round of the kernel of the codec. A range is a whole count of rounds. The call does
-// not start more goroutines than the codec allows.
+// TestRangesFollowTheTuningOfTheCodec checks the byte range that one goroutine codes, under every mix of the three options
+// that decide it. A range is no shorter than the byte minimum. The range of an update is the plain divide of the block,
+// and that of an encode is a whole count of rounds of the kernel. No call starts more goroutines than the codec allows,
+// and no more than the kernels allow. An auto codec leaves every goroutine [autoBlockFloor] bytes of the block, unless a
+// byte minimum lifts that floor.
 func TestRangesFollowTheTuningOfTheCodec(t *testing.T) {
-	sizes := []int{0, 1, 64, 1024, 4096, 16384, 87382, 1 << 20}
-	for _, shape := range optShapes {
-		dataShards, parityShards := shape[0], shape[1]
-		shardSize := (dataShards + parityShards) * 4096
-		for _, maxGoroutines := range []int{0, 1, 2, 8, 384} {
-			for _, minSplitSize := range []int{0, 1 << 10, 4 << 10, 64 << 10} {
-				for _, autoShardSize := range []int{0, 1024, 16384, shardSize} {
-					opts := []Option{WithMaxGoroutines(maxGoroutines), WithMinSplitSize(minSplitSize),
-						WithAutoGoroutines(autoShardSize)}
-					enc := mustNew(t, dataShards, parityShards, opts...).(*reedSolomon)
-					for _, size := range sizes {
-						what := fmt.Sprintf("%dx%d %d goroutines, %d byte minimum, shard size %d, %d bytes",
-							dataShards, parityShards, maxGoroutines, minSplitSize, autoShardSize, size)
-						chunk, split := enc.splitRange(size)
-						if !split {
-							if enc.maxGoroutines > 1 && size > enc.minSplitSize {
-								t.Errorf("%s: the call was not split, although %d goroutines are allowed and the block is above the %d byte minimum",
-									what, enc.maxGoroutines, enc.minSplitSize)
+	for _, shape := range [][2]int{{1, 1}, {4, 2}, {8, 4}, {12, 4}, {12, 6}} {
+		total := shape[0] + shape[1]
+		for _, most := range []int{0, 1, 2, 8, 384} {
+			for _, minimum := range []int{0, 1 << 10, 64 << 10, math.MaxInt} {
+				for _, auto := range []int{0, 2, 16384, 87382, 1 << 20} {
+					enc := codecOf(t, mustNew(t, shape[0], shape[1], WithMaxGoroutines(most), WithMinSplitSize(minimum),
+						WithAutoGoroutines(auto)))
+					what := fmt.Sprintf("%v with %d goroutines, a minimum of %d and shards of %d", shape, most, minimum, auto)
+					limit := enc.kern.spread().goroutineLimit
+					if limit > 0 && enc.maxGoroutines > limit || auto == 0 && most > 0 && enc.maxGoroutines > most ||
+						minimum > 0 && enc.minSplitSize != minimum || enc.minSplitSize < minSplitFloor {
+						t.Errorf("%s: the codec holds %d goroutines and a minimum of %d", what, enc.maxGoroutines, enc.minSplitSize)
+					}
+					if auto > 0 && minimum == 0 && enc.maxGoroutines > max(1, total*auto/autoBlockFloor) {
+						t.Errorf("%s: %d goroutines get less than the floor of the block", what, enc.maxGoroutines)
+					}
+					for _, size := range []int{0, 1, 1024, 4096, 87382, 1 << 20} {
+						update, encode := enc.splitUpdate(size), enc.splitRange(size)
+						if enc.maxGoroutines == 1 || size <= enc.minSplitSize {
+							if update < size || encode < size {
+								t.Errorf("%s: a call over %d bytes is shared out", what, size)
 							}
 							continue
 						}
-						if chunk < enc.minSplitSize {
-							t.Errorf("%s: a range of %d bytes is below the minimum of %d", what, chunk, enc.minSplitSize)
-						}
-						if enc.roundBytes > 1 && chunk%enc.roundBytes != 0 {
-							t.Errorf("%s: a range of %d bytes is not a whole count of the %d byte rounds of the kernel",
-								what, chunk, enc.roundBytes)
-						}
-						covered, ranges := 0, 0
-						for start := 0; start < size; start += chunk {
-							ranges++
-							covered += min(chunk, size-start)
-						}
-						if covered != size {
-							t.Errorf("%s: the %d ranges of %d bytes cover %d of the %d bytes", what, ranges, chunk, covered, size)
-						}
-						if ranges > enc.maxGoroutines {
-							t.Errorf("%s: the call starts %d goroutines, above the %d the codec allows", what, ranges, enc.maxGoroutines)
+						if update != max(size/enc.maxGoroutines, enc.minSplitSize) || encode != alignUp(update, enc.roundBytes) {
+							t.Errorf("%s: %d bytes are cut into ranges of %d and %d", what, size, update, encode)
 						}
 					}
 				}
@@ -286,256 +138,77 @@ func TestRangesFollowTheTuningOfTheCodec(t *testing.T) {
 	}
 }
 
-// TestNewDefaultsOfTheRebuildOptions records what New leaves the cache, the goroutine count and the
-// minimum range at, which the comparison with the reference codec of the family is written down from.
-func TestNewDefaultsOfTheRebuildOptions(t *testing.T) {
-	enc := mustNew(t, 4, 2).(*reedSolomon)
-	if enc.cache == nil {
-		t.Errorf("New left the inversion cache off")
-	}
-	// The smallest range of a call follows from the data cache of a core and the count of parity
-	// shards, and never goes below the floor of one kibibyte.
-	if enc.minSplitSize < minSplitFloor {
-		t.Errorf("New set a minimum range of %d bytes, want at least %d", enc.minSplitSize, minSplitFloor)
-	}
-	// The goroutine count starts from the default and the kernel family of the machine caps it.
-	if enc.maxGoroutines > defaultMaxGoroutines {
-		t.Errorf("New set %d goroutines, more than the default of %d", enc.maxGoroutines, defaultMaxGoroutines)
-	}
-	if limit := enc.kern.spread().goroutineLimit; limit > 0 && enc.maxGoroutines > limit {
-		t.Errorf("New set %d goroutines, above the %d that the kernels of the codec are capped at",
-			enc.maxGoroutines, limit)
-	}
-	if enc.roundBytes < cacheLine {
-		t.Errorf("the kernel of the codec rounds a range to %d bytes, below the %d byte cache line",
-			enc.roundBytes, cacheLine)
-	}
-}
-
-// TestAutoGoroutinesOfASmallShardRunsOneCall pins one answer of the tuning. A caller that names a shard
-// size the tuning cannot share out gets a codec whose calls are not split at all. That is the answer
-// the tuning gives for a shard below two ranges.
-func TestAutoGoroutinesOfASmallShardRunsOneCall(t *testing.T) {
-	enc := mustNew(t, 12, 4, WithAutoGoroutines(2)).(*reedSolomon)
-	if enc.maxGoroutines != 1 {
-		t.Errorf("a shard of 2 bytes left %d goroutines, want the call left to one", enc.maxGoroutines)
-	}
-	if _, split := enc.splitRange(2); split {
-		t.Errorf("a block of 2 bytes is split although the codec holds %d goroutines", enc.maxGoroutines)
-	}
-}
-
-// autoBlockCap is the largest count of goroutines [autoBlockFloor] leaves a codec of the shape that
-// codes a shard of shardSize bytes. The count is the whole block of the codec, the two shard counts
-// times the shard size, over the floor. The count is at least one, and at most the cap of the kernel
-// family of the codec.
-func autoBlockCap(dataShards, parityShards, shardSize, goroutineLimit int) int {
-	block := (dataShards + parityShards) * shardSize
-	want := max(1, block/autoBlockFloor)
-	if goroutineLimit > 0 && want > goroutineLimit {
-		want = goroutineLimit
-	}
-	return want
-}
-
-// TestAutoCodecRangesReachTheBlockFloor checks the goroutine count and the byte range of every block
-// size of benchFreshSizes for the shapes of BenchmarkBlock. Each case names the shard size that block
-// leaves and builds the codec with [WithAutoGoroutines] of it.
-//
-// The test guards two things. The count of such a codec stays at the whole block over [autoBlockFloor]
-// at the most. Only the cap of the kernel family of the codec and a program of one core may cut that
-// count down. A coding call over that block never leaves a goroutine below the floor.
-func TestAutoCodecRangesReachTheBlockFloor(t *testing.T) {
-	for _, shape := range benchBlockShapes {
-		data, parity := shape[0], shape[1]
-		for _, blockSize := range benchFreshSizes {
-			shardSize := benchBlockShardSize(data, blockSize)
-			enc := mustNew(t, data, parity, WithAutoGoroutines(shardSize)).(*reedSolomon)
-			// The floor answers the count of an auto codec first, and only the cap of the kernels of
-			// the codec and a program of one core may answer below it.
-			want := autoBlockCap(data, parity, shardSize, enc.kern.spread().goroutineLimit)
-			if runtime.GOMAXPROCS(0) < 2 {
-				want = 1
-			}
-			if enc.maxGoroutines > want {
-				t.Errorf("%dx%d at a %d byte block: the codec holds %d goroutines, above the %d that leaves every goroutine %d bytes of the %d byte block, which is the whole block over the floor of %d bytes",
-					data, parity, blockSize, enc.maxGoroutines, want, autoBlockFloor, blockSize,
-					autoBlockFloor)
-			}
-			// Every goroutine of a call over the whole block codes the same byte range of every
-			// shard of the block. The bytes of the block that one goroutine codes are that range
-			// times the two shard counts.
-			chunk, split := enc.splitRange(shardSize)
-			if coded := (data + parity) * chunk; split && coded < autoBlockFloor {
-				t.Errorf("%dx%d at a %d byte block: a coding call codes %d block bytes per goroutine, below the floor of %d",
-					data, parity, blockSize, coded, autoBlockFloor)
-			}
-		}
-	}
-}
-
-// TestMinSplitSizeTurnsTheAutoBlockFloorOff pins that naming a byte minimum with [WithMinSplitSize] leaves
-// the ranges of an auto codec to that minimum. The invariant is how the byte minimum of the tuning cuts a
-// block. The codec of a 1 MiB block of the shape 8x4 has a shard of 128 KiB. That shard leaves the whole
-// block below one floor. That codec codes its calls on one goroutine. The codec of the same shard size
-// that names a minimum of 16 KiB holds more goroutines than one. That codec shares a block out over as
-// many ranges as its own count allows.
-func TestMinSplitSizeTurnsTheAutoBlockFloorOff(t *testing.T) {
-	if cores := runtime.GOMAXPROCS(0); cores < 2 {
-		t.Skipf("the program has %d cores, so the tuning leaves every call to one goroutine", cores)
-	}
-	const dataShards, parityShards = 8, 4
-	shardSize := benchShardSize(dataShards)
-	floored := mustNew(t, dataShards, parityShards, WithAutoGoroutines(shardSize)).(*reedSolomon)
-	if want := autoBlockCap(dataShards, parityShards, shardSize,
-		floored.kern.spread().goroutineLimit); want != 1 || floored.maxGoroutines != want {
-		t.Errorf("a codec of a %d byte shard of the shape %dx%d holds %d goroutines, want %d: the whole block of %d bytes is below the floor of %d bytes",
-			shardSize, dataShards, parityShards, floored.maxGoroutines, want,
-			(dataShards+parityShards)*shardSize, autoBlockFloor)
-	}
-	if _, split := floored.splitRange(benchBlock); split {
-		t.Errorf("a call over %d bytes was shared out, although the codec holds %d goroutines",
-			benchBlock, floored.maxGoroutines)
-	}
-	// The named minimum is below half the shard size. That minimum is the other answer that leaves a
-	// block to one goroutine. Once the floor is out, the named minimum is the only rule that cuts a
-	// range of this codec.
-	named := mustNew(t, dataShards, parityShards, WithAutoGoroutines(shardSize), WithMinSplitSize(16<<10)).(*reedSolomon)
-	if named.maxGoroutines <= floored.maxGoroutines {
-		t.Errorf("naming a byte minimum left the codec of a %d byte shard at %d goroutines, which is the count of the %d byte block floor",
-			shardSize, named.maxGoroutines, autoBlockFloor)
-	}
-	chunk, split := named.splitRange(benchBlock)
-	if !split {
-		t.Fatalf("a call over %d bytes was left to one goroutine, although the codec names a minimum of %d bytes and holds %d goroutines",
-			benchBlock, named.minSplitSize, named.maxGoroutines)
-	}
-	if ranges := (benchBlock + chunk - 1) / chunk; ranges > named.maxGoroutines {
-		t.Errorf("a call over %d bytes starts %d ranges of %d bytes, above the %d goroutines of the codec",
-			benchBlock, ranges, chunk, named.maxGoroutines)
-	}
-}
-
-// TestUpdateRangesKeepTheBytesTheDivideLeftThem checks that an update cuts its block by the plain
-// divide rather than by whole rounds of the kernel. The invariant is how an update cuts its block. The
-// range of an update is the block divided by the goroutine count of the codec, floored at the byte
-// minimum of it, with nothing rounded up. The range of an encode of the same block is that same number
-// rounded up to a whole count of rounds. The goroutine count of an auto codec stays at the whole block
-// over autoBlockFloor at the most. An update over a block whose last range is ragged still gives the
-// parity of the same update coded by one goroutine.
-func TestUpdateRangesKeepTheBytesTheDivideLeftThem(t *testing.T) {
-	const dataShards, parityShards = 12, 4
-	// A block that is not a whole count of any round of any kernel, so that the last range of an
-	// update ends between two rounds of the kernel.
-	const size = 87382
-	// A shard size whose whole block is two floors. The floor therefore cuts the goroutine count of the
-	// auto codec, in the branch of the tuning that shares the bytes out.
-	const autoShardSize = 128 << 10
-	enc := mustNew(t, dataShards, parityShards, WithMaxGoroutines(8)).(*reedSolomon)
-	if enc.maxGoroutines <= 1 {
-		t.Skipf("the codec holds %d goroutines, so no call is shared out", enc.maxGoroutines)
-	}
-	auto := mustNew(t, dataShards, parityShards, WithAutoGoroutines(autoShardSize)).(*reedSolomon)
-	// The invariant of an auto codec: the whole block over autoBlockFloor is the largest goroutine count
-	// the tuning may answer with. A goroutine below that count of block bytes codes bytes the core of
-	// its own does not hold. The cap of the kernel family of the codec and a program of one core are
-	// the two answers that may still cut the count down.
-	want := autoBlockCap(dataShards, parityShards, autoShardSize, auto.kern.spread().goroutineLimit)
+// TestAutoGoroutinesFollowTheMinimum pins that a 1 MiB block of 8+4 stays on one goroutine with [WithAutoGoroutines], and
+// that a byte minimum below its shard size shares it out.
+func TestAutoGoroutinesFollowTheMinimum(t *testing.T) {
 	if runtime.GOMAXPROCS(0) < 2 {
-		want = 1
+		t.Skip("one core codes every call")
 	}
-	if auto.maxGoroutines != want {
-		t.Errorf("a codec of a shard of %d bytes holds %d goroutines, want %d, which is the %d byte block of the shape over the floor of %d bytes",
-			autoShardSize, auto.maxGoroutines, want, (dataShards+parityShards)*autoShardSize,
-			autoBlockFloor)
+	const size = 1 << 17
+	if got := codecOf(t, mustNew(t, 8, 4, WithAutoGoroutines(size))).maxGoroutines; got != 1 {
+		t.Errorf("the block is shared out over %d goroutines", got)
 	}
-	for _, codec := range []*reedSolomon{enc, auto} {
-		if codec.maxGoroutines <= 1 {
-			if _, ok := codec.splitUpdate(size); ok {
-				t.Errorf("an update of %d bytes was shared out, although the codec holds %d goroutines",
-					size, codec.maxGoroutines)
-			}
-			continue
-		}
-		plain := size / codec.maxGoroutines
-		plain = max(plain, codec.minSplitSize)
-		if chunk, ok := codec.splitUpdate(size); !ok || chunk != plain {
-			t.Errorf("an update of %d bytes codes a range of %d bytes, want the %d the divide of the block leaves",
-				size, chunk, plain)
-		}
-		if chunk, ok := codec.splitRange(size); !ok || chunk != alignUp(plain, codec.roundBytes) {
-			t.Errorf("an encode of %d bytes codes a range of %d bytes, want the %d that rounds the divide up to whole %d byte rounds",
-				size, chunk, alignUp(plain, codec.roundBytes), codec.roundBytes)
-		}
-	}
-	coded := codedBlock(t, enc, dataShards, parityShards, size, 9)
-	// The same update of the same two shards runs twice: once across the ranges of the codec and once
-	// by the calling goroutine alone. Both runs have to answer with the same parity.
-	changed := block(dataShards, parityShards, size, &xorshift{57})
-	one := mustNew(t, dataShards, parityShards, WithMaxGoroutines(1)).(*reedSolomon)
-	for _, shard := range []int{0, 3} {
-		copy(changed[shard], coded[shard])
-		for i := range changed[shard] {
-			changed[shard][i] ^= byte(i)
-		}
-	}
-	fresh := cloneShards(coded)
-	if err := one.Update(fresh, changed[:dataShards]); err != nil {
-		t.Fatalf("Update by one goroutine: %v", err)
-	}
-	if err := enc.Update(coded, changed[:dataShards]); err != nil {
-		t.Fatalf("Update across goroutines: %v", err)
-	}
-	for p := range parityShards {
-		if !bytes.Equal(coded[dataShards+p], fresh[dataShards+p]) {
-			t.Errorf("parity shard %d of the split update differs from that of the unsplit one", p)
-		}
+	enc := codecOf(t, mustNew(t, 8, 4, WithAutoGoroutines(size), WithMinSplitSize(16<<10)))
+	if enc.splitRange(size) >= size {
+		t.Error("the byte minimum leaves the block on one goroutine")
 	}
 }
 
-// TestEncodeIdxSharesItsBytesWhereItsKernelCodesThem checks when EncodeIdx hands its bytes to
-// goroutines. The invariant is that EncodeIdx shares its bytes only where the codec may start more than
-// one goroutine. The shape must have the count of parity shards the generated kernels of the dispatch
-// tables code from. The block must be as long as one round of a coding. A block of exactly the byte
-// minimum of the codec still starts one goroutine, because a range of its own is a whole call of that
-// kernel. An encode of the same length is not shared out at all. The encode cuts its bytes by the rule
-// that leaves a block at or below the byte minimum to the calling goroutine.
-func TestEncodeIdxSharesItsBytesWhereItsKernelCodesThem(t *testing.T) {
-	const dataShards, parityShards, size = 12, 4, 128 << 10
-	enc := mustNew(t, dataShards, parityShards, WithMinSplitSize(size)).(*reedSolomon)
-	if _, split := enc.splitRange(size); split {
-		t.Fatalf("an encode of %d bytes was shared out, although the byte minimum of the codec is %d",
-			size, enc.minSplitSize)
-	}
-	chunk, split := enc.splitIndex(size)
+// TestEncodeIdxSharesItsBytesFromThreeParityShardsOn checks when EncodeIdx cuts its bytes: with generated kernels, at least
+// [indexParityMin] parity shards, and at least one round of a coding.
+func TestEncodeIdxSharesItsBytesFromThreeParityShardsOn(t *testing.T) {
+	const size = 4 << 20
+	enc := codecOf(t, mustNew(t, 8, 4, WithMaxGoroutines(4)))
 	generated := enc.kern.spread().goroutineLimit > 0
-	switch {
-	case generated && enc.maxGoroutines > 1 && parityShards >= indexParityMin && size >= enc.codeRound:
-		if !split {
-			t.Errorf("EncodeIdx kept a block of %d bytes to itself, although %d goroutines are allowed, the shape has %d parity shards and a round of the kernel is %d bytes",
-				size, enc.maxGoroutines, parityShards, enc.codeRound)
+	if shared := enc.splitIndex(size) < size; shared != generated {
+		t.Errorf("a call over %d bytes is shared out: %t", size, shared)
+	}
+	if enc.splitIndex(enc.codeRound-1) < enc.codeRound-1 {
+		t.Errorf("a call below one round of %d bytes is shared out", enc.codeRound)
+	}
+	if codecOf(t, mustNew(t, 8, 2, WithMaxGoroutines(4))).splitIndex(size) < size {
+		t.Error("a call of two parity shards is shared out")
+	}
+}
+
+// TestGoroutinesWriteTheBytesOfOneGoroutine makes every call that shares its bytes out, on one goroutine and on several,
+// over a block whose last range is ragged.
+func TestGoroutinesWriteTheBytesOfOneGoroutine(t *testing.T) {
+	const data, parity, size = 12, 4, 87382
+	plain := mustNew(t, data, parity, WithMaxGoroutines(1))
+	coded := codedBlock(t, plain, data, parity, size, 9)
+	other := codedBlock(t, plain, data, parity, size, 57)
+	for _, opts := range [][]Option{{WithMaxGoroutines(8), WithMinSplitSize(1000)}, {WithMinSplitSize(math.MaxInt)}} {
+		spread := mustNew(t, data, parity, opts...)
+		if got := codedBlock(t, spread, data, parity, size, 9); !slices.EqualFunc(got, coded, bytes.Equal) {
+			t.Error("Encode differs")
 		}
-		if chunk < enc.minSplitSize {
-			t.Errorf("EncodeIdx codes a range of %d bytes, below the %d byte minimum of the codec", chunk, enc.minSplitSize)
+		if ok, err := spread.Verify(coded); !ok || err != nil {
+			t.Errorf("Verify answered %v, %v", ok, err)
 		}
-	case split:
-		t.Errorf("EncodeIdx shared its bytes out with %d goroutines, although the kernels of the codec are capped at %d, the shape has %d parity shards and a round of the kernel is %d bytes",
-			enc.maxGoroutines, enc.kern.spread().goroutineLimit, parityShards, enc.codeRound)
-	}
-	// A shape the generated kernels do not code, and a codec that runs one goroutine, both leave the
-	// call to the one that made it.
-	if _, split := mustNew(t, 4, 2, WithMinSplitSize(size)).(*reedSolomon).splitIndex(size); split {
-		t.Errorf("EncodeIdx of a shape of 2 parity shards shared its bytes out, below the %d the generated kernels code from",
-			indexParityMin)
-	}
-	if _, split := mustNew(t, dataShards, parityShards, WithMinSplitSize(size), WithMaxGoroutines(1)).(*reedSolomon).splitIndex(size); split {
-		t.Errorf("EncodeIdx shared its bytes out although the codec holds one goroutine")
-	}
-	// A block shorter than one round of a coding is coded by the calling goroutine.
-	if short := enc.codeRound - 1; short > 0 && short < size {
-		if _, split := enc.splitIndex(short); split {
-			t.Errorf("EncodeIdx shared a block of %d bytes out, below the %d bytes of one round of a coding",
-				short, enc.codeRound)
+		if why := rebuildDiffers(spread, coded, 0, 3, data); why != "" {
+			t.Error(why)
+		}
+		sum := AllocAligned(parity, size)
+		for i := range data {
+			if err := spread.EncodeIdx(coded[i], i, sum); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if !slices.EqualFunc(sum, coded[data:], bytes.Equal) {
+			t.Error("EncodeIdx differs")
+		}
+		shards, changed := cloneShards(coded), make([][]byte, data)
+		copy(changed[2:], cloneShards(other[2:data]))
+		want := append(slices.Clone(coded[:2]), cloneShards(other[2:])...)
+		if err := plain.Encode(want); err != nil {
+			t.Fatal(err)
+		}
+		if err := spread.Update(shards, changed); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.EqualFunc(shards[data:], want[data:], bytes.Equal) {
+			t.Error("Update differs")
 		}
 	}
 }

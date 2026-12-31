@@ -16,7 +16,7 @@ the function of the kernel.
 | `gfni.mlir`, `nibble.mlir`                         | the multiply by a coefficient, with GFNI and without                   |
 | `lookup.mlir`, `lookup-sve.mlir`                   | the table lookup that `nibble.mlir` calls, on x86 and NEON, and on SVE |
 | `body.mlir`                                        | the table kernels                                                      |
-| `xor-body.mlir` and two entry files                | the kernels that XOR two buffers                                       |
+| `xor.mlir`                                         | the kernels that XOR a buffer into another one                         |
 | `leo-body.mlir`, `leo-body4.mlir`                  | the Leopard kernels of two and of four buffers                         |
 | `leo-shard.mlir`                                   | how a Leopard kernel reads and writes a shard                          |
 | `leo-gfni*.mlir`, `leo-nibble*.mlir`               | the tables of a Leopard constant, and the multiply of each field       |
@@ -51,13 +51,14 @@ them, and the tool changes no line of a file:
 1. `mlir-opt` lowers the kernel to the LLVM dialect, and `mlir-translate` writes LLVM IR.
 2. `opt -O3` and `llc` compile the kernel for the CPU model of its target or of its row. They get only
    the features that the dispatch gate of the target promises.
+   `llc` also reports the bytes of stack that the kernel takes.
 3. `llvm-mc` assembles the code together with the constants that it reads, so the code reaches them
    without a relocation. `llvm-objdump` lists the instructions.
 4. The tool writes the bytes into the Go assembly and into the Rust crate, from the same run.
 
 Some targets give `llc` flags of their own, which keep more values in registers.
-`rust/xtask/src/kernels.rs` lists the flags with their reasons, and the kernels that run faster
-without them.
+`rust/xtask/src/kernels.rs` lists the flags with their reasons. The word `plain` behind a row of
+`kernels/rows/` marks a kernel that runs faster without them.
 
 | Target               | CPU model        |
 | -------------------- | ---------------- |
@@ -75,8 +76,7 @@ without them.
 
 - holds a relocation, or a call or a jump out of its own code;
 - puts an SVE register on the stack;
-- names x28 on arm64, which holds the Go goroutine pointer;
-- changes a register x18 to x30 on arm64 without restoring it;
+- names a register that the generator reserves on arm64: x18, x26, x27 or x28, which holds the Go goroutine pointer;
 - reaches more than 4096 bytes of stack on x86-64.
 
 `lower --check` compares the text of every generated file with the file in the repository and writes
@@ -84,14 +84,14 @@ nothing. It fails with the name of every file that differs or is missing.
 
 ## The generated files
 
-| Files in `go/`                                      | Hold                            |
-| --------------------------------------------------- | ------------------------------- |
-| `galois_gf256_amd64`, `_arm64`                      | the table kernels               |
-| `galois_gf256cbit_amd64`, `_arm64`                  | the coefficient-bit kernels     |
-| `galois_leo_amd64`, `_arm64`                        | the Leopard kernels             |
-| `galois_xor_amd64`, `_arm64`                        | the XOR kernels                 |
-| `galois_gf256_dispatch_rows_amd64.go`, `_arm64.go`  | the rows of the dispatch tables |
-| `galois_gf256_dispatch_small_amd64.go`, `_arm64.go` | the kernel pairs of the grid    |
+| Files in `go/`                                      | Hold                                         |
+| --------------------------------------------------- | -------------------------------------------- |
+| `galois_gf256_amd64`, `_arm64`                      | the table kernels                            |
+| `galois_gf256cbit_amd64`, `_arm64`                  | the coefficient-bit kernels                  |
+| `galois_leo_amd64`, `_arm64`                        | the Leopard kernels                          |
+| `galois_xor_amd64`, `_arm64`                        | the XOR kernels                              |
+| `galois_gf256_dispatch_rows_amd64.go`, `_arm64.go`  | the rows and the list of the dispatch tables |
+| `galois_gf256_dispatch_small_amd64.go`, `_arm64.go` | the kernel pairs of the grid                 |
 
 The names of the first four rows stand for a file `.s` with the assembly and a file `.go` with the
 declarations.

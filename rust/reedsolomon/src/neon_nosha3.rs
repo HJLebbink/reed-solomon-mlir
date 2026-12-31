@@ -5,7 +5,11 @@
 //! Each kernel here is the machine code that `xtask lower` took out of LLVM, the same bytes the
 //! Go assembly of the package got. docs/lowering.md says how a caller enters a kernel.
 
-use crate::machine::{Pair, Row, SliceHeader};
+use super::{leo, xor};
+use crate::constant::Form;
+use crate::machine::{KernelSet, Pair, Row, SliceHeader};
+use crate::machine_leo::{FieldKernels, Fours, LeopardKernels};
+use crate::options::IsaSet;
 
 #[rustfmt::skip]
 #[unsafe(naked)]
@@ -1784,3 +1788,18 @@ pub(crate) static PAIRS: [Pair; 100] = [
     Pair { inputs: 9, outputs: 10, bytes: 16, kernel: mulNeonNoSHA3_9x10_mlir_u1l, add: mulNeonNoSHA3_9x10_mlir_u1l_xor, wide: None },
     Pair { inputs: 10, outputs: 10, bytes: 16, kernel: mulNeonNoSHA3_10x10_mlir_u1l, add: mulNeonNoSHA3_10x10_mlir_u1l_xor, wide: None },
 ];
+
+#[rustfmt::skip]
+pub(crate) static SET: KernelSet = KernelSet {
+    name: "nosha3",
+    rows: &ROWS,
+    pairs: &PAIRS,
+    form: Form::Nibbles(32),
+    needs: IsaSet::NEON,
+    leopard: Some(LeopardKernels {
+        bytes: 64,
+        add: (64, xor::xorNeon_into_16_u4),
+        gf8: FieldKernels { ifft: leo::leoNeonNoSHA3_ifftDIT28_16_u2, fft: leo::leoNeonNoSHA3_fftDIT28_16_u2, four: Some(Fours { ifft: leo::leoNeonNoSHA3_ifftDIT48_16_u2, ifft_no12: leo::leoNeonNoSHA3_ifftDIT48No12_16_u2, fft: leo::leoNeonNoSHA3_fftDIT48_16_u2, fft_no12: leo::leoNeonNoSHA3_fftDIT48No12_16_u2 }), multiply: None },
+        gf16: FieldKernels { ifft: leo::leoNeonNoSHA3_ifftDIT2_16_u2, fft: leo::leoNeonNoSHA3_fftDIT2_16_u2, four: None, multiply: Some([leo::leoNeonNoSHA3_mulgf16_16_u2, leo::leoNeonNoSHA3_mulgf16Xor_16_u2]) },
+    }),
+};

@@ -177,7 +177,7 @@ fn a_coding_runs_the_kernels_of_its_plan() {
         rows: &[],
         pairs: Box::leak(Box::new([pair])),
         leopard: None,
-        ..SETS[0]
+        ..*SETS[0]
     };
     let kernel = MachineKernel::over(vec![Box::leak(Box::new(set))]);
     let (input, mut output) = ([0; 128], [0; 128]);

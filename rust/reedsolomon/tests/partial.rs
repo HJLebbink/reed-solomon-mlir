@@ -7,7 +7,7 @@ mod common;
 use common::{Rand, refs, views, without};
 use reedsolomon::{CodecKind, Error, Options, ReedSolomon, Shard, gf256};
 
-const SHAPES: [(usize, usize); 6] = [(1, 1), (4, 2), (2, 7), (8, 4), (12, 4), (17, 3)];
+const SHAPES: [(usize, usize); 6] = [(1, 1), (4, 2), (2, 7), (8, 4), (12, 11), (17, 3)];
 
 /// Sizes around the passes of the kernels, and one that several threads share.
 const SIZES: [usize; 5] = [1, 63, 64, 1000, 70_001];

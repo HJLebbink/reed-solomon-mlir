@@ -5,9 +5,11 @@
 
 use crate::cbit::cbit_shapes_of;
 use crate::gf::gf_encode_matrix;
-use crate::kernels::{Arch, KERNEL_TARGETS, Kernel, Shape, Target};
+use crate::kernels::{Arch, DISPATCH_ORDER, KERNEL_TARGETS, Kernel, Shape, Target};
+use crate::leo::leo_set;
 use crate::lower::{Code, GENERATOR};
 use crate::rows::{dispatch_pairs, dispatch_rows};
+use crate::xor::xor_kernel_of;
 
 /// The build constraint of every generated file, which the hand-written files that call the kernels carry too.
 pub(crate) const BUILD_LINE: &str = "!noasm && !nogen && !nopshufb && gc";
@@ -20,7 +22,12 @@ pub(crate) fn head(generator: &str, build: &str) -> String {
 /// The assembly file and the Go file of a list of kernels, as their text behind the head. `lead` stands in front of
 /// the declarations.
 pub(crate) fn pair(kernels: &[(&Kernel, &Code)], lead: &str) -> Result<[String; 2], String> {
-    let mut asm = String::from("#include \"textflag.h\"\n");
+    let mut asm = String::from(
+        "#include \"textflag.h\"\n\n\
+         // A function whose name ends in Kernel holds the machine code that llc wrote. The function of the same\n\
+         // name without that ending is its glue: it hands the Go arguments to the kernel in the registers of the C\n\
+         // calling convention. docs/lowering.md describes both, with the frame of the glue.\n",
+    );
     let mut decl = format!("package reedsolomon\n{lead}");
     for (k, code) in kernels {
         asm += &kernel(k, code);
@@ -31,13 +38,8 @@ pub(crate) fn pair(kernels: &[(&Kernel, &Code)], lead: &str) -> Result<[String; 
         }
     }
     // The slice entries stand behind the kernels, so a new entry never moves the code of a kernel.
-    let slices: Vec<&(&Kernel, &Code)> = kernels.iter().filter(|(k, _)| k.slice).collect();
-    for (k, code) in &slices {
+    for (k, code) in kernels.iter().filter(|(k, _)| k.slice) {
         asm += &slice_entry(k, code)?;
-    }
-    if !slices.is_empty() {
-        let names: Vec<&str> = slices.iter().map(|(k, _)| k.name.as_str()).collect();
-        decl += &slice_table(&names);
     }
     Ok([asm, decl])
 }
@@ -63,42 +65,23 @@ fn kernel(k: &Kernel, code: &Code) -> String {
     // Go starts a function at a 16 or 32 byte boundary. With the alignment, the loop of a kernel falls on the same
     // cache lines in every build, so its speed does not depend on the kernels before it.
     let mut s = format!(
-        "\n// llc wrote the machine code below for the kernel {name} of the target {}.\n\
-         // The machine code holds {} bytes and the constant pool holds {} bytes.\n\
-         // {}\n\
-         // The kernel reaches {depth} bytes of stack below the stack pointer at entry.\n\
+        "\n// {} bytes of code of the target {}, {} bytes of constants, {depth} bytes of stack.\n\
          TEXT ·{name}Kernel(SB), NOSPLIT|NOFRAME, $0-0\n\tPCALIGN\t$64\n",
-        k.target.name,
         code.len,
+        k.target.name,
         code.bytes.len() - code.len,
-        k.target.arch.entry,
     );
     for (at, insn) in code.insns.iter().enumerate() {
         let end = code.insns.get(at + 1).map_or(code.len, |next| next.addr);
         s += &data(k.target, &code.bytes[insn.addr..end], &insn.text);
     }
     if code.bytes.len() > code.len {
-        s += "\n// The constant pool the kernel reads by loads relative to the instruction pointer.\n";
+        s += "\n// The constant pool.\n";
         s += &data(k.target, &code.bytes[code.len..], "");
     }
 
     let (frame, spare) = frame_plan(k.target, depth);
-    s += &format!(
-        "\n// func {name}{}\n\
-         // The frame holds the {depth} bytes of stack the kernel reaches below the stack\n",
-        k.params
-    );
-    s += &match spare {
-        0 => format!(
-            "// pointer at entry. The frame holds {FRAME_MARGIN} more bytes for the return\n\
-             // address of the call, the register save of the prologue and the alignment.\n"
-        ),
-        _ => format!(
-            "// pointer at entry. The glue moves the pointer up {spare} bytes before the call.\n\
-             // The move puts all of the stack of the kernel inside the frame. The frame holds\n\
-             // {FRAME_MARGIN} more bytes for the register save of the prologue and the alignment.\n"
-        ),
-    };
+    s += &format!("\n// func {name}{}\n", k.params);
     s + &format!("TEXT ·{name}(SB), ${frame}-{}\n", k.frame) + &glue(k, spare)
 }
 
@@ -213,26 +196,6 @@ fn slice_entry(k: &Kernel, code: &Code) -> Result<String, String> {
     ))
 }
 
-/// The Go table that finds the slice entry of a 1x1 kernel.
-fn slice_table(names: &[&str]) -> String {
-    let width = names.iter().map(|n| n.len()).max().unwrap_or(0) + "gf256FuncEntry():".len();
-    let mut s = String::from(
-        "\n// gf256SliceOf1x1 holds the slice entry of every generated kernel of the shape 1x1 of this\n\
-         // architecture, keyed on the entry point of the list entry of the same kernel. The lowering\n\
-         // writes a kernel of the shape and its slice entry in one run. A dispatch table therefore\n\
-         // never names a kernel whose slice entry is missing from gf256SliceOf1x1. This is why a low\n\
-         // level call holds no name of a kernel.\n\
-         var gf256SliceOf1x1 = map[uintptr]gf256SliceFunc{\n",
-    );
-    for name in names {
-        s += &format!(
-            "\t{:width$} {name}_slice,\n",
-            format!("gf256FuncEntry({name}):")
-        );
-    }
-    s + "}\n"
-}
-
 /// The two files of the dispatch tables of an architecture.
 pub(crate) fn dispatch_files(arch: &Arch) -> [(String, String); 2] {
     let head = head(GENERATOR, BUILD_LINE) + "package reedsolomon\n";
@@ -243,6 +206,7 @@ pub(crate) fn dispatch_files(arch: &Arch) -> [(String, String); 2] {
             pairs += &pairs_table(t);
         }
     }
+    rows += &dispatches(arch);
     let name = |kind| format!("galois_gf256_dispatch_{kind}_{}.go", arch.go);
     [(name("rows"), rows), (name("small"), pairs)]
 }
@@ -256,10 +220,7 @@ fn rows_table(t: &'static Target) -> String {
     );
     for r in dispatch_rows(t) {
         let Shape { inputs, outputs } = r.shape;
-        let mut fields = format!(
-            "name: \"{}\", inputs: {inputs}, outputs: {outputs}, bytes: {}, ",
-            r.kernel, r.bytes
-        );
+        let mut fields = format!("inputs: {inputs}, outputs: {outputs}, bytes: {}, ", r.bytes);
         if r.cbit {
             fields += &format!("fixed: cbitMatrix{}, ", r.shape);
         }
@@ -277,11 +238,12 @@ fn rows_table(t: &'static Target) -> String {
 /// The kernel pairs of a target. An entry holds the shape, the bytes of a pass, the kernel that overwrites and the one
 /// that XORs. The same three values of the wide pair follow, which are zero and nil where the pair has none.
 fn pairs_table(t: &'static Target) -> String {
-    let name = format!("gf256{}Small", t.go_name);
     let mut s = format!(
-        "\n// {name} are the kernel pairs of the grid of the target {}. docs/dispatch.md says how a call runs them.\n\
-         var {name} = []gf256Small{{\n",
-        t.name
+        "\n// gf256{name}Small are the kernel pairs of the grid of the target {}. docs/dispatch.md says how a call runs\n\
+         // them.\n\
+         var gf256{name}Small = []gf256Small{{\n",
+        t.name,
+        name = t.go_name,
     );
     for p in dispatch_pairs(t) {
         let (bytes, over, add) = p.kernels(t, p.slim);
@@ -293,6 +255,90 @@ fn pairs_table(t: &'static Target) -> String {
         );
     }
     s + "}\n"
+}
+
+/// The list of the tables of an architecture, with everything that a codec reads of a target.
+fn dispatches(arch: &Arch) -> String {
+    let mut s = String::from(
+        "\n// gf256Dispatches holds the kernels of every target of this architecture, in the order of preference.\n\
+         var gf256Dispatches = []gf256Dispatch{\n",
+    );
+    for t in DISPATCH_ORDER.into_iter().filter(|t| t.arch.go == arch.go) {
+        let mut fields = vec![
+            ("name", format!("\"{}\"", t.table())),
+            ("isa", isa(t)),
+            ("nibble", nibble(t).to_string()),
+            ("rows", format!("gf256{}Rows", t.go_name)),
+        ];
+        // The kernel pair 1x1 also multiplies in the GF(2^8) of Leopard.
+        let mut multiply = Vec::new();
+        if let Some(pair) = dispatch_pairs(t).first() {
+            let (bytes, over, add) = pair.kernels(t, pair.slim);
+            multiply = [&over, &add]
+                .map(|k| format!("leoPairOf({k}_slice)"))
+                .to_vec();
+            fields.push(("small", format!("gf256{}Small", t.go_name)));
+            fields.push((
+                "one",
+                format!(
+                    "&gf256One{{bytes: {bytes}, kernel: {over}_slice, addKernel: {add}_slice}}"
+                ),
+            ));
+        }
+        // The table of the same width without GFNI holds the set, so an option that takes GFNI away leaves the XOR alone.
+        if let Some(k) = xor_kernel_of(t).filter(|_| !t.affine()) {
+            fields.push((
+                "xor",
+                format!("&xorKernel{{group: {}, into: {}}}", k.bytes, k.name),
+            ));
+        }
+        for (field, bits) in [("leo8", 8), ("leo16", 16)] {
+            let set = leo_set(t, bits);
+            let Some((_, first)) = set.first() else {
+                continue;
+            };
+            // The kernels of an array of `leoKernels` in the order of the operations of `leopard_kernel.go`.
+            let list = |forms: &[&str]| -> Vec<String> {
+                let named = |form: &&str| set.iter().find(|(of, _)| of == form);
+                forms
+                    .iter()
+                    .filter_map(named)
+                    .map(|(_, k)| k.name.clone())
+                    .collect()
+            };
+            let mut pair = list(&["ifft", "fft", "mul", "mulXor"]);
+            if bits == 8 {
+                pair.append(&mut multiply);
+            }
+            let mut value = format!(
+                "&leoKernels{{block: {}, pair: [4]leoPairFunc{{{}}}",
+                first.bytes,
+                pair.join(", ")
+            );
+            let four = list(&["ifft4", "fft4", "ifft4No12", "fft4No12"]);
+            if !four.is_empty() {
+                value += &format!(", four: [4]leoFourFunc{{{}}}", four.join(", "));
+            }
+            fields.push((field, value + "}"));
+        }
+        s += "\t{\n";
+        for (field, value) in fields {
+            s += &format!("\t\t{:7} {value},\n", format!("{field}:"));
+        }
+        s += "\t},\n";
+    }
+    s + "}\n"
+}
+
+/// The instruction sets of a target as an expression of the Go package.
+pub(crate) fn isa(t: &Target) -> String {
+    let names: Vec<String> = t.isa.iter().map(|set| format!("isa{set}")).collect();
+    names.join(" | ")
+}
+
+/// The bytes of one half of a nibble block of a coefficient, or 0 for a target whose kernels read a bit matrix.
+pub(crate) fn nibble(t: &Target) -> i32 {
+    if t.affine() { 0 } else { t.table_bytes() }
 }
 
 /// The parity coefficients that the coefficient-bit kernels of an architecture hold, which their rows name.

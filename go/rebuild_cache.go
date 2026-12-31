@@ -8,8 +8,8 @@ import (
 // The cache of what a codec works out for a pattern of shards.
 //
 // Two blocks of one shape that lost the same shards need the same inverse of the matrix codec, or the same error
-// locator of the Leopard codec of GF(2^8). [WithInversionCache] turns the cache on and off. A cache belongs to one
-// codec, because its values follow from the matrix or the shape of that codec.
+// locator of a Leopard codec. [WithInversionCache] turns the cache on and off. A cache belongs to one codec, because
+// its values follow from the matrix or the shape of that codec.
 
 const (
 	// maxCachePatterns is the count of lost shard patterns one cache holds.

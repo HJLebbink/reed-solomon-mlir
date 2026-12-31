@@ -17,7 +17,7 @@ use crate::bench::{Stats, cells, parse_bench_output, print_rows, stats};
 use crate::cbit::{CbitShape, cbit_kernel, cbit_kernel_names, cheapest_beta, greedy_net};
 use crate::cli::Out;
 use crate::extract::block_loop;
-use crate::goasm::{BUILD_LINE, head, pair};
+use crate::goasm::{BUILD_LINE, head, isa, nibble, pair};
 use crate::kernels::{
     AMD64, ARM64, Arch, Form, KERNEL_TARGETS, Kernel, Knob, Model, Shape, settings, table_kernel,
     table_kernels,
@@ -338,37 +338,30 @@ fn file_names(arch: &Arch) -> [String; 3] {
     [".s", ".go", "_test.go"].map(|end| format!("galois_gf256search_{}{end}", arch.go))
 }
 
-/// The text of the generated test file, which hands the harness of the package its shapes.
+/// The text of the generated test file, which hands the harness of the package one dispatch table per variant.
 fn test_file_text(kept: &[&Variant]) -> String {
-    let mut s = String::from(
-        "package reedsolomon\n\nfunc init() {\n\tsearchShapes = []gf256SearchShape{\n",
-    );
-    for of_shape in kept.chunk_by(|a, b| a.shape == b.shape) {
-        let shape = of_shape[0].shape;
+    let mut s =
+        String::from("package reedsolomon\n\nfunc init() {\n\tsearchVariants = []gf256Dispatch{\n");
+    for Variant {
+        kernel,
+        name,
+        shape,
+        ..
+    } in kept
+    {
+        let t = kernel.target;
         s += &format!(
-            "\t\t{{name: \"{shape}\", inputs: {}, outputs: {}, variants: []gf256SearchVariant{{\n",
-            shape.inputs, shape.outputs
+            "\t\t{{name: \"{name}\", isa: {}, nibble: {}, rows: []gf256Row{{{{inputs: {}, outputs: {}, \
+             bytes: {}, kernel: {}}}}}}},\n",
+            isa(t),
+            nibble(t),
+            shape.inputs,
+            shape.outputs,
+            kernel.bytes,
+            kernel.name
         );
-        for v in of_shape {
-            s += &format!("\t\t\t{},\n", table_entry(v));
-        }
-        s += "\t\t}},\n";
     }
     s + "\t}\n}\n"
-}
-
-/// The Go literal of a variant: its name, the bytes of a pass, the form of its matrix argument and its CPU gate.
-fn table_entry(v: &Variant) -> String {
-    let t = v.kernel.target;
-    let argument = match (v.cbit, t.affine()) {
-        (true, _) => "cbit: true".to_string(),
-        (_, true) => "nibble: 0".to_string(),
-        _ => format!("nibble: {}", t.table_bytes()),
-    };
-    format!(
-        "{{name: \"{}\", bytes: {}, {argument}, isa: {}, kernel: {}}}",
-        v.name, v.kernel.bytes, t.isa, v.kernel.name
-    )
 }
 
 /// The part `clean`.
@@ -396,7 +389,7 @@ impl SearchCleanCmd {
 /// The part `pick`.
 #[derive(clap::Args)]
 pub(crate) struct SearchPickCmd {
-    /// The output of BenchmarkGF256Search or BenchmarkGF256SearchBlock. A line `== core <n>` opens the runs of a core
+    /// The output of BenchmarkGF256Search. A line `== core <n>` opens the runs of a core
     file: PathBuf,
 }
 
@@ -470,12 +463,7 @@ fn sections(text: &str) -> Vec<(String, Vec<ShapeRuns>)> {
 fn parse_name(name: &str) -> Option<(Shape, String, u32)> {
     let parts: Vec<&str> = name.split('/').collect();
     match parts[..] {
-        [
-            "BenchmarkGF256Search" | "BenchmarkGF256SearchBlock",
-            shape,
-            variant,
-            size,
-        ] => Some((
+        ["BenchmarkGF256Search", shape, variant, size] => Some((
             Shape::parse(shape)?,
             variant.to_string(),
             size.parse().ok()?,
@@ -665,7 +653,7 @@ mod tests {
     }
 
     #[test]
-    fn the_table_of_the_harness_names_the_argument_and_the_gate_of_a_variant() {
+    fn the_harness_gets_a_table_of_one_row_per_variant() {
         let variant = |t, model| Variant {
             kernel: table_kernel(
                 t,
@@ -680,14 +668,11 @@ mod tests {
             setting: String::new(),
             cbit: false,
         };
-        let gfni = variant(&GFNI512, &AMD64.models[0]);
-        assert_eq!(
-            table_entry(&gfni),
-            "{name: \"name\", bytes: 64, nibble: 0, isa: isaTargetGfni512, \
-             kernel: mulGFNI_4x4_64_mlir_u1h_spr}"
-        );
-        assert!(table_entry(&variant(&NEON, &ARM64.models[0])).contains("nibble: 32"));
-        assert!(test_file_text(&[&gfni]).contains("{name: \"4x4\", inputs: 4"));
+        let gfni = test_file_text(&[&variant(&GFNI512, &AMD64.models[0])]);
+        let row = "isa: isaGFNI512 | isaAVX512 | isaAVX2, nibble: 0, rows: []gf256Row{{inputs: 4, outputs: 4, bytes: 64, \
+                   kernel: mulGFNI_4x4_64_mlir_u1h_spr}}},";
+        assert!(gfni.contains(row), "{gfni}");
+        assert!(test_file_text(&[&variant(&NEON, &ARM64.models[0])]).contains("nibble: 32"));
     }
 
     const OUTPUT: &str = "\
@@ -697,7 +682,7 @@ BenchmarkGF256Search/4x4/base/4096-8 1 1 ns/op 20.00 MB/s
 BenchmarkGF256Search/4x4/base/87360-8 1 1 ns/op 18.00 MB/s
 BenchmarkGF256Search/4x4/neon_u2h_x925/87360-8 1 1 ns/op 19.00 MB/s
 BenchmarkGF256Search/4x4/neon_u2h_x925/87360-8 1 1 ns/op 19.50 MB/s
-BenchmarkGF256SearchBlock/4x4/neon_cbit2_u1_x925/87360-8 1 1 ns/op 25.00 MB/s
+BenchmarkGF256Search/4x4/neon_cbit2_u1_x925/87360-8 1 1 ns/op 25.00 MB/s
 == core 2
 BenchmarkGF256Search/4x4/base/87360-2 1 1 ns/op 17.00 MB/s
 BenchmarkGF256Search/4x4/neon_u2h_x925/87360-2 1 1 ns/op 16.00 MB/s

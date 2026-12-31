@@ -120,18 +120,19 @@ fn all_two(betas: &[u8]) -> bool {
     betas.iter().all(|b| *b == 2)
 }
 
-/// The coefficient-bit kernels of a target: the shape, the data vectors per input, and whether the kernel is masked.
+/// The coefficient-bit kernels of a target: the shape, the data vectors per input, the form, and whether `llc` lowers
+/// the kernel without the `llc` flags of the target.
 ///
 /// The shapes with the tag 2 stand last, by their counts and not by the order of their rows. The generated files hold
 /// the kernels in this order.
-pub(crate) fn cbit_variants(t: &Target) -> Vec<(CbitShape, i32, Form)> {
+pub(crate) fn cbit_variants(t: &Target) -> Vec<(CbitShape, i32, Form, bool)> {
     let mut all = Vec::new();
     for r in rows_of(t) {
         if let Setting::Cbit(tag, vectors) = r.setting {
             let s = CbitShape::of_row(t, r.shape, tag);
-            all.push((s.clone(), vectors, Form::Overwrite));
+            all.push((s.clone(), vectors, Form::Overwrite, r.plain));
             if r.tail {
-                all.push((s, 1, Form::Masked));
+                all.push((s, 1, Form::Masked, r.plain));
             }
         }
     }
@@ -169,9 +170,12 @@ pub(crate) fn cbit_shapes_of(arch: &Arch) -> Vec<Shape> {
 pub(crate) fn cbit_kernels() -> Result<Vec<Kernel>, String> {
     let mut all = Vec::new();
     for t in KERNEL_TARGETS {
-        for (s, vectors, form) in cbit_variants(t) {
+        for (s, vectors, form, plain) in cbit_variants(t) {
             let net = cbit_net(&s, XorKind::of(t))?;
-            all.push(cbit_kernel(t, &s, vectors, form, &net, None));
+            all.push(Kernel {
+                plain,
+                ..cbit_kernel(t, &s, vectors, form, &net, None)
+            });
         }
     }
     Ok(all)
@@ -182,7 +186,7 @@ pub(crate) fn cbit_kernel_names() -> Vec<String> {
     let names = |t: &&'static Target| {
         let t = *t;
         let variants = cbit_variants(t).into_iter();
-        variants.map(move |(s, vectors, form)| {
+        variants.map(move |(s, vectors, form, _)| {
             cbit_kernel_name(t, s.shape, &s.tag, vectors, form, None)
         })
     };

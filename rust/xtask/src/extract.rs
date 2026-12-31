@@ -4,9 +4,8 @@
 use std::ops::Range;
 
 /// Returns the body of the function `name` of the listing, without its label. The constant pool entries that the
-/// body reads follow it, in the order of their first use.
-///
-/// The code of a kernel is copied as bytes, so a call or a jump out of the body is an error.
+/// body reads follow it, in the order of their first use. A call or a jump out of the body shows later, as a relocation
+/// of the object file.
 pub(crate) fn extract(listing: &str, name: &str) -> Result<String, String> {
     let all: Vec<&str> = listing.lines().collect();
     let mut body: Vec<&str> = Vec::new();
@@ -15,9 +14,6 @@ pub(crate) fn extract(listing: &str, name: &str) -> Result<String, String> {
         let text = line.trim();
         if text.is_empty() || text.starts_with(".cfi_") {
             continue;
-        }
-        if leaves_the_body(text) {
-            return Err(format!("{name} leaves its body: {text}"));
         }
         for (at, _) in text.match_indices(".LCPI") {
             let end = text[at + 1..].find(|c: char| !c.is_ascii_alphanumeric() && c != '_');
@@ -92,16 +88,6 @@ fn function(lines: &[&str], name: &str) -> Result<Range<usize>, String> {
     Ok(label + 1..label + len)
 }
 
-/// Reports whether an instruction calls a function or jumps to a target that is no label of the listing.
-fn leaves_the_body(text: &str) -> bool {
-    let mut words = text.split_whitespace();
-    let mnemonic = words.next().unwrap_or_default();
-    let branch = matches!(mnemonic, "call" | "callq" | "b" | "bl" | "br" | "blr")
-        || mnemonic.starts_with('j')
-        || mnemonic.starts_with("b.");
-    branch && words.next_back().is_some_and(|w| !w.starts_with(".L"))
-}
-
 /// Reports whether a line holds the data of a constant pool entry.
 fn is_data(line: &str) -> bool {
     matches!(
@@ -162,14 +148,8 @@ other:
     }
 
     #[test]
-    fn code_that_reaches_outside_the_body_is_refused() {
-        for (from, to) in [
-            ("dec\tr8", "call\tprintf"),
-            ("dec\tr8", "jmp\tother"),
-            ("dec\tr8", "blr\tx9"),
-            (".LCPI0_1:", ".LCPI0_9:"),
-            (".long\t7", ".octa\t7"),
-        ] {
+    fn a_constant_that_the_listing_does_not_hold_is_refused() {
+        for (from, to) in [(".LCPI0_1:", ".LCPI0_9:"), (".long\t7", ".octa\t7")] {
             let listing = LISTING.replace(from, to);
             assert!(extract(&listing, "kernel").is_err(), "{to} passed");
         }

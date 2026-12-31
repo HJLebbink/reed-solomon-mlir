@@ -28,15 +28,6 @@ const (
 	leo8RecordUnsupport byte = 9
 )
 
-// The table kinds of a table record.
-const (
-	leo8TableExp byte = iota
-	leo8TableLog
-	leo8TableSkew
-	leo8TableWalsh
-	leo8TableProducts
-)
-
 // The call a rebuild record asks for.
 const (
 	leo8RebuildAll byte = iota
@@ -92,15 +83,6 @@ func leo8RawBlock(data, parity, size, caseIdx int) [][]byte {
 		shards[i] = leo8Input(leo8RecordAnswer, data, parity, size, caseIdx, i)
 	}
 	return shards
-}
-
-// leo8Bytes copies a field table into bytes, which is how the file carries it.
-func leo8Bytes[T ~uint8](in []T) []byte {
-	out := make([]byte, len(in))
-	for i, v := range in {
-		out[i] = byte(v)
-	}
-	return out
 }
 
 // leopard8VectorsOut is the path of the file to write.

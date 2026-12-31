@@ -2,101 +2,48 @@ package reedsolomon
 
 import (
 	"bytes"
+	"errors"
 	"flag"
-	"fmt"
-	"runtime"
+	"io"
+	"math/rand/v2"
 	"slices"
 	"strconv"
-	"sync"
-	"sync/atomic"
 	"testing"
-	"time"
 )
 
-// The benchmark of the path MinIO takes for one block of an object, and of the two low level calls
-// that multiply a buffer by one coefficient.
+// The benchmarks of the calls that this package shares with upstream. `cargo xtask bench --base upstream` adds this file
+// to a copy of upstream and times both packages. The file therefore calls the exported API alone, and names nothing that
+// upstream names.
 //
-// MinIO encodes an object one 1 MiB block at a time. MinIO reads a block into one reused buffer whose
-// capacity is 2 MiB + 16. Split cuts the bytes of the block out of that buffer, and Encode writes the
-// parity shards into the room the buffer still has. This file times exactly that path, for 8+4, 12+4
-// and the two-drive set of 1+1. The rows count the bytes of all shards of the block, as the block
-// benchmark of upstream does.
-//
-// A shape gets two rows. The row named for the shape alone codes the block on one goroutine. The row
-// with the _auto suffix hands the codec the shard size of the block through [WithAutoGoroutines]. That
-// row codes the block over the goroutines the tuning picks for that size. The two rows of a shape
-// count the same bytes, so the two rows compare with each other. Each row also compares with the row
-// of the same name in the other package.
-//
-// A group of rows stays closest to a running storage server. Those rows time the same shapes again on
-// the _auto suffix alone. BenchmarkFreshBlock codes a block that the caller has just written. Each
-// iteration first copies the bytes of the next block out of a source buffer of 256 MiB. That buffer is
-// bigger than the last level cache of either machine that decides these timings, so no call gets the
-// bytes the call before left in a cache. BenchmarkParallelBlock shares one codec between several
-// callers, and each caller codes a block of its own. One row of that benchmark has four callers. The
-// other row has one caller per logical core of the program. BenchmarkParallelReconstruct times the
-// same two caller counts over the read path of BenchmarkReconstruct, because a storage server rebuilds
-// many blocks at once as well. The fresh rows time a block of 1 MiB, of 4 MiB and of 16 MiB. The
-// parallel rows time a block of 1 MiB.
-//
-// The two low level calls multiply one buffer by one coefficient. A storage server does the same while
-// the storage server repairs a shard. BenchmarkLowLevelCalls times the two calls at the same three
-// byte counts a block gives a shard.
-//
-// The file calls nothing but the exported API that this package shares with upstream. Every helper of
-// the file carries a name that upstream does not use. The command `cargo xtask bench --base upstream`
-// copies upstream and adds this same file to the copy, so the command times the two packages on one
-// benchmark.
+// MinIO reads an object one block of 1 MiB at a time into a reused buffer of 2 MiB + 16. Split cuts the block out of that
+// buffer, and Encode writes the parity shards into the room behind it. Every row counts the bytes of all shards of its
+// block, so the rows compare with each other.
 
-// benchBlock is the size of one block of an object, in bytes.
-const benchBlock = 1 << 20
+const (
+	benchBlock  = 1 << 20
+	benchBuffer = 2*benchBlock + 16
+)
 
-// benchBuffer is the capacity of the buffer MinIO reuses for every block, in bytes.
-const benchBuffer = 2*benchBlock + 16
-
-// benchShapes lists the shapes that encode and rebuild a block: the two that a storage server uses.
+// benchShapes are the two shapes that a storage server uses.
 var benchShapes = [][2]int{{8, 4}, {12, 4}}
 
-// benchBlockShapes lists the shapes BenchmarkBlock encodes: those of benchShapes and the set of two
-// drives, one data shard and one parity shard, which encodes through the shape 1x1. The set of two
-// drives is not a shape of BenchmarkReconstruct, whose heal2 case loses two shards.
-var benchBlockShapes = [][2]int{{8, 4}, {12, 4}, {1, 1}}
-
-// benchGrid is the test flag that walks the shapes of a MinIO erasure set instead of the shapes a
-// benchmark was written with. [BenchmarkBlock], [BenchmarkReconstruct] and [BenchmarkISA] read the
-// flag. Every row of such a run times one goroutine. A run pinned to one core would put all the
-// goroutines of an automatic row on that core. The flag is a flag of the test binary and not an
-// environment variable, which is the rule of docs/xtask.md.
+// benchGrid makes [BenchmarkBlock], [BenchmarkReconstruct] and [BenchmarkISA] walk the shapes of a MinIO erasure set, on
+// one goroutine.
 var benchGrid = flag.Bool("grid", false,
 	"walk the 64 shapes of a MinIO erasure set instead of the shapes of a storage server")
 
-// The widest shape of a MinIO erasure set. These limits set the 64 shapes of [benchGridShapes]. A set
-// holds 2 to 16 drives. At most half of the drives are parity drives, and at most 15 of the drives
-// carry data. See docs/workload.md.
-const (
-	benchGridMaxData   = 15
-	benchGridMaxParity = 8
-	benchGridMaxShards = 16
-)
-
-// benchGridShapes are the 64 shapes of a MinIO erasure set. A shape has 1 to 15 data shards and 1 to 8
-// parity shards. A shape has no more parity shards than data shards, and at most 16 shards in all.
-var benchGridShapes = benchMinIOShapes()
-
-// benchMinIOShapes answers [benchGridShapes]: the shapes of [benchGridMaxData] data shards down to one,
-// each with the parity shards a set of that many drives holds.
-func benchMinIOShapes() [][2]int {
-	var shapes [][2]int
-	for data := 1; data <= benchGridMaxData; data++ {
-		for parity := 1; parity <= min(benchGridMaxParity, min(data, benchGridMaxShards-data)); parity++ {
+// benchGridShapes are the 64 shapes of a MinIO erasure set: 2 to 16 drives, at most half of them for parity. See
+// docs/workload.md.
+var benchGridShapes = func() (shapes [][2]int) {
+	for data := 1; data <= 15; data++ {
+		for parity := 1; parity <= min(8, data, 16-data); parity++ {
 			shapes = append(shapes, [2]int{data, parity})
 		}
 	}
 	return shapes
-}
+}()
 
-// benchShapeList answers the shapes a benchmark walks: the 64 shapes of [benchGridShapes] when -grid is
-// on, and the list the benchmark names when it is off.
+// benchShapeList is the shapes of a run: those of the grid where the flag asks for them.
 func benchShapeList(shapes [][2]int) [][2]int {
 	if *benchGrid {
 		return benchGridShapes
@@ -104,698 +51,285 @@ func benchShapeList(shapes [][2]int) [][2]int {
 	return shapes
 }
 
-// benchShapeName is the name of a shape below a benchmark: 8x4 for eight data shards and four parity
-// shards, which is what lets a benchmark filter pick one shape out.
-func benchShapeName(data, parity int) string {
-	return strconv.Itoa(data) + "x" + strconv.Itoa(parity)
+func benchShapeName(data, parity int) string { return strconv.Itoa(data) + "x" + strconv.Itoa(parity) }
+
+// benchShardSize is the bytes one shard of a block holds.
+func benchShardSize(dataShards int) int { return (benchBlock + dataShards - 1) / dataShards }
+
+// benchGoroutines are the two goroutine settings of a row: one, and those that the tuning picks for the shard size.
+var benchGoroutines = []struct {
+	name, suffix string
+	opt          func(data int) Option
+}{
+	{"g1", "", func(int) Option { return WithMaxGoroutines(1) }},
+	{"auto", "_auto", func(data int) Option { return WithAutoGoroutines(benchShardSize(data)) }},
 }
 
-// benchShardSize is the bytes one shard of a block holds. The result is the block divided by its data
-// shards, rounded up. The two packages give every shard of the block this length.
-func benchShardSize(dataShards int) int {
-	return (benchBlock + dataShards - 1) / dataShards
-}
+// benchCall makes the call that a row repeats. buf is the reused buffer with the block at its head, and full is the coded
+// shards of that block.
+type benchCall func(enc Encoder, buf []byte, full [][]byte) func() error
 
-// blockOf is the block of bytes a benchmark encodes: the first benchBlock bytes of the reused buffer.
-// The capacity of the reused buffer stays behind the block, and Split takes the parity shards out of
-// that room.
-func blockOf(buf []byte) []byte {
-	return buf[:benchBlock]
-}
-
-// BenchmarkBlock times the write path of one block: Split of the block bytes and the Encode of its
-// parity. Each shape is timed on one goroutine and on the goroutines the tuning gives a shard of the
-// size the block leaves. With -grid the shapes are those of [benchGridShapes] and only the row of one
-// goroutine is timed.
-func BenchmarkBlock(b *testing.B) {
-	for _, sp := range benchShapeList(benchBlockShapes) {
-		data, parity := sp[0], sp[1]
-		shardSize := benchShardSize(data)
-		b.Run(benchShapeName(data, parity), func(b *testing.B) {
-			benchmarkBlockWith(b, data, parity, shardSize, WithMaxGoroutines(1))
-		})
-		if *benchGrid {
-			continue
-		}
-		b.Run(benchShapeName(data, parity)+"_auto", func(b *testing.B) {
-			benchmarkBlockWith(b, data, parity, shardSize, WithAutoGoroutines(shardSize))
-		})
-	}
-}
-
-// benchmarkBlockWith encodes one block per measurement with a codec that the options spread over
-// goroutines as they ask, and counts the bytes of every shard of the block.
-func benchmarkBlockWith(b *testing.B, data, parity, shardSize int, opts ...Option) {
-	rs, err := New(data, parity, opts...)
-	if err != nil {
-		b.Fatalf("the shape does not build: %v", err)
-	}
-	buf := filledBuffer()
-	b.SetBytes(int64(shardSize * (data + parity)))
-	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		shards, err := rs.Split(blockOf(buf))
+// benchRow times one call on one shape.
+func benchRow(b *testing.B, name string, data, parity int, call benchCall, opts ...Option) {
+	b.Run(name, func(b *testing.B) {
+		enc, err := New(data, parity, opts...)
 		if err != nil {
-			b.Fatalf("split: %v", err)
+			b.Fatal(err)
 		}
-		if err := rs.Encode(shards); err != nil {
-			b.Fatalf("encode: %v", err)
-		}
-	}
-}
-
-// benchFreshSizes are the block sizes of BenchmarkFreshBlock: the block of a storage server, a block
-// four times as big, and a block sixteen times as big. No cache holds the bytes of the largest block.
-var benchFreshSizes = []int{1 << 20, 4 << 20, 16 << 20}
-
-// benchFreshSource is the bytes of the source buffer BenchmarkFreshBlock copies its blocks out of. The
-// size is far above the last level cache of either machine this package is timed on. A block that a
-// pass over the source buffer left behind is cold again when a later copy of that block asks for it.
-const benchFreshSource = 256 << 20
-
-// benchParallelCallers is the caller count of the first row of BenchmarkParallelBlock: the count of
-// blocks a storage server of a few drives has in flight at once.
-const benchParallelCallers = 4
-
-// benchBlockShardSize is the bytes one shard of a block of blockSize bytes holds. The result is the
-// block divided by its data shards, rounded up. The two packages give every shard of the block this
-// length.
-func benchBlockShardSize(dataShards, blockSize int) int {
-	return (blockSize + dataShards - 1) / dataShards
-}
-
-// freshBlockSource is the source buffer of BenchmarkFreshBlock: benchFreshSource bytes of a draw of the
-// FNV-1a hash, written once. Every page of the buffer is resident and dirty before a benchmark starts, so
-// no iteration of a row pays for a page fault while the timer runs.
-func freshBlockSource() []byte {
-	const unit = 64 << 10
-	pattern := make([]byte, unit)
-	state := fnv1a("minio-fresh-block-benchmark")
-	for i := range pattern {
-		state = fnv1aStep(state, byte(i))
-		pattern[i] = byte(state >> 56)
-	}
-	source := make([]byte, benchFreshSource)
-	for filled := copy(source, pattern); filled < len(source); filled += copy(source[filled:], source[:filled]) {
-	}
-	return source
-}
-
-// BenchmarkFreshBlock times the write path of a block the caller has just written, which is the block a
-// storage server codes after it has read the block from a disk. Every shape of BenchmarkBlock is coded by
-// an auto codec at 1 MiB, at 4 MiB and at 16 MiB.
-//
-// Each iteration copies the next block out of the source buffer of benchFreshSource bytes into the
-// reuse buffer and runs Split and Encode over those bytes. The source is too big for the last level
-// cache of either machine that decides these timings. The bytes of a block therefore arrive cold, and
-// not in the cache the call before left them in. The rows of BenchmarkBlock cannot show that cold
-// path.
-func BenchmarkFreshBlock(b *testing.B) {
-	source := freshBlockSource()
-	for _, sp := range benchBlockShapes {
-		data, parity := sp[0], sp[1]
-		for _, blockSize := range benchFreshSizes {
-			shardSize := benchBlockShardSize(data, blockSize)
-			b.Run(fmt.Sprintf("%dx%d_%d_auto", data, parity, blockSize), func(b *testing.B) {
-				benchmarkFreshWith(b, data, parity, blockSize, shardSize, source)
-			})
-		}
-	}
-}
-
-// benchmarkFreshWith copies one block out of the source buffer per measurement and encodes its parity
-// with a codec the tuning spread over goroutines for the shard size of that block. The bytes of every
-// shard of the block are counted.
-func benchmarkFreshWith(b *testing.B, data, parity, blockSize, shardSize int, source []byte) {
-	rs, err := New(data, parity, WithAutoGoroutines(shardSize))
-	if err != nil {
-		b.Fatalf("the shape does not build: %v", err)
-	}
-	// The reuse buffer of a storage server holds the block and the parity shards behind it.
-	buf := make([]byte, 2*blockSize+16)
-	b.SetBytes(int64(shardSize * (data + parity)))
-	b.ReportAllocs()
-	b.ResetTimer()
-	// Each copy reads one block further along the source buffer. The pass starts again at the front
-	// of the buffer once the block no longer fits behind the current offset.
-	offset := 0
-	for i := 0; i < b.N; i++ {
-		copy(buf[:blockSize], source[offset:offset+blockSize])
-		if offset += blockSize; offset+blockSize > len(source) {
-			offset = 0
-		}
-		shards, err := rs.Split(buf[:blockSize])
+		buf := make([]byte, benchBuffer)
+		rand.NewChaCha8([32]byte{}).Read(buf[:benchBlock])
+		full, err := enc.Split(buf[:benchBlock])
 		if err != nil {
-			b.Fatalf("split: %v", err)
+			b.Fatal(err)
 		}
-		if err := rs.Encode(shards); err != nil {
-			b.Fatalf("encode: %v", err)
+		if err := enc.Encode(full); err != nil {
+			b.Fatal(err)
+		}
+		benchLoop(b, len(full)*len(full[0]), call(enc, buf, full))
+	})
+}
+
+// benchLoop repeats run, which codes count bytes.
+func benchLoop(b *testing.B, count int, run func() error) {
+	b.SetBytes(int64(count))
+	b.ReportAllocs()
+	for b.Loop() {
+		if err := run(); err != nil {
+			b.Fatal(err)
 		}
 	}
 }
 
-// BenchmarkParallelBlock times the write path of BenchmarkBlock with several callers at once on one
-// codec, the state of a storage server that codes many blocks of one object together. Every shape of
-// BenchmarkBlock is timed at the 1 MiB block, once with [benchParallelCallers] callers and once with
-// one caller per logical core of the program. The codec of every row is built with
-// [WithAutoGoroutines] of the shard size of that block.
-//
-// Each caller has a reuse buffer of its own and codes a block of its own. The callers of a row hand
-// each other no bytes. One row shares the goroutines of the codec between its callers. The bytes per
-// second of a row counts the bytes of every caller of the row together.
-func BenchmarkParallelBlock(b *testing.B) {
-	for _, sp := range benchBlockShapes {
-		data, parity := sp[0], sp[1]
-		b.Run(fmt.Sprintf("%dx%d_%d_auto", data, parity, benchParallelCallers), func(b *testing.B) {
-			benchmarkCallers(b, benchAutoCodec(b, data, parity), data, parity, benchParallelCallers, newEncodeCaller)
-		})
-		b.Run(fmt.Sprintf("%dx%d_procs_auto", data, parity), func(b *testing.B) {
-			benchmarkCallers(b, benchAutoCodec(b, data, parity), data, parity, 0, newEncodeCaller)
-		})
-	}
-}
-
-// benchAutoCodec builds the codec of a shape with the goroutines that [WithAutoGoroutines] gives a shard of
-// a 1 MiB block. A storage server gets that count when it hands the codec the shard size it expects.
-func benchAutoCodec(b *testing.B, data, parity int) Encoder {
-	rs, err := New(data, parity, WithAutoGoroutines(benchShardSize(data)))
-	if err != nil {
-		b.Fatalf("the shape %dx%d does not build: %v", data, parity, err)
-	}
-	return rs
-}
-
-// benchCaller is the call that one caller of a parallel row repeats, over a block of its own.
-type benchCaller func() error
-
-// newEncodeCaller makes the caller that codes a block: the Split and the Encode of a reuse buffer that
-// belongs to the caller alone.
-func newEncodeCaller(rs Encoder) (benchCaller, error) {
-	buf := filledBuffer()
+// benchSplitEncode is the write path of a block.
+func benchSplitEncode(enc Encoder, buf []byte, _ [][]byte) func() error {
 	return func() error {
-		shards, err := rs.Split(blockOf(buf))
+		shards, err := enc.Split(buf[:benchBlock])
 		if err != nil {
 			return err
 		}
-		return rs.Encode(shards)
-	}, nil
-}
-
-// newRebuildCaller answers the function that makes the callers of a rebuild row. Every caller rebuilds
-// the lost shards of a coded block of its own.
-func newRebuildCaller(lost []int, dataOnly bool) func(rs Encoder) (benchCaller, error) {
-	return func(rs Encoder) (benchCaller, error) {
-		blk, err := newReconstructCaller(rs)
-		if err != nil {
-			return nil, err
-		}
-		return func() error { return blk.rebuild(rs, lost, dataOnly) }, nil
+		return enc.Encode(shards)
 	}
 }
 
-// benchmarkCallers shares the b.N blocks of a row out over callers goroutines, which all code on one
-// codec. A count of 0 callers asks [testing.B.RunParallel] for one caller per logical core of the
-// program. newCaller makes the block of each caller. The bytes per second of the row covers every caller
-// of it.
-func benchmarkCallers(b *testing.B, rs Encoder, data, parity, callers int, newCaller func(rs Encoder) (benchCaller, error)) {
-	b.SetBytes(int64(benchShardSize(data) * (data + parity)))
-	b.ReportAllocs()
-	if callers == 0 {
-		b.ResetTimer()
-		b.RunParallel(func(pb *testing.PB) {
-			call, err := newCaller(rs)
-			for err == nil && pb.Next() {
-				err = call()
+func benchEncode(enc Encoder, _ []byte, full [][]byte) func() error {
+	return func() error { return enc.Encode(full) }
+}
+
+func benchVerify(enc Encoder, _ []byte, full [][]byte) func() error {
+	return func() error {
+		if ok, err := enc.Verify(full); !ok {
+			return errors.Join(err, errors.New("the block does not verify"))
+		}
+		return nil
+	}
+}
+
+// benchRebuild rebuilds the lost shards, each in the memory it had.
+func benchRebuild(rebuild func(enc Encoder, shards [][]byte) error, lost ...int) benchCall {
+	return func(enc Encoder, _ []byte, full [][]byte) func() error {
+		shards := make([][]byte, len(full))
+		return func() error {
+			copy(shards, full)
+			for _, i := range lost {
+				shards[i] = shards[i][:0]
 			}
-			if err != nil {
-				b.Error(err)
+			return rebuild(enc, shards)
+		}
+	}
+}
+
+// BenchmarkBlock times the write path of one block. The shape 1x1 is the set of two drives.
+func BenchmarkBlock(b *testing.B) {
+	for _, sp := range benchShapeList([][2]int{{8, 4}, {12, 4}, {1, 1}}) {
+		for _, g := range benchGoroutines {
+			if g.name == "g1" || !*benchGrid {
+				benchRow(b, benchShapeName(sp[0], sp[1])+g.suffix, sp[0], sp[1], benchSplitEncode, g.opt(sp[0]))
 			}
+		}
+	}
+}
+
+// BenchmarkObject times what MinIO does to write one small object: a new encoder codes one block.
+func BenchmarkObject(b *testing.B) {
+	const data, parity = 12, 4
+	for _, size := range []int{4 << 10, 128 << 10} {
+		b.Run(benchShapeName(data, parity)+"/"+strconv.Itoa(size), func(b *testing.B) {
+			buf := make([]byte, 2*size+16)
+			benchLoop(b, size, func() error {
+				enc, err := New(data, parity, WithAutoGoroutines((size+data-1)/data))
+				if err != nil {
+					return err
+				}
+				shards, err := enc.Split(buf[:size])
+				if err != nil {
+					return err
+				}
+				return enc.Encode(shards)
+			})
 		})
-		return
 	}
-	calls := make([]benchCaller, callers)
-	for i := range calls {
-		calls[i] = mustCaller(b, rs, newCaller)
-	}
-	var wg sync.WaitGroup
-	var rest atomic.Int64
-	rest.Store(int64(b.N))
-	wg.Add(callers)
-	b.ResetTimer()
-	for _, call := range calls {
-		go func() {
-			defer wg.Done()
-			benchTake(b, &rest, call)
-		}()
-	}
-	wg.Wait()
 }
 
-// mustCaller makes one caller or ends the benchmark.
-func mustCaller(b *testing.B, rs Encoder, newCaller func(rs Encoder) (benchCaller, error)) benchCaller {
-	call, err := newCaller(rs)
-	if err != nil {
-		b.Fatal(err)
-	}
-	return call
-}
-
-// benchTake repeats call until the shared count of blocks that rest holds is used up, whichever caller
-// coded which one of them. It answers the calls it made and the time they took together.
-func benchTake(b *testing.B, rest *atomic.Int64, call benchCaller) (calls int64, spent time.Duration) {
-	start := time.Now()
-	for rest.Add(-1) >= 0 {
-		if err := call(); err != nil {
-			b.Error(err)
-			break
-		}
-		calls++
-	}
-	return calls, time.Since(start)
-}
-
-// benchRebuildCase is one lost shard set of [BenchmarkReconstruct]: the name its rows carry, the call
-// that rebuilds it, and the shard indices it drops for a shape.
-type benchRebuildCase struct {
-	// name is the case part of the sub-benchmark name.
-	name string
-	// lost is the shard indices to drop for a shape with the given count of data shards and
-	// parity shards.
-	lost func(data, parity int) []int
-	// dataOnly is true for ReconstructData and false for Reconstruct.
-	dataOnly bool
-}
-
-// reconstructCases lists the four lost shard sets of BenchmarkReconstruct, each with the call that
-// rebuilds them. A case names the shard indices to drop for a shape, and names whether the call is
-// ReconstructData or Reconstruct.
-var reconstructCases = []benchRebuildCase{
-	// data1 loses one data shard, dataP the data shards below the parity count, heal1 the first
-	// parity shard, and heal2 one data shard and that parity shard.
-	{"data1", func(data, parity int) []int { return []int{0} }, true},
-	{"dataP", func(data, parity int) []int {
+// BenchmarkReconstruct times the read path of one block. data1 loses one data shard, dataP as many as the shape has
+// parity shards, heal1 one parity shard, and heal2 one shard of both kinds. With one parity shard, dataP repeats data1 and
+// heal2 loses too much.
+func BenchmarkReconstruct(b *testing.B) {
+	for _, sp := range benchShapeList(benchShapes) {
+		data, parity := sp[0], sp[1]
 		lost := make([]int, parity)
 		for i := range lost {
 			lost[i] = i
 		}
-		return lost
-	}, true},
-	{"heal1", func(data, parity int) []int { return []int{data} }, false},
-	{"heal2", func(data, parity int) []int { return []int{0, data} }, false},
-}
-
-// benchRebuildCases answers the cases of reconstructCases that a shape codes. A case that loses more
-// shards than the shape has parity shards cannot be rebuilt from the shards that remain. A case that
-// loses the same shards, with the same call, as a case kept before it is the same measurement twice. A
-// shape of one parity shard rebuilds the same shard for data1 and for dataP. benchRebuildCases leaves
-// both kinds of case out.
-func benchRebuildCases(data, parity int) []benchRebuildCase {
-	var cases []benchRebuildCase
-	for _, c := range reconstructCases {
-		lost := c.lost(data, parity)
-		if !benchRebuildFits(data, parity, lost, c.dataOnly) {
-			continue
-		}
-		if benchRebuildRepeat(cases, data, parity, lost, c) {
-			continue
-		}
-		cases = append(cases, c)
-	}
-	return cases
-}
-
-// benchRebuildFits reports whether a shape can rebuild the lost shards of a case. A reader may lose no
-// more shards than the shape has parity shards. Every lost index must be a shard of the shape. A call
-// that only wants the data of the block names no parity shard.
-func benchRebuildFits(data, parity int, lost []int, dataOnly bool) bool {
-	if len(lost) > parity {
-		return false
-	}
-	for _, index := range lost {
-		if index < 0 || index >= data+parity || (dataOnly && index >= data) {
-			return false
-		}
-	}
-	return true
-}
-
-// benchRebuildRepeat reports whether one of the cases already kept for the shape loses the same shards,
-// through the same call, as the case handed to it. cases holds the cases kept for the shape, in the order
-// of reconstructCases.
-func benchRebuildRepeat(cases []benchRebuildCase, data, parity int, lost []int, c benchRebuildCase) bool {
-	return slices.ContainsFunc(cases, func(kept benchRebuildCase) bool {
-		return kept.dataOnly == c.dataOnly && slices.Equal(kept.lost(data, parity), lost)
-	})
-}
-
-// BenchmarkReconstruct times the read path of one block, the inverse of BenchmarkBlock.
-//
-// A reader of a block whose data shards are partly lost rebuilds the missing data shards with
-// ReconstructData. A reader that wants every shard of the block back rebuilds every missing shard with
-// Reconstruct. Each case drops its lost shards from the full shard list of the block. A reader that
-// skipped some of the shards of a block hands the codec a list of that form. The rows of the two
-// benchmarks count the same bytes: all the shards of the block.
-//
-// Each shape is timed on one goroutine and on the goroutines the tuning gives a shard of the size the
-// block leaves. The two rows carry the same names that BenchmarkBlock uses. With -grid the shapes are those
-// of [benchGridShapes] and only the row of one goroutine is timed. [benchRebuildCases] answers the
-// cases of every shape.
-func BenchmarkReconstruct(b *testing.B) {
-	for _, sp := range benchShapeList(benchShapes) {
-		data, parity := sp[0], sp[1]
-		shardSize := benchShardSize(data)
-		cases := benchRebuildCases(data, parity)
-		b.Run(benchShapeName(data, parity), func(b *testing.B) {
-			benchmarkReconstructWith(b, data, parity, shardSize, cases, WithMaxGoroutines(1))
-		})
-		if *benchGrid {
-			continue
-		}
-		b.Run(benchShapeName(data, parity)+"_auto", func(b *testing.B) {
-			benchmarkReconstructWith(b, data, parity, shardSize, cases, WithAutoGoroutines(shardSize))
-		})
-	}
-}
-
-// benchmarkReconstructWith rebuilds one block per measurement and per case with a codec that the
-// options spread over goroutines as they ask. The rows count the bytes of every shard of the block.
-// cases are the cases of the shape, as [benchRebuildCases] answers them.
-func benchmarkReconstructWith(b *testing.B, data, parity, shardSize int, cases []benchRebuildCase,
-	opts ...Option) {
-	rs, err := New(data, parity, opts...)
-	if err != nil {
-		b.Fatalf("the shape does not build: %v", err)
-	}
-	buf := filledBuffer()
-	full, err := rs.Split(blockOf(buf))
-	if err != nil {
-		b.Fatalf("split: %v", err)
-	}
-	if err := rs.Encode(full); err != nil {
-		b.Fatalf("encode: %v", err)
-	}
-	for _, c := range cases {
-		b.Run(c.name, func(b *testing.B) {
-			lost := c.lost(data, parity)
-			shards := make([][]byte, data+parity)
-			// The bytes a row counts are those of the whole block, so that the rows of
-			// this benchmark and of BenchmarkBlock compare.
-			b.SetBytes(int64(shardSize * (data + parity)))
-			b.ReportAllocs()
-			// One call of each case, below the timer, has to give every shard of the
-			// block back, whatever memory the call used for it.
-			dropShards(shards, full, lost)
-			if err := reconstructCase(rs, shards, c.dataOnly); err != nil {
-				b.Fatalf("lost %v: %v", lost, err)
+		for _, g := range benchGoroutines {
+			if g.name != "g1" && *benchGrid {
+				continue
 			}
-			for i := range full {
-				if !bytes.Equal(shards[i], full[i]) {
-					b.Fatalf("lost %v: shard %d is not what the block held", lost, i)
-				}
-			}
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
-				dropShards(shards, full, lost)
-				if err := reconstructCase(rs, shards, c.dataOnly); err != nil {
-					b.Fatalf("lost %v: %v", lost, err)
-				}
-			}
-		})
-	}
-}
-
-// BenchmarkParallelReconstruct times the read path of BenchmarkReconstruct with several callers at once
-// on one codec, the state of a storage server that rebuilds many blocks of one object together. The
-// rows time the two data shard cases of reconstructCases, data1 and dataP, for the shapes of
-// benchShapes. A row runs at the 1 MiB block, once with [benchParallelCallers] callers and once with
-// one caller per logical core of the program. The codec of every row is built with
-// [WithAutoGoroutines] of the shard size of that block.
-//
-// Each caller has a reuse buffer of its own and rebuilds a block of its own. The callers of a row hand
-// each other no bytes. One row shares the goroutines of the codec between its callers. The bytes per
-// second of a row counts the bytes of every caller of the row together. The rows live under a
-// benchmark name of their own, so the filter that selects the rows of BenchmarkReconstruct does not
-// select them. The two cases are those a reader of a block whose drives went silent rebuilds for every
-// block of an object.
-//
-// The benchmark times one mixed row besides those rows: the 8x4 row whose rebuilder shares the machine
-// with encoders; see [benchmarkReconstructMixed].
-func BenchmarkParallelReconstruct(b *testing.B) {
-	rows := []struct {
-		name    string
-		callers int
-	}{{strconv.Itoa(benchParallelCallers), benchParallelCallers}, {"procs", 0}}
-	for _, sp := range benchShapes {
-		data, parity := sp[0], sp[1]
-		for _, row := range rows {
-			b.Run(fmt.Sprintf("%dx%d_%s_auto", data, parity, row.name), func(b *testing.B) {
-				for _, c := range reconstructCases {
-					if !c.dataOnly {
-						continue
-					}
-					b.Run(c.name, func(b *testing.B) {
-						rs, lost := benchAutoCodec(b, data, parity), c.lost(data, parity)
-						checkRebuild(b, rs, lost, c.dataOnly)
-						benchmarkCallers(b, rs, data, parity, row.callers, newRebuildCaller(lost, c.dataOnly))
-					})
+			b.Run(benchShapeName(data, parity)+g.suffix, func(b *testing.B) {
+				benchRow(b, "data1", data, parity, benchRebuild(Encoder.ReconstructData, 0), g.opt(data))
+				benchRow(b, "heal1", data, parity, benchRebuild(Encoder.Reconstruct, data), g.opt(data))
+				if parity > 1 {
+					benchRow(b, "dataP", data, parity, benchRebuild(Encoder.ReconstructData, lost...), g.opt(data))
+					benchRow(b, "heal2", data, parity, benchRebuild(Encoder.Reconstruct, 0, data), g.opt(data))
 				}
 			})
 		}
 	}
-	// The mixed row shows what the goroutine rule of a rebuild does to a rebuild that shares the
-	// machine with encodes. One goroutine of the row rebuilds 8x4 blocks while the other goroutines
-	// of the row encode 8x4 blocks of their own. The rebuild loses the shards of the case dataP, the
-	// heaviest of the two cases the rows of this benchmark time.
-	b.Run("8x4_mixed_auto", func(b *testing.B) {
-		benchmarkReconstructMixed(b, 8, 4, []int{0, 1, 2, 3}, true)
-	})
 }
 
-// benchmarkReconstructMixed rebuilds and encodes 1 MiB blocks of one codec at the same moment. One
-// caller rebuilds a block of its own, and one caller per remaining core of the program encodes a block of
-// its own. The caller count of the row equals that of the procs rows, with one of those callers turned
-// into a reader that rebuilds. lost names the shard indices the rebuilder reports as unread. dataOnly
-// names ReconstructData rather than Reconstruct. Every caller takes its measurements off one shared
-// count, so the row codes b.N blocks per caller. The bytes per second that the row reports covers every
-// caller of the row.
-//
-// The row also reports two means in nanoseconds: rebuild-ns/call for one rebuild of the rebuilder, and
-// encode-ns/call for one encode of one encoder. A goroutine rule of the rebuild can speed one side and slow
-// the other, and the bytes per second shows only the sum. Each caller divides the span of its own loop by
-// the calls it made, so no single call is timed.
-func benchmarkReconstructMixed(b *testing.B, data, parity int, lost []int, dataOnly bool) {
-	rs := benchAutoCodec(b, data, parity)
-	checkRebuild(b, rs, lost, dataOnly)
-	rebuilder := mustCaller(b, rs, newRebuildCaller(lost, dataOnly))
-	encoders := make([]benchCaller, max(runtime.GOMAXPROCS(0)-1, 1))
-	for i := range encoders {
-		encoders[i] = mustCaller(b, rs, newEncodeCaller)
-	}
-	b.SetBytes(int64(benchShardSize(data) * (data + parity)))
-	b.ReportAllocs()
-	var wg sync.WaitGroup
-	var rest, encodeCalls, encodeNanos atomic.Int64
-	var rebuildCalls int64
-	var rebuildTime time.Duration
-	rest.Store(int64(b.N * (len(encoders) + 1)))
-	wg.Add(len(encoders) + 1)
-	b.ResetTimer()
-	go func() {
-		defer wg.Done()
-		rebuildCalls, rebuildTime = benchTake(b, &rest, rebuilder)
-	}()
-	for _, call := range encoders {
-		go func() {
-			defer wg.Done()
-			calls, spent := benchTake(b, &rest, call)
-			encodeCalls.Add(calls)
-			encodeNanos.Add(int64(spent))
-		}()
-	}
-	wg.Wait()
-	if rebuildCalls > 0 {
-		b.ReportMetric(float64(rebuildTime)/float64(rebuildCalls), "rebuild-ns/call")
-	}
-	if n := encodeCalls.Load(); n > 0 {
-		b.ReportMetric(float64(encodeNanos.Load())/float64(n), "encode-ns/call")
-	}
-}
-
-// reconstructCaller is the block of one caller of BenchmarkParallelReconstruct. A caller keeps the
-// reuse buffer that holds the block and the full shard list that a rebuild writes the lost shards back
-// into. A caller also keeps the list the caller cuts its lost shards out of before handing the block to
-// the call.
-type reconstructCaller struct {
-	buf    []byte
-	full   [][]byte
-	shards [][]byte
-}
-
-// newReconstructCaller makes the block of one caller of BenchmarkParallelReconstruct. The new caller
-// holds the reuse buffer of a storage server, split into the shards of the shape of the codec and
-// coded. A second shard list stands beside the first, so a rebuild can cut its lost shards out of the
-// second list.
-func newReconstructCaller(rs Encoder) (*reconstructCaller, error) {
-	buf := filledBuffer()
-	full, err := rs.Split(blockOf(buf))
-	if err != nil {
-		return nil, err
-	}
-	if err := rs.Encode(full); err != nil {
-		return nil, err
-	}
-	return &reconstructCaller{buf: buf, full: full, shards: make([][]byte, len(full))}, nil
-}
-
-// rebuild cuts the lost shards out of the caller's shard list and hands that list to the call of one
-// case of BenchmarkParallelReconstruct. The call is ReconstructData when dataOnly says the caller only
-// wants the data of the block back.
-func (c *reconstructCaller) rebuild(rs Encoder, lost []int, dataOnly bool) error {
-	dropShards(c.shards, c.full, lost)
-	return reconstructCase(rs, c.shards, dataOnly)
-}
-
-// checkRebuild hands one block to the call of one case once and compares every shard of the block with
-// what the codec wrote into the block. The two parallel rebuild benchmarks make this check before
-// their timer.
-func checkRebuild(b *testing.B, rs Encoder, lost []int, dataOnly bool) {
-	caller, err := newReconstructCaller(rs)
-	if err != nil {
-		b.Fatalf("split: %v", err)
-	}
-	if err := caller.rebuild(rs, lost, dataOnly); err != nil {
-		b.Fatalf("lost %v: %v", lost, err)
-	}
-	for i, shard := range caller.full {
-		if !bytes.Equal(caller.shards[i], shard) {
-			b.Fatalf("lost %v: shard %d is not what the block held", lost, i)
+// BenchmarkISA times the calls of a storage server with the instruction sets that other x86 CPUs have. Both packages take
+// the options, so the rows of a set show the code that each of them runs on such a CPU.
+func BenchmarkISA(b *testing.B) {
+	for _, set := range []struct {
+		name string
+		opts []Option
+	}{
+		{"gfni512", nil},
+		{"avx512bw", []Option{WithGFNI(false), WithAVXGFNI(false)}},
+		{"avx2", []Option{WithAVX512(false), WithGFNI(false), WithAVXGFNI(false)}},
+		{"gfni256", []Option{WithAVX512(false), WithGFNI(false)}},
+	} {
+		for _, call := range []struct {
+			name string
+			lost int
+			run  benchCall
+		}{
+			{"encode", 0, benchEncode},
+			{"reconstruct", 1, benchRebuild(Encoder.Reconstruct, 0)},
+			{"reconstructdata", 4, benchRebuild(Encoder.ReconstructData, 0, 1, 2, 3)},
+		} {
+			for _, sp := range benchShapeList(benchShapes) {
+				for _, g := range benchGoroutines {
+					if call.lost <= sp[1] && (g.name == "g1" || !*benchGrid) {
+						name := set.name + "/" + call.name + "/" + benchShapeName(sp[0], sp[1]) + "/" + g.name
+						benchRow(b, name, sp[0], sp[1], call.run, append(slices.Clip(set.opts), g.opt(sp[0]))...)
+					}
+				}
+			}
 		}
 	}
 }
 
-// benchServerShard is the bytes one shard of a block of a server of 12 data shards holds. The count is
-// rounded down to a whole number of 64 byte cache lines, which is 1365 of them.
-const benchServerShard = 87360
-
-// blockLowLevelSizes are the byte counts BenchmarkLowLevelCalls multiplies. The first is a buffer a
-// small core keeps in its L1 cache. The second is the shard of a server of 12 data shards. The third
-// is the shard of a set of two drives, which is a whole 1 MiB block as one data shard.
-var blockLowLevelSizes = []int{4096, benchServerShard, benchBlock}
-
-// blockLowLevelCoef is the coefficient every row of BenchmarkLowLevelCalls multiplies with. A low
-// level call answers the coefficient 0 and the coefficient 1 without multiplying by a table, so the
-// coefficient is neither of them.
-const blockLowLevelCoef = 11
-
-// benchmarkLowLevelRows runs the two timed rows of a low level benchmark for every byte count of
-// sizes. The input of a size is the head of one filled buffer, and the output is a new buffer.
-func benchmarkLowLevelRows(b *testing.B, sizes []int) {
-	buf := filledBuffer()
-	var ll LowLevel
-	for _, size := range sizes {
-		in := buf[:size]
-		out := make([]byte, size)
-		b.Run("mul/"+strconv.Itoa(size), func(b *testing.B) {
-			b.SetBytes(int64(2 * size))
-			b.ReportAllocs()
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
-				ll.GalMulSlice(blockLowLevelCoef, in, out)
+// BenchmarkAPI times the calls that the benchmarks above leave out, on one goroutine except for the rows with _auto. A row
+// is named BenchmarkAPI/<call>/<shape>. A shard of a row of the stream encoder holds 1 MiB.
+func BenchmarkAPI(b *testing.B) {
+	some := func(enc Encoder, shards [][]byte) error {
+		required := make([]bool, len(shards))
+		required[0] = true
+		return enc.ReconstructSome(shards, required)
+	}
+	one := WithMaxGoroutines(1)
+	for _, sp := range [][2]int{{4, 2}, {8, 4}, {12, 4}} {
+		data, parity := sp[0], sp[1]
+		auto := WithAutoGoroutines(benchShardSize(data))
+		row := func(name string, call benchCall, opts ...Option) {
+			benchRow(b, name+"/"+benchShapeName(data, parity), data, parity, call, opts...)
+		}
+		row("verify", benchVerify, one)
+		row("verify_auto", benchVerify, auto)
+		row("reconstruct_some", benchRebuild(some, 0), one)
+		row("reconstruct_nocache", benchRebuild(Encoder.Reconstruct, 0), one, WithInversionCache(false))
+		row("update", benchUpdate, one)
+		row("update_auto", benchUpdate, auto)
+		row("encodeidx", func(enc Encoder, _ []byte, full [][]byte) func() error {
+			return func() error { return enc.EncodeIdx(full[0], 0, full[data:]) }
+		}, one)
+		row("decodeidx", benchDecodeIdx, one)
+		row("join", func(enc Encoder, _ []byte, full [][]byte) func() error {
+			out := bytes.NewBuffer(make([]byte, 0, benchBlock))
+			return func() error {
+				out.Reset()
+				return enc.Join(out, full, benchBlock)
 			}
-		})
-		b.Run("xor/"+strconv.Itoa(size), func(b *testing.B) {
-			b.SetBytes(int64(2 * size))
-			b.ReportAllocs()
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
-				ll.GalMulSliceXor(blockLowLevelCoef, in, out)
+		}, one)
+		if data == 4 {
+			continue
+		}
+		for _, conc := range []bool{false, true} {
+			benchStreams(b, data, parity, conc)
+		}
+		if data == 8 {
+			row("leopard8_encode", benchEncode, one, WithLeopardGF(true))
+			row("leopard8_reconstruct", benchRebuild(Encoder.Reconstruct, 0), one, WithLeopardGF(true))
+			row("leopard16_encode", benchEncode, one, WithLeopardGF16(true))
+			row("leopard16_reconstruct", benchRebuild(Encoder.Reconstruct, 0), one, WithLeopardGF16(true))
+		}
+	}
+}
+
+// benchUpdate replaces the first data shard, over and over.
+func benchUpdate(enc Encoder, _ []byte, full [][]byte) func() error {
+	changed := make([][]byte, enc.(Extensions).DataShards())
+	changed[0] = slices.Repeat([]byte{0x5A}, len(full[0]))
+	return func() error { return enc.Update(full, changed) }
+}
+
+// benchDecodeIdx adds every shard but the first one to the decoding of that one.
+func benchDecodeIdx(enc Encoder, _ []byte, full [][]byte) func() error {
+	dst, input, expect := make([][]byte, len(full)), slices.Clone(full), make([]bool, len(full))
+	for i := range expect {
+		expect[i] = i != 0
+	}
+	dst[0], input[0] = make([]byte, len(full[0])), nil
+	return func() error { return enc.(Extensions).DecodeIdx(dst, expect, input) }
+}
+
+// benchStreams times the calls of a stream encoder.
+func benchStreams(b *testing.B, data, parity int, conc bool) {
+	suffix := "/" + benchShapeName(data, parity)
+	if conc {
+		suffix = "_conc" + suffix
+	}
+	readers := func(shards [][]byte) (in []io.Reader) {
+		for _, shard := range shards {
+			in = append(in, bytes.NewReader(shard))
+		}
+		return in
+	}
+	for name, call := range map[string]func(enc StreamEncoder, shards [][]byte) error{
+		"stream_encode": func(enc StreamEncoder, shards [][]byte) error {
+			return enc.Encode(readers(shards[:data]), slices.Repeat([]io.Writer{io.Discard}, parity))
+		},
+		"stream_verify": func(enc StreamEncoder, shards [][]byte) error {
+			_, err := enc.Verify(readers(shards))
+			return err
+		},
+		"stream_reconstruct": func(enc StreamEncoder, shards [][]byte) error {
+			in, out := readers(shards), make([]io.Writer, len(shards))
+			in[0], out[0] = nil, io.Discard
+			return enc.Reconstruct(in, out)
+		},
+	} {
+		b.Run(name+suffix, func(b *testing.B) {
+			enc, err := NewStream(data, parity, WithMaxGoroutines(1), WithConcurrentStreams(conc))
+			if err != nil {
+				b.Fatal(err)
 			}
+			// The parity of shards that hold only zeros is zeros.
+			shards := make([][]byte, data+parity)
+			for i := range shards {
+				shards[i] = make([]byte, benchBlock)
+			}
+			benchLoop(b, len(shards)*benchBlock, func() error { return call(enc, shards) })
 		})
 	}
-}
-
-// BenchmarkLowLevelCalls times the two low level calls of the package on one reused buffer, the way a
-// storage server multiplies a buffer by one coefficient while it repairs a shard.
-//
-// The rows are BenchmarkLowLevelCalls/mul/<bytes> for GalMulSlice, which writes the product, and
-// BenchmarkLowLevelCalls/xor/<bytes> for GalMulSliceXor, which binary XORs the product into the bytes
-// that stood in the output. A row counts the bytes of the input and the bytes of the output, which is
-// the count BenchmarkBlock gives the same work of the shape 1x1.
-func BenchmarkLowLevelCalls(b *testing.B) {
-	benchmarkLowLevelRows(b, blockLowLevelSizes)
-}
-
-// blockLowLevelFixedSizes are the byte counts BenchmarkLowLevelFixedCost multiplies. The first count
-// is nothing at all. The second is two iterations of the block loop of the kernel of the shape 1x1 of
-// this architecture. The third is a buffer a small core keeps in its L1 cache.
-var blockLowLevelFixedSizes = []int{0, 64, 4096}
-
-// BenchmarkLowLevelFixedCost times one low level call of a buffer so small that the bytes it
-// multiplies are a part of the run rather than all of it. The small size is what shows the cost a call
-// holds above its bytes. The two calls of the package, their checks, the kernel entry they reach and the
-// glue of that entry all cost the same whatever the byte count. A call of 0 bytes multiplies nothing at
-// all.
-//
-// The rows are BenchmarkLowLevelFixedCost/mul/<bytes> for GalMulSlice and
-// BenchmarkLowLevelFixedCost/xor/<bytes> for GalMulSliceXor, at 0, 64 and 4096 bytes. A row counts
-// the bytes of the input and the bytes of the output, as BenchmarkLowLevelCalls does. The ns/op of
-// the row of 0 bytes is therefore the cost above the bytes alone.
-func BenchmarkLowLevelFixedCost(b *testing.B) {
-	benchmarkLowLevelRows(b, blockLowLevelFixedSizes)
-}
-
-// dropShards copies the full shard list of a block into the list a benchmark reuses and cuts each
-// index of lost to length zero. A reader that did not read a shard reports the shard that way. The cut
-// keeps the capacity of the shard the cut replaces, as a caller that reuses its shard buffers for
-// every block does.
-func dropShards(dst, full [][]byte, lost []int) {
-	copy(dst, full)
-	for _, index := range lost {
-		dst[index] = full[index][:0]
-	}
-}
-
-// reconstructCase makes the call of one case of BenchmarkReconstruct: ReconstructData where the
-// case only wants the data of the block, Reconstruct where it wants every shard.
-func reconstructCase(rs Encoder, shards [][]byte, dataOnly bool) error {
-	if dataOnly {
-		return rs.ReconstructData(shards)
-	}
-	return rs.Reconstruct(shards)
-}
-
-// filledBuffer fills the reuse buffer once with the bytes of a block. Every iteration of a benchmark
-// then encodes the same block, and the room after the block holds what the call before left there. The
-// bytes are a draw of the FNV-1a hash. No coding call of either package reads a branch from the bytes,
-// so two timings are comparable when they hold different bytes.
-func filledBuffer() []byte {
-	buf := make([]byte, benchBuffer)
-	state := fnv1a("minio-block-benchmark")
-	for i := range buf[:benchBlock] {
-		state = fnv1aStep(state, byte(i))
-		buf[i] = byte(state >> 56)
-	}
-	return buf
-}
-
-// The parameters of the 64 bit FNV-1a hash, which is how the buffer of a benchmark and the input
-// shards of a record get their bytes.
-const (
-	fnv1aOffset = uint64(0xcbf29ce484222325)
-	fnv1aPrime  = uint64(0x0100000001b3)
-)
-
-// fnv1a folds the bytes of text into an FNV-1a seed.
-func fnv1a(text string) uint64 {
-	state := fnv1aOffset
-	for i := 0; i < len(text); i++ {
-		state = fnv1aStep(state, text[i])
-	}
-	return state
-}
-
-// fnv1aStep folds one more byte into an FNV-1a seed.
-func fnv1aStep(state uint64, b byte) uint64 {
-	return (state ^ uint64(b)) * fnv1aPrime
 }
