@@ -39,7 +39,7 @@ type Encoder interface {
 	Encode(shards [][]byte) error
 
 	// EncodeIdx adds the share of one data shard to the parity shards. idx is the index of that data shard, and any
-	// other index is an [ErrInvShardNum].
+	// other index is an [ErrInvShardNum]. Without parity shards the call does nothing.
 	//
 	// The parity is complete after one call per data shard, in any order. The caller zeros the parity shards before the
 	// first call. EncodeIdx cannot notice a data shard that comes twice or never.

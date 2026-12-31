@@ -147,8 +147,9 @@ func BenchmarkObject(b *testing.B) {
 	for _, size := range []int{4 << 10, 128 << 10} {
 		b.Run(benchShapeName(data, parity)+"/"+strconv.Itoa(size), func(b *testing.B) {
 			buf := make([]byte, 2*size+16)
-			benchLoop(b, size, func() error {
-				enc, err := New(data, parity, WithAutoGoroutines((size+data-1)/data))
+			each := (size + data - 1) / data
+			benchLoop(b, (data+parity)*each, func() error {
+				enc, err := New(data, parity, WithAutoGoroutines(each))
 				if err != nil {
 					return err
 				}

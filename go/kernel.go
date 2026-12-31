@@ -90,9 +90,12 @@ func gf256ScratchTake(shards, coefs int) *gf256Scratch {
 	return s
 }
 
-// put drops very large scratch, so that one call for a wide shape does not hold memory forever.
+// put drops very large scratch, so that one call for a wide shape does not hold memory forever. It clears the lists,
+// because the shards belong to the caller.
 func (s *gf256Scratch) put() {
 	if cap(s.coefs) <= 1<<16 {
+		clear(s.inputs[:cap(s.inputs)])
+		clear(s.outputs[:cap(s.outputs)])
 		gf256ScratchPool.Put(s)
 	}
 }

@@ -294,3 +294,15 @@ fn a_kernel_stays_inside_the_buffers_of_the_caller() {
         assert!(std::panic::catch_unwind(few).is_err(), "{inputs}x{outputs}");
     }
 }
+
+#[test]
+fn an_update_without_parity_shards_checks_only_the_changed_shards() {
+    let rs = ReedSolomon::new(2, 0).unwrap();
+    let old: [&[u8]; 2] = [&[1], &[7, 8]];
+    assert_eq!(rs.update(&old, &[&[2], &[]], &mut []), Ok(()));
+    let changed: [&[u8]; 2] = [&[2], &[3]];
+    assert_eq!(
+        rs.update(&old, &changed, &mut []),
+        Err(Error::ShardSizeMismatch)
+    );
+}

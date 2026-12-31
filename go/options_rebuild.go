@@ -46,7 +46,7 @@ func WithMaxGoroutines(n int) Option {
 // with them.
 //
 // A block needs at least 1 MiB per goroutine, unless [WithMinSplitSize] is set. A stream encoder reads shardSize bytes
-// per shard at a time, unless [WithStreamBlockSize] is set. A shardSize below 1 is ignored.
+// per shard at a time, unless [WithStreamBlockSize] is set. A shardSize below 1 turns this option off.
 func WithAutoGoroutines(shardSize int) Option {
 	return func(c *config) {
 		c.shardSize = shardSize
@@ -127,7 +127,7 @@ func (rs *reedSolomon) splitUpdate(size int) int {
 	if rs.maxGoroutines <= 1 || size <= rs.minSplitSize {
 		return size
 	}
-	return max(size/rs.maxGoroutines, rs.minSplitSize)
+	return max(ceilDiv(size, rs.maxGoroutines), rs.minSplitSize)
 }
 
 // splitRange is splitUpdate in whole passes of the kernel, so that only the last goroutine has a tail.

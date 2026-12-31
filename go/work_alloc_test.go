@@ -77,11 +77,14 @@ func TestDefaultWorkAllocatorServesManyGoroutines(t *testing.T) {
 	if raceDetectorOn {
 		return
 	}
-	// A buffer that came back is used again.
-	work := pool.Get(4, 1024)
-	first := &work[0][0]
-	pool.Put(work)
-	if again := pool.Get(4, 1024); &again[0][0] != first {
-		t.Error("the allocator dropped the buffers it got back")
+	// A buffer that came back is used again, except when the goroutine moves to another processor in between.
+	for range 100 {
+		work := pool.Get(4, 1024)
+		first := &work[0][0]
+		pool.Put(work)
+		if again := pool.Get(4, 1024); &again[0][0] == first {
+			return
+		}
 	}
+	t.Error("the allocator dropped the buffers it got back")
 }

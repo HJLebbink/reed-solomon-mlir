@@ -69,3 +69,13 @@ func TestReconstructSomeFillsOnlyWhatIsRequired(t *testing.T) {
 		}
 	}
 }
+
+// TestThePoolKeepsNoShardOfTheCaller checks that the memory of a call holds no shard after the call.
+func TestThePoolKeepsNoShardOfTheCaller(t *testing.T) {
+	scratch := gf256ScratchTake(4, 1)
+	inputs, outputs := append(scratch.inputs, make([]byte, 8)), append(scratch.outputs, make([]byte, 8))
+	scratch.put()
+	if inputs[0] != nil || outputs[0] != nil {
+		t.Error("the pool holds a shard")
+	}
+}

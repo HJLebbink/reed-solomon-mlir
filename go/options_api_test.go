@@ -123,7 +123,8 @@ func TestRangesFollowTheTuningOfTheCodec(t *testing.T) {
 							}
 							continue
 						}
-						if update != max(size/enc.maxGoroutines, enc.minSplitSize) || encode != alignUp(update, enc.roundBytes) {
+						if update != max(ceilDiv(size, enc.maxGoroutines), enc.minSplitSize) ||
+							encode != alignUp(update, enc.roundBytes) || ceilDiv(size, update) > enc.maxGoroutines {
 							t.Errorf("%s: %d bytes are cut into ranges of %d and %d", what, size, update, encode)
 						}
 					}

@@ -215,7 +215,8 @@ impl ReedSolomon {
         }
     }
 
-    /// Adds the share of one data shard to the parity shards. `index` is the index of `data_shard`.
+    /// Adds the share of one data shard to the parity shards. `index` is the index of `data_shard`. Without parity shards
+    /// the call does nothing.
     ///
     /// The parity is complete after one call per data shard, in any order. The caller zeros the parity shards before
     /// the first call. The call cannot notice a data shard that comes twice or never.
@@ -284,7 +285,7 @@ impl ReedSolomon {
         }
         // Without parity shards there is nothing to update, but wrong lists are still an error.
         let size = match parity.is_empty() {
-            true => old_data.iter().map(|shard| shard.len()).max().unwrap_or(0),
+            true => new_data.iter().map(|shard| shard.len()).max().unwrap_or(0),
             false => check_shards(parity)?,
         };
         // Adding is the XOR, so adding the share of the old version again takes it out.

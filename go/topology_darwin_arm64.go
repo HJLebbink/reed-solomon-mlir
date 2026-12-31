@@ -15,24 +15,16 @@ const (
 	sysctlL1Data        = "hw.l1dcachesize"
 	sysctlL2            = "hw.l2cachesize"
 	sysctlPhysicalCores = "hw.physicalcpu"
-
-	// sysctlNumThreads serves a machine that does not answer sysctlThreadCount.
-	sysctlThreadCount = "machdep.cpu.thread_count"
-	sysctlNumThreads  = "kern.num_threads"
+	sysctlLogicalCores  = "hw.logicalcpu"
 )
 
 func probeTopology() cpuTopology {
-	threads := sysctlInt(sysctlThreadCount)
-	if threads == 0 {
-		threads = sysctlInt(sysctlNumThreads)
-	}
-	// Without a count of cores, the machine counts as one thread per core.
-	cores := sysctlInt(sysctlPhysicalCores)
+	cores := cmp.Or(sysctlInt(sysctlPhysicalCores), runtime.NumCPU())
 	return cpuTopology{
 		l1Data:         sysctlInt(sysctlL1Data),
 		l2:             sysctlInt(sysctlL2),
-		threadsPerCore: max(threads, 1) / max(cores, 1),
-		physicalCores:  cmp.Or(cores, runtime.NumCPU()),
+		threadsPerCore: max(sysctlInt(sysctlLogicalCores)/cores, 1),
+		physicalCores:  cores,
 	}
 }
 
