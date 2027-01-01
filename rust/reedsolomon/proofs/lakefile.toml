@@ -4,12 +4,16 @@ defaultTargets = ["KernelProofs", "check"]
 [[lean_lib]]
 name = "KernelProofs"
 
+[[lean_lib]]
+name = "Emulate"
+
 [[lean_exe]]
 name = "check"
 root = "Main"
 
 [[lean_lib]]
 name = "Faults"
+roots = ["Faults"]
 
 [[lean_exe]]
 name = "tests"
@@ -18,3 +22,7 @@ root = "Tests"
 [[lean_exe]]
 name = "dump"
 root = "Dump"
+
+[[lean_exe]]
+name = "processor"
+root = "Processor"

@@ -10,4 +10,4 @@ import KernelProofs.Search
 import KernelProofs.Holds
 import KernelProofs.Steps
 import KernelProofs.Sound
-import KernelProofs.Example
+import KernelProofs.Rules
