@@ -1,4 +1,5 @@
-import KernelProofs
+import KernelProofs.Search
+import KernelProofs.Decode
 import Std.Data.HashMap
 
 /-!
@@ -93,42 +94,15 @@ def claims (text : String) : List (String × Option Claim) := Id.run do
       | _ => pure ()
   return out.toList
 
-/-- Where a check stops, for a message. -/
+/-- Why a check fails, for a message. -/
 def explain (c : Claim) (program : Program) : String := Id.run do
-  let gap (at_ : Nat) : Nat := Id.run do
-    let mut at_ := at_
-    for _ in List.range fuel do
-      match program.fetch at_ with | some (_, next) => at_ := next | none => return at_
-    return at_
-  let run (mode : Mode) (stop : Option Nat) (at_ : Nat) (s : Symbolic) : String ⊕ (Nat × Symbolic) := Id.run do
-    let mut at_ := at_
-    let mut s := s
-    for _ in List.range fuel do
-      if stop = some at_ then return .inr (at_, s)
-      match program.fetch at_ with
-      | none => return .inl s!"no meaning of the code at {at_}"
-      | some (i, next) =>
-        match i with
-        | .jumpIf .. | .return_ => return .inr (at_, s)
-        | .jump to => at_ := to
-        | i => match c.step program mode i s with
-          | none => return .inl s!"no step at {at_}: {repr i}"
-          | some s' => s := s'; at_ := next
-    return .inl "no end"
-  match run { data := false } none 0 .first with
-  | .inl e => return e
-  | .inr (branch, s) =>
-    let some (_, next) := program.fetch branch | return "no branch"
-    let some start := loopStart program fuel next | return s!"no meaning of the code at {gap next}"
-    match run { data := false } (some start) next s with
-    | .inl e => return "before the loop: " ++ e
-    | .inr (_, first) => match run { data := true, loose := true } none start first with
-      | .inl e => return "first pass: " ++ e
-      | .inr (_, second) => match run { data := true } none start (first.propose second) with
-        | .inl e => return "every pass: " ++ e
-        | .inr (jump, last) =>
-          let always := (first.propose second).refine last
-          return s!"end of a pass at {jump}: zero {decide (last.zero = some lastPass)}, done {c.passDone last}, gives {last.gives always id .next}, first gives {first.gives always .atFirst .atFirst}"
+  let mut at_ := 0
+  for _ in List.range fuel do
+    match program.fetch at_ with
+    | some (.return_, _) => break
+    | some (_, next) => at_ := next
+    | none => return s!"no meaning of the code at {at_}"
+  return if (c.plan program).isSome then "the check of the parts fails" else "the search finds no parts"
 
 def main (files : List String) : IO UInt32 := do
   let mut go : List (String × ByteArray × Nat) := []

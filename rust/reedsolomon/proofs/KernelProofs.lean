@@ -6,6 +6,7 @@ import KernelProofs.Claims
 import KernelProofs.Symbolic
 import KernelProofs.Decode
 import KernelProofs.Check
+import KernelProofs.Search
 import KernelProofs.Holds
 import KernelProofs.Steps
 import KernelProofs.Sound

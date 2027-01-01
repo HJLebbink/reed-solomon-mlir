@@ -28,7 +28,7 @@ theorem Holds.writeStack (sized : c.sized = true) (ready : c.Ready call rights) 
     rw [ofNat_step] at hb
     have := near _ (by omega) (by omega) hb
     omega
-  refine ⟨h.within, h.general, h.vector, h.zero, fun w hw => ?_, fun w hw => ?_, fun a ha => ?_, fun o ho q hq => ?_, fun o ho q h1 h2 h3 => ?_, fun w hw => ?_⟩
+  refine ⟨h.within, h.general, h.vector, h.flag, fun w hw => ?_, fun w hw => ?_, fun a ha => ?_, fun o ho q hq => ?_, fun o ho q h1 h2 h3 => ?_, fun w hw => ?_⟩
   · obtain ⟨hw, ha⟩ := List.mem_filter.mp hw
     obtain ⟨h1, h2⟩ := h.words w hw
     refine ⟨h1, ?_⟩
@@ -42,8 +42,8 @@ theorem Holds.writeStack (sized : c.sized = true) (ready : c.Ready call rights) 
   · rw [← h.kept a ha]; exact out a ha.1
   · rw [← h.done o ho q hq]; exact out _ (ready.outputs o ho q (Nat.lt_of_lt_of_le hq h.within)).2.2.1
   · rw [← h.rest o ho q h1 h2 h3]; exact out _ (ready.outputs o ho q h2).2.2.1
-  · obtain ⟨h1, h2, h3, h4⟩ := h.written w hw
-    refine ⟨h1, h2, h3, fun k hk => ?_⟩
+  · obtain ⟨h1, h3, h4⟩ := h.written w hw
+    refine ⟨h1, h3, fun k hk => ?_⟩
     rw [← h4 k hk]
     exact out _ (ready.outputs _ h1 _ (by omega)).2.2.1
 
@@ -63,7 +63,7 @@ theorem writeWord_sound (sized : c.sized = true) (ready : c.Ready call rights) (
     obtain ⟨hp, rfl⟩ := hw
     have next := h.writeStack sized ready hp (byteOf (e.eval (c.names call i)))
     refine ⟨_, by rw [address_frame, store_eq fun k hk => by rw [ofNat_step]; exact (ready.stack _ (by omega)).2], ?_⟩
-    refine ⟨next.within, next.general, next.vector, next.zero, fun w hw => ?_, next.vectors, next.kept, next.done, next.rest, next.written⟩
+    refine ⟨next.within, next.general, next.vector, next.flag, fun w hw => ?_, next.vectors, next.kept, next.done, next.rest, next.written⟩
     rcases List.mem_cons.mp hw with rfl | hw
     · refine ⟨hp, ?_⟩
       rw [wordOf_congr fun k hk => put_stack (by decide) _ hk, wordOf_byteOf]
@@ -73,7 +73,7 @@ theorem writeWord_sound (sized : c.sized = true) (ready : c.Ready call rights) (
   | data => cases hw
 
 theorem writeVector_sound (sized : c.sized = true) (ready : c.Ready call rights) (h : Holds c call i S s)
-    (during : mode.data = true → i < call.count / c.pass) {spot : Spot} {v : Value} {lanes : Nat → Byte}
+    (during : i + mode.room ≤ call.count / c.pass) {spot : Spot} {v : Value} {lanes : Nat → Byte}
     (hv : ∀ k, k < c.width → lanes k = v.lane (c.meaning call i) k) (hw : c.writeVector mode S v spot = some S') :
     ∃ memory, s.store rights ((c.addressOf spot).eval (c.names call i)) c.width lanes = some { s with memory := memory }
       ∧ Holds c call i S' { s with memory := memory } := by
@@ -84,7 +84,7 @@ theorem writeVector_sound (sized : c.sized = true) (ready : c.Ready call rights)
     obtain ⟨hp, rfl⟩ := hw
     have next := h.writeStack sized ready hp lanes
     refine ⟨_, by rw [address_frame, store_eq fun k hk => by rw [ofNat_step]; exact (ready.stack _ (by omega)).2], ?_⟩
-    refine ⟨next.within, next.general, next.vector, next.zero, next.words, fun w hw => ?_, next.kept, next.done, next.rest, next.written⟩
+    refine ⟨next.within, next.general, next.vector, next.flag, next.words, fun w hw => ?_, next.kept, next.done, next.rest, next.written⟩
     rcases List.mem_cons.mp hw with rfl | hw
     · refine ⟨hp, fun k hk => ?_⟩
       exact (put_stack (by omega) _ hk).trans (hv k hk)
@@ -93,12 +93,12 @@ theorem writeVector_sound (sized : c.sized = true) (ready : c.Ready call rights)
   | factor => cases hw
   | data r d =>
     simp only [Claim.writeVector, Option.ite_none_right_eq_some, Option.some.injEq] at hw
-    obtain ⟨⟨hm, hr, ho, hd, hfresh⟩, rfl⟩ := hw
+    obtain ⟨⟨hr, ho, hd, hfresh⟩, rfl⟩ := hw
     generalize hoo : r - c.inputs = o at *
     have hr' : r = c.inputs + o := by omega
     subst hr'
     have hc := count_lt call
-    have last := pass_inside (call := call) (during hm) hd
+    have last := room_inside (call := call) during hd
     have rightful := fun k (hk : k < c.width) => ready.outputs o ho (i * c.pass + d + k) (by omega)
     refine ⟨_, by rw [address_data, store_eq fun k hk => by rw [place_step]; exact (rightful k hk).2.1], ?_⟩
     -- A byte that is not in output `o` keeps its value, and so does a byte of output `o` outside the vector.
@@ -124,7 +124,7 @@ theorem writeVector_sound (sized : c.sized = true) (ready : c.Ready call rights)
       refine (rightful t hb).2.2.1 ?_
       rw [← at_, Claim.InFrame, add_sub_word, BitVec.toNat_ofNat]
       omega
-    refine ⟨h.within, h.general, h.vector, h.zero, fun w hw => ?_, fun w hw => ?_, fun a ha => ?_, fun p hp q hq => ?_, fun p hp q h1 h2 h3 => ?_, fun w hw => ?_⟩
+    refine ⟨h.within, h.general, h.vector, h.flag, fun w hw => ?_, fun w hw => ?_, fun a ha => ?_, fun p hp q hq => ?_, fun p hp q h1 h2 h3 => ?_, fun w hw => ?_⟩
     · obtain ⟨h1, h2⟩ := h.words w hw
       refine ⟨h1, ?_⟩
       rw [← h2]
@@ -139,13 +139,63 @@ theorem writeVector_sound (sized : c.sized = true) (ready : c.Ready call rights)
       rw [← h.rest p hp q h1 h2 fun w hw => h3 w (List.mem_cons_of_mem _ hw)]
       exact own p hp q h2 fun same => by simp only [same, true_and] at new; omega
     · rcases List.mem_cons.mp hw with rfl | hw
-      · refine ⟨ho, hd, last, fun k hk => ?_⟩
+      · refine ⟨ho, last, fun k hk => ?_⟩
         rw [← place_step call (c.inputs + o) (i * c.pass + d) k]
         exact (put_inside _ _ _ hk (by omega)).trans (hv k hk)
-      · obtain ⟨h1, h2, h3, h4⟩ := h.written w hw
-        refine ⟨h1, h2, h3, fun k hk => ?_⟩
+      · obtain ⟨h1, h3, h4⟩ := h.written w hw
+        refine ⟨h1, h3, fun k hk => ?_⟩
         rw [← h4 k hk]
         exact own _ h1 _ (by omega) fun same => by have := fresh_spec hfresh hw same; omega
+
+/-! ### Numbers of passes -/
+
+theorem plus_zero (a : Word) : a + 0 = a := BitVec.add_zero a
+
+theorem low32_ofNat (n : Nat) : low32 (BitVec.ofNat 64 n) = BitVec.ofNat 64 (n % 2 ^ 32) := by
+  apply BitVec.eq_of_toNat_eq
+  simp only [low32, BitVec.toNat_setWidth, BitVec.toNat_ofNat]
+  omega
+
+theorem shiftLeft_times (a : Word) (n : Nat) : a <<< n = BitVec.ofNat 64 (2 ^ n) * a + 0 := by
+  apply BitVec.eq_of_toNat_eq
+  rw [plus_zero, BitVec.toNat_shiftLeft, BitVec.toNat_mul, BitVec.toNat_ofNat, Nat.shiftLeft_eq, Nat.mod_mul_mod, Nat.mul_comm]
+
+theorem low32_small {n m : Nat} (h : n * 2 ^ m < 2 ^ 32) :
+    low32 (BitVec.ofNat 64 (2 ^ m) * BitVec.ofNat 64 n + 0) = BitVec.ofNat 64 (2 ^ m) * BitVec.ofNat 64 n + 0 := by
+  rw [plus_zero, ← BitVec.ofNat_mul, low32_ofNat, Nat.mul_comm, Nat.mod_eq_of_lt h]
+
+theorem and_multiple (n : Nat) (h : n < 2 ^ 64) {k : Nat} (hk : k < 64) :
+    BitVec.ofNat 64 n &&& -BitVec.ofNat 64 (2 ^ k) = BitVec.ofNat 64 (n / 2 ^ k * 2 ^ k) := by
+  have big : 2 ^ 64 = 2 ^ k * 2 ^ (64 - k) := by rw [← Nat.pow_add]; congr 1; omega
+  have pos := Nat.two_pow_pos k
+  have small : 2 ^ k < 2 ^ 64 := Nat.pow_lt_pow_right (by decide) hk
+  have mask : (-BitVec.ofNat 64 (2 ^ k)).toNat = (2 ^ (64 - k) - 1) <<< k := by
+    rw [BitVec.toNat_neg, BitVec.toNat_ofNat, Nat.mod_eq_of_lt small, Nat.mod_eq_of_lt (by omega), Nat.shiftLeft_eq, Nat.sub_mul, Nat.one_mul,
+      Nat.mul_comm, ← big]
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.toNat_and, mask, BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt h,
+    Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.div_mul_le_self n (2 ^ k)) h), ← Nat.shiftRight_eq_div_pow, ← Nat.shiftLeft_eq]
+  apply Nat.eq_of_testBit_eq
+  intro i
+  simp only [Nat.testBit_and, Nat.testBit_shiftLeft, Nat.testBit_two_pow_sub_one, Nat.testBit_shiftRight]
+  by_cases above : i ≥ k
+  · by_cases inside : i < 64
+    · simp [above, show i - k < 64 - k by omega, show k + (i - k) = i by omega]
+    · have : n.testBit i = false := Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le h (Nat.pow_le_pow_right (by decide) (by omega)))
+      simp [above, this, show k + (i - k) = i by omega]
+  · simp [above]
+
+theorem and_rest (n : Nat) {k : Nat} (hk : k < 32) :
+    low32 (BitVec.ofNat 64 (n % 2 ^ 32)) &&& (BitVec.ofNat 32 (2 ^ k - 1)).setWidth 64 = BitVec.ofNat 64 (n % 2 ^ k) := by
+  have small : 2 ^ k < 2 ^ 32 := Nat.pow_lt_pow_right (by decide) hk
+  have pos := Nat.two_pow_pos k
+  apply BitVec.eq_of_toNat_eq
+  rw [low32_ofNat, BitVec.toNat_and, BitVec.toNat_ofNat, BitVec.toNat_setWidth, BitVec.toNat_ofNat, BitVec.toNat_ofNat,
+    Nat.mod_eq_of_lt (show 2 ^ k - 1 < 2 ^ 32 by omega), Nat.mod_eq_of_lt (show 2 ^ k - 1 < 2 ^ 64 by omega),
+    Nat.mod_eq_of_lt (show n % 2 ^ 32 % 2 ^ 32 < 2 ^ 64 by omega), Nat.mod_mod, Nat.and_two_pow_sub_one_eq_mod,
+    Nat.mod_mod_of_dvd _ (Nat.pow_dvd_pow 2 (Nat.le_of_lt hk))]
+  have := Nat.mod_lt n pos
+  exact (Nat.mod_eq_of_lt (by omega)).symm
 
 /-! ### One instruction -/
 
@@ -158,7 +208,7 @@ theorem repeated_lane (m : Meaning) (w : Word) (k : Nat) : (repeated w).lane m k
   · rfl
 
 theorem vectorSource_sound (sized : c.sized = true) (ready : c.Ready call rights) (strict : mode.loose = false) (h : Holds c call i S s)
-    (during : mode.data = true → i < call.count / c.pass) {source : VectorSource} {v : Value} (hs : c.vectorSource program mode S source = some v) :
+    (during : i + mode.room ≤ call.count / c.pass) {source : VectorSource} {v : Value} (hs : c.vectorSource program mode S source = some v) :
     ∃ lanes, source.read program rights s = some lanes ∧ ∀ k, k < c.width → lanes k = v.lane (c.meaning call i) k := by
   cases source with
   | register r => exact ⟨_, rfl, h.vector r v hs⟩
@@ -175,7 +225,7 @@ theorem vectorSource_sound (sized : c.sized = true) (ready : c.Ready call rights
     exact eq_of_beq (List.all_eq_true.mp h2 k (List.mem_range.mpr hk))
 
 theorem sources_sound (sized : c.sized = true) (ready : c.Ready call rights) (strict : mode.loose = false) (h : Holds c call i S s)
-    (during : mode.data = true → i < call.count / c.pass) : ∀ {sources : List VectorSource} {values : List Value},
+    (during : i + mode.room ≤ call.count / c.pass) : ∀ {sources : List VectorSource} {values : List Value},
     sources.mapM (c.vectorSource program mode S) = some values →
     ∃ lanes, sources.mapM (fun source => source.read program rights s) = some lanes ∧
       Each (fun v f => ∀ k, k < c.width → f k = Value.lane (c.meaning call i) v k) values lanes
@@ -188,7 +238,7 @@ theorem sources_sound (sized : c.sized = true) (ready : c.Ready call rights) (st
     exact ⟨f :: lanes, by simp [hf, hls], .cons hl each⟩
 
 theorem compute_sound (sized : c.sized = true) (ready : c.Ready call rights) (strict : mode.loose = false) (h : Holds c call i S s)
-    (during : mode.data = true → i < call.count / c.pass) {target : Nat} {operation : Operation} {sources : List VectorSource}
+    (during : i + mode.room ≤ call.count / c.pass) {target : Nat} {operation : Operation} {sources : List VectorSource}
     (hs : (((sources.mapM (c.vectorSource program mode S)).bind (operate operation)).map fun v => S.setVector target (some v)) = some S') :
     ∃ s', (Instruction.vector target c.width operation sources).run program rights next s = some (.go next, s') ∧ Holds c call i S' s' := by
   simp only [Option.map_eq_some_iff, Option.bind_eq_some_iff] at hs
@@ -201,7 +251,7 @@ theorem compute_sound (sized : c.sized = true) (ready : c.Ready call rights) (st
 
 /-- One step of the symbolic machine is one step of the real machine. -/
 theorem step_sound (sized : c.sized = true) (ready : c.Ready call rights) (strict : mode.loose = false) (h : Holds c call i S s)
-    (during : mode.data = true → i < call.count / c.pass) {instruction : Instruction} {next : Nat} (hs : c.step program mode instruction S = some S') :
+    (during : i + mode.room ≤ call.count / c.pass) {instruction : Instruction} {next : Nat} (hs : c.step program mode instruction S = some S') :
     ∃ s', instruction.run program rights next s = some (.go next, s') ∧ Holds c call i S' s' := by
   cases instruction with
   | move target source =>
@@ -240,11 +290,11 @@ theorem step_sound (sized : c.sized = true) (ready : c.Ready call rights) (stric
     obtain ⟨memory, hm, h'⟩ := writeWord_sound sized ready h hw
     rw [Linear.eval_sub, Linear.eval_number] at hm
     refine ⟨_, by rw [Instruction.run, find_eval h strict hf, readWord_sound ready h he, Option.bind_some, hm, Option.map_some], ?_⟩
-    exact h'.setZero (by rw [Linear.eval_sub, Linear.eval_number])
+    exact h'.result (by rw [Linear.eval_sub, Linear.eval_number])
   | compare left right =>
     simp only [Claim.step, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hs
     obtain ⟨a, ha, b, hb, rfl⟩ := hs
-    exact ⟨_, by rw [Instruction.run, source_sound ready h strict hb, Option.map_some], h.setZero (by rw [Linear.eval_sub, h.general _ a ha])⟩
+    exact ⟨_, by rw [Instruction.run, source_sound ready h strict hb, Option.map_some], h.setFlags ⟨by rw [h.general _ a ha], by rw [h.general _ a ha]⟩⟩
   | shiftRight target count =>
     simp only [Claim.step, Option.ite_none_right_eq_some, Option.some.injEq] at hs
     obtain ⟨⟨hr, hp, h1, h2⟩, rfl⟩ := hs
@@ -253,6 +303,80 @@ theorem step_sound (sized : c.sized = true) (ready : c.Ready call rights) (stric
     apply BitVec.eq_of_toNat_eq
     rw [BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow, hp, BitVec.toNat_ofNat]
     exact (Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.div_le_self _ _) (count_lt call))).symm
+  | moveLow target source =>
+    simp only [Claim.step, Option.ite_none_right_eq_some, Option.some.injEq] at hs
+    obtain ⟨hr, rfl⟩ := hs
+    refine ⟨_, rfl, h.setGeneral fun _ h' => ?_⟩
+    cases h'
+    rw [h.general _ _ hr, Linear.eval_name, Linear.eval_name, names_passes, names_low]
+    exact low32_ofNat _
+  | testByte source mask =>
+    simp only [Claim.step, Option.ite_none_right_eq_some, Option.some.injEq] at hs
+    obtain ⟨he, rfl⟩ := hs
+    cases source with
+    | register r =>
+      refine ⟨_, rfl, h.setFlags ?_⟩
+      have := h.general _ _ he
+      rw [Linear.eval_name] at this
+      exact ⟨by rw [this], by rw [this]⟩
+    | number => cases he
+    | memory a =>
+      simp only [Claim.lowByte, Option.bind_eq_some_iff] at he
+      obtain ⟨spot, hf, he⟩ := he
+      cases spot with
+      | frame p =>
+        obtain ⟨hp, hw⟩ := h.words _ (mem_of_lookup he)
+        rw [Linear.eval_name] at hw
+        simp only at hp
+        refine ⟨_, by
+          simp only [Instruction.run]
+          rw [find_eval h strict hf, address_frame, load_eq fun k hk => by rw [ofNat_step]; exact (ready.stack _ (by omega)).1]
+          rfl, h.setFlags ?_⟩
+        have : s.memory (c.low call + BitVec.ofNat 64 p + BitVec.ofNat 64 0) = byteOf (c.names call i 8) 0 := by
+          rw [← hw, byteOf_wordOf _ (by decide)]
+        exact ⟨congrArg (fun b => some (b &&& mask == 0)) this, congrArg (fun b => some ((b &&& mask).getLsbD 7)) this⟩
+      | header => cases he
+      | factor => cases he
+      | data => cases he
+  | and target value =>
+    simp only [Claim.step, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.ite_none_right_eq_some, Option.some.injEq] at hs
+    obtain ⟨e, he, k, hk, rfl, rfl⟩ := hs
+    have small : k < 10 := List.mem_range.mp (List.mem_of_find?_eq_some hk)
+    have hv := List.find?_some hk
+    simp only [decide_eq_true_eq] at hv
+    refine ⟨_, rfl, h.answer ?_⟩
+    rw [h.general _ _ he, Linear.eval_name, Linear.eval_name, names_passes, names_long c call i small, hv]
+    exact and_multiple _ (Nat.lt_of_le_of_lt (Nat.div_le_self _ _) (count_lt call)) (by omega)
+  | andLow target value =>
+    simp only [Claim.step, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.ite_none_right_eq_some, Option.some.injEq] at hs
+    obtain ⟨e, he, k, hk, rfl, rfl⟩ := hs
+    have small : k < 10 := List.mem_range.mp (List.mem_of_find?_eq_some hk)
+    have hv := List.find?_some hk
+    simp only [decide_eq_true_eq] at hv
+    refine ⟨_, rfl, h.answer ?_⟩
+    rw [h.general _ _ he, Linear.eval_name, Linear.eval_name, names_low, names_left c call i small, hv]
+    exact and_rest _ (by omega)
+  | shiftLeft target count =>
+    simp only [Claim.step, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.ite_none_right_eq_some, Option.some.injEq] at hs
+    obtain ⟨hc, e, he, rfl⟩ := hs
+    refine ⟨_, by rw [Instruction.run, ite_eq_left hc], h.answer ?_⟩
+    rw [h.general _ _ he, Linear.eval_addTimes, Linear.eval_number]
+    exact shiftLeft_times _ _
+  | shiftLeftLow target count =>
+    simp only [Claim.step, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.ite_none_right_eq_some, Option.some.injEq] at hs
+    obtain ⟨e, he, k, hk, ⟨h1, h2⟩, rfl⟩ := hs
+    have small : k < 10 := List.mem_range.mp (List.mem_of_find?_eq_some hk)
+    have hv := List.find?_some hk
+    simp only [decide_eq_true_eq] at hv
+    subst hv
+    refine ⟨_, by rw [Instruction.run, ite_eq_left ⟨h1, by omega⟩], h.answer ?_⟩
+    rw [h.general _ _ he, Linear.eval_addTimes, Linear.eval_number, Linear.eval_name, names_left c call i small, shiftLeft_times]
+    have : call.count / c.pass % 2 ^ k * 2 ^ count < 2 ^ 32 := by
+      have h3 : call.count / c.pass % 2 ^ k < 2 ^ k := Nat.mod_lt _ (Nat.two_pow_pos k)
+      calc _ < 2 ^ k * 2 ^ count := Nat.mul_lt_mul_of_pos_right h3 (Nat.two_pow_pos _)
+        _ = 2 ^ (k + count) := (Nat.pow_add ..).symm
+        _ ≤ 2 ^ 32 := Nat.pow_le_pow_right (by decide) (by omega)
+    exact low32_small this
   | clear target => cases hs; exact ⟨_, rfl, h.answer (by simp)⟩
   | push source =>
     simp only [Claim.step, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hs
@@ -296,7 +420,7 @@ theorem step_sound (sized : c.sized = true) (ready : c.Ready call rights) (stric
     exact ⟨_, by rw [Instruction.run, find_eval h strict hf, hm, Option.map_some], h'⟩
   | clearUpper =>
     cases hs
-    refine ⟨_, rfl, h.within, h.general, fun r v hr => ?_, h.zero, h.words, h.vectors, h.kept, h.done, h.rest, h.written⟩
+    refine ⟨_, rfl, h.within, h.general, fun r v hr => ?_, h.flag, h.words, h.vectors, h.kept, h.done, h.rest, h.written⟩
     simp only [Symbolic.vectorRegister, Array.getElem?_replicate] at hr
     split at hr <;> cases hr
   | nothing => cases hs; exact ⟨_, rfl, h⟩
@@ -315,7 +439,7 @@ theorem Reaches.step {Promise : Word → State → Prop} {at_ next : Nat} {s s' 
 
 /-- A run of the symbolic machine is a run of the real machine. -/
 theorem walk_sound (sized : c.sized = true) (ready : c.Ready call rights) (strict : mode.loose = false)
-    (during : mode.data = true → i < call.count / c.pass) {stop : Option Nat} {Promise : Word → State → Prop} {end_ : Nat} {T : Symbolic} :
+    (during : i + mode.room ≤ call.count / c.pass) {stop : Option Nat} {Promise : Word → State → Prop} {end_ : Nat} {T : Symbolic} :
     ∀ {fuel at_ : Nat} {S : Symbolic} {s : State}, c.walk program mode stop fuel at_ S = some (end_, T) → Holds c call i S s →
       (∀ t, Holds c call i T t → Reaches program rights Promise end_ t) → Reaches program rights Promise at_ s
   | 0, _, _, _, h, _, _ => by cases h

@@ -7,12 +7,18 @@ one in pass `i`. The page proves that reads and writes keep the two together.
 
 namespace Kernels
 
+/-- What the flags of a real state tell. -/
+def Flag.Tells (names : Nat → Word) (s : State) : Flag → Prop
+  | .result e => s.zero = some (e.eval names == 0)
+  | .compared a b => s.zero = some (a.eval names - b.eval names == 0) ∧ s.below = some (decide (a.eval names < b.eval names))
+  | .countByte mask => s.zero = some (byteOf (names 8) 0 &&& mask == 0) ∧ s.sign = some ((byteOf (names 8) 0 &&& mask).getLsbD 7)
+
 /-- A symbolic state describes a real state in pass `i` of a call. -/
 structure Holds (c : Claim) (call : Call) (i : Nat) (S : Symbolic) (s : State) : Prop where
   within : i * c.pass ≤ call.count
   general : ∀ r e, S.register r = some e → s.general r = e.eval (c.names call i)
   vector : ∀ r v, S.vectorRegister r = some v → ∀ k, k < c.width → s.vector r k = v.lane (c.meaning call i) k
-  zero : ∀ e, S.zero = some e → s.zero = some (e.eval (c.names call i) == 0)
+  flag : ∀ f, S.flag = some f → f.Tells (c.names call i) s
   words : ∀ w, w ∈ S.words → w.1 + 8 ≤ c.frame ∧
     wordOf (fun k => s.memory (c.low call + BitVec.ofNat 64 w.1 + BitVec.ofNat 64 k)) = w.2.eval (c.names call i)
   vectors : ∀ w, w ∈ S.vectors → w.1 + c.width ≤ c.frame ∧
@@ -25,7 +31,7 @@ structure Holds (c : Claim) (call : Call) (i : Nat) (S : Symbolic) (s : State) :
   rest : ∀ o, o < c.outputs → ∀ q, i * c.pass ≤ q → q < call.count →
     (∀ w, w ∈ S.writes → ¬ (w.1 = o ∧ i * c.pass + w.2.1 ≤ q ∧ q < i * c.pass + w.2.1 + c.width)) →
     s.memory (call.place (c.inputs + o) q) = call.state.memory (call.place (c.inputs + o) q)
-  written : ∀ w, w ∈ S.writes → w.1 < c.outputs ∧ w.2.1 + c.width ≤ c.pass ∧ i * c.pass + w.2.1 + c.width ≤ call.count ∧
+  written : ∀ w, w ∈ S.writes → w.1 < c.outputs ∧ i * c.pass + w.2.1 + c.width ≤ call.count ∧
     ∀ k, k < c.width → s.memory (call.place (c.inputs + w.1) (i * c.pass + w.2.1 + k)) = w.2.2.lane (c.meaning call i) k
 
 /-! ### Distances -/
@@ -81,12 +87,29 @@ variable (c : Claim) (call : Call) (i : Nat)
 theorem names_register {r : Nat} (h : r < 16) : c.names call i r = call.state.general r := by simp [Claim.names, h]
 theorem names_passes : c.names call i passes = BitVec.ofNat 64 (call.count / c.pass) := by simp [Claim.names, passes]
 theorem names_current : c.names call i current = BitVec.ofNat 64 i := by simp [Claim.names, passes, current]
-theorem names_buffer (r : Nat) : c.names call i (bufferName r) = call.buffer r := by
-  have h1 : ¬ bufferName r < 16 := by unfold bufferName; omega
-  have h2 : bufferName r ≠ passes := by unfold bufferName passes; omega
-  have h3 : bufferName r ≠ current := by unfold bufferName current; omega
-  have h4 : bufferName r - 18 = r := by unfold bufferName; omega
+theorem names_low : c.names call i passesLow = BitVec.ofNat 64 (call.count / c.pass % 2 ^ 32) := by simp [Claim.names, passes, current, passesLow]
+
+theorem names_other {n : Nat} (h : 18 < n) : c.names call i n =
+    if n < 30 then BitVec.ofNat 64 (call.count / c.pass / 2 ^ (n - 20) * 2 ^ (n - 20))
+    else if n < 40 then BitVec.ofNat 64 (call.count / c.pass % 2 ^ (n - 30)) else call.buffer (n - 40) := by
+  have h1 : ¬ n < 16 := by omega
+  have h2 : n ≠ passes := by unfold passes; omega
+  have h3 : n ≠ current := by unfold current; omega
+  have h4 : n ≠ passesLow := by unfold passesLow; omega
   simp only [Claim.names, h1, h2, h3, h4, ite_false]
+
+theorem names_long {k : Nat} (h : k < 10) : c.names call i (long k) = BitVec.ofNat 64 (call.count / c.pass / 2 ^ k * 2 ^ k) := by
+  rw [names_other c call i (by unfold long; omega)]
+  simp only [show long k < 30 by unfold long; omega, ite_true, show long k - 20 = k by unfold long; omega]
+
+theorem names_left {k : Nat} (h : k < 10) : c.names call i (left k) = BitVec.ofNat 64 (call.count / c.pass % 2 ^ k) := by
+  rw [names_other c call i (by unfold left; omega)]
+  simp only [show ¬ left k < 30 by unfold left; omega, show left k < 40 by unfold left; omega, ite_true, ite_false, show left k - 30 = k by unfold left; omega]
+
+theorem names_buffer (r : Nat) : c.names call i (bufferName r) = call.buffer r := by
+  rw [names_other c call i (by unfold bufferName; omega)]
+  simp only [show ¬ bufferName r < 30 by unfold bufferName; omega, show ¬ bufferName r < 40 by unfold bufferName; omega, ite_false,
+    show bufferName r - 40 = r by unfold bufferName; omega]
 
 theorem address_frame (p : Nat) : (c.addressOf (.frame p)).eval (c.names call i) = c.low call + BitVec.ofNat 64 p := by
   simp only [Claim.addressOf, Linear.eval, Linear.value, names_register c call i (show stackPointer < 16 by decide), Claim.low]
@@ -152,7 +175,7 @@ variable {c : Claim} {call : Call} {rights : Rights} {i : Nat} {S : Symbolic} {s
 /-- A new number in a general register. -/
 theorem Holds.setGeneral (h : Holds c call i S s) {t : Nat} {v : Option Linear} {value : Word}
     (hv : ∀ e, v = some e → value = e.eval (c.names call i)) : Holds c call i (S.setGeneral t v) { s with general := set s.general t value } := by
-  refine ⟨h.within, fun r e he => ?_, h.vector, h.zero, h.words, h.vectors, h.kept, h.done, h.rest, h.written⟩
+  refine ⟨h.within, fun r e he => ?_, h.vector, h.flag, h.words, h.vectors, h.kept, h.done, h.rest, h.written⟩
   rw [register_set] at he
   simp only [set]
   split at he
@@ -164,22 +187,26 @@ theorem Holds.setGeneral (h : Holds c call i S s) {t : Nat} {v : Option Linear} 
       simp [Symbolic.register, Array.getElem?_eq_none (Nat.le_of_not_lt this)] at he
     · rw [ite_eq_right same]; exact h.general r e he
 
-theorem Holds.setZero (h : Holds c call i S s) {e : Linear} {value : Word} (hv : value = e.eval (c.names call i)) :
-    Holds c call i { S with zero := some e } { s with zero := some (value == 0) } := by
-  refine ⟨h.within, h.general, h.vector, fun e' he => ?_, h.words, h.vectors, h.kept, h.done, h.rest, h.written⟩
-  cases he; rw [hv]
+/-- New flags. -/
+theorem Holds.setFlags (h : Holds c call i S s) {f : Flag} {zero below sign : Option Bool}
+    (hf : f.Tells (c.names call i) { s with zero, below, sign }) :
+    Holds c call i { S with flag := some f } { s with zero, below, sign } :=
+  ⟨h.within, h.general, h.vector, (fun _ he => by cases he; exact hf), h.words, h.vectors, h.kept, h.done, h.rest, h.written⟩
 
-theorem Holds.dropZero (h : Holds c call i S s) : Holds c call i { S with zero := none } s :=
+theorem Holds.result (h : Holds c call i S s) {e : Linear} {value : Word} (hv : value = e.eval (c.names call i)) :
+    Holds c call i { S with flag := some (.result e) } (s.result value) := h.setFlags (by rw [hv]; rfl)
+
+theorem Holds.dropFlag (h : Holds c call i S s) : Holds c call i { S with flag := none } s :=
   ⟨h.within, h.general, h.vector, (fun _ he => by cases he), h.words, h.vectors, h.kept, h.done, h.rest, h.written⟩
 
 theorem Holds.answer (h : Holds c call i S s) {t : Nat} {e : Linear} {value : Word} (hv : value = e.eval (c.names call i)) :
     Holds c call i (S.answer t e) (s.answer t value) :=
-  Holds.setZero (h.setGeneral (t := t) (v := some e) fun _ he => by cases he; exact hv) hv
+  Holds.result (h.setGeneral (t := t) (v := some e) fun _ he => by cases he; exact hv) hv
 
 theorem Holds.setVector (h : Holds c call i S s) {t : Nat} {v : Value} {lanes : Nat → Byte}
     (hv : ∀ k, k < c.width → lanes k = v.lane (c.meaning call i) k) :
     Holds c call i (S.setVector t (some v)) { s with vector := set s.vector t lanes } := by
-  refine ⟨h.within, h.general, fun r e he k hk => ?_, h.zero, h.words, h.vectors, h.kept, h.done, h.rest, h.written⟩
+  refine ⟨h.within, h.general, fun r e he k hk => ?_, h.flag, h.words, h.vectors, h.kept, h.done, h.rest, h.written⟩
   rw [vectorRegister_set] at he
   simp only [set]
   split at he
@@ -280,10 +307,10 @@ theorem sizes (h : c.sized = true) : (c.width = 32 ∨ c.width = 64) ∧ 0 < c.p
     ∧ c.inputs + c.outputs ≤ 256 := by
   simpa [Claim.sized, and_assoc] using h
 
-theorem pass_inside (hi : i < call.count / c.pass) {d n : Nat} (h : d + n ≤ c.pass) : i * c.pass + d + n ≤ call.count := by
-  have h1 : (i + 1) * c.pass ≤ call.count / c.pass * c.pass := Nat.mul_le_mul_right _ hi
+theorem room_inside {room : Nat} (hi : i + room ≤ call.count / c.pass) {d n : Nat} (h : d + n ≤ room * c.pass) : i * c.pass + d + n ≤ call.count := by
+  have h1 : (i + room) * c.pass ≤ call.count / c.pass * c.pass := Nat.mul_le_mul_right _ hi
   have h2 := Nat.div_mul_le_self call.count c.pass
-  rw [Nat.add_mul, Nat.one_mul] at h1
+  rw [Nat.add_mul] at h1
   omega
 
 theorem fresh_spec {o d : Nat} (h : S.fresh c o d = true) {w : Nat × Nat × Value} (hw : w ∈ S.writes) (same : w.1 = o) :
@@ -296,7 +323,7 @@ theorem lane_identity (r d : Nat) (small : d < 65536) (k : Nat) :
   simp only [Value.lane, Meaning.sum, Meaning.term, List.foldr_nil, identity_apply, data_name c call i small, BitVec.xor_zero]
 
 theorem readVector_sound (sized : c.sized = true) (ready : c.Ready call rights) (h : Holds c call i S s) {mode : Mode}
-    (during : mode.data = true → i < call.count / c.pass) {spot : Spot} {count : Nat} {v : Value} (hr : c.readVector mode S count spot = some v) :
+    (during : i + mode.room ≤ call.count / c.pass) {spot : Spot} {count : Nat} {v : Value} (hr : c.readVector mode S count spot = some v) :
     ∃ bytes, s.load rights ((c.addressOf spot).eval (c.names call i)) count = some bytes ∧
       ∀ k, k < c.width → bytes (k % count) = v.lane (c.meaning call i) k := by
   obtain ⟨hw, hp, hp', -, hf, -⟩ := sizes sized
@@ -350,19 +377,18 @@ theorem readVector_sound (sized : c.sized = true) (ready : c.Ready call rights) 
     simp only [Claim.readVector] at hr
     split at hr
     · rename_i hc
-      obtain ⟨hm, rfl, hd, hb⟩ := hc
+      obtain ⟨rfl, hd, small, hb⟩ := hc
       cases hr
-      have hi := during hm
-      have inside := fun k (hk : k < c.width) => pass_inside (call := call) hi (show d + k + 1 ≤ c.pass by omega)
+      have inside := fun k (hk : k < c.width) => room_inside (call := call) during (show d + k + 1 ≤ mode.room * c.pass by omega)
       rw [address_data]
       rcases hb with hin | ⟨hout, hfresh⟩
       · have facts := fun k hk => ready.inputs r hin (i * c.pass + d + k) (by have := inside k hk; omega)
         refine ⟨_, load_eq fun k hk => by rw [place_step]; exact (facts k hk).1, fun k hk => ?_⟩
-        rw [Nat.mod_eq_of_lt hk, place_step, h.kept _ (facts k hk).2, lane_identity r d (by omega)]
+        rw [Nat.mod_eq_of_lt hk, place_step, h.kept _ (facts k hk).2, lane_identity r d small]
       · by_cases hin : r < c.inputs
         · have facts := fun k hk => ready.inputs r hin (i * c.pass + d + k) (by have := inside k hk; omega)
           refine ⟨_, load_eq fun k hk => by rw [place_step]; exact (facts k hk).1, fun k hk => ?_⟩
-          rw [Nat.mod_eq_of_lt hk, place_step, h.kept _ (facts k hk).2, lane_identity r d (by omega)]
+          rw [Nat.mod_eq_of_lt hk, place_step, h.kept _ (facts k hk).2, lane_identity r d small]
         · have ho : r - c.inputs < c.outputs := by omega
           have hb : c.inputs + (r - c.inputs) = r := by omega
           have facts := fun k hk => ready.outputs _ ho (i * c.pass + d + k) (by have := inside k hk; omega)
@@ -373,7 +399,7 @@ theorem readVector_sound (sized : c.sized = true) (ready : c.Ready call rights) 
             have := fresh_spec hfresh hw h1
             omega
           rw [hb] at this
-          rw [Nat.mod_eq_of_lt hk, place_step, this, lane_identity r d (by omega)]
+          rw [Nat.mod_eq_of_lt hk, place_step, this, lane_identity r d small]
     · cases hr
 
 end Kernels

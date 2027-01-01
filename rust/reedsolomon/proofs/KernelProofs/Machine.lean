@@ -47,8 +47,11 @@ structure State where
   general : Nat → Word
   /-- The 64 bytes of each vector register. -/
   vector : Nat → Nat → Byte
-  /-- The zero flag, or nothing where the last instruction left another meaning in it. -/
+  /-- The flags of the last result: whether it is zero, whether a subtraction borrowed (the carry flag), and the
+  highest bit. A flag is nothing where this page does not say what an instruction leaves in it. -/
   zero : Option Bool
+  below : Option Bool
+  sign : Option Bool
   memory : Word → Byte
 
 /-- The bytes that the kernel may read, and the bytes that it may write. -/
@@ -136,8 +139,23 @@ def Operation.at : Operation → List (Nat → Byte) → Nat → Byte
 /-- The number of the stack pointer. -/
 def stackPointer : Nat := 4
 
+/-- What a jump asks: a flag has the given value. -/
+inductive Condition where
+  | zero (value : Bool)
+  | below (value : Bool)
+  | sign (value : Bool)
+  deriving DecidableEq, Repr, Inhabited
+
+/-- Whether the jump is taken, where the flag is known. -/
+def Condition.holds : Condition → State → Option Bool
+  | .zero value, s => s.zero.map (· == value)
+  | .below value, s => s.below.map (· == value)
+  | .sign value, s => s.sign.map (· == value)
+
 inductive Instruction where
   | move (target : Nat) (source : Source)
+  /-- The lowest 32 bits of a register. The upper half of the target becomes zero, as for every operation on 32 bits. -/
+  | moveLow (target source : Nat)
   | save (target : Address) (source : Nat)
   | address (target : Nat) (source : Address)
   | add (target : Nat) (source : Source)
@@ -145,12 +163,19 @@ inductive Instruction where
   /-- Takes a number from eight bytes in memory. -/
   | subMemory (target : Address) (value : Word)
   | compare (left : Nat) (right : Source)
+  /-- Ands a byte with a mask, for the flags only. The byte is the lowest one of the source. -/
+  | testByte (source : Source) (mask : Byte)
+  | and (target : Nat) (value : Word)
+  /-- `and` on the lowest 32 bits. -/
+  | andLow (target : Nat) (value : BitVec 32)
   | shiftRight (target count : Nat)
+  | shiftLeft (target count : Nat)
+  /-- `shl` on the lowest 32 bits. -/
+  | shiftLeftLow (target count : Nat)
   | clear (target : Nat)
   | push (source : Nat)
   | pop (target : Nat)
-  /-- Jumps where the zero flag has the given value. -/
-  | jumpIf (zero : Bool) (to : Nat)
+  | jumpIf (condition : Condition) (to : Nat)
   | jump (to : Nat)
   /-- Computes the lowest `bytes` bytes of a vector register, and clears the other bytes. -/
   | vector (target bytes : Nat) (operation : Operation) (sources : List VectorSource)
@@ -184,24 +209,41 @@ def VectorSource.read (source : VectorSource) (program : Program) (rights : Righ
   | .constant at_ count =>
     if ∀ k, k < count → (program.byte (at_ + k)).isSome then some fun k => (program.byte (at_ + k % count)).getD 0 else none
 
+/-- The state after a result: the zero flag tells whether the number is zero. -/
+def State.result (s : State) (value : Word) : State := { s with zero := some (value == 0), below := none, sign := none }
+
 /-- The state with another number in a register, and the zero flag of that number. -/
-def State.answer (s : State) (target : Nat) (value : Word) : State :=
-  { s with general := set s.general target value, zero := some (value == 0) }
+def State.answer (s : State) (target : Nat) (value : Word) : State := { s with general := set s.general target value }.result value
+
+/-- The lowest 32 bits of a number, with zeros above. -/
+def low32 (value : Word) : Word := (value.setWidth 32).setWidth 64
 
 /-- One instruction. -/
 def Instruction.run (i : Instruction) (program : Program) (rights : Rights) (next : Nat) (s : State) : Option (Next × State) :=
   match i with
   | .move target source => (source.read rights s).map fun v => (.go next, { s with general := set s.general target v })
+  | .moveLow target source => some (.go next, { s with general := set s.general target (low32 (s.general source)) })
   | .save target source => (s.store rights (target.at s.general) 8 (byteOf (s.general source))).map fun s => (.go next, s)
   | .address target source => some (.go next, { s with general := set s.general target (source.at s.general) })
   | .add target source => (source.read rights s).map fun v => (.go next, s.answer target (s.general target + v))
   | .sub target source => (source.read rights s).map fun v => (.go next, s.answer target (s.general target - v))
   | .subMemory target value =>
     ((s.load rights (target.at s.general) 8).map wordOf).bind fun old =>
-      (s.store rights (target.at s.general) 8 (byteOf (old - value))).map fun s => (.go next, { s with zero := some (old - value == 0) })
-  | .compare left right => (right.read rights s).map fun v => (.go next, { s with zero := some (s.general left - v == 0) })
+      (s.store rights (target.at s.general) 8 (byteOf (old - value))).map fun s => (.go next, s.result (old - value))
+  | .compare left right => (right.read rights s).map fun v =>
+      (.go next, { s with zero := some (s.general left - v == 0), below := some (decide (s.general left < v)), sign := none })
+  | .testByte source mask =>
+    let byte : Option Byte := match source with
+      | .register r => some (byteOf (s.general r) 0)
+      | .number _ => none
+      | .memory a => (s.load rights (a.at s.general) 1).map fun bytes => bytes 0
+    byte.map fun b => (.go next, { s with zero := some (b &&& mask == 0), below := none, sign := some ((b &&& mask).getLsbD 7) })
+  | .and target value => some (.go next, s.answer target (s.general target &&& value))
+  | .andLow target value => some (.go next, s.answer target (low32 (s.general target) &&& value.setWidth 64))
   | .shiftRight target count =>
     if 0 < count ∧ count < 64 then some (.go next, s.answer target (s.general target >>> count)) else none
+  | .shiftLeft target count => if 0 < count ∧ count < 64 then some (.go next, s.answer target (s.general target <<< count)) else none
+  | .shiftLeftLow target count => if 0 < count ∧ count < 32 then some (.go next, s.answer target (low32 (s.general target <<< count))) else none
   | .clear target => some (.go next, s.answer target 0)
   | .push source =>
     let top := s.general stackPointer - 8
@@ -210,7 +252,7 @@ def Instruction.run (i : Instruction) (program : Program) (rights : Rights) (nex
     let top := s.general stackPointer
     ((s.load rights top 8).map wordOf).map fun v =>
       (.go next, { s with general := set (set s.general stackPointer (top + 8)) target v })
-  | .jumpIf zero to => s.zero.map fun z => (.go (if z = zero then to else next), s)
+  | .jumpIf condition to => (condition.holds s).map fun taken => (.go (if taken then to else next), s)
   | .jump to => some (.go to, s)
   | .vector target bytes operation sources =>
     (sources.mapM fun (source : VectorSource) => source.read program rights s).map fun lanes =>

@@ -14,15 +14,25 @@ The names 0 to 15 stand for the arguments and the other general registers at the
 def passes : Nat := 16
 /-- The name of the number of the pass that runs. -/
 def current : Nat := 17
+/-- The name of the lowest 32 bits of the count of passes. -/
+def passesLow : Nat := 18
+/-- The name of the count of passes, rounded down to a multiple of `2 ^ k`: the passes that a loop codes that takes
+`2 ^ k` of them at once. -/
+def long (k : Nat) : Nat := 20 + k
+/-- The name of the count of passes that such a loop leaves. -/
+def left (k : Nat) : Nat := 30 + k
 /-- The name of the address of a buffer. -/
-def bufferName (r : Nat) : Nat := 18 + r
+def bufferName (r : Nat) : Nat := 40 + r
 
 /-- The number behind a name, in pass `i`. -/
 def Claim.names (c : Claim) (call : Call) (i n : Nat) : Word :=
   if n < 16 then call.state.general n
   else if n = passes then BitVec.ofNat 64 (call.count / c.pass)
   else if n = current then BitVec.ofNat 64 i
-  else call.buffer (n - 18)
+  else if n = passesLow then BitVec.ofNat 64 (call.count / c.pass % 2 ^ 32)
+  else if n < 30 then BitVec.ofNat 64 (call.count / c.pass / 2 ^ (n - 20) * 2 ^ (n - 20))
+  else if n < 40 then BitVec.ofNat 64 (call.count / c.pass % 2 ^ (n - 30))
+  else call.buffer (n - 40)
 
 /-- The name of the vector of data that starts at a distance in the current pass of a buffer. -/
 def dataName (r distance : Nat) : Nat := 65536 * r + distance
@@ -34,11 +44,20 @@ def Claim.meaning (c : Claim) (call : Call) (i : Nat) : Meaning where
 
 /-! ### The state -/
 
+/-- What the flags tell. -/
+inductive Flag where
+  /-- The zero flag: whether a number is zero. -/
+  | result (e : Linear)
+  /-- The flags of a comparison of two numbers. -/
+  | compared (a b : Linear)
+  /-- The flags of the lowest byte of the count of bytes, after an `and` with a mask. -/
+  | countByte (mask : Byte)
+  deriving DecidableEq, Repr, Inhabited
+
 structure Symbolic where
   general : Array (Option Linear)
   vector : Array (Option Value)
-  /-- The zero flag says whether this number is zero. -/
-  zero : Option Linear
+  flag : Option Flag
   /-- Numbers on the stack, by their distance from the lowest byte. -/
   words : List (Nat × Linear)
   /-- Vectors on the stack. -/
@@ -59,7 +78,7 @@ def setVector (s : Symbolic) (r : Nat) (v : Option Value) : Symbolic := { s with
 def first : Symbolic where
   general := (Array.range 16).map fun r => some (.name r)
   vector := Array.replicate 32 none
-  zero := none
+  flag := none
   words := []
   vectors := []
   writes := []
@@ -98,7 +117,7 @@ def Claim.guess (c : Claim) (e : Linear) : Option Spot :=
     else if name = 2 then some (.header (c.inputs + e.constant.toNat / 24))
     else if name = 7 then some (.factor e.constant.toNat)
     else none
-  | [_, _, (name, _)] => some (.data (name - 18) e.constant.toNat)
+  | [_, _, (name, _)] => some (.data (name - 40) e.constant.toNat)
   | _ => none
 
 /-- The place of an address, where the address is one of a place that the page knows. -/
@@ -116,19 +135,19 @@ def Symbolic.index (s : Symbolic) : Option (Nat × Word) → Option Linear
 def Symbolic.address (s : Symbolic) (a : Address) : Option Linear :=
   (s.base a.base).bind fun base => (s.index a.index).map fun index => (base.add index).add (.number a.distance)
 
-/-- How the symbolic machine runs: whether a pass runs, so that data may be read and written, and
-whether an address without the number of the pass counts as one with it. The second one serves only to find
-out what a pass changes, and no proof rests on such a run. -/
+/-- How the symbolic machine runs. It may read and write the data of `room` passes from the current one on. `loose`
+tells whether an address counts as one of the current pass although it does not name the pass. That serves only to
+find out what a loop changes, and no proof rests on such a run. -/
 structure Mode where
-  data : Bool
+  room : Nat
   loose : Bool := false
 
 def Claim.find (c : Claim) (mode : Mode) (s : Symbolic) (a : Address) : Option Spot := do
   let e ← s.address a
   if mode.loose then
-    match e.parts with
-    | [(1, 1), (name, 1)] => c.spot ⟨e.constant, [(1, 1), (current, BitVec.ofNat 64 c.pass), (name, 1)]⟩
-    | _ => c.spot e
+    let bytes := BitVec.ofNat 64 c.pass
+    c.spot e <|> c.spot (.addTimes bytes (.name current) e)
+      <|> (List.range 10).findSome? fun k => c.spot (.addTimes bytes (.sub (.name current) (.name (long k))) e)
   else c.spot e
 
 /-! ### Reads and writes -/
@@ -142,6 +161,12 @@ def Claim.source (c : Claim) (mode : Mode) (s : Symbolic) : Source → Option Li
   | .register r => s.register r
   | .number v => some (.number v)
   | .memory a => (c.find mode s a).bind (c.readWord s)
+
+/-- The number whose lowest byte a source holds. -/
+def Claim.lowByte (c : Claim) (mode : Mode) (s : Symbolic) : Source → Option Linear
+  | .register r => s.register r
+  | .number _ => none
+  | .memory a => (c.find mode s a).bind fun | .frame p => s.words.lookup p | _ => none
 
 /-- Whether the current pass wrote no byte of the vector at a distance of an output. -/
 def Symbolic.fresh (c : Claim) (s : Symbolic) (o distance : Nat) : Bool :=
@@ -164,7 +189,7 @@ def Claim.readVector (c : Claim) (mode : Mode) (s : Symbolic) (count : Nat) : Sp
         some (.table f high) else none
     | none => if distance / 8 < c.inputs * c.outputs ∧ distance % 8 = 0 ∧ count = 8 then some (.factor (distance / 8)) else none
   | .data r distance =>
-    if mode.data ∧ count = c.width ∧ distance + c.width ≤ c.pass ∧ (r < c.inputs ∨ (r < c.inputs + c.outputs ∧ s.fresh c (r - c.inputs) distance))
+    if count = c.width ∧ distance + c.width ≤ mode.room * c.pass ∧ distance < 65536 ∧ (r < c.inputs ∨ (r < c.inputs + c.outputs ∧ s.fresh c (r - c.inputs) distance))
     then some (.sum [(⟨[], dataName r distance⟩, identity)]) else none
 
 def Claim.vectorSource (c : Claim) (program : Program) (mode : Mode) (s : Symbolic) : VectorSource → Option Value
@@ -186,18 +211,19 @@ def Claim.writeVector (c : Claim) (mode : Mode) (s : Symbolic) (v : Value) : Spo
       let s := s.forget c p c.width
       some { s with vectors := (p, v) :: s.vectors } else none
   | .data r distance =>
-    if mode.data ∧ c.inputs ≤ r ∧ r - c.inputs < c.outputs ∧ distance + c.width ≤ c.pass ∧ s.fresh c (r - c.inputs) distance then
+    if c.inputs ≤ r ∧ r - c.inputs < c.outputs ∧ distance + c.width ≤ mode.room * c.pass ∧ s.fresh c (r - c.inputs) distance then
       some { s with writes := (r - c.inputs, distance, v) :: s.writes } else none
   | _ => none
 
 /-! ### Steps -/
 
-def Symbolic.answer (s : Symbolic) (target : Nat) (e : Linear) : Symbolic := { s.setGeneral target (some e) with zero := some e }
+def Symbolic.answer (s : Symbolic) (target : Nat) (e : Linear) : Symbolic := { s.setGeneral target (some e) with flag := some (.result e) }
 
 /-- One instruction that goes on to the next one. -/
 def Claim.step (c : Claim) (program : Program) (mode : Mode) (i : Instruction) (s : Symbolic) : Option Symbolic :=
   match i with
   | .move target (.register r) => some (s.setGeneral target (s.register r))
+  | .moveLow target source => if s.register source = some (.name passes) then some (s.setGeneral target (some (.name passesLow))) else none
   | .move target source => (c.source mode s source).map fun e => s.setGeneral target (some e)
   | .save target source => do c.writeWord s (← s.register source) (← c.find mode s target)
   | .address target source => (s.address source).map fun e => s.setGeneral target (some e)
@@ -206,10 +232,25 @@ def Claim.step (c : Claim) (program : Program) (mode : Mode) (i : Instruction) (
   | .subMemory target value => do
     let spot ← c.find mode s target
     let e := (← c.readWord s spot).sub (.number value)
-    return { ← c.writeWord s e spot with zero := some e }
-  | .compare left right => do
-    let e := (← s.register left).sub (← c.source mode s right)
-    return { s with zero := some e }
+    return { ← c.writeWord s e spot with flag := some (.result e) }
+  | .compare left right => do return { s with flag := some (.compared (← s.register left) (← c.source mode s right)) }
+  | .testByte source mask =>
+    if c.lowByte mode s source = some (.name 8) then some { s with flag := some (.countByte mask) } else none
+  -- The two uses of `and`: the passes of a loop that takes several at once, and those that it leaves.
+  | .and target value => do
+    let e ← s.register target
+    let k ← (List.range 10).find? fun k => value = -BitVec.ofNat 64 (2 ^ k)
+    if e = .name passes then some (s.answer target (.name (long k))) else none
+  | .andLow target value => do
+    let e ← s.register target
+    let k ← (List.range 10).find? fun k => value = BitVec.ofNat 32 (2 ^ k - 1)
+    if e = .name passesLow then some (s.answer target (.name (left k))) else none
+  | .shiftLeft target count => do
+    if 0 < count ∧ count < 64 then some (s.answer target (.addTimes (BitVec.ofNat 64 (2 ^ count)) (← s.register target) (.number 0))) else none
+  | .shiftLeftLow target count => do
+    let e ← s.register target
+    let k ← (List.range 10).find? fun k => e = .name (left k)
+    if 0 < count ∧ k + count ≤ 31 then some (s.answer target (.addTimes (BitVec.ofNat 64 (2 ^ count)) e (.number 0))) else none
   | .shiftRight target count =>
     if s.register target = some (.name 8) ∧ 2 ^ count = c.pass ∧ 0 < count ∧ count < 64 then some (s.answer target (.name passes)) else none
   | .clear target => some (s.answer target (.number 0))

@@ -28,7 +28,7 @@ def memory (a : Word) : Byte :=
   else if n < 0x3008 ∧ 0x3000 ≤ n then byteOf (buffer 2) (n % 8)
   else BitVec.ofNat 8 n
 
-def call : Call := ⟨⟨registers, fun _ _ => 0, none, memory⟩, buffer, factor⟩
+def call : Call := ⟨⟨registers, fun _ _ => 0, none, none, none, memory⟩, buffer, factor⟩
 
 /-- The caller gives the right to write only for the stack and for the output. -/
 def rights : Rights where

@@ -21,7 +21,9 @@ def showInstruction : Instruction → String
   | .move t s => s!"mov g{t} {showSource s}" | .save a r => s!"save {showAddress a} g{r}" | .address t a => s!"lea g{t} {showAddress a}"
   | .add t s => s!"add g{t} {showSource s}" | .sub t s => s!"sub g{t} {showSource s}" | .subMemory a v => s!"submem {showAddress a} #{v.toInt}"
   | .compare a s => s!"cmp g{a} {showSource s}" | .shiftRight t n => s!"shr g{t} {n}" | .clear t => s!"clear g{t}" | .push r => s!"push g{r}"
-  | .pop r => s!"pop g{r}" | .jumpIf z to => s!"{if z then "je" else "jne"} {to}" | .jump to => s!"jmp {to}"
+  | .moveLow t r => s!"movl g{t} g{r}" | .testByte s m => s!"testb {showSource s} {m.toNat}" | .and t v => s!"and g{t} #{v.toInt}"
+  | .andLow t v => s!"andl g{t} #{v.toInt}" | .shiftLeft t n => s!"shl g{t} {n}" | .shiftLeftLow t n => s!"shll g{t} {n}"
+  | .pop r => s!"pop g{r}" | .jumpIf c to => s!"{match c with | .zero true => "je" | .zero false => "jne" | .below true => "jb" | .below false => "jae" | .sign true => "js" | .sign false => "jns"} {to}" | .jump to => s!"jmp {to}"
   | .vector t n op s => s!"v {showOperation op} {n} v{t} {" ".intercalate (s.map showVector)}"
   | .saveVector a n r => s!"vsave {n} {showAddress a} v{r}" | .clearUpper => "vzeroupper" | .nothing => "nop" | .return_ => "ret"
 

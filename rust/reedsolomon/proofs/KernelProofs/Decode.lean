@@ -71,8 +71,9 @@ def Operand.vector (operand : Operand) (end_ count : Nat) : Option VectorSource 
   | .memory a => some (.memory a count)
   | .code distance => (target end_ distance).map fun at_ => .constant at_ count
 
-/-- An instruction on general registers behind the prefixes. `w` tells whether the operands have 64 bits. -/
-def general (at_ : Nat) (w : Bool) (r x b : Nat) : Option (Instruction × Nat) := do
+/-- An instruction on general registers behind the prefixes. `prefix_` tells whether the prefix of the higher registers
+stands there, and `w` whether it names operands of 64 bits. -/
+def general (at_ : Nat) (prefix_ w : Bool) (r x b : Nat) : Option (Instruction × Nat) := do
   let op ← byte code at_
   let next := at_ + 1
   if 0x50 ≤ op ∧ op < 0x58 then return (.push (op - 0x50 + 8 * b), next)
@@ -81,21 +82,41 @@ def general (at_ : Nat) (w : Bool) (r x b : Nat) : Option (Instruction × Nat) :
   match op with
   | 0xC3 => return (.return_, next)
   | 0x90 => return (.nothing, next)
-  | 0x74 => return (.jumpIf true (← target (next + 1) (← signed code next 1)), next + 1)
-  | 0x75 => return (.jumpIf false (← target (next + 1) (← signed code next 1)), next + 1)
+  | 0x73 => return (.jumpIf (.below false) (← target (next + 1) (← signed code next 1)), next + 1)
+  | 0x79 => return (.jumpIf (.sign false) (← target (next + 1) (← signed code next 1)), next + 1)
+  | 0x74 => return (.jumpIf (.zero true) (← target (next + 1) (← signed code next 1)), next + 1)
+  | 0x75 => return (.jumpIf (.zero false) (← target (next + 1) (← signed code next 1)), next + 1)
   | 0xEB => return (.jump (← target (next + 1) (← signed code next 1)), next + 1)
   | 0xE9 => return (.jump (← target (next + 4) (← signed code next 4)), next + 4)
   | 0x0F =>
     match ← byte code next with
-    | 0x84 => return (.jumpIf true (← target (next + 5) (← signed code (next + 1) 4)), next + 5)
-    | 0x85 => return (.jumpIf false (← target (next + 5) (← signed code (next + 1) 4)), next + 5)
+    | 0x83 => return (.jumpIf (.below false) (← target (next + 5) (← signed code (next + 1) 4)), next + 5)
+    | 0x89 => return (.jumpIf (.sign false) (← target (next + 5) (← signed code (next + 1) 4)), next + 5)
+    | 0x84 => return (.jumpIf (.zero true) (← target (next + 5) (← signed code (next + 1) 4)), next + 5)
+    | 0x85 => return (.jumpIf (.zero false) (← target (next + 5) (← signed code (next + 1) 4)), next + 5)
     | 0x1F => return (.nothing, (← operands code (next + 1) r x b 1).2.2)
     | _ => none
   | 0x31 =>
     let (reg, .register rm, next) ← operands code next r x b 1 | none
     if reg = rm then return (.clear reg, next) else none
+  | 0xF6 =>
+    let (reg, rm, next) ← operands code next r x b 1
+    -- Without a prefix, the numbers 4 to 7 name the second byte of the first four registers.
+    let source ← rm.general
+    if reg % 8 ≠ 0 ∨ (b = 0 ∧ !prefix_ ∧ source ∈ [4, 5, 6, 7].map Source.register) then none
+    return (.testByte source (BitVec.ofNat 8 (← byte code next)), next + 1)
+  | 0x84 =>
+    let (reg, .register rm, next) ← operands code next r x b 1 | none
+    if reg ≠ rm ∨ (!prefix_ ∧ 4 ≤ rm) then none
+    return (.testByte (.register rm) 0xFF, next)
   | _ =>
-    if !w then none
+    if !w then
+      let (reg, .register rm, next) ← operands code next r x b 1 | none
+      return ← match op, reg % 8 with
+        | 0x89, _ => some (.moveLow rm reg, next)
+        | 0xC1, 4 => (byte code next).map fun n => (.shiftLeftLow rm n, next + 1)
+        | 0x83, 4 => (signed code next 1).map fun v => (.andLow rm (BitVec.ofInt 32 v), next + 1)
+        | _, _ => none
     if op = 0x05 then return (.add 0 (.number (BitVec.ofInt 64 (← signed code next 4))), next + 4)
     let (reg, rm, next) ← operands code next r x b 1
     match op, rm with
@@ -107,7 +128,9 @@ def general (at_ : Nat) (w : Bool) (r x b : Nat) : Option (Instruction × Nat) :
     | 0x03, rm => return (.add reg (← rm.general), next)
     | 0x39, .register rm => return (.compare rm (.register reg), next)
     | 0x85, .register rm => if reg = rm then return (.compare rm (.number 0), next) else none
-    | 0xC1, .register rm => if reg % 8 = 5 then return (.shiftRight rm (← byte code next), next + 1) else none
+    | 0xC1, .register rm =>
+      if reg % 8 = 5 then return (.shiftRight rm (← byte code next), next + 1)
+      else if reg % 8 = 4 then return (.shiftLeft rm (← byte code next), next + 1) else none
     | 0xC7, .register rm => if reg % 8 = 0 then return (.move rm (.number (BitVec.ofInt 64 (← signed code next 4))), next + 4) else none
     | 0xFF, .register rm =>
       if reg % 8 = 0 then return (.add rm (.number 1), next) else if reg % 8 = 1 then return (.sub rm (.number 1), next) else none
@@ -117,6 +140,7 @@ def general (at_ : Nat) (w : Bool) (r x b : Nat) : Option (Instruction × Nat) :
       let v := BitVec.ofInt 64 (← signed code next count)
       match reg % 8, rm with
       | 0, .register rm => return (.add rm (.number v), next + count)
+      | 4, .register rm => return (.and rm v, next + count)
       | 5, .register rm => return (.sub rm (.number v), next + count)
       -- To add a number is to subtract its negative.
       | 0, .memory a => return (.subMemory a (-v), next + count)
@@ -152,7 +176,9 @@ def vector (at_ map pp : Nat) (w : Bool) (v bytes r x b : Nat) (evex repeats : B
     | .register rm => some (.vector rm bytes .move [.register reg], next)
     | .memory a => some (.saveVector a bytes reg, next)
     | .code _ => none
-  if repeats ∧ !(map = 3 ∧ op = 0xCE) then none
+  -- A processor refuses the bit of the repeated number beside a register.
+  let fromRegister : Bool := match rm with | .register _ => true | _ => false
+  if repeats && (fromRegister || !(map = 3 && op = 0xCE)) then none
   match map, pp, op with
   | 1, 0, 0x10 => if evex ∧ w then none else one .move
   | 1, 0, 0x11 => if evex ∧ w then none else save
@@ -214,12 +240,12 @@ def fetch (at_ : Nat) : Option (Instruction × Nat) := do
         | fuel + 1 => do
           let b ← byte code at_
           if b = 0x66 ∨ b = 0x2E then skip fuel (at_ + 1)
-          else match ← general code at_ false 0 0 0 with
+          else match ← general code at_ false false 0 0 0 with
             | (.nothing, next) => return (.nothing, next)
             | _ => none
       skip 15 at_
-    else if 0x40 ≤ first ∧ first < 0x50 then general code (at_ + 1) (bit first 3 = 1) (bit first 2) (bit first 1) (bit first 0)
-    else general code at_ false 0 0 0
+    else if 0x40 ≤ first ∧ first < 0x50 then general code (at_ + 1) true (bit first 3 = 1) (bit first 2) (bit first 1) (bit first 0)
+    else general code at_ false false 0 0 0
 
 /-- The program of a piece of machine code. -/
 def program (code : ByteArray) : Program where
