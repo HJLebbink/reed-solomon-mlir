@@ -1,0 +1,20 @@
+name = "kernel-proofs"
+defaultTargets = ["KernelProofs", "check"]
+
+[[lean_lib]]
+name = "KernelProofs"
+
+[[lean_exe]]
+name = "check"
+root = "Main"
+
+[[lean_lib]]
+name = "Faults"
+
+[[lean_exe]]
+name = "tests"
+root = "Tests"
+
+[[lean_exe]]
+name = "dump"
+root = "Dump"
